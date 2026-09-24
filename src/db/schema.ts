@@ -795,3 +795,12 @@ export const auditLogs = pgTable('audit_logs', {
   ip: text('ip').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+// 38. DOCUMENT SEQUENCES (Transactional sequential counters for receipts, invoices, journal)
+export const documentSequences = pgTable('document_sequences', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  sequenceType: text('sequence_type').notNull(), // 'RECEIPT' | 'JOURNAL' | 'INVOICE'
+  currentValue: integer('current_value').default(0).notNull(),
+});
+

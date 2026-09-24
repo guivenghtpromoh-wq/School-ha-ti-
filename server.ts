@@ -94,8 +94,17 @@ async function startServer() {
       return;
     }
 
-    // Authenticate WebSocket connection via token in query parameter or cookie
-    const token = url.searchParams.get('token');
+    // Authenticate WebSocket connection via HttpOnly cookie (sh_session) or fallback token
+    let token = url.searchParams.get('token');
+    if (!token && request.headers.cookie) {
+      const parsedCookies = request.headers.cookie.split(';').reduce((acc, pair) => {
+        const [k, v] = pair.trim().split('=');
+        if (k && v) acc[k] = decodeURIComponent(v);
+        return acc;
+      }, {} as Record<string, string>);
+      token = parsedCookies['sh_session'];
+    }
+
     if (!token) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
@@ -125,12 +134,31 @@ async function startServer() {
         authWs.organizationId = user.organizationId;
         authWs.role = user.role;
         authWs.isAlive = true;
+        authWs.on('pong', () => {
+          authWs.isAlive = true;
+        });
         wss.emit('connection', authWs, request);
       });
     } catch {
       socket.write('HTTP/1.1 500 Internal Server Error\r\n\r\n');
       socket.destroy();
     }
+  });
+
+  // Heartbeat interval for stale connections cleanup
+  const heartbeatInterval = setInterval(() => {
+    wss.clients.forEach((ws) => {
+      const authWs = ws as AuthenticatedSocket;
+      if (authWs.isAlive === false) {
+        return authWs.terminate();
+      }
+      authWs.isAlive = false;
+      authWs.ping();
+    });
+  }, 30000);
+
+  wss.on('close', () => {
+    clearInterval(heartbeatInterval);
   });
 
   wss.on('connection', (ws: AuthenticatedSocket) => {
@@ -204,6 +232,10 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
-});
+const isDirectRun = process.argv[1] && (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js'));
+if (isDirectRun && !process.env.VITEST && process.env.NODE_ENV !== 'test') {
+  startServer().catch((err) => {
+    console.error('Fatal server startup error:', err);
+  });
+}
+
