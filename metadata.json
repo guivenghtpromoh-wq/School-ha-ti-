@@ -1,0 +1,9 @@
+{
+  "name": "SCHOOL HAÏT",
+  "description": "Tout l’établissement. Un seul système. Plateforme numérique scolaire complète : gestion académique, administrative, financière cash, réseau social, messagerie E2EE et cours.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

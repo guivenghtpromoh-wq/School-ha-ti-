@@ -1,0 +1,104 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+
+export type Language = 'fr' | 'ht';
+
+interface Translations {
+  [key: string]: {
+    fr: string;
+    ht: string;
+  };
+}
+
+const translations: Translations = {
+  // Navigation & General
+  'dashboard': { fr: 'Tableau de bord', ht: 'Tablo de bò' },
+  'my_space': { fr: 'Mon Espace', ht: 'Espas mwen' },
+  'students': { fr: 'Élèves', ht: 'Elèv yo' },
+  'teachers': { fr: 'Professeurs', ht: 'Pwofesè yo' },
+  'classes_subjects': { fr: 'Classes & Matières', ht: 'Klas & Matyè yo' },
+  'timetable': { fr: 'Emploi du temps', ht: 'Orè kou yo' },
+  'attendance': { fr: 'Présence', ht: 'Prezans / Apèl' },
+  'take_attendance': { fr: 'Faire l’appel', ht: 'Fè apèl la' },
+  'grades_exams': { fr: 'Notes & Examens', ht: 'Nòt & Egzamen' },
+  'grades_entry': { fr: 'Saisie des notes', ht: 'Mete nòt yo' },
+  'my_grades': { fr: 'Mes Notes', ht: 'Nòt mwen yo' },
+  'report_cards': { fr: 'Bulletins', ht: 'Bilten yo' },
+  'courses_homework': { fr: 'Cours & Devoirs', ht: 'Kou & Devwa' },
+  'cash_finance': { fr: 'Caisse & Finances', ht: 'Kès & Finans' },
+  'e2ee_messages': { fr: 'Messages E2EE', ht: 'Mesaj Chifre (E2EE)' },
+  'social_network': { fr: 'Réseau Social', ht: 'Rezo Sosyal' },
+  'audit_log': { fr: 'Journal d’audit', ht: 'Jounal Odit' },
+  'logout': { fr: 'Déconnexion', ht: 'Dekonekte' },
+  'welcome': { fr: 'Bienvenue', ht: 'Byenvini' },
+  
+  // Roles
+  'role_direction': { fr: 'Direction Générale', ht: 'Direksyon Jeneral' },
+  'role_teacher': { fr: 'Enseignant', ht: 'Pwofesè' },
+  'role_student': { fr: 'Élève', ht: 'Elèv' },
+  'role_parent': { fr: 'Parent d’élève', ht: 'Paran Elèv' },
+
+  // Finance
+  'invoices': { fr: 'Factures scolarité', ht: 'Fakti lekòl' },
+  'cash_counter': { fr: 'Guichet Encaissement Espèces', ht: 'Gichè Peman Lajan Kach' },
+  'receipts_history': { fr: 'Historique des reçus', ht: 'Istorik Resi yo' },
+  'accounting_journal': { fr: 'Journal Comptable', ht: 'Jounal Kontablite' },
+  'cash_payment_mode': { fr: 'Paiement en espèces (CASH)', ht: 'Peman an lajan kach (CASH)' },
+  'amount_received': { fr: 'Montant encaissé', ht: 'Kantite lajan ki resevwa' },
+  'balance_remaining': { fr: 'Solde restant', ht: 'Rès lajan ki rete' },
+  'print_receipt': { fr: 'Imprimer la quittance', ht: 'Enprime resi a' },
+  
+  // Academic
+  'official_report_card': { fr: 'BULLETIN DE NOTES OFFICIEL', ht: 'BILTEN NÒT OFISYÈL' },
+  'general_average': { fr: 'Moyenne Générale', ht: 'Mwayèn Jeneral' },
+  'rank': { fr: 'Rang', ht: 'Pozisyon / Rang' },
+  'mention': { fr: 'Mention', ht: 'Apresyasyon' },
+  'calculate_bulletins': { fr: 'Calculer et générer les bulletins', ht: 'Kalkile epi pwodui bilten yo' },
+
+  // Messaging & Calls
+  'audio_call': { fr: 'Appel vocal sécurisé', ht: 'Apèl vwa an sekirite' },
+  'video_call': { fr: 'Appel vidéo sécurisé', ht: 'Apèl videyo an sekirite' },
+  'call_incoming': { fr: 'Appel entrant...', ht: 'Apèl k ap antre...' },
+  'answer': { fr: 'Décrocher', ht: 'Reponn' },
+  'decline': { fr: 'Refuser', ht: 'Refize' },
+  'end_call': { fr: 'Raccrocher', ht: 'Koupe apèl la' },
+};
+
+interface LanguageContextType {
+  language: Language;
+  setLanguage: (lang: Language) => void;
+  t: (key: string) => string;
+}
+
+const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
+
+export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [language, setLanguageState] = useState<Language>(() => {
+    return (localStorage.getItem('school_hait_lang') as Language) || 'fr';
+  });
+
+  const setLanguage = (lang: Language) => {
+    setLanguageState(lang);
+    localStorage.setItem('school_hait_lang', lang);
+  };
+
+  const t = (key: string): string => {
+    if (translations[key] && translations[key][language]) {
+      return translations[key][language];
+    }
+    return key;
+  };
+
+  return (
+    <LanguageContext.Provider value={{ language, setLanguage, t }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+};
+
+export const useLanguage = () => {
+  const context = useContext(LanguageContext);
+  if (!context) {
+    throw new Error('useLanguage must be used within a LanguageProvider');
+  }
+  return context;
+};
