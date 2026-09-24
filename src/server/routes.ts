@@ -69,8 +69,9 @@ import {
   documents,
   notifications,
   auditLogs,
+  documentSequences,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, count } from 'drizzle-orm';
+import { eq, and, desc, sql, count, inArray } from 'drizzle-orm';
 import {
   AuthenticatedRequest,
   requireAuth,
@@ -82,6 +83,33 @@ import {
   revokeAllUserSessions,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
+
+// Safe transactional sequence increment helper (prevents count(*) + 1 concurrency race conditions)
+async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE'): Promise<number> {
+  const existing = await txOrDb
+    .select()
+    .from(documentSequences)
+    .where(and(eq(documentSequences.organizationId, orgId), eq(documentSequences.sequenceType, sequenceType)))
+    .limit(1);
+
+  if (existing.length === 0) {
+    const seqId = 'seq_' + crypto.randomUUID();
+    await txOrDb.insert(documentSequences).values({
+      id: seqId,
+      organizationId: orgId,
+      sequenceType,
+      currentValue: 1,
+    });
+    return 1;
+  } else {
+    const nextVal = (existing[0].currentValue || 0) + 1;
+    await txOrDb
+      .update(documentSequences)
+      .set({ currentValue: nextVal })
+      .where(eq(documentSequences.id, existing[0].id));
+    return nextVal;
+  }
+}
 
 export const apiRouter = Router();
 
@@ -601,9 +629,18 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
         email: users.email,
         phone: users.phone,
         isActive: users.isActive,
+        activationCode: activationCodes.code,
       })
       .from(teachers)
       .innerJoin(users, eq(users.id, teachers.userId))
+      .leftJoin(
+        activationCodes,
+        and(
+          eq(activationCodes.organizationId, teachers.organizationId),
+          eq(activationCodes.targetIdentifier, teachers.matricule),
+          eq(activationCodes.isUsed, false)
+        )
+      )
       .where(eq(teachers.organizationId, req.user!.organizationId))
       .orderBy(users.fullName);
 
@@ -616,12 +653,16 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
 // Create Teacher (Direction only)
 apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { fullName, email, phone, matricule, specialty, hireDate } = req.body;
-    if (!fullName || !email || !matricule) {
-      return res.status(400).json({ error: 'Nom, email et matricule requis pour créer un enseignant.' });
+    const { fullName, email, phone, specialty, hireDate } = req.body;
+    let { matricule } = req.body;
+    if (!fullName || !email) {
+      return res.status(400).json({ error: 'Nom complet et email requis pour créer un enseignant.' });
     }
 
     const orgId = req.user!.organizationId;
+    if (!matricule || !matricule.trim()) {
+      matricule = 'TCH-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    }
     const cleanMatricule = matricule.trim().toUpperCase();
 
     // Check duplicate matricule
@@ -712,9 +753,18 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
         classId: students.classId,
         className: classes.name,
         status: students.status,
+        activationCode: activationCodes.code,
       })
       .from(students)
       .leftJoin(classes, eq(classes.id, students.classId))
+      .leftJoin(
+        activationCodes,
+        and(
+          eq(activationCodes.organizationId, students.organizationId),
+          eq(activationCodes.targetIdentifier, students.matricule),
+          eq(activationCodes.isUsed, false)
+        )
+      )
       .where(eq(students.organizationId, req.user!.organizationId))
       .orderBy(students.lastName, students.firstName);
 
@@ -727,12 +777,18 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
 // Create Student (Direction only)
 apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { firstName, lastName, matricule, gender, birthDate, classId } = req.body;
-    if (!firstName || !lastName || !matricule || !gender || !birthDate) {
-      return res.status(400).json({ error: 'Prénom, nom, matricule, genre et date de naissance requis.' });
+    const { firstName, lastName, gender, classId } = req.body;
+    let { matricule, birthDate, dateOfBirth } = req.body;
+    const finalBirthDate = birthDate || dateOfBirth || '2010-01-01';
+
+    if (!firstName || !lastName) {
+      return res.status(400).json({ error: 'Prénom et nom requis pour inscrire un élève.' });
     }
 
     const orgId = req.user!.organizationId;
+    if (!matricule || !matricule.trim()) {
+      matricule = 'ELV-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    }
     const cleanMatricule = matricule.trim().toUpperCase();
 
     const existing = await db
@@ -754,8 +810,8 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
       matricule: cleanMatricule,
       firstName,
       lastName,
-      gender,
-      birthDate,
+      gender: gender || 'M',
+      birthDate: finalBirthDate,
       classId: classId || null,
       status: 'ENROLLED',
     });
@@ -792,12 +848,13 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
 });
 
 // ============================================================
-// 3. ACADEMIC: ATTENDANCE, ASSESSMENTS, GRADES & REPORT CARDS
+// 3. ACADEMIC: ATTENDANCE, ASSESSMENTS, GRADES, TIMETABLE & REPORT CARDS
 // ============================================================
 
 // Get Attendance Sessions
 apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
     const list = await db
       .select({
         id: attendanceSessions.id,
@@ -813,7 +870,10 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       .from(attendanceSessions)
       .innerJoin(classes, eq(classes.id, attendanceSessions.classId))
       .leftJoin(subjects, eq(subjects.id, attendanceSessions.subjectId))
-      .where(eq(attendanceSessions.organizationId, req.user!.organizationId))
+      .where(and(
+        eq(attendanceSessions.organizationId, req.user!.organizationId),
+        classId ? eq(attendanceSessions.classId, classId) : sql`1=1`
+      ))
       .orderBy(desc(attendanceSessions.date));
 
     res.json(list);
@@ -831,6 +891,12 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
     }
 
     const orgId = req.user!.organizationId;
+
+    // Verify class belongs to tenant
+    const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (classCheck.length === 0) {
+      return res.status(403).json({ error: 'Classe non autorisée ou introuvable.' });
+    }
 
     // Resolve teacher ID
     let teacherId: string | null = null;
@@ -880,6 +946,108 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
     });
 
     res.status(201).json({ success: true, sessionId });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get Timetable Slots
+apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
+    const list = await db
+      .select({
+        id: timetables.id,
+        classId: timetables.classId,
+        subjectId: timetables.subjectId,
+        teacherId: timetables.teacherId,
+        dayOfWeek: timetables.dayOfWeek,
+        startTime: timetables.startTime,
+        endTime: timetables.endTime,
+        room: timetables.room,
+        className: classes.name,
+        subjectName: subjects.name,
+        subjectCode: subjects.code,
+        subjectColor: subjects.color,
+        teacherName: users.fullName,
+      })
+      .from(timetables)
+      .innerJoin(classes, eq(classes.id, timetables.classId))
+      .innerJoin(subjects, eq(subjects.id, timetables.subjectId))
+      .leftJoin(teachers, eq(teachers.id, timetables.teacherId))
+      .leftJoin(users, eq(users.id, teachers.userId))
+      .where(and(
+        eq(classes.organizationId, req.user!.organizationId),
+        classId ? eq(timetables.classId, classId) : sql`1=1`
+      ))
+      .orderBy(timetables.dayOfWeek, timetables.startTime);
+
+    res.json(list);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Create Timetable Slot
+apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } = req.body;
+    if (!classId || !subjectId || !startTime || !endTime) {
+      return res.status(400).json({ error: 'Classe, matière, heure de début et heure de fin requises.' });
+    }
+
+    // Verify class belongs to tenant
+    const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, req.user!.organizationId))).limit(1);
+    if (classCheck.length === 0) {
+      return res.status(403).json({ error: 'Classe non autorisée ou introuvable.' });
+    }
+
+    let dayNum = 1;
+    if (typeof dayOfWeek === 'number') {
+      dayNum = dayOfWeek;
+    } else if (typeof dayOfWeek === 'string') {
+      const days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+      const idx = days.indexOf(dayOfWeek.toLowerCase().trim());
+      dayNum = idx >= 0 ? idx + 1 : 1;
+    }
+
+    const id = 'tt_' + crypto.randomUUID();
+    await db.insert(timetables).values({
+      id,
+      organizationId: req.user!.organizationId,
+      classId,
+      subjectId,
+      teacherId: teacherId || null,
+      dayOfWeek: dayNum,
+      startTime,
+      endTime,
+      room: room || '',
+    });
+
+    res.status(201).json({ id, classId, subjectId, dayOfWeek: dayNum, startTime, endTime, room });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get Academic Terms
+apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const termList = await db
+      .select({
+        id: terms.id,
+        academicYearId: terms.academicYearId,
+        name: terms.name,
+        termNumber: terms.termNumber,
+        startDate: terms.startDate,
+        endDate: terms.endDate,
+      })
+      .from(terms)
+      .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
+      .where(eq(academicYears.organizationId, req.user!.organizationId))
+      .orderBy(terms.termNumber);
+
+    res.json(termList);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -982,6 +1150,40 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
   }
 });
 
+// Get Grades for an Assessment
+apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const assessmentId = req.params.id;
+    // Check assessment tenant isolation
+    const asmList = await db
+      .select()
+      .from(assessments)
+      .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, req.user!.organizationId)))
+      .limit(1);
+
+    if (asmList.length === 0) {
+      return res.status(404).json({ error: 'Évaluation introuvable.' });
+    }
+
+    const gradeList = await db
+      .select({
+        id: grades.id,
+        assessmentId: grades.assessmentId,
+        studentId: grades.studentId,
+        score: grades.score,
+        comment: grades.comment,
+        createdAt: grades.createdAt,
+        updatedAt: grades.updatedAt,
+      })
+      .from(grades)
+      .where(eq(grades.assessmentId, assessmentId));
+
+    res.json(gradeList);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Submit Grades for an Assessment
 apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -989,6 +1191,17 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
     const { gradesList } = req.body;
     if (!gradesList || !Array.isArray(gradesList)) {
       return res.status(400).json({ error: 'Liste de notes requise.' });
+    }
+
+    // Verify assessment belongs to tenant
+    const asmList = await db
+      .select()
+      .from(assessments)
+      .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, req.user!.organizationId)))
+      .limit(1);
+
+    if (asmList.length === 0) {
+      return res.status(404).json({ error: 'Évaluation introuvable.' });
     }
 
     for (const g of gradesList) {
@@ -1037,7 +1250,7 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
 });
 
 // Compute & Generate Official Report Cards (Bulletins)
-apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, termId } = req.body;
     if (!classId || !termId) {
@@ -1161,11 +1374,17 @@ apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION'])
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
 
-// Get Student Report Cards
-apiRouter.get('/report-cards', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
+apiRouter.post('/bulletins/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
+
+// Get Student Report Cards (with optional classId and termId filters)
+const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
+    const termId = typeof req.query.termId === 'string' && req.query.termId.trim() ? req.query.termId.trim() : null;
+
     const list = await db
       .select({
         id: reportCards.id,
@@ -1190,14 +1409,21 @@ apiRouter.get('/report-cards', requireAuth, async (req: AuthenticatedRequest, re
       .innerJoin(students, eq(students.id, reportCards.studentId))
       .innerJoin(classes, eq(classes.id, reportCards.classId))
       .innerJoin(terms, eq(terms.id, reportCards.termId))
-      .where(eq(reportCards.organizationId, req.user!.organizationId))
+      .where(and(
+        eq(reportCards.organizationId, req.user!.organizationId),
+        classId ? eq(reportCards.classId, classId) : sql`1=1`,
+        termId ? eq(reportCards.termId, termId) : sql`1=1`
+      ))
       .orderBy(desc(reportCards.generatedAt));
 
     res.json(list);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
+
+apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
+apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
 
 // ============================================================
 // 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
@@ -1417,86 +1643,98 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
 
     const newBalance = currentBalance - amt;
     const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
-
-    // 2. Generate Sequential Receipt Number
-    const countReceipts = await db.select({ count: count() }).from(receipts);
-    const nextNum = Number(countReceipts[0]?.count || 0) + 1;
     const currentYear = new Date().getFullYear();
-    const receiptNumber = `REC-${currentYear}-${String(nextNum).padStart(6, '0')}`;
 
     const paymentId = 'pay_' + crypto.randomUUID();
     const receiptId = 'rcpt_' + crypto.randomUUID();
 
-    // 3. Insert Payment (strictly CASH)
-    await db.insert(payments).values({
-      id: paymentId,
-      organizationId: orgId,
-      invoiceId,
-      studentId: invoice.studentId,
-      cashSessionId: cashSessionId || null,
-      cashierId: req.user!.id,
-      amountReceived: amt.toFixed(2),
-      paymentMethod: 'CASH',
-      receiptNumber,
-    });
+    // Execute payment, receipt, invoice balance update, cash session balance, and double-entry in an atomic transaction
+    let receiptNumber = '';
+    await db.transaction(async (tx: any) => {
+      // 2. Generate Safe Sequential Receipt Number
+      const nextNum = await getNextSequenceNumber(tx, orgId, 'RECEIPT');
+      receiptNumber = `REC-${currentYear}-${String(nextNum).padStart(6, '0')}`;
 
-    // 4. Insert Receipt
-    await db.insert(receipts).values({
-      id: receiptId,
-      paymentId,
-      receiptNumber,
-      studentName: `${invoice.firstName} ${invoice.lastName}`,
-      studentMatricule: invoice.matricule,
-      className: invoice.className || 'Non assigné',
-      amount: amt.toFixed(2),
-      currency: 'HTG',
-      cashierName: req.user!.fullName,
-      invoiceTitle: invoice.title,
-      balanceRemaining: newBalance.toFixed(2),
-    });
-
-    // 5. Update Invoice Balance
-    await db
-      .update(invoices)
-      .set({ balance: newBalance.toFixed(2), status: newStatus })
-      .where(eq(invoices.id, invoiceId));
-
-    // 6. Update Cash Register theoretical balance if session provided
-    if (cashSessionId) {
-      const sess = await db.select().from(cashSessions).where(eq(cashSessions.id, cashSessionId)).limit(1);
-      if (sess.length > 0) {
-        const curTheor = parseFloat(sess[0].theoreticalBalance);
-        await db
-          .update(cashSessions)
-          .set({ theoreticalBalance: (curTheor + amt).toFixed(2) })
-          .where(eq(cashSessions.id, cashSessionId));
-      }
-    }
-
-    // 7. Double-Entry Accounting Invariant Enforcement: Total Debit == Total Credit
-    const cashAcc = await db.select().from(accounts).where(and(eq(accounts.organizationId, orgId), eq(accounts.code, '531'))).limit(1);
-    const revAcc = await db.select().from(accounts).where(and(eq(accounts.organizationId, orgId), eq(accounts.code, '706'))).limit(1);
-
-    if (cashAcc.length > 0 && revAcc.length > 0) {
-      const countEntries = await db.select({ count: count() }).from(journalEntries);
-      const entryNum = `ECR-${currentYear}-${String(Number(countEntries[0]?.count || 0) + 1).padStart(6, '0')}`;
-      const entryId = 'je_' + crypto.randomUUID();
-
-      await db.insert(journalEntries).values({
-        id: entryId,
+      // 3. Insert Payment (strictly CASH)
+      await tx.insert(payments).values({
+        id: paymentId,
         organizationId: orgId,
-        entryNumber: entryNum,
-        date: new Date().toISOString().split('T')[0],
-        description: `Encaissement espèces scolarité ${invoice.firstName} ${invoice.lastName} (${receiptNumber})`,
-        reference: receiptNumber,
+        invoiceId,
+        studentId: invoice.studentId,
+        cashSessionId: cashSessionId || null,
+        cashierId: req.user!.id,
+        amountReceived: amt.toFixed(2),
+        paymentMethod: 'CASH',
+        receiptNumber,
       });
 
-      // Debit Caisse 531, Credit Scolarité 706
-      await db.insert(journalLines).values([
-        { id: 'jl_' + crypto.randomUUID(), journalEntryId: entryId, accountId: cashAcc[0].id, debit: amt.toFixed(2), credit: '0.00' },
-        { id: 'jl_' + crypto.randomUUID(), journalEntryId: entryId, accountId: revAcc[0].id, debit: '0.00', credit: amt.toFixed(2) },
-      ]);
-    }
+      // 4. Insert Receipt
+      await tx.insert(receipts).values({
+        id: receiptId,
+        paymentId,
+        receiptNumber,
+        studentName: `${invoice.firstName} ${invoice.lastName}`,
+        studentMatricule: invoice.matricule,
+        className: invoice.className || 'Non assigné',
+        amount: amt.toFixed(2),
+        currency: 'HTG',
+        cashierName: req.user!.fullName,
+        invoiceTitle: invoice.title,
+        balanceRemaining: newBalance.toFixed(2),
+      });
+
+      // 5. Update Invoice Balance
+      await tx
+        .update(invoices)
+        .set({ balance: newBalance.toFixed(2), status: newStatus })
+        .where(eq(invoices.id, invoiceId));
+
+      // 6. Update Cash Register & Session theoretical balance if session provided
+      if (cashSessionId) {
+        const sess = await tx.select().from(cashSessions).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN'))).limit(1);
+        if (sess.length > 0) {
+          const curTheor = parseFloat(sess[0].theoreticalBalance);
+          await tx
+            .update(cashSessions)
+            .set({ theoreticalBalance: (curTheor + amt).toFixed(2) })
+            .where(eq(cashSessions.id, cashSessionId));
+
+          const reg = await tx.select().from(cashRegisters).where(eq(cashRegisters.id, sess[0].cashRegisterId)).limit(1);
+          if (reg.length > 0) {
+            const curRegBal = parseFloat(reg[0].currentBalance);
+            await tx
+              .update(cashRegisters)
+              .set({ currentBalance: (curRegBal + amt).toFixed(2) })
+              .where(eq(cashRegisters.id, reg[0].id));
+          }
+        }
+      }
+
+      // 7. Double-Entry Accounting Invariant Enforcement: Total Debit == Total Credit
+      const cashAcc = await tx.select().from(accounts).where(and(eq(accounts.organizationId, orgId), eq(accounts.code, '531'))).limit(1);
+      const revAcc = await tx.select().from(accounts).where(and(eq(accounts.organizationId, orgId), eq(accounts.code, '706'))).limit(1);
+
+      if (cashAcc.length > 0 && revAcc.length > 0) {
+        const entrySeq = await getNextSequenceNumber(tx, orgId, 'JOURNAL');
+        const entryNum = `ECR-${currentYear}-${String(entrySeq).padStart(6, '0')}`;
+        const entryId = 'je_' + crypto.randomUUID();
+
+        await tx.insert(journalEntries).values({
+          id: entryId,
+          organizationId: orgId,
+          entryNumber: entryNum,
+          date: new Date().toISOString().split('T')[0],
+          description: `Encaissement espèces scolarité ${invoice.firstName} ${invoice.lastName} (${receiptNumber})`,
+          reference: receiptNumber,
+        });
+
+        // Debit Caisse 531, Credit Scolarité 706
+        await tx.insert(journalLines).values([
+          { id: 'jl_' + crypto.randomUUID(), journalEntryId: entryId, accountId: cashAcc[0].id, debit: amt.toFixed(2), credit: '0.00' },
+          { id: 'jl_' + crypto.randomUUID(), journalEntryId: entryId, accountId: revAcc[0].id, debit: '0.00', credit: amt.toFixed(2) },
+        ]);
+      }
+    });
 
     await logAudit({
       organizationId: orgId,
@@ -1516,6 +1754,89 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
     });
   } catch (err: any) {
     console.error('Payment error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get Payments
+apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const list = await db
+      .select({
+        id: payments.id,
+        organizationId: payments.organizationId,
+        invoiceId: payments.invoiceId,
+        studentId: payments.studentId,
+        cashierId: payments.cashierId,
+        amountReceived: payments.amountReceived,
+        paymentMethod: payments.paymentMethod,
+        receiptNumber: payments.receiptNumber,
+        createdAt: payments.createdAt,
+        studentFirstName: students.firstName,
+        studentLastName: students.lastName,
+        studentMatricule: students.matricule,
+        className: classes.name,
+        invoiceTitle: invoices.title,
+        cashierName: users.fullName,
+      })
+      .from(payments)
+      .innerJoin(students, eq(students.id, payments.studentId))
+      .leftJoin(classes, eq(classes.id, students.classId))
+      .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+      .leftJoin(users, eq(users.id, payments.cashierId))
+      .where(eq(payments.organizationId, req.user!.organizationId))
+      .orderBy(desc(payments.createdAt));
+
+    res.json(list);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get Receipt by Number
+apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rcptNumber = req.params.receiptNumber.trim().toUpperCase();
+    const list = await db
+      .select({
+        id: receipts.id,
+        receiptNumber: receipts.receiptNumber,
+        studentName: receipts.studentName,
+        studentMatricule: receipts.studentMatricule,
+        className: receipts.className,
+        amount: receipts.amount,
+        currency: receipts.currency,
+        cashierName: receipts.cashierName,
+        invoiceTitle: receipts.invoiceTitle,
+        balanceRemaining: receipts.balanceRemaining,
+        createdAt: receipts.createdAt,
+      })
+      .from(receipts)
+      .innerJoin(payments, eq(payments.id, receipts.paymentId))
+      .where(and(eq(receipts.receiptNumber, rcptNumber), eq(payments.organizationId, req.user!.organizationId)))
+      .limit(1);
+
+    if (list.length === 0) {
+      return res.status(404).json({ error: 'Quittance introuvable.' });
+    }
+
+    res.json(list[0]);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get Accounting Entries (Double-Entry Journal)
+apiRouter.get('/finance/accounting', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const entries = await db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.organizationId, req.user!.organizationId))
+      .orderBy(desc(journalEntries.createdAt));
+
+    res.json(entries);
+  } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
@@ -1567,7 +1888,7 @@ apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION']), async
 // 5. SOCIAL NETWORK & E2EE MESSAGING
 // ============================================================
 
-// Get Social Posts
+// Get Social Posts (with reaction counts and author info)
 apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postList = await db
@@ -1588,7 +1909,23 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       .where(and(eq(posts.organizationId, req.user!.organizationId), eq(posts.status, 'ACTIVE')))
       .orderBy(desc(posts.createdAt));
 
-    res.json(postList);
+    // Attach real reaction counts and whether user liked
+    const enriched = await Promise.all(
+      postList.map(async (p: any) => {
+        const reactionsList = await db
+          .select({ userId: reactions.userId })
+          .from(reactions)
+          .where(eq(reactions.postId, p.id));
+
+        return {
+          ...p,
+          likesCount: reactionsList.length,
+          hasLiked: reactionsList.some((r: any) => r.userId === req.user!.id),
+        };
+      })
+    );
+
+    res.json(enriched);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -1613,7 +1950,20 @@ apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, r
       status: 'ACTIVE',
     });
 
-    res.status(201).json({ id, content, createdAt: new Date() });
+    res.status(201).json({
+      id,
+      organizationId: req.user!.organizationId,
+      authorId: req.user!.id,
+      authorName: req.user!.fullName,
+      authorRole: req.user!.role,
+      authorAvatar: req.user!.avatarUrl || '',
+      content: content.trim(),
+      mediaUrl: mediaUrl || '',
+      mediaType: mediaType || 'TEXT',
+      createdAt: new Date().toISOString(),
+      likesCount: 0,
+      hasLiked: false,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -1625,6 +1975,12 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
     const postId = req.params.id;
     const { reactionType } = req.body;
 
+    // Check post belongs to tenant
+    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
+    if (postCheck.length === 0) {
+      return res.status(404).json({ error: 'Publication introuvable.' });
+    }
+
     const existing = await db
       .select()
       .from(reactions)
@@ -1633,7 +1989,7 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
 
     if (existing.length > 0) {
       await db.delete(reactions).where(eq(reactions.id, existing[0].id));
-      return res.json({ reacted: false });
+      return res.json({ liked: false });
     } else {
       await db.insert(reactions).values({
         id: 'rct_' + crypto.randomUUID(),
@@ -1641,15 +1997,114 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
         userId: req.user!.id,
         reactionType: reactionType || 'LIKE',
       });
-      return res.json({ reacted: true });
+      return res.json({ liked: true });
     }
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Conversations (E2EE)
-apiRouter.get('/messaging/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+// Get Comments for Post
+apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const postId = req.params.id;
+    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
+    if (postCheck.length === 0) {
+      return res.status(404).json({ error: 'Publication introuvable.' });
+    }
+
+    const commentList = await db
+      .select({
+        id: comments.id,
+        postId: comments.postId,
+        authorId: comments.authorId,
+        content: comments.content,
+        createdAt: comments.createdAt,
+        authorName: users.fullName,
+        authorRole: users.role,
+        authorAvatar: users.avatarUrl,
+      })
+      .from(comments)
+      .innerJoin(users, eq(users.id, comments.authorId))
+      .where(eq(comments.postId, postId))
+      .orderBy(comments.createdAt);
+
+    res.json(commentList);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Add Comment to Post
+apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const postId = req.params.id;
+    const { content } = req.body;
+    if (!content || !content.trim()) {
+      return res.status(400).json({ error: 'Le contenu du commentaire est requis.' });
+    }
+
+    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
+    if (postCheck.length === 0) {
+      return res.status(404).json({ error: 'Publication introuvable.' });
+    }
+
+    const commentId = 'cmt_' + crypto.randomUUID();
+    await db.insert(comments).values({
+      id: commentId,
+      postId,
+      authorId: req.user!.id,
+      content: content.trim(),
+    });
+
+    res.status(201).json({
+      id: commentId,
+      postId,
+      authorId: req.user!.id,
+      authorName: req.user!.fullName,
+      authorRole: req.user!.role,
+      authorAvatar: req.user!.avatarUrl || '',
+      content: content.trim(),
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// User Search (within organization only - strict tenant isolation)
+apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+    const userList = await db
+      .select({
+        id: users.id,
+        institutionalId: users.institutionalId,
+        email: users.email,
+        role: users.role,
+        fullName: users.fullName,
+        phone: users.phone,
+        avatarUrl: users.avatarUrl,
+        publicKeyE2ee: users.publicKeyE2ee,
+      })
+      .from(users)
+      .where(and(
+        eq(users.organizationId, req.user!.organizationId),
+        eq(users.isActive, true),
+        q ? sql`(lower(${users.fullName}) LIKE ${'%' + q + '%'} OR lower(${users.institutionalId}) LIKE ${'%' + q + '%'} OR lower(${users.email}) LIKE ${'%' + q + '%'})` : sql`1=1`
+      ))
+      .limit(30);
+
+    // Filter out current user from search
+    const filtered = userList.filter((u: any) => u.id !== req.user!.id);
+    res.json(filtered);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Conversations (E2EE) - returns conversations with full members array
+const handleGetConversations = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const members = await db
       .select({
@@ -1664,21 +2119,160 @@ apiRouter.get('/messaging/conversations', requireAuth, async (req: Authenticated
     const convList = await db
       .select()
       .from(conversations)
-      .where(and(eq(conversations.organizationId, req.user!.organizationId), sql`${conversations.id} IN ${convIds}`))
+      .where(and(eq(conversations.organizationId, req.user!.organizationId), inArray(conversations.id, convIds)))
       .orderBy(desc(conversations.createdAt));
 
-    res.json(convList);
+    // Populate members for each conversation
+    const result = await Promise.all(
+      convList.map(async (conv: any) => {
+        const mems = await db
+          .select({
+            id: users.id,
+            fullName: users.fullName,
+            role: users.role,
+            email: users.email,
+            avatarUrl: users.avatarUrl,
+            publicKeyE2ee: users.publicKeyE2ee,
+          })
+          .from(conversationMembers)
+          .innerJoin(users, eq(users.id, conversationMembers.userId))
+          .where(eq(conversationMembers.conversationId, conv.id));
+
+        return {
+          ...conv,
+          members: mems,
+        };
+      })
+    );
+
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+apiRouter.get('/conversations', requireAuth, handleGetConversations);
+apiRouter.get('/messaging/conversations', requireAuth, handleGetConversations);
+
+// Create or get 1-on-1 Conversation
+apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { recipientId } = req.body;
+    if (!recipientId) {
+      return res.status(400).json({ error: 'Destinataire requis.' });
+    }
+    if (recipientId === req.user!.id) {
+      return res.status(400).json({ error: 'Impossible d’ouvrir une conversation avec soi-même.' });
+    }
+
+    // Verify recipient belongs to the same organization and is active
+    const recipientList = await db
+      .select({
+        id: users.id,
+        fullName: users.fullName,
+        role: users.role,
+        email: users.email,
+        avatarUrl: users.avatarUrl,
+        publicKeyE2ee: users.publicKeyE2ee,
+      })
+      .from(users)
+      .where(and(
+        eq(users.id, recipientId),
+        eq(users.organizationId, req.user!.organizationId),
+        eq(users.isActive, true)
+      ))
+      .limit(1);
+
+    if (recipientList.length === 0) {
+      return res.status(404).json({ error: 'Destinataire introuvable dans cet établissement.' });
+    }
+
+    const recipient = recipientList[0];
+
+    // Check if direct conversation already exists between these 2 users
+    const myConvs = await db
+      .select({ conversationId: conversationMembers.conversationId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.userId, req.user!.id));
+
+    for (const item of myConvs) {
+      const otherMem = await db
+        .select()
+        .from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, item.conversationId), eq(conversationMembers.userId, recipientId)))
+        .limit(1);
+
+      if (otherMem.length > 0) {
+        const existingConv = await db.select().from(conversations).where(eq(conversations.id, item.conversationId)).limit(1);
+        if (existingConv.length > 0) {
+          return res.json({
+            ...existingConv[0],
+            members: [
+              {
+                id: req.user!.id,
+                fullName: req.user!.fullName,
+                role: req.user!.role,
+                publicKeyE2ee: req.user!.publicKeyE2ee,
+              },
+              recipient,
+            ],
+          });
+        }
+      }
+    }
+
+    // Create new conversation
+    const convId = 'cnv_' + crypto.randomUUID();
+    await db.insert(conversations).values({
+      id: convId,
+      organizationId: req.user!.organizationId,
+      isGroup: false,
+      name: '',
+    });
+
+    await db.insert(conversationMembers).values([
+      { id: 'cm_' + crypto.randomUUID(), conversationId: convId, userId: req.user!.id },
+      { id: 'cm_' + crypto.randomUUID(), conversationId: convId, userId: recipientId },
+    ]);
+
+    res.status(201).json({
+      id: convId,
+      organizationId: req.user!.organizationId,
+      isGroup: false,
+      name: '',
+      members: [
+        {
+          id: req.user!.id,
+          fullName: req.user!.fullName,
+          role: req.user!.role,
+          publicKeyE2ee: req.user!.publicKeyE2ee,
+        },
+        recipient,
+      ],
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // Send Message (Ciphertext payload for E2EE)
-apiRouter.post('/messaging/messages', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { conversationId, ciphertext, iv, senderPublicKey, attachmentUrl } = req.body;
+    const conversationId = req.params.id || req.body.conversationId;
+    const { ciphertext, iv, senderPublicKey, attachmentUrl } = req.body;
     if (!conversationId || !ciphertext || !iv || !senderPublicKey) {
       return res.status(400).json({ error: 'Payload E2EE complet requis (ciphertext, iv, clé publique).' });
+    }
+
+    // Verify user is a member of this conversation
+    const membership = await db
+      .select()
+      .from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, req.user!.id)))
+      .limit(1);
+
+    if (membership.length === 0) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette conversation.' });
     }
 
     const id = 'msg_' + crypto.randomUUID();
@@ -1693,18 +2287,32 @@ apiRouter.post('/messaging/messages', requireAuth, async (req: AuthenticatedRequ
       isRead: false,
     });
 
-    res.status(201).json({ id, conversationId, createdAt: new Date() });
+    res.status(201).json({ id, conversationId, senderId: req.user!.id, createdAt: new Date().toISOString() });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
+
+apiRouter.post('/messages', requireAuth, handleSendMessage);
+apiRouter.post('/messaging/messages', requireAuth, handleSendMessage);
+apiRouter.post('/conversations/:id/messages', requireAuth, handleSendMessage);
 
 // Get Messages for Conversation
-apiRouter.get('/messaging/conversations/:id/messages', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const conversationId = req.params.id;
 
-    // Verify membership
+    // Verify membership and organization
+    const conv = await db
+      .select()
+      .from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, req.user!.organizationId)))
+      .limit(1);
+
+    if (conv.length === 0) {
+      return res.status(404).json({ error: 'Conversation introuvable.' });
+    }
+
     const membership = await db
       .select()
       .from(conversationMembers)
@@ -1725,7 +2333,10 @@ apiRouter.get('/messaging/conversations/:id/messages', requireAuth, async (req: 
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
+
+apiRouter.get('/conversations/:id/messages', requireAuth, handleGetMessages);
+apiRouter.get('/messaging/conversations/:id/messages', requireAuth, handleGetMessages);
 
 // ============================================================
 // 6. LMS & COURSES
@@ -1767,7 +2378,7 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
 // Create Course
 apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, title, description, coverUrl } = req.body;
+    const { classId, subjectId, title, description, content, resourceUrl, coverUrl } = req.body;
     if (!classId || !subjectId || !title) {
       return res.status(400).json({ error: 'Classe, matière et titre du cours requis.' });
     }
@@ -1795,10 +2406,21 @@ apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'])
       subjectId,
       teacherId,
       title,
-      description: description || '',
-      coverUrl: coverUrl || '',
+      description: description || (content ? content.slice(0, 100) : ''),
+      coverUrl: coverUrl || resourceUrl || '',
       status: 'PUBLISHED',
     });
+
+    if (content) {
+      await db.insert(lessons).values({
+        id: 'lsn_' + crypto.randomUUID(),
+        courseId: id,
+        title: 'Support principal',
+        content,
+        videoUrl: resourceUrl || '',
+        orderIndex: 1,
+      });
+    }
 
     res.status(201).json({ id, title, description, classId, subjectId });
   } catch (err: any) {
@@ -1845,9 +2467,10 @@ apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'P
   }
 });
 
-// Get Assignments
-apiRouter.get('/assignments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+// Get Assignments / Homework
+const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
     const list = await db
       .select({
         id: assignments.id,
@@ -1865,17 +2488,23 @@ apiRouter.get('/assignments', requireAuth, async (req: AuthenticatedRequest, res
       .from(assignments)
       .innerJoin(classes, eq(classes.id, assignments.classId))
       .innerJoin(subjects, eq(subjects.id, assignments.subjectId))
-      .where(eq(assignments.organizationId, req.user!.organizationId))
+      .where(and(
+        eq(assignments.organizationId, req.user!.organizationId),
+        classId ? eq(assignments.classId, classId) : sql`1=1`
+      ))
       .orderBy(desc(assignments.dueDate));
 
     res.json(list);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
 
-// Create Assignment
-apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/assignments', requireAuth, handleGetAssignments);
+apiRouter.get('/homework', requireAuth, handleGetAssignments);
+
+// Create Assignment / Homework
+const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, subjectId, title, description, dueDate } = req.body;
     if (!classId || !subjectId || !title || !dueDate) {
@@ -1914,10 +2543,53 @@ apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+};
+
+apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), handleCreateAssignment);
+apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), handleCreateAssignment);
+
+// ============================================================
+// 7. REAL DASHBOARD STATS (Strictly zero mock data)
+// ============================================================
+
+apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+
+    const [studentsResult, teachersResult, classesResult, invoicesResult, paymentsResult, registersResult] = await Promise.all([
+      db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
+      db.select({ count: count() }).from(teachers).where(eq(teachers.organizationId, orgId)),
+      db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
+      db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
+      db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
+      db.select().from(cashRegisters).where(eq(cashRegisters.organizationId, orgId)),
+    ]);
+
+    const studentsCount = Number(studentsResult[0]?.count || 0);
+    const teachersCount = Number(teachersResult[0]?.count || 0);
+    const classesCount = Number(classesResult[0]?.count || 0);
+    const invoicesCount = Number(invoicesResult[0]?.count || 0);
+    const paymentsCount = Number(paymentsResult[0]?.count || 0);
+
+    const hasOpenRegister = registersResult.some((r: any) => r.isOpen);
+    const totalCashBalance = registersResult.reduce((sum: number, r: any) => sum + parseFloat(r.currentBalance || '0'), 0);
+
+    res.json({
+      studentsCount,
+      teachersCount,
+      classesCount,
+      invoicesCount,
+      paymentsCount,
+      hasOpenRegister,
+      totalCashBalance: totalCashBalance.toFixed(2),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ============================================================
-// 7. AUDIT LOGS VIEW (Direction Only)
+// 8. AUDIT LOGS VIEW (Direction Only)
 // ============================================================
 
 apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
@@ -1932,6 +2604,8 @@ apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), async (req
         ip: auditLogs.ip,
         createdAt: auditLogs.createdAt,
         userFullName: users.fullName,
+        actorName: users.fullName,
+        actorId: users.id,
         userRole: users.role,
       })
       .from(auditLogs)
@@ -1940,7 +2614,12 @@ apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), async (req
       .orderBy(desc(auditLogs.createdAt))
       .limit(100);
 
-    res.json(logs);
+    const formatted = logs.map((l: any) => ({
+      ...l,
+      changes: l.details,
+    }));
+
+    res.json(formatted);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

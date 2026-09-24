@@ -134,11 +134,7 @@ export async function comparePassword(password: string, hash: string): Promise<b
 // Middleware: Require Auth & Multi-tenant Check
 export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
-  let token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : (req.cookies?.sh_session as string);
-
-  if (!token && typeof req.query.token === 'string') {
-    token = req.query.token;
-  }
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : (req.cookies?.sh_session as string);
 
   if (!token) {
     return res.status(401).json({ error: 'Non authentifié. Veuillez vous connecter.' });
