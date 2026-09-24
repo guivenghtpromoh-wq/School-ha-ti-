@@ -1,0 +1,797 @@
+import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric } from 'drizzle-orm/pg-core';
+
+// 1. ORGANIZATIONS (Multi-tenant Root)
+export const organizations = pgTable('organizations', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  code: text('code').notNull().unique(),
+  address: text('address').default(''),
+  phone: text('phone').default(''),
+  email: text('email').default(''),
+  currency: text('currency').default('HTG').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 2. CAMPUSES
+export const campuses = pgTable('campuses', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  address: text('address').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 3. ACADEMIC YEARS
+export const academicYears = pgTable('academic_years', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(), // e.g. "2026-2027"
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  isCurrent: boolean('is_current').default(false).notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+});
+
+// 4. TERMS / PÉRIODES
+export const terms = pgTable('terms', {
+  id: text('id').primaryKey(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  name: text('name').notNull(), // "1er Trimestre", "2ème Trimestre", etc.
+  termNumber: integer('term_number').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+});
+
+// 5. USERS (Authentication & Profile Identity)
+export const users = pgTable('users', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  institutionalId: text('institutional_id').notNull(), // Unique per tenant
+  email: text('email').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role').notNull(), // 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'
+  fullName: text('full_name').notNull(),
+  phone: text('phone').default(''),
+  avatarUrl: text('avatar_url').default(''),
+  bio: text('bio').default(''),
+  publicKeyE2ee: text('public_key_e2ee').default(''), // ECDH public key JWK string for E2EE
+  isActive: boolean('is_active').default(true).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 6. SESSIONS (Server-authoritative session tracking, rotation & revocation)
+export const sessions = pgTable('sessions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  userAgent: text('user_agent').default(''),
+  ipAddress: text('ip_address').default(''),
+  expiresAt: timestamp('expires_at').notNull(),
+  isRevoked: boolean('is_revoked').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 7. PASSWORD RESETS (Secure hashed tokens with expiration and attempt limits)
+export const passwordResets = pgTable('password_resets', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  attempts: integer('attempts').default(0).notNull(),
+  isUsed: boolean('is_used').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 8. ACTIVATION CODES (for secure institutional onboarding)
+export const activationCodes = pgTable('activation_codes', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  code: text('code').notNull().unique(),
+  role: text('role').notNull(), // 'PROFESSEUR' | 'ELEVE' | 'PARENT'
+  targetIdentifier: text('target_identifier').notNull(), // Matricule or national ID
+  targetName: text('target_name').notNull(),
+  isUsed: boolean('is_used').default(false).notNull(),
+  usedByUserId: text('used_by_user_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 9. CLASSES
+export const classes = pgTable('classes', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(), // e.g. "Terminale S1", "9ème AF"
+  level: text('level').notNull(), // e.g. "Fondamental", "Secondaire"
+  section: text('section').default('A'),
+  room: text('room').default(''),
+  capacity: integer('capacity').default(40).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 10. SUBJECTS (Matières)
+export const subjects = pgTable('subjects', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  code: text('code').notNull(),
+  coefficient: integer('coefficient').default(1).notNull(),
+  color: text('color').default('#0B3D2E'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 11. TEACHERS
+export const teachers = pgTable('teachers', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  matricule: text('matricule').notNull(),
+  specialty: text('specialty').default(''),
+  hireDate: text('hire_date').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 12. TEACHER SUBJECTS & CLASSES
+export const teacherAssignments = pgTable('teacher_assignments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 13. STUDENTS
+export const students = pgTable('students', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id),
+  matricule: text('matricule').notNull(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  gender: text('gender').notNull(), // 'M' | 'F'
+  birthDate: text('birth_date').notNull(),
+  classId: text('class_id').references(() => classes.id),
+  status: text('status').default('ENROLLED').notNull(), // 'ENROLLED' | 'SUSPENDED' | 'TRANSFERRED'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 14. GUARDIANS (Parents/Tuteurs)
+export const guardians = pgTable('guardians', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  relationship: text('relationship').default('Parent'), // 'Père' | 'Mère' | 'Tuteur'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 15. STUDENT-GUARDIAN LINK
+export const studentGuardians = pgTable('student_guardians', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  guardianId: text('guardian_id').references(() => guardians.id).notNull(),
+  isPrimary: boolean('is_primary').default(false).notNull(),
+  isFinancial: boolean('is_financial').default(true).notNull(),
+  emergencyContact: boolean('emergency_contact').default(false).notNull(),
+});
+
+// 16. TIMETABLE (Emploi du temps)
+export const timetables = pgTable('timetables', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  dayOfWeek: integer('day_of_week').notNull(), // 1=Lundi, 2=Mardi, ..., 6=Samedi
+  startTime: text('start_time').notNull(), // "08:00"
+  endTime: text('end_time').notNull(),     // "09:30"
+  room: text('room').default(''),
+});
+
+// 17. ATTENDANCE SESSIONS & RECORDS
+export const attendanceSessions = pgTable('attendance_sessions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  date: text('date').notNull(), // "YYYY-MM-DD"
+  status: text('status').default('COMPLETED').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const attendanceRecords = pgTable('attendance_records', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').references(() => attendanceSessions.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  status: text('status').notNull(), // 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'
+  note: text('note').default(''),
+  recordedAt: timestamp('recorded_at').defaultNow().notNull(),
+});
+
+// 18. ASSESSMENTS & GRADES
+export const assessments = pgTable('assessments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  termId: text('term_id').references(() => terms.id).notNull(),
+  title: text('title').notNull(),
+  maxScore: doublePrecision('max_score').default(100).notNull(),
+  weight: doublePrecision('weight').default(1).notNull(),
+  date: text('date').notNull(),
+  status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'PUBLISHED' | 'LOCKED'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const grades = pgTable('grades', {
+  id: text('id').primaryKey(),
+  assessmentId: text('assessment_id').references(() => assessments.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  score: doublePrecision('score').notNull(),
+  comment: text('comment').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const gradeHistory = pgTable('grade_history', {
+  id: text('id').primaryKey(),
+  gradeId: text('grade_id').references(() => grades.id).notNull(),
+  previousScore: doublePrecision('previous_score').notNull(),
+  newScore: doublePrecision('new_score').notNull(),
+  reason: text('reason').notNull(),
+  changedByUserId: text('changed_by_user_id').references(() => users.id).notNull(),
+  changedAt: timestamp('changed_at').defaultNow().notNull(),
+});
+
+// 19. REPORT CARDS (Bulletins)
+export const reportCards = pgTable('report_cards', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  termId: text('term_id').references(() => terms.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  average: doublePrecision('average').notNull(),
+  totalAbsences: integer('total_absences').default(0).notNull(),
+  rank: integer('rank').default(1).notNull(),
+  classSize: integer('class_size').default(1).notNull(),
+  mention: text('mention').default(''),
+  status: text('status').default('GENERATED').notNull(), // 'GENERATED' | 'PUBLISHED'
+  generatedAt: timestamp('generated_at').defaultNow().notNull(),
+});
+
+// 20. ADMISSIONS
+export const admissions = pgTable('admissions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  candidateFirstName: text('candidate_first_name').notNull(),
+  candidateLastName: text('candidate_last_name').notNull(),
+  birthDate: text('birth_date').notNull(),
+  gender: text('gender').notNull(),
+  targetClassId: text('target_class_id').references(() => classes.id),
+  parentName: text('parent_name').notNull(),
+  parentEmail: text('parent_email').notNull(),
+  parentPhone: text('parent_phone').notNull(),
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED' | 'ENROLLED'
+  notes: text('notes').default(''),
+  submittedAt: timestamp('submitted_at').defaultNow().notNull(),
+});
+
+// 21. ASSIGNMENTS (Devoirs)
+export const assignments = pgTable('assignments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  dueDate: text('due_date').notNull(),
+  status: text('status').default('PUBLISHED').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const assignmentSubmissions = pgTable('assignment_submissions', {
+  id: text('id').primaryKey(),
+  assignmentId: text('assignment_id').references(() => assignments.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  content: text('content').default(''),
+  attachmentUrl: text('attachment_url').default(''),
+  score: doublePrecision('score'),
+  feedback: text('feedback').default(''),
+  submittedAt: timestamp('submitted_at').defaultNow().notNull(),
+});
+
+// 22. COURSES & LMS
+export const courses = pgTable('courses', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default(''),
+  coverUrl: text('cover_url').default(''),
+  status: text('status').default('PUBLISHED').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const lessons = pgTable('lessons', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').references(() => courses.id).notNull(),
+  title: text('title').notNull(),
+  content: text('content').default(''),
+  videoUrl: text('video_url').default(''),
+  orderIndex: integer('order_index').default(1).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const quizzes = pgTable('quizzes', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').references(() => courses.id).notNull(),
+  title: text('title').notNull(),
+  timeLimitMinutes: integer('time_limit_minutes').default(30).notNull(),
+  maxScore: doublePrecision('max_score').default(100).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const quizQuestions = pgTable('quiz_questions', {
+  id: text('id').primaryKey(),
+  quizId: text('quiz_id').references(() => quizzes.id).notNull(),
+  question: text('question').notNull(),
+  optionsJson: text('options_json').notNull(), // JSON array of string options
+  correctIndex: integer('correct_index').notNull(), // Stored securely on server
+  points: doublePrecision('points').default(10).notNull(),
+});
+
+export const quizAttempts = pgTable('quiz_attempts', {
+  id: text('id').primaryKey(),
+  quizId: text('quiz_id').references(() => quizzes.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  score: doublePrecision('score').notNull(),
+  completedAt: timestamp('completed_at').defaultNow().notNull(),
+});
+
+// 23. SOCIAL FEED (Publications, Reactions, Follows)
+export const posts = pgTable('posts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  authorId: text('author_id').references(() => users.id).notNull(),
+  content: text('content').notNull(),
+  mediaUrl: text('media_url').default(''),
+  mediaType: text('media_type').default('TEXT').notNull(), // 'TEXT' | 'PHOTO' | 'VIDEO'
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'FLAGGED' | 'REMOVED'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const comments = pgTable('comments', {
+  id: text('id').primaryKey(),
+  postId: text('post_id').references(() => posts.id).notNull(),
+  authorId: text('author_id').references(() => users.id).notNull(),
+  content: text('content').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const reactions = pgTable('reactions', {
+  id: text('id').primaryKey(),
+  postId: text('post_id').references(() => posts.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  reactionType: text('reaction_type').default('LIKE').notNull(), // 'LIKE' | 'LOVE' | 'APPLAUD'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const follows = pgTable('follows', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  followerId: text('follower_id').references(() => users.id).notNull(),
+  followingId: text('following_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const socialReports = pgTable('social_reports', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  reporterId: text('reporter_id').references(() => users.id).notNull(),
+  postId: text('post_id').references(() => posts.id).notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'RESOLVED' | 'DISMISSED'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 24. GROUPS
+export const groups = pgTable('groups', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  description: text('description').default(''),
+  imageUrl: text('image_url').default(''),
+  creatorId: text('creator_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const groupMembers = pgTable('group_members', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  role: text('role').default('MEMBER').notNull(), // 'ADMIN' | 'MEMBER'
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+});
+
+// 25. E2EE MESSAGING
+export const conversations = pgTable('conversations', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  isGroup: boolean('is_group').default(false).notNull(),
+  name: text('name').default(''),
+  groupId: text('group_id').references(() => groups.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const conversationMembers = pgTable('conversation_members', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+});
+
+export const messages = pgTable('messages', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  senderId: text('sender_id').references(() => users.id).notNull(),
+  ciphertext: text('ciphertext').notNull(), // Encrypted payload in base64
+  iv: text('iv').notNull(),                 // 12-byte IV in base64
+  senderPublicKey: text('sender_public_key').notNull(), // Sender ECDH public key JWK
+  attachmentUrl: text('attachment_url').default(''),
+  isRead: boolean('is_read').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 26. CALLS (WebRTC Audio & Video)
+export const calls = pgTable('calls', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  callerId: text('caller_id').references(() => users.id).notNull(),
+  callType: text('call_type').notNull(), // 'AUDIO' | 'VIDEO'
+  status: text('status').default('INITIATED').notNull(), // 'INITIATED' | 'ACCEPTED' | 'REJECTED' | 'ENDED'
+  startedAt: timestamp('started_at').defaultNow().notNull(),
+  endedAt: timestamp('ended_at'),
+});
+
+export const callParticipants = pgTable('call_participants', {
+  id: text('id').primaryKey(),
+  callId: text('call_id').references(() => calls.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  status: text('status').default('INVITED').notNull(), // 'INVITED' | 'CONNECTED' | 'LEFT'
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+});
+
+// 27. FINANCE: CASH PAYMENTS ONLY, NUMERIC(12,2), INVOICES, REGISTERS, DOUBLE-ENTRY ACCOUNTING
+export const invoices = pgTable('invoices', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  title: text('title').notNull(), // e.g. "Frais de scolarité"
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  balance: numeric('balance', { precision: 12, scale: 2 }).notNull(),
+  dueDate: text('due_date').notNull(),
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'PARTIAL' | 'PAID'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const cashRegisters = pgTable('cash_registers', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(), // "Caisse Principale"
+  currentBalance: numeric('current_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  isOpen: boolean('is_open').default(false).notNull(),
+});
+
+export const cashSessions = pgTable('cash_sessions', {
+  id: text('id').primaryKey(),
+  cashRegisterId: text('cash_register_id').references(() => cashRegisters.id).notNull(),
+  cashierId: text('cashier_id').references(() => users.id).notNull(),
+  openingBalance: numeric('opening_balance', { precision: 12, scale: 2 }).notNull(),
+  theoreticalBalance: numeric('theoretical_balance', { precision: 12, scale: 2 }).notNull(),
+  actualBalance: numeric('actual_balance', { precision: 12, scale: 2 }),
+  variance: numeric('variance', { precision: 12, scale: 2 }).default('0.00'),
+  status: text('status').default('OPEN').notNull(), // 'OPEN' | 'CLOSED'
+  openedAt: timestamp('opened_at').defaultNow().notNull(),
+  closedAt: timestamp('closed_at'),
+});
+
+export const payments = pgTable('payments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  cashSessionId: text('cash_session_id').references(() => cashSessions.id),
+  cashierId: text('cashier_id').references(() => users.id).notNull(),
+  amountReceived: numeric('amount_received', { precision: 12, scale: 2 }).notNull(),
+  paymentMethod: text('payment_method').default('CASH').notNull(), // STRICTLY CASH ONLY
+  receiptNumber: text('receipt_number').notNull().unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const receipts = pgTable('receipts', {
+  id: text('id').primaryKey(),
+  paymentId: text('payment_id').references(() => payments.id).notNull(),
+  receiptNumber: text('receipt_number').notNull().unique(),
+  studentName: text('student_name').notNull(),
+  studentMatricule: text('student_matricule').notNull(),
+  className: text('class_name').notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('HTG').notNull(),
+  cashierName: text('cashier_name').notNull(),
+  invoiceTitle: text('invoice_title').notNull(),
+  balanceRemaining: numeric('balance_remaining', { precision: 12, scale: 2 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 28. DOUBLE-ENTRY ACCOUNTING (Comptabilité à double entrée)
+// Invariant: Total Debits == Total Credits
+export const accounts = pgTable('accounts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  code: text('code').notNull(), // e.g. '531' (Caisse), '706' (Produits scolarité), '411' (Créances élèves)
+  name: text('name').notNull(),
+  type: text('type').notNull(), // 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE'
+});
+
+export const journalEntries = pgTable('journal_entries', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  entryNumber: text('entry_number').notNull(),
+  date: text('date').notNull(),
+  description: text('description').notNull(),
+  reference: text('reference').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const journalLines = pgTable('journal_lines', {
+  id: text('id').primaryKey(),
+  journalEntryId: text('journal_entry_id').references(() => journalEntries.id).notNull(),
+  accountId: text('account_id').references(() => accounts.id).notNull(),
+  debit: numeric('debit', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  credit: numeric('credit', { precision: 12, scale: 2 }).default('0.00').notNull(),
+});
+
+// 29. HUMAN RESOURCES & PAYROLL
+export const hrEmployees = pgTable('hr_employees', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  matricule: text('matricule').notNull(),
+  department: text('department').notNull(),
+  position: text('position').notNull(),
+  hireDate: text('hire_date').notNull(),
+  baseSalary: numeric('base_salary', { precision: 12, scale: 2 }).notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const hrContracts = pgTable('hr_contracts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  employeeId: text('employee_id').references(() => hrEmployees.id).notNull(),
+  contractType: text('contract_type').notNull(), // 'CDI' | 'CDD' | 'VACATION'
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date'),
+  terms: text('terms').default(''),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const hrLeaves = pgTable('hr_leaves', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  employeeId: text('employee_id').references(() => hrEmployees.id).notNull(),
+  leaveType: text('leave_type').notNull(), // 'ANNUAL' | 'SICK' | 'MATERNITY' | 'SPECIAL'
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'APPROVED' | 'REJECTED'
+  approvedByUserId: text('approved_by_user_id').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const hrPayroll = pgTable('hr_payroll', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  employeeId: text('employee_id').references(() => hrEmployees.id).notNull(),
+  period: text('period').notNull(), // "YYYY-MM"
+  baseSalary: numeric('base_salary', { precision: 12, scale: 2 }).notNull(),
+  deductions: numeric('deductions', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  allowances: numeric('allowances', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  netSalary: numeric('net_salary', { precision: 12, scale: 2 }).notNull(),
+  status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'APPROVED' | 'PAID'
+  paymentDate: text('payment_date'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 30. LIBRARY (Bibliothèque scolaire)
+export const libraryBooks = pgTable('library_books', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  title: text('title').notNull(),
+  author: text('author').notNull(),
+  isbn: text('isbn').default(''),
+  category: text('category').notNull(),
+  totalCopies: integer('total_copies').default(1).notNull(),
+  availableCopies: integer('available_copies').default(1).notNull(),
+  location: text('location').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const libraryLoans = pgTable('library_loans', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  bookId: text('book_id').references(() => libraryBooks.id).notNull(),
+  borrowerUserId: text('borrower_user_id').references(() => users.id).notNull(),
+  borrowDate: text('borrow_date').notNull(),
+  dueDate: text('due_date').notNull(),
+  returnDate: text('return_date'),
+  status: text('status').default('BORROWED').notNull(), // 'BORROWED' | 'RETURNED' | 'OVERDUE'
+  penaltyAmount: numeric('penalty_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 31. TRANSPORT SCOLAIRE
+export const transportVehicles = pgTable('transport_vehicles', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  plateNumber: text('plate_number').notNull(),
+  model: text('model').notNull(),
+  capacity: integer('capacity').notNull(),
+  driverName: text('driver_name').notNull(),
+  driverPhone: text('driver_phone').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const transportRoutes = pgTable('transport_routes', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  vehicleId: text('vehicle_id').references(() => transportVehicles.id),
+  name: text('name').notNull(), // e.g. "Ligne Pétion-Ville - Centre-Ville"
+  stops: text('stops').notNull(),
+  scheduleTime: text('schedule_time').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const transportAssignments = pgTable('transport_assignments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  routeId: text('route_id').references(() => transportRoutes.id).notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 32. CANTINE SCOLAIRE
+export const canteenMenus = pgTable('canteen_menus', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  weekDate: text('week_date').notNull(), // Start of week "YYYY-MM-DD"
+  dayOfWeek: integer('day_of_week').notNull(), // 1=Lundi .. 5=Vendredi
+  mealDescription: text('meal_description').notNull(),
+  allergens: text('allergens').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const canteenSubscriptions = pgTable('canteen_subscriptions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  planType: text('plan_type').notNull(), // 'DAILY' | 'MONTHLY' | 'ANNUAL'
+  validUntil: text('valid_until').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 33. INVENTAIRE & ACTIFS
+export const inventoryItems = pgTable('inventory_items', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  category: text('category').notNull(),
+  quantity: integer('quantity').default(0).notNull(),
+  unit: text('unit').default('UNITÉ').notNull(),
+  minThreshold: integer('min_threshold').default(5).notNull(),
+  unitValue: numeric('unit_value', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const inventoryTransactions = pgTable('inventory_transactions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  itemId: text('item_id').references(() => inventoryItems.id).notNull(),
+  transactionType: text('transaction_type').notNull(), // 'ENTRY' | 'EXIT' | 'ADJUSTMENT'
+  quantity: integer('quantity').notNull(),
+  reference: text('reference').default(''),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  date: text('date').notNull(),
+  notes: text('notes').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const maintenanceTickets = pgTable('maintenance_tickets', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  asset: text('asset').notNull(),
+  priority: text('priority').default('MEDIUM').notNull(), // 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+  assignedTo: text('assigned_to').default(''),
+  cost: numeric('cost', { precision: 12, scale: 2 }).default('0.00'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 34. SANTÉ ET DISCIPLINE (Strict access control)
+export const healthRecords = pgTable('health_records', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  bloodGroup: text('blood_group').default(''),
+  allergies: text('allergies').default(''),
+  emergencyInstructions: text('emergency_instructions').default(''),
+  medicalNotes: text('medical_notes').default(''),
+  confidential: boolean('confidential').default(true).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const disciplineIncidents = pgTable('discipline_incidents', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  reportedByUserId: text('reported_by_user_id').references(() => users.id).notNull(),
+  incidentDate: text('incident_date').notNull(),
+  description: text('description').notNull(),
+  severity: text('severity').notNull(), // 'MINOR' | 'MODERATE' | 'MAJOR' | 'CRITICAL'
+  sanction: text('sanction').default(''),
+  status: text('status').default('RECORDED').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 35. DOCUMENTS
+export const documents = pgTable('documents', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  title: text('title').notNull(),
+  category: text('category').notNull(), // 'CERTIFICAT' | 'BULLETIN' | 'REGLEMENT' | 'CONTRAT'
+  fileUrl: text('file_url').notNull(),
+  studentId: text('student_id').references(() => students.id),
+  uploadedByUserId: text('uploaded_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 36. NOTIFICATIONS
+export const notifications = pgTable('notifications', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  type: text('type').notNull(), // 'GRADE' | 'ATTENDANCE' | 'MESSAGE' | 'ASSIGNMENT' | 'PAYMENT' | 'ANNOUNCEMENT'
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  link: text('link').default(''),
+  isRead: boolean('is_read').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 37. AUDIT LOGS (Immutable Operations History)
+export const auditLogs = pgTable('audit_logs', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  action: text('action').notNull(), // 'CREATE_PAYMENT', 'SUBMIT_GRADE', 'PUBLISH_GRADE', etc.
+  entity: text('entity').notNull(),
+  entityId: text('entity_id').notNull(),
+  details: text('details').default(''),
+  ip: text('ip').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});

@@ -1,0 +1,364 @@
+import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext.tsx';
+import { useLanguage } from '../../context/LanguageContext.tsx';
+import { Role } from '../../types/index.ts';
+import { GraduationCap, BookOpen, Users, Building2, KeyRound, ShieldCheck, ArrowRight, ArrowLeft } from 'lucide-react';
+
+export const AuthScreen: React.FC = () => {
+  const { login, activate } = useAuth();
+  const { t } = useLanguage();
+
+  // Selected role for main public portal: strictly PROFESSEUR, ELEVE, or PARENT
+  const [selectedRole, setSelectedRole] = useState<Role>('PROFESSEUR');
+  const [isDirectionMode, setIsDirectionMode] = useState<boolean>(false);
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'ACTIVATE'>('LOGIN');
+
+  // Form states
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+
+  // Activation states
+  const [activationCode, setActivationCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await login({
+        identifier: identifier.trim(),
+        password,
+        role: isDirectionMode ? 'DIRECTION' : selectedRole,
+      });
+    } catch (err: any) {
+      setError(err.message || 'Identifiants invalides ou compte inactif.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleActivate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await activate({
+        code: activationCode.trim().toUpperCase(),
+        password: newPassword,
+        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
+      });
+    } catch (err: any) {
+      setError(err.message || 'Échec de l’activation du compte.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-8 selection:bg-[#18A66A]/20 selection:text-[#0B3D2E]">
+      {/* Top Header branding */}
+      <header className="max-w-5xl w-full mx-auto flex items-center justify-between py-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-lg tracking-wider shadow-sm">
+            SH
+          </div>
+          <div>
+            <span className="font-semibold text-lg text-[#0A0A0A] tracking-tight block">SCHOOL HAÏT</span>
+            <span className="text-xs text-[#69736D] tracking-wide block">Tout l’établissement. Un seul système.</span>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <main className="max-w-md w-full mx-auto my-auto bg-white rounded-xl border border-[#E8ECEA] p-6 md:p-8 shadow-sm">
+        {/* Error notification */}
+        {error && (
+          <div className="mb-6 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2.5">
+            <span className="font-bold text-base leading-none">!</span>
+            <span className="text-xs md:text-sm">{error}</span>
+          </div>
+        )}
+
+        {authMode === 'ACTIVATE' ? (
+          /* Activation with Single-use Institutional Code */
+          <div>
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h1 className="text-lg font-bold text-[#0A0A0A]">Activer un compte</h1>
+                <p className="text-xs text-[#69736D] mt-0.5">
+                  Munissez-vous du code d'activation remis par la Direction.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('LOGIN');
+                  setError(null);
+                }}
+                className="p-2 text-[#69736D] hover:text-[#0A0A0A] hover:bg-[#F7F8F7] rounded-lg transition"
+                title="Retour à la connexion"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleActivate} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Code officiel d’activation</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: ACT-ELV-A1B2C3"
+                  value={activationCode}
+                  onChange={(e) => setActivationCode(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm font-mono uppercase text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Nouveau mot de passe sécurisé</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="Minimum 8 caractères"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Adresse email personnelle (facultatif)</label>
+                <input
+                  type="email"
+                  placeholder="utilisateur@domaine.ht"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Numéro de téléphone (facultatif)</label>
+                <input
+                  type="tel"
+                  placeholder="+509 3700-0000"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {loading ? (
+                  <span>Validation en cours...</span>
+                ) : (
+                  <>
+                    <KeyRound className="w-4 h-4" />
+                    <span>Activer et se connecter</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        ) : (
+          /* Standard Login */
+          <div>
+            {isDirectionMode ? (
+              /* Direction portal */
+              <div className="mb-6">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 bg-[#0B3D2E] text-white rounded-md">
+                      <Building2 className="w-4 h-4" />
+                    </span>
+                    <h1 className="text-base font-bold text-[#0A0A0A]">Accès Direction & Administration</h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsDirectionMode(false);
+                      setError(null);
+                    }}
+                    className="text-xs text-[#69736D] hover:text-[#0A0A0A] underline cursor-pointer"
+                  >
+                    Retour aux rôles
+                  </button>
+                </div>
+                <p className="text-xs text-[#69736D] mt-2">
+                  Espace institutionnel réservé aux membres accrédités de la Direction scolaire.
+                </p>
+              </div>
+            ) : (
+              /* Public Roles Selection: strictly 3 public tabs (PROFESSEUR, ELEVE, PARENT) */
+              <div className="mb-6">
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F7F8F7] rounded-lg border border-[#E8ECEA] mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole('PROFESSEUR');
+                      setError(null);
+                    }}
+                    className={`py-2 px-2 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
+                      selectedRole === 'PROFESSEUR'
+                        ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                        : 'text-[#69736D] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    <GraduationCap className="w-4 h-4" />
+                    <span>Professeur</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole('ELEVE');
+                      setError(null);
+                    }}
+                    className={`py-2 px-2 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
+                      selectedRole === 'ELEVE'
+                        ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                        : 'text-[#69736D] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>Élève</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole('PARENT');
+                      setError(null);
+                    }}
+                    className={`py-2 px-2 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
+                      selectedRole === 'PARENT'
+                        ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                        : 'text-[#69736D] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Parent</span>
+                  </button>
+                </div>
+
+                <h1 className="text-base font-bold text-[#0A0A0A]">
+                  Connexion {selectedRole === 'PROFESSEUR' ? 'Enseignant' : selectedRole === 'ELEVE' ? 'Élève' : 'Parent'}
+                </h1>
+                <p className="text-xs text-[#69736D] mt-0.5">
+                  Accédez à votre espace sécurisé SCHOOL HAÏT.
+                </p>
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
+                  {isDirectionMode ? 'Identifiant Direction ou Email' : 'Matricule institutionnel ou Email'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder={
+                    isDirectionMode
+                      ? 'Ex: direction@etablissement.edu.ht ou DIR-001'
+                      : selectedRole === 'PROFESSEUR'
+                      ? 'Ex: prof@etablissement.edu.ht ou PROF-001'
+                      : selectedRole === 'ELEVE'
+                      ? 'Ex: ELV-2026-0001 ou email'
+                      : 'Ex: parent@domaine.ht ou PAR-001'
+                  }
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Mot de passe</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Votre mot de passe"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {loading ? (
+                  <span>Connexion en cours...</span>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Se connecter</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* First time activation link */}
+            {!isDirectionMode && (
+              <div className="mt-5 pt-4 border-t border-[#E8ECEA] text-center">
+                <p className="text-xs text-[#69736D]">
+                  Première connexion à l'établissement ?{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('ACTIVATE');
+                      setError(null);
+                    }}
+                    className="text-[#18A66A] hover:text-[#0B3D2E] font-medium cursor-pointer"
+                  >
+                    Activer mon compte avec mon code officiel
+                  </button>
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* DISTINCT INSTITUTIONAL FOOTER: Direction Access (no public school creation) */}
+      <footer className="max-w-md w-full mx-auto text-center py-4 border-t border-[#E8ECEA] mt-6">
+        {!isDirectionMode && authMode === 'LOGIN' ? (
+          <div className="flex flex-col items-center gap-2 text-xs text-[#69736D]">
+            <button
+              type="button"
+              onClick={() => {
+                setIsDirectionMode(true);
+                setError(null);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs text-[#0B3D2E] hover:text-[#18A66A] font-medium py-1 px-3 rounded-md hover:bg-white transition cursor-pointer"
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Accès établissement / Direction</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          <p className="text-[11px] text-[#69736D]">
+            SCHOOL HAÏT &copy; {new Date().getFullYear()} — Système de Gestion Scolaire Sécurisé.
+          </p>
+        )}
+      </footer>
+    </div>
+  );
+};
