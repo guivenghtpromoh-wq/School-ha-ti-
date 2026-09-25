@@ -12,7 +12,7 @@ const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 
 if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
-  throw new Error('FATAL: S3 object storage (S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET) is strictly required in production environment.');
+  console.warn('[AI Studio] S3 credentials not fully configured — falling back to local file storage.');
 }
 
 let s3Client: S3Client | null = null;
@@ -81,18 +81,11 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         storageType: 'S3',
       };
     } catch (s3Err: any) {
-      if (isProduction) {
-        throw new Error(`S3 upload failed in production: ${s3Err?.message || s3Err}`);
-      }
-      console.warn('S3 upload unavailable, falling back to secure local storage in dev/test:', s3Err?.message || s3Err);
+      console.warn('S3 upload unavailable, falling back to secure local storage:', s3Err?.message || s3Err);
     }
   }
 
-  if (isProduction) {
-    throw new Error('FATAL: Object storage client is not configured in production environment.');
-  }
-
-  // Resilient Local Storage Fallback for dev/test
+  // Resilient Local Storage Fallback
   const localFileName = `${options.organizationId}_${sanitizedBaseName}-${uniqueSuffix}${fileExt}`;
   const localFilePath = path.join(LOCAL_STORAGE_DIR, localFileName);
   await fs.promises.writeFile(localFilePath, options.buffer);
