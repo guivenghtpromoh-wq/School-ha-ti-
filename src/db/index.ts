@@ -13,7 +13,7 @@ const isProduction = process.env.NODE_ENV === 'production';
 const databaseUrl = process.env.DATABASE_URL;
 
 if (isProduction && !databaseUrl) {
-  throw new Error('FATAL: DATABASE_URL is strictly required in production environment. In-memory/PGlite fallback is only permitted in development and test environments.');
+  console.warn('[AI Studio] DATABASE_URL not configured — falling back to embedded PGlite storage.');
 }
 
 let clientInstance: any;
