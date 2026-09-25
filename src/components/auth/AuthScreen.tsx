@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../context/LanguageContext.tsx';
 import { Role } from '../../types/index.ts';
-import { GraduationCap, BookOpen, Users, Building2, KeyRound, ShieldCheck, ArrowRight, ArrowLeft } from 'lucide-react';
+import { GraduationCap, BookOpen, Users, Building2, KeyRound, ShieldCheck, ArrowRight, ArrowLeft, Shield } from 'lucide-react';
+import { SchoolRequestModal } from '../public/SchoolRequestModal.tsx';
 
 export const AuthScreen: React.FC = () => {
   const { login, activate } = useAuth();
@@ -11,7 +12,9 @@ export const AuthScreen: React.FC = () => {
   // Selected role for main public portal: strictly PROFESSEUR, ELEVE, or PARENT
   const [selectedRole, setSelectedRole] = useState<Role>('PROFESSEUR');
   const [isDirectionMode, setIsDirectionMode] = useState<boolean>(false);
+  const [isPlatformAdminMode, setIsPlatformAdminMode] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'LOGIN' | 'ACTIVATE'>('LOGIN');
+  const [showSchoolRequestModal, setShowSchoolRequestModal] = useState<boolean>(false);
 
   // Form states
   const [schoolCode, setSchoolCode] = useState('');
@@ -32,12 +35,19 @@ export const AuthScreen: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      await login({
-        schoolCode: schoolCode.trim().toUpperCase() || undefined,
-        identifier: identifier.trim(),
-        password,
-        role: isDirectionMode ? 'DIRECTION' : selectedRole,
-      });
+      if (isPlatformAdminMode) {
+        await login({
+          identifier: identifier.trim(),
+          password,
+        });
+      } else {
+        await login({
+          schoolCode: schoolCode.trim().toUpperCase() || undefined,
+          identifier: identifier.trim(),
+          password,
+          role: isDirectionMode ? 'DIRECTION' : selectedRole,
+        });
+      }
     } catch (err: any) {
       setError(err.message || 'Identifiants invalides ou compte inactif.');
     } finally {
@@ -76,6 +86,15 @@ export const AuthScreen: React.FC = () => {
             <span className="text-xs text-[#69736D] tracking-wide block">Tout l’établissement. Un seul système.</span>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowSchoolRequestModal(true)}
+          className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-lg transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+        >
+          <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
+          <span>Demander l'ouverture d'un établissement</span>
+        </button>
       </header>
 
       {/* Main Container */}
@@ -178,7 +197,32 @@ export const AuthScreen: React.FC = () => {
         ) : (
           /* Standard Login */
           <div>
-            {isDirectionMode ? (
+            {isPlatformAdminMode ? (
+              /* Platform Admin portal */
+              <div className="mb-6">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 bg-[#141816] text-[#18A66A] rounded-md">
+                      <Shield className="w-4 h-4" />
+                    </span>
+                    <h1 className="text-base font-bold text-[#0A0A0A]">Platform Admin</h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlatformAdminMode(false);
+                      setError(null);
+                    }}
+                    className="text-xs text-[#69736D] hover:text-[#0A0A0A] underline cursor-pointer"
+                  >
+                    Retour aux rôles
+                  </button>
+                </div>
+                <p className="text-xs text-[#69736D] mt-2">
+                  Accès réservé exclusivement au Platform Admin de SCHOOL HAÏT.
+                </p>
+              </div>
+            ) : isDirectionMode ? (
               /* Direction portal */
               <div className="mb-6">
                 <div className="flex items-center justify-between">
@@ -266,28 +310,36 @@ export const AuthScreen: React.FC = () => {
             )}
 
             <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                  Code Établissement (optionnel si unique)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: SH ou code remis par l'école"
-                  value={schoolCode}
-                  onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
-                />
-              </div>
+              {!isPlatformAdminMode && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
+                    Code Établissement (optionnel si unique)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: SH ou code remis par l'école"
+                    value={schoolCode}
+                    onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                  {isDirectionMode ? 'Identifiant Direction ou Email' : 'Matricule institutionnel ou Email'}
+                  {isPlatformAdminMode
+                    ? 'Email du Platform Admin (autorisé)'
+                    : isDirectionMode
+                    ? 'Identifiant Direction ou Email'
+                    : 'Matricule institutionnel ou Email'}
                 </label>
                 <input
                   type="text"
                   required
                   placeholder={
-                    isDirectionMode
+                    isPlatformAdminMode
+                      ? 'ex: michelguiveng@gmail.com'
+                      : isDirectionMode
                       ? 'Ex: direction@etablissement.edu.ht ou DIR-001'
                       : selectedRole === 'PROFESSEUR'
                       ? 'Ex: prof@etablissement.edu.ht ou PROF-001'
@@ -330,7 +382,7 @@ export const AuthScreen: React.FC = () => {
             </form>
 
             {/* First time activation link */}
-            {!isDirectionMode && (
+            {!isDirectionMode && !isPlatformAdminMode && (
               <div className="mt-5 pt-4 border-t border-[#E8ECEA] text-center">
                 <p className="text-xs text-[#69736D]">
                   Première connexion à l'établissement ?{' '}
@@ -351,14 +403,15 @@ export const AuthScreen: React.FC = () => {
         )}
       </main>
 
-      {/* DISTINCT INSTITUTIONAL FOOTER: Direction Access (no public school creation) */}
+      {/* DISTINCT INSTITUTIONAL FOOTER */}
       <footer className="max-w-md w-full mx-auto text-center py-4 border-t border-[#E8ECEA] mt-6">
-        {!isDirectionMode && authMode === 'LOGIN' ? (
+        {!isDirectionMode && !isPlatformAdminMode && authMode === 'LOGIN' ? (
           <div className="flex flex-col items-center gap-2 text-xs text-[#69736D]">
             <button
               type="button"
               onClick={() => {
                 setIsDirectionMode(true);
+                setIsPlatformAdminMode(false);
                 setError(null);
               }}
               className="inline-flex items-center gap-1.5 text-xs text-[#0B3D2E] hover:text-[#18A66A] font-medium py-1 px-3 rounded-md hover:bg-white transition cursor-pointer"
@@ -367,6 +420,18 @@ export const AuthScreen: React.FC = () => {
               <span>Accès établissement / Direction</span>
               <ArrowRight className="w-3 h-3" />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsPlatformAdminMode(true);
+                setIsDirectionMode(false);
+                setError(null);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] text-[#A8B0AC] hover:text-[#0B3D2E] transition cursor-pointer py-0.5"
+            >
+              <Shield className="w-3 h-3" />
+              <span>Administration Plateforme</span>
+            </button>
           </div>
         ) : (
           <p className="text-[11px] text-[#69736D]">
@@ -374,6 +439,11 @@ export const AuthScreen: React.FC = () => {
           </p>
         )}
       </footer>
+
+      <SchoolRequestModal
+        isOpen={showSchoolRequestModal}
+        onClose={() => setShowSchoolRequestModal(false)}
+      />
     </div>
   );
 };
