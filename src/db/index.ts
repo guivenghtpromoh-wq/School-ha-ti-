@@ -863,6 +863,7 @@ export async function initDatabase() {
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_masked TEXT;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS is_revoked BOOLEAN DEFAULT FALSE NOT NULL;
+    ALTER TABLE activation_codes DROP COLUMN IF EXISTS code;
 
     -- INDEXES FOR MULTI-TENANT ISOLATION & QUERY PERFORMANCE
     CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);

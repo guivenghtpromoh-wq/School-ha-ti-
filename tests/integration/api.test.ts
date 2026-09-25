@@ -32,10 +32,24 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(res.body.error).toContain('Accès refusé');
   });
 
-  it('should reject invalid credentials on public login', async () => {
+  it('should require schoolCode when multiple establishments exist on login', async () => {
     const res = await request(app)
       .post('/api/auth/login')
       .send({
+        identifier: 'nonexistent@test.ht',
+        password: 'RandomPassword123!',
+      });
+
+    // When multiple organizations exist in DB, schoolCode is required
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Veuillez renseigner le code de votre établissement.');
+  });
+
+  it('should reject invalid credentials with non-existent account for given schoolCode', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({
+        schoolCode: 'LCT',
         identifier: 'nonexistent@test.ht',
         password: 'RandomPassword123!',
       });

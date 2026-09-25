@@ -8,6 +8,8 @@ import {
   assessments,
   conversationMembers,
   invoices,
+  classes,
+  subjects,
 } from '../db/schema.ts';
 import { eq, and } from 'drizzle-orm';
 import { User } from '../types/index.ts';
@@ -47,14 +49,12 @@ export async function getStudentForUser(userId: string, orgId: string) {
 
 /**
  * Verify whether the current user has access to a specific student's record
- * - DIRECTION: full access within tenant
+ * - DIRECTION: full access within own tenant only
  * - PROFESSEUR: only if student belongs to one of their assigned classes
  * - ELEVE: only their own record
  * - PARENT: only their linked children in studentGuardians
  */
 export async function requireStudentAccess(user: User, studentId: string): Promise<boolean> {
-  if (user.role === 'DIRECTION') return true;
-
   const stdList = await db
     .select()
     .from(students)
@@ -63,6 +63,8 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
 
   const student = stdList[0];
   if (!student) return false;
+
+  if (user.role === 'DIRECTION') return true;
 
   if (user.role === 'ELEVE') {
     return student.userId === user.id;
@@ -84,7 +86,10 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
  * Verify that a parent is actively linked to a child in studentGuardians
  */
 export async function requireParentChildAccess(user: User, studentId: string): Promise<boolean> {
-  if (user.role === 'DIRECTION') return true;
+  if (user.role === 'DIRECTION') {
+    const std = await db.select().from(students).where(and(eq(students.id, studentId), eq(students.organizationId, user.organizationId))).limit(1);
+    return std.length > 0;
+  }
   if (user.role !== 'PARENT') return false;
 
   const guardian = await getGuardianForUser(user.id, user.organizationId);
@@ -107,7 +112,10 @@ export async function requireParentChildAccess(user: User, studentId: string): P
  * Verify that a teacher is officially assigned to teach a class
  */
 export async function requireTeacherClassAccess(user: User, classId: string): Promise<boolean> {
-  if (user.role === 'DIRECTION') return true;
+  if (user.role === 'DIRECTION') {
+    const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, user.organizationId))).limit(1);
+    return cls.length > 0;
+  }
   if (user.role !== 'PROFESSEUR') return false;
 
   const teacher = await getTeacherForUser(user.id, user.organizationId);
@@ -130,7 +138,11 @@ export async function requireTeacherClassAccess(user: User, classId: string): Pr
  * Verify that a teacher is assigned to teach a specific subject in a specific class
  */
 export async function requireTeacherSubjectAccess(user: User, classId: string, subjectId: string): Promise<boolean> {
-  if (user.role === 'DIRECTION') return true;
+  if (user.role === 'DIRECTION') {
+    const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, user.organizationId))).limit(1);
+    const sbj = await db.select().from(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, user.organizationId))).limit(1);
+    return cls.length > 0 && sbj.length > 0;
+  }
   if (user.role !== 'PROFESSEUR') return false;
 
   const teacher = await getTeacherForUser(user.id, user.organizationId);
