@@ -83,6 +83,7 @@ import {
   revokeAllUserSessions,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
+import { uploadFile, getLocalFilePath } from './storage.ts';
 
 // Safe transactional sequence increment helper (prevents count(*) + 1 concurrency race conditions)
 async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE'): Promise<number> {
@@ -132,7 +133,7 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
 apiRouter.post('/admin/institutional-init', async (req, res: Response) => {
   try {
     const authHeader = req.headers['x-institutional-key'] as string;
-    const expectedKey = process.env.INSTITUTIONAL_SETUP_KEY || (process.env.NODE_ENV !== 'production' ? 'SCHOOL_HAIT_INSTITUTIONAL_INIT_KEY_2026' : null);
+    const expectedKey = process.env.INSTITUTIONAL_SECRET || process.env.INSTITUTIONAL_SETUP_KEY || (process.env.NODE_ENV !== 'production' ? 'SCHOOL_HAIT_INSTITUTIONAL_INIT_KEY_2026' : null);
 
     if (!expectedKey || authHeader !== expectedKey) {
       return res.status(403).json({ error: 'Accès refusé. Clé d’autorisation institutionnelle invalide ou non configurée.' });
@@ -2623,4 +2624,165 @@ apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), async (req
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// ============================================================
+// 8. WEBRTC ICE / TURN SERVERS (Metered.live Integration)
+// ============================================================
+
+let cachedIceServers: any[] = [];
+let iceServersExpiresAt = 0;
+
+apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const now = Date.now();
+    if (cachedIceServers.length > 0 && now < iceServersExpiresAt) {
+      return res.json({ iceServers: cachedIceServers });
+    }
+
+    const turnServerUri = process.env.TURN_SERVER_URI;
+    const turnCredential = process.env.TURN_CREDENTIAL || process.env.TURN_USERNAME;
+
+    if (turnServerUri) {
+      try {
+        const fetchUrl = turnCredential
+          ? `${turnServerUri}?apiKey=${encodeURIComponent(turnCredential)}`
+          : turnServerUri;
+        const response = await fetch(fetchUrl);
+        if (response.ok) {
+          const servers = await response.json();
+          if (Array.isArray(servers) && servers.length > 0) {
+            cachedIceServers = servers;
+            iceServersExpiresAt = now + 10 * 60 * 1000; // Cache 10 minutes
+            return res.json({ iceServers: cachedIceServers });
+          }
+        }
+      } catch (turnErr) {
+        console.warn('Failed to fetch dynamic TURN credentials from Metered.live:', turnErr);
+      }
+    }
+
+    // Static fallback ICE servers with credentials
+    const staticIceServers = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      ...(process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL
+        ? [
+            {
+              urls: 'turn:global.relay.metered.ca:80',
+              username: process.env.TURN_USERNAME,
+              credential: process.env.TURN_CREDENTIAL,
+            },
+            {
+              urls: 'turn:global.relay.metered.ca:443',
+              username: process.env.TURN_USERNAME,
+              credential: process.env.TURN_CREDENTIAL,
+            },
+            {
+              urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+              username: process.env.TURN_USERNAME,
+              credential: process.env.TURN_CREDENTIAL,
+            },
+          ]
+        : []),
+    ];
+
+    res.json({ iceServers: staticIceServers });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// 9. DOCUMENTS & ATTACHMENTS (S3 / Supabase Storage Integration)
+// ============================================================
+
+apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const studentId = req.query.studentId as string | undefined;
+
+    let query = db
+      .select({
+        id: documents.id,
+        title: documents.title,
+        category: documents.category,
+        fileUrl: documents.fileUrl,
+        studentId: documents.studentId,
+        createdAt: documents.createdAt,
+        uploaderName: users.fullName,
+        uploaderRole: users.role,
+      })
+      .from(documents)
+      .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+      .where(
+        studentId
+          ? and(eq(documents.organizationId, orgId), eq(documents.studentId, studentId))
+          : eq(documents.organizationId, orgId)
+      )
+      .orderBy(desc(documents.createdAt));
+
+    const docList = await query;
+    res.json(docList);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { title, category, fileData, fileName, mimeType, studentId } = req.body;
+    if (!title || !category || !fileData || !fileName) {
+      return res.status(400).json({ error: 'Titre, catégorie, fichier et nom de fichier requis.' });
+    }
+
+    const orgId = req.user!.organizationId;
+    const fileBuffer = Buffer.from(fileData, 'base64');
+    const uploadResult = await uploadFile({
+      fileName,
+      buffer: fileBuffer,
+      contentType: mimeType || 'application/octet-stream',
+      organizationId: orgId,
+      category,
+    });
+
+    const docId = 'doc_' + crypto.randomUUID();
+    await db.insert(documents).values({
+      id: docId,
+      organizationId: orgId,
+      title,
+      category,
+      fileUrl: uploadResult.fileUrl,
+      studentId: studentId || null,
+      uploadedByUserId: req.user!.id,
+    });
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'UPLOAD_DOCUMENT',
+      entity: 'DOCUMENT',
+      entityId: docId,
+      details: `Document ${title} (${category}) téléversé via ${uploadResult.storageType}`,
+    });
+
+    res.status(201).json({
+      id: docId,
+      title,
+      category,
+      fileUrl: uploadResult.fileUrl,
+      storageType: uploadResult.storageType,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// File download / view route for local storage
+apiRouter.get('/files/:filename', (req, res) => {
+  const filePath = getLocalFilePath(req.params.filename);
+  if (!filePath) {
+    return res.status(404).json({ error: 'Fichier non trouvé.' });
+  }
+  res.sendFile(filePath);
 });

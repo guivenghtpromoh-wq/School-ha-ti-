@@ -1,3 +1,6 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
@@ -7,20 +10,16 @@ import fs from 'fs';
 import path from 'path';
 
 const isProduction = process.env.NODE_ENV === 'production';
-const isTest = process.env.NODE_ENV === 'test' || process.env.VITEST;
 const databaseUrl = process.env.DATABASE_URL;
 
 let clientInstance: any;
 let dbInstance: any;
 
-if (isTest) {
-  const pglite = new PGlite();
-  clientInstance = pglite;
-  dbInstance = drizzlePglite(pglite, { schema });
-} else if (databaseUrl) {
+if (databaseUrl) {
+  const requiresSsl = isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech');
   const pool = new pg.Pool({
     connectionString: databaseUrl,
-    ssl: isProduction ? { rejectUnauthorized: false } : undefined,
+    ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
   });
   clientInstance = {
     query: (sql: string, params?: any[]) => pool.query(sql, params),
@@ -827,14 +826,6 @@ export async function initDatabase() {
       details TEXT DEFAULT '',
       ip TEXT DEFAULT '',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS document_sequences (
-      id TEXT PRIMARY KEY,
-      organization_id TEXT NOT NULL,
-      sequence_type TEXT NOT NULL,
-      current_value INTEGER DEFAULT 0 NOT NULL,
-      CONSTRAINT uq_org_seq UNIQUE (organization_id, sequence_type)
     );
 
     -- INDEXES FOR MULTI-TENANT ISOLATION & QUERY PERFORMANCE

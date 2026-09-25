@@ -43,4 +43,14 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(res.status).toBe(401);
     expect(res.body.error).toBe('Identifiants invalides.');
   });
+
+  it('should reject unauthenticated access to WebRTC ICE servers endpoint', async () => {
+    const res = await request(app).get('/api/webrtc/ice-servers');
+    expect(res.status).toBe(401);
+  });
+
+  it('should reject unauthenticated access to documents endpoint', async () => {
+    const res = await request(app).get('/api/documents');
+    expect(res.status).toBe(401);
+  });
 });
