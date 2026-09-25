@@ -2,6 +2,7 @@ import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { CallProvider } from './context/CallContext.tsx';
 import { LanguageProvider } from './context/LanguageContext.tsx';
+import { ToastProvider } from './context/ToastContext.tsx';
 import { AuthScreen } from './components/auth/AuthScreen.tsx';
 import { DashboardLayout } from './components/dashboard/DashboardLayout.tsx';
 import { CallModal } from './components/CallModal.tsx';
@@ -38,12 +39,14 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <LanguageProvider>
-      <AuthProvider>
-        <CallProvider>
-          <AppContent />
-        </CallProvider>
-      </AuthProvider>
-    </LanguageProvider>
+    <ToastProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <CallProvider>
+            <AppContent />
+          </CallProvider>
+        </AuthProvider>
+      </LanguageProvider>
+    </ToastProvider>
   );
 }

@@ -3,9 +3,11 @@ import { Invoice, Payment, Student } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
 import { DollarSign, Receipt, PlusCircle, Search, Printer, CheckCircle, X, Eye } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useToast } from '../../context/ToastContext.tsx';
 
 export const CashFinance: React.FC = () => {
   const { organization } = useAuth();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'INVOICES' | 'PAY' | 'PAYMENTS' | 'ACCOUNTING'>('INVOICES');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -77,9 +79,10 @@ export const CashFinance: React.FC = () => {
       setShowNewInvoiceModal(false);
       setInvTitle('');
       setInvAmount('');
+      showToast('Facture créée avec succès.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la création de la facture.');
+      showToast(err.message || 'Erreur lors de la création de la facture.', 'error');
     }
   };
 
@@ -97,9 +100,10 @@ export const CashFinance: React.FC = () => {
         }),
       });
       setPaymentResult(res);
+      showToast('Paiement en espèces enregistré. Quittance générée.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors du paiement.');
+      showToast(err.message || 'Erreur lors du paiement.', 'error');
     } finally {
       setSubmittingPayment(false);
     }
@@ -111,7 +115,7 @@ export const CashFinance: React.FC = () => {
       const data = await apiRequest<any>(`/finance/receipts/${receiptNumber}`);
       setViewingReceipt(data);
     } catch (err: any) {
-      alert(err.message || 'Impossible de charger la quittance.');
+      showToast(err.message || 'Impossible de charger la quittance.', 'error');
     } finally {
       setLoadingReceipt(false);
     }
@@ -622,10 +626,10 @@ export const CashFinance: React.FC = () => {
                 <div className="flex items-start justify-between border-b border-[#E8ECEA] pb-3 mb-3">
                   <div>
                     <h4 className="font-bold text-xs text-[#0A0A0A] uppercase">
-                      {organization?.name || 'COLLÈGE CLASSIQUE DE PORT-AU-PRINCE'}
+                      {organization?.name || 'Non renseigné'}
                     </h4>
                     <p className="text-[10px] text-[#69736D]">
-                      {organization?.address || 'Port-au-Prince, Haïti'} · Tél : {organization?.phone || '+509 2940-1234'}
+                      {organization?.address || 'Non renseigné'} · Tél : {organization?.phone || 'Non renseigné'}
                     </p>
                     <p className="text-[10px] font-bold text-[#0B3D2E] mt-0.5">
                       RÉCÉPISSÉ D'ENCAISSEMENT EN ESPÈCES (CASH)
@@ -691,10 +695,10 @@ export const CashFinance: React.FC = () => {
                 <div className="flex items-start justify-between border-b border-[#E8ECEA] pb-3 mb-3">
                   <div>
                     <h4 className="font-bold text-xs text-[#0A0A0A] uppercase">
-                      {organization?.name || 'COLLÈGE CLASSIQUE DE PORT-AU-PRINCE'}
+                      {organization?.name || 'Non renseigné'}
                     </h4>
                     <p className="text-[10px] text-[#69736D]">
-                      {organization?.address || 'Port-au-Prince, Haïti'} · Tél : {organization?.phone || '+509 2940-1234'}
+                      {organization?.address || 'Non renseigné'} · Tél : {organization?.phone || 'Non renseigné'}
                     </p>
                     <p className="text-[10px] font-bold text-[#18A66A] mt-0.5">
                       QUITTANCE DE PAIEMENT SCOLARITÉ COMPTANT

@@ -3,11 +3,13 @@ import { TimetableSlot, SchoolClass, Subject, Teacher } from '../../types/index.
 import { apiRequest } from '../../api/client.ts';
 import { PlusCircle, Clock, MapPin } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useToast } from '../../context/ToastContext.tsx';
 
 const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 
 export const TimetableManager: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const isDirection = user?.role === 'DIRECTION';
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -82,9 +84,10 @@ export const TimetableManager: React.FC = () => {
       });
       setShowModal(false);
       setRoom('');
+      showToast('Créneau ajouté avec succès.', 'success');
       await fetchSlots();
     } catch (err: any) {
-      alert(err.message || "Erreur d'ajout de créneau.");
+      showToast(err.message || "Erreur d'ajout de créneau.", 'error');
     }
   };
 

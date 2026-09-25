@@ -56,6 +56,9 @@ export const users = pgTable('users', {
   avatarUrl: text('avatar_url').default(''),
   bio: text('bio').default(''),
   publicKeyE2ee: text('public_key_e2ee').default(''), // ECDH public key JWK string for E2EE
+  keyVersion: integer('key_version').default(1).notNull(),
+  keyFingerprint: text('key_fingerprint').default(''),
+  keyUpdatedAt: timestamp('key_updated_at'),
   isActive: boolean('is_active').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -85,16 +88,29 @@ export const passwordResets = pgTable('password_resets', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// 8. ACTIVATION CODES (for secure institutional onboarding)
+// 8. ACTIVATION CODES (for secure institutional onboarding - hash-only, no plaintext code)
 export const activationCodes = pgTable('activation_codes', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
-  code: text('code').notNull().unique(),
+  codeHash: text('code_hash').notNull().unique(),
+  codeMasked: text('code_masked').notNull(),
   role: text('role').notNull(), // 'PROFESSEUR' | 'ELEVE' | 'PARENT'
-  targetIdentifier: text('target_identifier').notNull(), // Matricule or national ID
+  targetIdentifier: text('target_identifier').notNull(), // Matricule or guardian ID
   targetName: text('target_name').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  isRevoked: boolean('is_revoked').default(false).notNull(),
   isUsed: boolean('is_used').default(false).notNull(),
   usedByUserId: text('used_by_user_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 8b. IDEMPOTENCY KEYS (for financial and sensitive transactional idempotency)
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  key: text('key').notNull(),
+  responseBody: text('response_body').notNull(),
+  statusCode: integer('status_code').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 

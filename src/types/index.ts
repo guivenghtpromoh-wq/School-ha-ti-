@@ -11,6 +11,8 @@ export interface User {
   avatarUrl: string;
   bio?: string;
   publicKeyE2ee?: string;
+  keyVersion?: number;
+  keyFingerprint?: string;
   isActive: boolean;
   createdAt: string;
 }

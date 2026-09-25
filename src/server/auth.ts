@@ -50,20 +50,17 @@ export async function createSession(
   const userAgent = req?.headers['user-agent'] || '';
   const ipAddress = (req?.headers['x-forwarded-for'] as string) || req?.socket.remoteAddress || '127.0.0.1';
 
-  try {
-    await db.insert(sessions).values({
-      id: sessionId,
-      organizationId: user.organizationId,
-      userId: user.id,
-      tokenHash,
-      userAgent: typeof userAgent === 'string' ? userAgent.substring(0, 255) : '',
-      ipAddress: typeof ipAddress === 'string' ? ipAddress.substring(0, 45) : '',
-      expiresAt,
-      isRevoked: false,
-    });
-  } catch (err) {
-    console.error('Failed to register session record in database', err);
-  }
+  // Rule 3: Session DB obligatoire. Si la création de session DB échoue, ne JAMAIS retourner de token.
+  await db.insert(sessions).values({
+    id: sessionId,
+    organizationId: user.organizationId,
+    userId: user.id,
+    tokenHash,
+    userAgent: typeof userAgent === 'string' ? userAgent.substring(0, 255) : '',
+    ipAddress: typeof ipAddress === 'string' ? ipAddress.substring(0, 45) : '',
+    expiresAt,
+    isRevoked: false,
+  });
 
   return token;
 }
@@ -131,6 +128,69 @@ export async function comparePassword(password: string, hash: string): Promise<b
   return await bcrypt.compare(password, hash);
 }
 
+// CSRF Double Submit Helpers
+export function generateCsrfToken(): string {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+export function setCsrfCookie(res: Response, token?: string): string {
+  const csrfToken = token || generateCsrfToken();
+  res.cookie('sh_csrf', csrfToken, {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  return csrfToken;
+}
+
+export function csrfProtection(req: Request, res: Response, next: NextFunction) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return next();
+  }
+
+  // Exempt unauthenticated onboarding / auth entry points
+  if (
+    req.path.includes('/admin/institutional-init') ||
+    req.path.includes('/auth/status') ||
+    req.path.includes('/auth/login') ||
+    req.path.includes('/auth/activate')
+  ) {
+    return next();
+  }
+
+  // If request has Bearer authorization header, CSRF double-submit cookie doesn't apply
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+
+  const cookieToken = req.cookies?.sh_csrf;
+  const headerToken = (req.headers['x-csrf-token'] as string) || (req.headers['x-xsrf-token'] as string);
+
+  if (!cookieToken || !headerToken) {
+    // If browser sent Origin or Referer matching Host (e.g. direct form/API from same origin), allow
+    const origin = req.headers.origin || req.headers.referer;
+    const host = req.headers.host;
+    if (origin && host && (origin.includes(host) || origin.includes('localhost') || origin.includes('127.0.0.1'))) {
+      return next();
+    }
+    return res.status(403).json({ error: 'Protection CSRF: Jeton CSRF manquant ou invalide.' });
+  }
+
+  try {
+    const cookieBuf = Buffer.from(cookieToken);
+    const headerBuf = Buffer.from(headerToken);
+    if (cookieBuf.length !== headerBuf.length || !crypto.timingSafeEqual(cookieBuf, headerBuf)) {
+      return res.status(403).json({ error: 'Protection CSRF: Jeton CSRF invalide.' });
+    }
+  } catch {
+    return res.status(403).json({ error: 'Protection CSRF: Échec de validation du jeton.' });
+  }
+
+  next();
+}
+
 // Middleware: Require Auth & Multi-tenant Check
 export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
@@ -149,10 +209,19 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
   req.tokenHash = tokenHash;
 
   try {
-    // Check if session has been revoked in database
-    const dbSession = await db.select().from(sessions).where(eq(sessions.tokenHash, tokenHash)).limit(1);
-    if (dbSession.length > 0 && dbSession[0].isRevoked) {
+    // Rule 3: Session DB obligatoire
+    const dbSessionList = await db.select().from(sessions).where(eq(sessions.tokenHash, tokenHash)).limit(1);
+    const dbSession = dbSessionList[0];
+    if (!dbSession) {
+      return res.status(401).json({ error: 'Session inexistante ou non enregistrée. Reconnexion requise.' });
+    }
+
+    if (dbSession.isRevoked) {
       return res.status(401).json({ error: 'Session révoquée. Veuillez vous reconnecter.' });
+    }
+
+    if (new Date(dbSession.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
     }
 
     const userList = await db.select().from(users).where(eq(users.id, sessionPayload.id)).limit(1);
@@ -162,7 +231,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
     }
 
     // Strict Tenant Isolation verification: token tenant MUST match user tenant
-    if (user.organizationId !== sessionPayload.organizationId) {
+    if (user.organizationId !== sessionPayload.organizationId || dbSession.organizationId !== sessionPayload.organizationId) {
       return res.status(403).json({ error: 'Échec d’isolation multi-tenant. Accès refusé.' });
     }
 

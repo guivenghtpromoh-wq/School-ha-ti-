@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Student, SchoolClass } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
+import { useToast } from '../../context/ToastContext.tsx';
 import { PlusCircle, KeyRound, Search, CheckCircle } from 'lucide-react';
 
 export const StudentsList: React.FC = () => {
+  const { showToast } = useToast();
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,9 +61,10 @@ export const StudentsList: React.FC = () => {
       setCreatedStudentResult(res);
       setFirstName('');
       setLastName('');
+      showToast('Élève créé avec succès. Code d’activation généré.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur de création élève.');
+      showToast(err.message || 'Erreur de création élève.', 'error');
     } finally {
       setSubmitting(false);
     }

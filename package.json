@@ -11,7 +11,7 @@
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "vitest run tests/unit tests/finance tests/security",
+    "test": "vitest run tests/unit tests/finance tests/security tests/integration",
     "test:unit": "vitest run tests/unit",
     "test:finance": "vitest run tests/finance",
     "test:integration": "vitest run tests/integration",

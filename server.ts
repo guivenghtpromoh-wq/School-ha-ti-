@@ -6,9 +6,9 @@ import { fileURLToPath } from 'url';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import { initDatabase, db } from './src/db/index.ts';
+import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
-import { verifySessionToken } from './src/server/auth.ts';
+import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
 import { users } from './src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import dotenv from 'dotenv';
@@ -25,17 +25,68 @@ interface AuthenticatedSocket extends WebSocket {
   isAlive?: boolean;
 }
 
+// In-memory active calls state machine on server
+interface ServerCallSession {
+  callId: string;
+  callerId: string;
+  receiverId: string;
+  organizationId: string;
+  status: 'INITIATED' | 'ACCEPTED' | 'ENDED';
+  callType: 'AUDIO' | 'VIDEO';
+  createdAt: number;
+}
+
+const activeServerCalls = new Map<string, ServerCallSession>();
+
 export async function createExpressApp() {
   const app = express();
 
+  // Real CSP compatible with application while avoiding wide unsafe directives
   app.use(helmet({
-    contentSecurityPolicy: false, // Vite dev server integration
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        connectSrc: ["'self'", 'ws:', 'wss:', 'https:'],
+        mediaSrc: ["'self'", 'blob:', 'data:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'self'"],
+      },
+    },
     crossOriginEmbedderPolicy: false,
   }));
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true }));
+  // Standard JSON limit reduced from 10mb to 200kb for security
+  app.use(express.json({ limit: '200kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '200kb' }));
+
+  // Ensure CSRF cookie is set on every initial request
+  app.use((req, res, next) => {
+    if (!req.cookies?.sh_csrf) {
+      setCsrfCookie(res);
+    }
+    next();
+  });
+
+  // Healthcheck endpoints
+  app.get('/health/live', (_req, res) => {
+    res.json({ status: 'alive' });
+  });
+
+  app.get('/health/ready', async (_req, res) => {
+    try {
+      if (client?.query) {
+        await client.query('SELECT 1');
+      }
+      res.json({ status: 'ready', database: 'connected' });
+    } catch {
+      res.status(503).json({ status: 'unready', error: 'Database unavailable' });
+    }
+  });
 
   // General rate limiter
   const generalLimiter = rateLimit({
@@ -50,7 +101,7 @@ export async function createExpressApp() {
   // Stricter rate limiter for auth endpoints (brute-force defense)
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: 40,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Trop de tentatives de connexion. Compte temporairement protégé (15 min).' },
@@ -67,6 +118,9 @@ export async function createExpressApp() {
     next();
   });
 
+  // CSRF Protection on state-changing requests
+  app.use('/api', csrfProtection);
+
   // Mount API Router
   app.use('/api', apiRouter);
 
@@ -77,7 +131,8 @@ async function startServer() {
   try {
     await initDatabase();
   } catch (err) {
-    console.error('Failed to initialize database schema:', err);
+    console.error('FATAL: Failed to initialize database schema on startup:', err);
+    process.exit(1);
   }
 
   const app = await createExpressApp();
@@ -146,17 +201,80 @@ async function startServer() {
     ws.on('message', (messageRaw: string) => {
       try {
         const data = JSON.parse(messageRaw.toString());
+        const callId = data.callId || (data.targetUserId ? `call_${[currentUserId, data.targetUserId].sort().join('_')}` : null);
 
-        // WebRTC Signaling messages: Ensure sender is verified and receiver belongs to the exact same organization
-        if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'CALL_RINGING'].includes(data.type)) {
+        // Server authoritative call state machine
+        if (data.type === 'CALL_OFFER') {
           if (!data.targetUserId) return;
           const targetWs = clients.get(data.targetUserId);
           // Strict tenant check: sender and receiver must be in the same organization
           if (targetWs && targetWs.organizationId === currentOrgId && targetWs.readyState === WebSocket.OPEN) {
+            const serverCallId = data.callId || 'call_' + crypto.randomUUID();
+            activeServerCalls.set(serverCallId, {
+              callId: serverCallId,
+              callerId: currentUserId,
+              receiverId: data.targetUserId,
+              organizationId: currentOrgId,
+              status: 'INITIATED',
+              callType: data.callType || 'AUDIO',
+              createdAt: Date.now(),
+            });
+
             targetWs.send(JSON.stringify({
               ...data,
-              fromUserId: currentUserId, // Server authoritative sender ID (cannot be spoofed)
+              callId: serverCallId,
+              fromUserId: currentUserId, // Server authoritative caller ID
             }));
+          }
+          return;
+        }
+
+        if (data.type === 'CALL_ANSWER') {
+          if (!data.callId) return;
+          const activeCall = activeServerCalls.get(data.callId);
+          // Must have an active offer and sender must be the invited receiver
+          if (!activeCall || activeCall.receiverId !== currentUserId || activeCall.organizationId !== currentOrgId) {
+            return;
+          }
+          activeCall.status = 'ACCEPTED';
+
+          const callerWs = clients.get(activeCall.callerId);
+          if (callerWs && callerWs.readyState === WebSocket.OPEN) {
+            callerWs.send(JSON.stringify({
+              ...data,
+              fromUserId: currentUserId,
+            }));
+          }
+          return;
+        }
+
+        if (data.type === 'ICE_CANDIDATE') {
+          if (!data.targetUserId) return;
+          const targetWs = clients.get(data.targetUserId);
+          if (targetWs && targetWs.organizationId === currentOrgId && targetWs.readyState === WebSocket.OPEN) {
+            targetWs.send(JSON.stringify({
+              ...data,
+              fromUserId: currentUserId,
+            }));
+          }
+          return;
+        }
+
+        if (data.type === 'CALL_HANGUP') {
+          if (data.callId) {
+            const activeCall = activeServerCalls.get(data.callId);
+            if (activeCall && (activeCall.callerId === currentUserId || activeCall.receiverId === currentUserId)) {
+              activeServerCalls.delete(data.callId);
+              const peerId = activeCall.callerId === currentUserId ? activeCall.receiverId : activeCall.callerId;
+              const peerWs = clients.get(peerId);
+              if (peerWs && peerWs.readyState === WebSocket.OPEN) {
+                peerWs.send(JSON.stringify({
+                  type: 'CALL_HANGUP',
+                  callId: data.callId,
+                  fromUserId: currentUserId,
+                }));
+              }
+            }
           }
           return;
         }
@@ -209,5 +327,6 @@ async function startServer() {
 if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
   startServer().catch((err) => {
     console.error('Fatal server startup error:', err);
+    process.exit(1);
   });
 }

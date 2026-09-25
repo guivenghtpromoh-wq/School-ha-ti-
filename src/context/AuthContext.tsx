@@ -1,13 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Organization } from '../types/index.ts';
-import { apiRequest, getAuthToken, setAuthToken, clearAuthToken } from '../api/client.ts';
+import { apiRequest } from '../api/client.ts';
 import { generateE2EEKeyPair, loadPrivateKey, savePrivateKey } from '../utils/crypto.ts';
 
 interface AuthContextType {
   user: User | null;
   organization: Organization | null;
   isLoading: boolean;
-  login: (credentials: { identifier: string; password: string; role?: string }) => Promise<void>;
+  login: (credentials: { schoolCode?: string; identifier: string; password: string; role?: string }) => Promise<void>;
   activate: (data: { code: string; password: string; email?: string; phone?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -23,7 +23,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Initialize or check E2EE keys
   const ensureE2EEKeys = async (u: User) => {
     try {
-      let privKey = await loadPrivateKey(u.id);
+      const privKey = await loadPrivateKey(u.id);
       if (!privKey) {
         const { publicKeyJwk, privateKey } = await generateE2EEKeyPair();
         await savePrivateKey(u.id, privateKey);
@@ -34,27 +34,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         u.publicKeyE2ee = publicKeyJwk;
       }
     } catch (err) {
-      console.error('Failed to initialize E2EE keys', err);
+      console.warn('E2EE key initialization check:', err);
     }
   };
 
   const refreshUser = async () => {
-    const token = getAuthToken();
-    if (!token) {
-      setUser(null);
-      setOrganization(null);
-      setIsLoading(false);
-      return;
-    }
-
     try {
       const data = await apiRequest<{ user: User; organization: Organization }>('/auth/me');
       setUser(data.user);
       setOrganization(data.organization);
       await ensureE2EEKeys(data.user);
-    } catch (err) {
-      console.warn('Session expired or invalid token', err);
-      clearAuthToken();
+    } catch {
       setUser(null);
       setOrganization(null);
     } finally {
@@ -66,14 +56,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, []);
 
-  const login = async (credentials: { identifier: string; password: string; role?: string }) => {
+  const login = async (credentials: { schoolCode?: string; identifier: string; password: string; role?: string }) => {
     setIsLoading(true);
     try {
-      const data = await apiRequest<{ token: string; user: User; organization: Organization }>('/auth/login', {
+      const data = await apiRequest<{ user: User; organization: Organization }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(credentials),
       });
-      setAuthToken(data.token);
       setUser(data.user);
       setOrganization(data.organization);
       await ensureE2EEKeys(data.user);
@@ -85,11 +74,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activate = async (data: { code: string; password: string; email?: string; phone?: string }) => {
     setIsLoading(true);
     try {
-      const res = await apiRequest<{ token: string; user: User; organization: Organization }>('/auth/activate', {
+      const res = await apiRequest<{ user: User; organization: Organization }>('/auth/activate', {
         method: 'POST',
         body: JSON.stringify(data),
       });
-      setAuthToken(res.token);
       setUser(res.user);
       setOrganization(res.organization);
       await ensureE2EEKeys(res.user);
@@ -102,9 +90,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await apiRequest('/auth/logout', { method: 'POST' });
     } catch (err) {
-      console.warn('Logout API notification error', err);
+      console.warn('Logout notification error', err);
     } finally {
-      clearAuthToken();
       setUser(null);
       setOrganization(null);
     }

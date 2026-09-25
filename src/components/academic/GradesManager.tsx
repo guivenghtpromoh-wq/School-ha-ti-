@@ -3,9 +3,11 @@ import { Assessment, Grade, SchoolClass, Subject, Student } from '../../types/in
 import { apiRequest } from '../../api/client.ts';
 import { PlusCircle, CheckCircle, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useToast } from '../../context/ToastContext.tsx';
 
 export const GradesManager: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -107,8 +109,9 @@ export const GradesManager: React.FC = () => {
       setTitle('');
       await fetchMeta();
       setSelectedAssessment(created);
+      showToast('Évaluation créée avec succès.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la création de l’évaluation.');
+      showToast(err.message || 'Erreur lors de la création de l’évaluation.', 'error');
     }
   };
 
@@ -127,12 +130,12 @@ export const GradesManager: React.FC = () => {
           reason: input.reason || 'Saisie / Mise à jour ordinaire',
         }),
       });
-      alert('Note enregistrée avec traçabilité.');
+      showToast('Note enregistrée avec traçabilité.', 'success');
       // Refresh grades
       const updated = await apiRequest<Grade[]>(`/assessments/${selectedAssessment.id}/grades`);
       setGrades(updated);
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de l’enregistrement de la note.');
+      showToast(err.message || 'Erreur lors de l’enregistrement de la note.', 'error');
     }
   };
 
@@ -144,9 +147,10 @@ export const GradesManager: React.FC = () => {
         body: JSON.stringify({ status }),
       });
       setSelectedAssessment({ ...selectedAssessment, status: status as any });
+      showToast(`Statut mis à jour: ${status}`, 'success');
       await fetchMeta();
     } catch (err: any) {
-      alert(err.message);
+      showToast(err.message, 'error');
     }
   };
 
