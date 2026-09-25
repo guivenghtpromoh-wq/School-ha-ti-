@@ -35,6 +35,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const wsRef = useRef<WebSocket | null>(null);
   const peerConnRef = useRef<RTCPeerConnection | null>(null);
   const activePartnerRef = useRef<{ id: string; name: string } | null>(null);
+  const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
+
+  // Load configured TURN / ICE servers on authenticated mount
+  useEffect(() => {
+    if (!user) return;
+
+    fetch('/api/webrtc/ice-servers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.iceServers && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+          iceServersRef.current = data.iceServers;
+        }
+      })
+      .catch((err) => {
+        console.warn('Using default STUN server, dynamic TURN fetch failed:', err);
+      });
+  }, [user]);
 
   // Initialize WebSocket Signaling
   useEffect(() => {
@@ -81,7 +98,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const createPeerConnection = (partnerId: string) => {
     const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      iceServers: iceServersRef.current.length > 0 ? iceServersRef.current : [{ urls: 'stun:stun.l.google.com:19302' }],
     });
 
     pc.onicecandidate = (event) => {
