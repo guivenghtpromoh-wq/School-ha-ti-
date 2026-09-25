@@ -200,6 +200,7 @@ const institutionalInitLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false, forwardedHeader: false },
   message: { error: 'Trop de requêtes d’initialisation. Veuillez réessayer plus tard.' },
 });
 
