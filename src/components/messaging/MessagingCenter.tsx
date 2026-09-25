@@ -3,8 +3,14 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useCall } from '../../context/CallContext.tsx';
 import { Conversation, E2EEMessage, User } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
-import { encryptMessage, decryptMessage, loadPrivateKey } from '../../utils/crypto.ts';
-import { Phone, Video, Send, ShieldCheck, UserPlus, Lock } from 'lucide-react';
+import {
+  encryptMessage,
+  decryptMessage,
+  loadPrivateKey,
+  detectPeerKeyChange,
+  trustPeerKey,
+} from '../../utils/crypto.ts';
+import { Phone, Video, Send, ShieldCheck, UserPlus, Lock, AlertTriangle } from 'lucide-react';
 import { useToast } from '../../context/ToastContext.tsx';
 
 export const MessagingCenter: React.FC = () => {
@@ -18,6 +24,12 @@ export const MessagingCenter: React.FC = () => {
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [keyWarning, setKeyWarning] = useState<{
+    previousFingerprint?: string;
+    currentFingerprint: string;
+    peerId: string;
+    peerPublicKeyJwk: string;
+  } | null>(null);
 
   // New conversation modal / search
   const [showSearchModal, setShowSearchModal] = useState(false);
@@ -82,6 +94,26 @@ export const MessagingCenter: React.FC = () => {
       }
     };
 
+    const otherMember = activeConv.members.find((m) => m.id !== user.id);
+    if (otherMember && otherMember.publicKeyE2ee) {
+      detectPeerKeyChange(otherMember.id, otherMember.publicKeyE2ee).then((res) => {
+        if (isSubscribed) {
+          if (res.changed) {
+            setKeyWarning({
+              previousFingerprint: res.previousFingerprint,
+              currentFingerprint: res.currentFingerprint,
+              peerId: otherMember.id,
+              peerPublicKeyJwk: otherMember.publicKeyE2ee,
+            });
+          } else {
+            setKeyWarning(null);
+          }
+        }
+      });
+    } else {
+      setKeyWarning(null);
+    }
+
     loadAndDecryptMessages();
     const interval = setInterval(loadAndDecryptMessages, 5000); // Poll for new encrypted messages
 
@@ -91,9 +123,25 @@ export const MessagingCenter: React.FC = () => {
     };
   }, [activeConv, user]);
 
+  const handleTrustKey = async () => {
+    if (!keyWarning) return;
+    try {
+      await trustPeerKey(keyWarning.peerId, keyWarning.peerPublicKeyJwk);
+      setKeyWarning(null);
+      showToast('Nouvelle clé publique de chiffrement vérifiée et approuvée.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Erreur lors de la validation de la clé.', 'error');
+    }
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputMessage.trim() || !activeConv || !user) return;
+
+    if (keyWarning) {
+      showToast("Veuillez approuver ou rejeter la nouvelle clé publique de l'interlocuteur avant d'envoyer un message.", 'error');
+      return;
+    }
 
     const myPrivKey = await loadPrivateKey(user.id);
     const otherMember = activeConv.members.find((m) => m.id !== user.id);
@@ -226,10 +274,17 @@ export const MessagingCenter: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-[#0A0A0A]">{partner.fullName}</h3>
-                  <div className="flex items-center gap-1 text-[10px] text-[#18A66A]">
-                    <ShieldCheck className="w-3 h-3" />
-                    <span>Chiffré de bout en bout (ECDH / AES-256)</span>
-                  </div>
+                  {keyWarning ? (
+                    <div className="flex items-center gap-1 text-[10px] text-amber-700 font-medium">
+                      <AlertTriangle className="w-3 h-3 text-amber-600" />
+                      <span>Clé non vérifiée — Sécurité non garantie</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1 text-[10px] text-[#18A66A]">
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>Chiffré de bout en bout (ECDH / AES-256)</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -251,6 +306,44 @@ export const MessagingCenter: React.FC = () => {
                 </button>
               </div>
             </header>
+
+            {/* MITM Security Warning Banner if peer key changed */}
+            {keyWarning && (
+              <div className="bg-amber-50 border-b border-amber-200 p-3.5 px-4 flex flex-col sm:flex-row items-start justify-between gap-3 text-amber-900 animate-fadeIn">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-xs font-bold text-amber-950">
+                      Avertissement de sécurité E2EE : La clé publique de cet interlocuteur a changé
+                    </h4>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      L'empreinte enregistrée pour cet utilisateur a été modifiée. Cela peut être dû à un renouvellement légitime ou à une tentative d'interception.
+                    </p>
+                    <div className="mt-1.5 font-mono text-[10px] space-y-0.5 bg-amber-100/70 p-2 rounded border border-amber-200">
+                      <div>Ancienne empreinte : <span className="font-bold">{keyWarning.previousFingerprint}</span></div>
+                      <div>Nouvelle empreinte : <span className="font-bold">{keyWarning.currentFingerprint}</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    onClick={handleTrustKey}
+                    className="px-3 py-1.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-semibold rounded-lg shadow-xs transition cursor-pointer"
+                  >
+                    Faire confiance à la nouvelle clé
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveConv(null);
+                      setKeyWarning(null);
+                    }}
+                    className="px-3 py-1.5 bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 text-xs font-medium rounded-lg transition cursor-pointer"
+                  >
+                    Fermer
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Messages body */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F7F8F7]/50">
@@ -291,15 +384,16 @@ export const MessagingCenter: React.FC = () => {
               <form onSubmit={handleSendMessage} className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Écrire un message chiffré..."
+                  placeholder={keyWarning ? "Validez la nouvelle clé de chiffrement pour envoyer un message..." : "Écrire un message chiffré..."}
+                  disabled={Boolean(keyWarning)}
                   value={inputMessage}
                   onChange={(e) => setInputMessage(e.target.value)}
-                  className="flex-1 px-3.5 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
+                  className="flex-1 px-3.5 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A] disabled:bg-gray-100 disabled:cursor-not-allowed"
                 />
                 <button
                   type="submit"
-                  disabled={sending || !inputMessage.trim()}
-                  className="px-4 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                  disabled={sending || !inputMessage.trim() || Boolean(keyWarning)}
+                  className="px-4 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-50 flex items-center gap-1.5 disabled:cursor-not-allowed"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>

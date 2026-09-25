@@ -10,6 +10,7 @@ import {
   invoices,
   classes,
   subjects,
+  documents,
 } from '../db/schema.ts';
 import { eq, and } from 'drizzle-orm';
 import { User } from '../types/index.ts';
@@ -249,4 +250,74 @@ export async function requireConversationMembership(user: User, conversationId: 
     .limit(1);
 
   return member.length > 0;
+}
+
+/**
+ * Get all class IDs assigned to a teacher
+ */
+export async function getTeacherAssignedClassIds(userId: string, orgId: string): Promise<string[]> {
+  const teacher = await getTeacherForUser(userId, orgId);
+  if (!teacher) return [];
+
+  const assignments = await db
+    .select({ classId: teacherAssignments.classId })
+    .from(teacherAssignments)
+    .where(and(
+      eq(teacherAssignments.organizationId, orgId),
+      eq(teacherAssignments.teacherId, teacher.id)
+    ));
+
+  return Array.from(new Set(assignments.map((a: { classId: string }) => a.classId)));
+}
+
+/**
+ * Get all student IDs linked to a guardian
+ */
+export async function getGuardianChildrenIds(userId: string, orgId: string): Promise<string[]> {
+  const guardian = await getGuardianForUser(userId, orgId);
+  if (!guardian) return [];
+
+  const links = await db
+    .select({ studentId: studentGuardians.studentId })
+    .from(studentGuardians)
+    .where(and(
+      eq(studentGuardians.organizationId, orgId),
+      eq(studentGuardians.guardianId, guardian.id)
+    ));
+
+  return Array.from(new Set(links.map((l: { studentId: string }) => l.studentId)));
+}
+
+/**
+ * Verify document access control
+ * - DIRECTION: full access within tenant
+ * - ELEVE: only own documents (or studentId matches their student record)
+ * - PARENT: only documents where studentId matches one of their children
+ * - PROFESSEUR: documents they uploaded, or student belongs to assigned class
+ */
+export async function requireDocumentAccess(user: User, documentId: string): Promise<boolean> {
+  const docList = await db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.id, documentId), eq(documents.organizationId, user.organizationId)))
+    .limit(1);
+
+  const doc = docList[0];
+  if (!doc) return false;
+
+  if (user.role === 'DIRECTION') return true;
+
+  // Uploader can always access their uploaded document
+  if (doc.uploadedByUserId === user.id) return true;
+
+  // If document is linked to a specific student
+  if (doc.studentId) {
+    return await requireStudentAccess(user, doc.studentId);
+  }
+
+  // If general document without studentId:
+  // Teachers can access general documents
+  if (user.role === 'PROFESSEUR') return true;
+
+  return false;
 }

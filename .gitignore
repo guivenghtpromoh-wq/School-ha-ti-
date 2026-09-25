@@ -3,6 +3,8 @@ build/
 dist/
 coverage/
 data/
+data/pglite_db/
+data/uploads/
 .DS_Store
 *.log
 .env*

@@ -70,8 +70,10 @@ import {
   notifications,
   auditLogs,
   documentSequences,
+  idempotencyKeys,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, count, inArray } from 'drizzle-orm';
+import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
+import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
   requireAuth,
@@ -82,10 +84,18 @@ import {
   revokeSession,
   revokeAllUserSessions,
   setCsrfCookie,
+  generateActivationCode,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
-import { uploadFile, getLocalFilePath } from './storage.ts';
 import {
+  uploadFile,
+  getLocalFilePath,
+  getDocumentDownload,
+  validateSchoolDocumentFile,
+  getPresignedUploadUrl,
+} from './storage.ts';
+import {
+  institutionalInitSchema,
   loginSchema,
   activateSchema,
   changePasswordSchema,
@@ -116,9 +126,12 @@ import {
   requireAssessmentAccess,
   requireFinanceAccess,
   requireConversationMembership,
+  requireDocumentAccess,
   getTeacherForUser,
   getGuardianForUser,
   getStudentForUser,
+  getTeacherAssignedClassIds,
+  getGuardianChildrenIds,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
 
@@ -174,21 +187,30 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
   }
 });
 
+const institutionalInitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de requêtes d’initialisation. Veuillez réessayer plus tard.' },
+});
+
 // Secure Institutional Initialization (Restricted to Authorized Admin Key)
 // Replaces public /register-organization. Strictly forbidden to create school from public form.
-apiRouter.post('/admin/institutional-init', async (req, res: Response) => {
+apiRouter.post('/admin/institutional-init', institutionalInitLimiter, async (req, res: Response) => {
   try {
     const authHeader = req.headers['x-institutional-key'] as string;
-    const expectedKey = process.env.INSTITUTIONAL_SECRET || process.env.INSTITUTIONAL_SETUP_KEY || (process.env.NODE_ENV !== 'production' ? 'SCHOOL_HAIT_INSTITUTIONAL_INIT_KEY_2026' : null);
+    const expectedKey =
+      process.env.INSTITUTIONAL_SECRET ||
+      process.env.INSTITUTIONAL_SETUP_KEY ||
+      (process.env.NODE_ENV !== 'production' ? 'dev_institutional_secret_school_haiti_2026' : '');
 
-    if (!expectedKey || authHeader !== expectedKey) {
+    if (!authHeader || authHeader !== expectedKey) {
       return res.status(403).json({ error: 'Accès refusé. Clé d’autorisation institutionnelle invalide ou non configurée.' });
     }
 
-    const { schoolName, schoolCode, address, phone, email, adminFullName, adminEmail, adminPassword } = req.body;
-    if (!schoolName || !schoolCode || !adminEmail || !adminPassword || !adminFullName) {
-      return res.status(400).json({ error: 'Tous les champs institutionnels obligatoires doivent être renseignés.' });
-    }
+    const { schoolName, schoolCode, address, phone, email, adminFullName, adminEmail, adminPassword } =
+      institutionalInitSchema.parse(req.body);
 
     const existingOrg = await db.select().from(organizations).where(eq(organizations.code, schoolCode.toUpperCase())).limit(1);
     if (existingOrg.length > 0) {
@@ -197,69 +219,71 @@ apiRouter.post('/admin/institutional-init', async (req, res: Response) => {
 
     const orgId = 'org_' + crypto.randomUUID();
     const adminUserId = 'usr_' + crypto.randomUUID();
-
-    // 1. Create Organization
-    await db.insert(organizations).values({
-      id: orgId,
-      name: schoolName,
-      code: schoolCode.toUpperCase(),
-      address: address || '',
-      phone: phone || '',
-      email: email || '',
-      currency: 'HTG',
-      status: 'ACTIVE',
-    });
-
-    // 2. Create Academic Year & 3 Terms
     const currentYear = new Date().getFullYear();
     const academicYearId = 'ay_' + crypto.randomUUID();
-    await db.insert(academicYears).values({
-      id: academicYearId,
-      organizationId: orgId,
-      name: `${currentYear}-${currentYear + 1}`,
-      startDate: `${currentYear}-09-01`,
-      endDate: `${currentYear + 1}-06-30`,
-      isCurrent: true,
-      status: 'ACTIVE',
-    });
-
-    await db.insert(terms).values([
-      { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '1er Trimestre', termNumber: 1, startDate: `${currentYear}-09-01`, endDate: `${currentYear}-12-15` },
-      { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '2ème Trimestre', termNumber: 2, startDate: `${currentYear + 1}-01-05`, endDate: `${currentYear + 1}-03-31` },
-      { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '3ème Trimestre', termNumber: 3, startDate: `${currentYear + 1}-04-01`, endDate: `${currentYear + 1}-06-30` },
-    ]);
-
-    // 3. Create Direction Account
-    const pwdHash = await hashPassword(adminPassword);
-    await db.insert(users).values({
-      id: adminUserId,
-      organizationId: orgId,
-      institutionalId: 'DIR-001',
-      email: adminEmail.toLowerCase().trim(),
-      passwordHash: pwdHash,
-      role: 'DIRECTION',
-      fullName: adminFullName,
-      phone: phone || '',
-      isActive: true,
-    });
-
-    // 4. Create Standard Cash Register & Chart of Accounts
     const cashRegisterId = 'cr_' + crypto.randomUUID();
-    await db.insert(cashRegisters).values({
-      id: cashRegisterId,
-      organizationId: orgId,
-      name: 'Caisse Principale',
-      currentBalance: '0.00',
-      isOpen: false,
-    });
+    const pwdHash = await hashPassword(adminPassword);
 
-    await db.insert(accounts).values([
-      { id: 'acc_caisse_' + crypto.randomUUID(), organizationId: orgId, code: '531', name: 'Caisse Principale (Espèces)', type: 'ASSET' },
-      { id: 'acc_scolarite_' + crypto.randomUUID(), organizationId: orgId, code: '706', name: 'Produits de scolarité', type: 'REVENUE' },
-      { id: 'acc_creance_' + crypto.randomUUID(), organizationId: orgId, code: '411', name: 'Créances élèves & familles', type: 'ASSET' },
-      { id: 'acc_fournisseurs_' + crypto.randomUUID(), organizationId: orgId, code: '401', name: 'Fournisseurs', type: 'LIABILITY' },
-      { id: 'acc_charges_' + crypto.randomUUID(), organizationId: orgId, code: '601', name: 'Achats et fournitures', type: 'EXPENSE' },
-    ]);
+    await db.transaction(async (tx: any) => {
+      // 1. Create Organization
+      await tx.insert(organizations).values({
+        id: orgId,
+        name: schoolName,
+        code: schoolCode.toUpperCase(),
+        address: address || '',
+        phone: phone || '',
+        email: email || '',
+        currency: 'HTG',
+        status: 'ACTIVE',
+      });
+
+      // 2. Create Academic Year & 3 Terms
+      await tx.insert(academicYears).values({
+        id: academicYearId,
+        organizationId: orgId,
+        name: `${currentYear}-${currentYear + 1}`,
+        startDate: `${currentYear}-09-01`,
+        endDate: `${currentYear + 1}-06-30`,
+        isCurrent: true,
+        status: 'ACTIVE',
+      });
+
+      await tx.insert(terms).values([
+        { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '1er Trimestre', termNumber: 1, startDate: `${currentYear}-09-01`, endDate: `${currentYear}-12-15` },
+        { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '2ème Trimestre', termNumber: 2, startDate: `${currentYear + 1}-01-05`, endDate: `${currentYear + 1}-03-31` },
+        { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '3ème Trimestre', termNumber: 3, startDate: `${currentYear + 1}-04-01`, endDate: `${currentYear + 1}-06-30` },
+      ]);
+
+      // 3. Create Direction Account
+      await tx.insert(users).values({
+        id: adminUserId,
+        organizationId: orgId,
+        institutionalId: 'DIR-001',
+        email: adminEmail.toLowerCase().trim(),
+        passwordHash: pwdHash,
+        role: 'DIRECTION',
+        fullName: adminFullName,
+        phone: phone || '',
+        isActive: true,
+      });
+
+      // 4. Create Standard Cash Register & Chart of Accounts
+      await tx.insert(cashRegisters).values({
+        id: cashRegisterId,
+        organizationId: orgId,
+        name: 'Caisse Principale',
+        currentBalance: '0.00',
+        isOpen: false,
+      });
+
+      await tx.insert(accounts).values([
+        { id: 'acc_caisse_' + crypto.randomUUID(), organizationId: orgId, code: '531', name: 'Caisse Principale (Espèces)', type: 'ASSET' },
+        { id: 'acc_scolarite_' + crypto.randomUUID(), organizationId: orgId, code: '706', name: 'Produits de scolarité', type: 'REVENUE' },
+        { id: 'acc_creance_' + crypto.randomUUID(), organizationId: orgId, code: '411', name: 'Créances élèves & familles', type: 'ASSET' },
+        { id: 'acc_fournisseurs_' + crypto.randomUUID(), organizationId: orgId, code: '401', name: 'Fournisseurs', type: 'LIABILITY' },
+        { id: 'acc_charges_' + crypto.randomUUID(), organizationId: orgId, code: '601', name: 'Achats et fournitures', type: 'EXPENSE' },
+      ]);
+    });
 
     await logAudit({
       organizationId: orgId,
@@ -278,8 +302,7 @@ apiRouter.post('/admin/institutional-init', async (req, res: Response) => {
       adminEmail: adminEmail.toLowerCase().trim(),
     });
   } catch (err: any) {
-    console.error('Institutional init error:', err);
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, undefined, 'INSTITUTIONAL_INIT');
   }
 });
 
@@ -300,7 +323,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
         .where(eq(organizations.code, schoolCode.trim().toUpperCase()))
         .limit(1);
       if (orgList.length === 0) {
-        return res.status(401).json({ error: 'Établissement introuvable avec ce code institutionnel.' });
+        return res.status(401).json({ error: 'Identifiants invalides.' });
       }
       targetOrg = orgList[0];
       targetOrgId = targetOrg.id;
@@ -456,21 +479,38 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         throw { status: 400, message: 'Ce code d’activation a expiré.' };
       }
 
-      const userId = 'usr_' + crypto.randomUUID();
-      const pwdHash = await hashPassword(password);
-      const userEmail = email && email.trim() ? email.toLowerCase().trim() : `${actCode.target_identifier.toLowerCase()}@activation.schoolhait.local`;
+      const existingUserRows = await tx.execute(
+        sql`SELECT id, organization_id, institutional_id, email, full_name, phone, role FROM users WHERE organization_id = ${actCode.organization_id} AND institutional_id = ${actCode.target_identifier} LIMIT 1`
+      );
+      const existingUser = (existingUserRows.rows || existingUserRows)[0];
 
-      await tx.insert(users).values({
-        id: userId,
-        organizationId: actCode.organization_id,
-        institutionalId: actCode.target_identifier,
-        email: userEmail,
-        passwordHash: pwdHash,
-        role: actCode.role,
-        fullName: actCode.target_name,
-        phone: phone || '',
-        isActive: true,
-      });
+      const userId = existingUser ? existingUser.id : 'usr_' + crypto.randomUUID();
+      const pwdHash = await hashPassword(password);
+      const userEmail = email && email.trim() ? email.toLowerCase().trim() : (existingUser?.email || `${actCode.target_identifier.toLowerCase()}@activation.schoolhait.local`);
+
+      if (existingUser) {
+        await tx
+          .update(users)
+          .set({
+            passwordHash: pwdHash,
+            email: userEmail,
+            phone: phone || existingUser.phone || '',
+            isActive: true,
+          })
+          .where(eq(users.id, userId));
+      } else {
+        await tx.insert(users).values({
+          id: userId,
+          organizationId: actCode.organization_id,
+          institutionalId: actCode.target_identifier,
+          email: userEmail,
+          passwordHash: pwdHash,
+          role: actCode.role,
+          fullName: actCode.target_name,
+          phone: phone || '',
+          isActive: true,
+        });
+      }
 
       // Mark code consumed
       await tx
@@ -723,47 +763,66 @@ apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), async (req:
 // Get Teachers
 apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const teacherList = await db
-      .select({
-        id: teachers.id,
-        organizationId: teachers.organizationId,
-        userId: teachers.userId,
-        matricule: teachers.matricule,
-        specialty: teachers.specialty,
-        hireDate: teachers.hireDate,
-        fullName: users.fullName,
-        email: users.email,
-        phone: users.phone,
-        isActive: users.isActive,
-        activationCode: activationCodes.codeMasked,
-      })
-      .from(teachers)
-      .innerJoin(users, eq(users.id, teachers.userId))
-      .leftJoin(
-        activationCodes,
-        and(
-          eq(activationCodes.organizationId, teachers.organizationId),
-          eq(activationCodes.targetIdentifier, teachers.matricule),
-          eq(activationCodes.isUsed, false)
-        )
-      )
-      .where(eq(teachers.organizationId, req.user!.organizationId))
-      .orderBy(users.fullName);
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
 
-    res.json(teacherList);
+    if (userRole === 'DIRECTION') {
+      const teacherList = await db
+        .select({
+          id: teachers.id,
+          organizationId: teachers.organizationId,
+          userId: teachers.userId,
+          matricule: teachers.matricule,
+          specialty: teachers.specialty,
+          hireDate: teachers.hireDate,
+          fullName: users.fullName,
+          email: users.email,
+          phone: users.phone,
+          isActive: users.isActive,
+          activationCode: activationCodes.codeMasked,
+        })
+        .from(teachers)
+        .innerJoin(users, eq(users.id, teachers.userId))
+        .leftJoin(
+          activationCodes,
+          and(
+            eq(activationCodes.organizationId, teachers.organizationId),
+            eq(activationCodes.targetIdentifier, teachers.matricule),
+            eq(activationCodes.isUsed, false),
+            eq(activationCodes.isRevoked, false)
+          )
+        )
+        .where(eq(teachers.organizationId, orgId))
+        .orderBy(users.fullName);
+
+      return res.json(teacherList);
+    } else {
+      // Non-direction users: only public profile information (strictly no private phone, email, hireDate, matricule, activationCode)
+      const publicList = await db
+        .select({
+          id: teachers.id,
+          organizationId: teachers.organizationId,
+          fullName: users.fullName,
+          specialty: teachers.specialty,
+          avatarUrl: users.avatarUrl,
+        })
+        .from(teachers)
+        .innerJoin(users, eq(users.id, teachers.userId))
+        .where(and(eq(teachers.organizationId, orgId), eq(users.isActive, true)))
+        .orderBy(users.fullName);
+
+      return res.json(publicList);
+    }
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_TEACHERS');
   }
 });
 
 // Create Teacher (Direction only)
 apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { fullName, email, phone, specialty, hireDate } = req.body;
+    const { fullName, email, phone, specialty, hireDate } = teacherCreateSchema.parse(req.body);
     let { matricule } = req.body;
-    if (!fullName || !email) {
-      return res.status(400).json({ error: 'Nom complet et email requis pour créer un enseignant.' });
-    }
 
     const orgId = req.user!.organizationId;
     if (!matricule || !matricule.trim()) {
@@ -771,7 +830,6 @@ apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req:
     }
     const cleanMatricule = matricule.trim().toUpperCase();
 
-    // Check duplicate matricule
     const existing = await db
       .select()
       .from(teachers)
@@ -784,41 +842,47 @@ apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req:
 
     const userId = 'usr_' + crypto.randomUUID();
     const teacherId = 'tch_' + crypto.randomUUID();
-    const actCode = 'ACT-TCH-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-
-    // Generate random initial password hash
-    const initialPwd = crypto.randomBytes(8).toString('hex');
+    const actCode = generateActivationCode('ACT-TCH');
+    const initialPwd = crypto.randomBytes(12).toString('hex');
     const pwdHash = await hashPassword(initialPwd);
 
-    await db.insert(users).values({
-      id: userId,
-      organizationId: orgId,
-      institutionalId: cleanMatricule,
-      email: email.toLowerCase().trim(),
-      passwordHash: pwdHash,
-      role: 'PROFESSEUR',
-      fullName,
-      phone: phone || '',
-      isActive: true,
-    });
+    await db.transaction(async (tx: any) => {
+      // 1. Create User
+      await tx.insert(users).values({
+        id: userId,
+        organizationId: orgId,
+        institutionalId: cleanMatricule,
+        email: email.toLowerCase().trim(),
+        passwordHash: pwdHash,
+        role: 'PROFESSEUR',
+        fullName,
+        phone: phone || '',
+        isActive: true,
+      });
 
-    await db.insert(teachers).values({
-      id: teacherId,
-      organizationId: orgId,
-      userId,
-      matricule: cleanMatricule,
-      specialty: specialty || '',
-      hireDate: hireDate || new Date().toISOString().split('T')[0],
-    });
+      // 2. Create Teacher
+      await tx.insert(teachers).values({
+        id: teacherId,
+        organizationId: orgId,
+        userId,
+        matricule: cleanMatricule,
+        specialty: specialty || '',
+        hireDate: hireDate || new Date().toISOString().split('T')[0],
+      });
 
-    await db.insert(activationCodes).values({
-      id: 'act_' + crypto.randomUUID(),
-      organizationId: orgId,
-      code: actCode,
-      role: 'PROFESSEUR',
-      targetIdentifier: cleanMatricule,
-      targetName: fullName,
-      isUsed: false,
+      // 3. Store Activation Code (hash-only, never plaintext)
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(),
+        organizationId: orgId,
+        codeHash: actCode.codeHash,
+        codeMasked: actCode.codeMasked,
+        role: 'PROFESSEUR',
+        targetIdentifier: cleanMatricule,
+        targetName: fullName,
+        expiresAt: actCode.expiresAt,
+        isRevoked: false,
+        isUsed: false,
+      });
     });
 
     await logAudit({
@@ -836,16 +900,41 @@ apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req:
       fullName,
       email,
       matricule: cleanMatricule,
-      activationCode: actCode,
+      activationCode: actCode.rawCode,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_TEACHER');
   }
 });
 
-// Get Students
+// Get Students (Strict role-based isolation)
 apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    const studentConditions = [eq(students.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (userRole === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (assignedClassIds.length === 0) {
+        return res.json([]);
+      }
+      studentConditions.push(inArray(students.classId, assignedClassIds));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) {
+        return res.json([]);
+      }
+      studentConditions.push(inArray(students.id, childrenIds));
+    } else if (userRole === 'ELEVE') {
+      studentConditions.push(eq(students.userId, req.user!.id));
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
     const studentList = await db
       .select({
         id: students.id,
@@ -859,7 +948,7 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
         classId: students.classId,
         className: classes.name,
         status: students.status,
-        activationCode: activationCodes.codeMasked,
+        activationCode: userRole === 'DIRECTION' ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(students)
       .leftJoin(classes, eq(classes.id, students.classId))
@@ -868,34 +957,39 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
         and(
           eq(activationCodes.organizationId, students.organizationId),
           eq(activationCodes.targetIdentifier, students.matricule),
-          eq(activationCodes.isUsed, false)
+          eq(activationCodes.isUsed, false),
+          eq(activationCodes.isRevoked, false)
         )
       )
-      .where(eq(students.organizationId, req.user!.organizationId))
+      .where(and(...studentConditions))
       .orderBy(students.lastName, students.firstName);
 
     res.json(studentList);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_STUDENTS');
   }
 });
 
 // Create Student (Direction only)
 apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { firstName, lastName, gender, classId } = req.body;
+    const { firstName, lastName, gender, classId } = studentCreateSchema.parse(req.body);
     let { matricule, birthDate, dateOfBirth } = req.body;
     const finalBirthDate = birthDate || dateOfBirth || '2010-01-01';
-
-    if (!firstName || !lastName) {
-      return res.status(400).json({ error: 'Prénom et nom requis pour inscrire un élève.' });
-    }
 
     const orgId = req.user!.organizationId;
     if (!matricule || !matricule.trim()) {
       matricule = 'ELV-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
     }
     const cleanMatricule = matricule.trim().toUpperCase();
+
+    // Verify class belongs to organization if provided
+    if (classId) {
+      const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+      if (cls.length === 0) {
+        return res.status(400).json({ error: 'Classe introuvable ou non autorisée dans cet établissement.' });
+      }
+    }
 
     const existing = await db
       .select()
@@ -908,28 +1002,35 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
     }
 
     const studentId = 'std_' + crypto.randomUUID();
-    const actCode = 'ACT-ELV-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const actCode = generateActivationCode('ACT-ELV');
 
-    await db.insert(students).values({
-      id: studentId,
-      organizationId: orgId,
-      matricule: cleanMatricule,
-      firstName,
-      lastName,
-      gender: gender || 'M',
-      birthDate: finalBirthDate,
-      classId: classId || null,
-      status: 'ENROLLED',
-    });
+    await db.transaction(async (tx: any) => {
+      // 1. Create Student
+      await tx.insert(students).values({
+        id: studentId,
+        organizationId: orgId,
+        matricule: cleanMatricule,
+        firstName,
+        lastName,
+        gender: gender || 'M',
+        birthDate: finalBirthDate,
+        classId: classId || null,
+        status: 'ENROLLED',
+      });
 
-    await db.insert(activationCodes).values({
-      id: 'act_' + crypto.randomUUID(),
-      organizationId: orgId,
-      code: actCode,
-      role: 'ELEVE',
-      targetIdentifier: cleanMatricule,
-      targetName: `${firstName} ${lastName}`,
-      isUsed: false,
+      // 2. Store Activation Code (hash-only)
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(),
+        organizationId: orgId,
+        codeHash: actCode.codeHash,
+        codeMasked: actCode.codeMasked,
+        role: 'ELEVE',
+        targetIdentifier: cleanMatricule,
+        targetName: `${firstName} ${lastName}`,
+        expiresAt: actCode.expiresAt,
+        isRevoked: false,
+        isUsed: false,
+      });
     });
 
     await logAudit({
@@ -946,10 +1047,225 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
       firstName,
       lastName,
       matricule: cleanMatricule,
-      activationCode: actCode,
+      activationCode: actCode.rawCode,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_STUDENT');
+  }
+});
+
+// Get Guardians (Direction or Parent's own record)
+apiRouter.get('/guardians', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    let guardianQuery = db
+      .select({
+        id: guardians.id,
+        organizationId: guardians.organizationId,
+        userId: guardians.userId,
+        relationship: guardians.relationship,
+        createdAt: guardians.createdAt,
+        userFullName: users.fullName,
+        userEmail: users.email,
+        userPhone: users.phone,
+        userIsActive: users.isActive,
+        userAvatarUrl: users.avatarUrl,
+        activationCode: userRole === 'DIRECTION' ? activationCodes.codeMasked : sql`NULL`,
+      })
+      .from(guardians)
+      .innerJoin(users, eq(users.id, guardians.userId))
+      .leftJoin(
+        activationCodes,
+        and(
+          eq(activationCodes.organizationId, guardians.organizationId),
+          eq(activationCodes.targetIdentifier, guardians.id),
+          eq(activationCodes.isUsed, false),
+          eq(activationCodes.isRevoked, false)
+        )
+      )
+      .where(
+        userRole === 'PARENT'
+          ? and(eq(guardians.organizationId, orgId), eq(guardians.userId, req.user!.id))
+          : eq(guardians.organizationId, orgId)
+      )
+      .orderBy(users.fullName);
+
+    if (userRole !== 'DIRECTION' && userRole !== 'PARENT') {
+      return res.status(403).json({ error: 'Accès non autorisé aux tuteurs.' });
+    }
+
+    const rawGuardians = await guardianQuery;
+    if (rawGuardians.length === 0) {
+      return res.json([]);
+    }
+
+    const guardianIds = rawGuardians.map((g: any) => g.id);
+
+    // Batch load all children links in ONE single query (no N+1)
+    const allLinks = await db
+      .select({
+        guardianId: studentGuardians.guardianId,
+        studentId: studentGuardians.studentId,
+        isPrimary: studentGuardians.isPrimary,
+        isFinancial: studentGuardians.isFinancial,
+        emergencyContact: studentGuardians.emergencyContact,
+        firstName: students.firstName,
+        lastName: students.lastName,
+        matricule: students.matricule,
+        classId: students.classId,
+        className: classes.name,
+      })
+      .from(studentGuardians)
+      .innerJoin(students, eq(students.id, studentGuardians.studentId))
+      .leftJoin(classes, eq(classes.id, students.classId))
+      .where(and(inArray(studentGuardians.guardianId, guardianIds), eq(studentGuardians.organizationId, orgId)));
+
+    const linksByGuardianId = new Map<string, typeof allLinks>();
+    for (const link of allLinks) {
+      const arr = linksByGuardianId.get(link.guardianId) || [];
+      arr.push(link);
+      linksByGuardianId.set(link.guardianId, arr);
+    }
+
+    const result = rawGuardians.map((g: any) => {
+      const links = linksByGuardianId.get(g.id) || [];
+      const primaryLink = links[0] || {};
+
+      return {
+        guardian: {
+          id: g.id,
+          relationship: g.relationship,
+          createdAt: g.createdAt,
+        },
+        user: {
+          id: g.userId,
+          fullName: g.userFullName,
+          email: g.userEmail,
+          phone: g.userPhone,
+          isActive: g.userIsActive,
+          avatarUrl: g.userAvatarUrl,
+        },
+        relationship: g.relationship,
+        status: g.userIsActive ? 'ACTIVE' : 'INACTIVE',
+        children: links.map((l: any) => ({
+          id: l.studentId,
+          firstName: l.firstName,
+          lastName: l.lastName,
+          matricule: l.matricule,
+          classId: l.classId,
+          className: l.className || 'Non assigné',
+        })),
+        isPrimary: primaryLink.isPrimary || false,
+        isFinancial: primaryLink.isFinancial ?? true,
+        emergencyContact: primaryLink.emergencyContact || false,
+        activationCode: g.activationCode,
+      };
+    });
+
+    res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_GUARDIANS');
+  }
+});
+
+// Create Guardian (Direction only)
+apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { fullName, email, phone, relationship, studentIds, isPrimary, isFinancial, emergencyContact } =
+      guardianCreateSchema.parse(req.body);
+
+    const orgId = req.user!.organizationId;
+
+    // Strict cross-tenant check: ALL studentIds must belong to current organization
+    const verifiedStudents = await db
+      .select({ id: students.id })
+      .from(students)
+      .where(and(inArray(students.id, studentIds), eq(students.organizationId, orgId)));
+
+    if (verifiedStudents.length !== studentIds.length) {
+      return res.status(400).json({
+        error: 'Un ou plusieurs élèves introuvables ou n’appartiennent pas à votre établissement.',
+      });
+    }
+
+    const guardianId = 'grd_' + crypto.randomUUID();
+    const userId = 'usr_' + crypto.randomUUID();
+    const institutionalId = 'PAR-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const actCode = generateActivationCode('ACT-PAR');
+    const initialPwd = crypto.randomBytes(12).toString('hex');
+    const pwdHash = await hashPassword(initialPwd);
+
+    await db.transaction(async (tx: any) => {
+      // 1. Create User
+      await tx.insert(users).values({
+        id: userId,
+        organizationId: orgId,
+        institutionalId,
+        email: email.toLowerCase().trim(),
+        passwordHash: pwdHash,
+        role: 'PARENT',
+        fullName,
+        phone: phone || '',
+        isActive: true,
+      });
+
+      // 2. Create Guardian
+      await tx.insert(guardians).values({
+        id: guardianId,
+        organizationId: orgId,
+        userId,
+        relationship: relationship || 'Parent',
+      });
+
+      // 3. Create Student-Guardian Links
+      for (const sId of studentIds) {
+        await tx.insert(studentGuardians).values({
+          id: 'sg_' + crypto.randomUUID(),
+          organizationId: orgId,
+          studentId: sId,
+          guardianId,
+          isPrimary: Boolean(isPrimary),
+          isFinancial: isFinancial ?? true,
+          emergencyContact: Boolean(emergencyContact),
+        });
+      }
+
+      // 4. Store Activation Code (hash-only, targetIdentifier is guardianId)
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(),
+        organizationId: orgId,
+        codeHash: actCode.codeHash,
+        codeMasked: actCode.codeMasked,
+        role: 'PARENT',
+        targetIdentifier: guardianId,
+        targetName: fullName,
+        expiresAt: actCode.expiresAt,
+        isRevoked: false,
+        isUsed: false,
+      });
+    });
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'CREATE_GUARDIAN',
+      entity: 'GUARDIAN',
+      entityId: guardianId,
+      details: `Enregistrement du tuteur ${fullName} lié à ${studentIds.length} élève(s)`,
+    });
+
+    res.status(201).json({
+      id: guardianId,
+      userId,
+      fullName,
+      email,
+      relationship,
+      activationCode: actCode.rawCode,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CREATE_GUARDIAN');
   }
 });
 
@@ -957,10 +1273,58 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
 // 3. ACADEMIC: ATTENDANCE, ASSESSMENTS, GRADES, TIMETABLE & REPORT CARDS
 // ============================================================
 
-// Get Attendance Sessions
+// Get Attendance Sessions (Role-scoped access control)
 apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+    const requestedClassId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
+
+    let attendanceConditions = [eq(attendanceSessions.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      if (requestedClassId) {
+        attendanceConditions.push(eq(attendanceSessions.classId, requestedClassId));
+      }
+    } else if (userRole === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (assignedClassIds.length === 0) return res.json([]);
+      if (requestedClassId) {
+        if (!assignedClassIds.includes(requestedClassId)) {
+          return res.status(403).json({ error: 'Accès non autorisé aux présences de cette classe.' });
+        }
+        attendanceConditions.push(eq(attendanceSessions.classId, requestedClassId));
+      } else {
+        attendanceConditions.push(inArray(attendanceSessions.classId, assignedClassIds));
+      }
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || !student.classId) return res.json([]);
+      if (requestedClassId && requestedClassId !== student.classId) {
+        return res.status(403).json({ error: 'Accès non autorisé aux présences d’une autre classe.' });
+      }
+      attendanceConditions.push(eq(attendanceSessions.classId, student.classId));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+      const childrenClasses = await db
+        .select({ classId: students.classId })
+        .from(students)
+        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+      const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
+      if (classIds.length === 0) return res.json([]);
+      if (requestedClassId) {
+        if (!classIds.includes(requestedClassId)) {
+          return res.status(403).json({ error: 'Accès non autorisé aux présences de cette classe.' });
+        }
+        attendanceConditions.push(eq(attendanceSessions.classId, requestedClassId));
+      } else {
+        attendanceConditions.push(inArray(attendanceSessions.classId, classIds));
+      }
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
     const list = await db
       .select({
         id: attendanceSessions.id,
@@ -976,39 +1340,44 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       .from(attendanceSessions)
       .innerJoin(classes, eq(classes.id, attendanceSessions.classId))
       .leftJoin(subjects, eq(subjects.id, attendanceSessions.subjectId))
-      .where(and(
-        eq(attendanceSessions.organizationId, req.user!.organizationId),
-        classId ? eq(attendanceSessions.classId, classId) : sql`1=1`
-      ))
+      .where(and(...attendanceConditions))
       .orderBy(desc(attendanceSessions.date));
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_ATTENDANCE');
   }
 });
 
-// Record Attendance Session
+// Record Attendance Session (Strict authorization, student integrity check, and atomic transaction)
 apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, date, records } = req.body;
-    if (!classId || !date || !records || !Array.isArray(records)) {
-      return res.status(400).json({ error: 'Classe, date et liste d’appel requis.' });
-    }
-
+    const { classId, subjectId, date, records } = attendanceSessionSchema.parse(req.body);
     const orgId = req.user!.organizationId;
 
     // Verify class belongs to tenant
     const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
     if (classCheck.length === 0) {
-      return res.status(403).json({ error: 'Classe non autorisée ou introuvable.' });
+      return res.status(404).json({ error: 'Classe introuvable ou non autorisée dans votre établissement.' });
     }
 
-    // Resolve teacher ID
+    // Role-specific class authorization for PROFESSEUR
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
-      const t = await db.select().from(teachers).where(eq(teachers.userId, req.user!.id)).limit(1);
-      if (t[0]) teacherId = t[0].id;
+      const isAssigned = await requireTeacherClassAccess(req.user!, classId);
+      if (!isAssigned) {
+        return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas assigné à cette classe.' });
+      }
+
+      if (subjectId) {
+        const isSubjectAssigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
+        if (!isSubjectAssigned) {
+          return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas assigné à cette matière pour cette classe.' });
+        }
+      }
+
+      const t = await getTeacherForUser(req.user!.id, orgId);
+      if (t) teacherId = t.id;
     } else {
       const t = await db.select().from(teachers).where(eq(teachers.organizationId, orgId)).limit(1);
       if (t[0]) teacherId = t[0].id;
@@ -1018,29 +1387,47 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       return res.status(400).json({ error: 'Un enseignant enregistré est requis pour valider une séance d’appel.' });
     }
 
-    const sessionId = 'att_' + crypto.randomUUID();
-    await db.insert(attendanceSessions).values({
-      id: sessionId,
-      organizationId: orgId,
-      classId,
-      subjectId: subjectId || null,
-      teacherId,
-      date,
-      status: 'COMPLETED',
-    });
+    // Point 6: Verify student integrity in ONE single batch query
+    const sentStudentIds = records.map((r) => r.studentId);
+    const verifiedStudents = await db
+      .select({ id: students.id, organizationId: students.organizationId, classId: students.classId })
+      .from(students)
+      .where(and(
+        inArray(students.id, sentStudentIds),
+        eq(students.organizationId, orgId),
+        eq(students.classId, classId)
+      ));
 
-    // Insert records
-    for (const rec of records) {
-      if (rec.studentId && rec.status) {
-        await db.insert(attendanceRecords).values({
+    if (verifiedStudents.length !== sentStudentIds.length) {
+      return res.status(400).json({
+        error: 'Un ou plusieurs élèves sont invalides, n’appartiennent pas à votre établissement ou ne sont pas inscrits dans cette classe.',
+      });
+    }
+
+    const sessionId = 'att_' + crypto.randomUUID();
+
+    // Point 7: Single atomic transaction for session + records
+    await db.transaction(async (tx: any) => {
+      await tx.insert(attendanceSessions).values({
+        id: sessionId,
+        organizationId: orgId,
+        classId,
+        subjectId: subjectId || null,
+        teacherId,
+        date,
+        status: 'COMPLETED',
+      });
+
+      for (const rec of records) {
+        await tx.insert(attendanceRecords).values({
           id: 'rec_' + crypto.randomUUID(),
           sessionId,
           studentId: rec.studentId,
-          status: rec.status, // 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'
+          status: rec.status,
           note: rec.note || '',
         });
       }
-    }
+    });
 
     await logAudit({
       organizationId: orgId,
@@ -1048,19 +1435,75 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       action: 'RECORD_ATTENDANCE',
       entity: 'ATTENDANCE_SESSION',
       entityId: sessionId,
-      details: `Appel effectué pour la classe ID ${classId} le ${date} (${records.length} élèves)`,
+      details: `Appel validé pour la classe ID ${classId} le ${date} (${records.length} élèves enregistrés)`,
     });
 
-    res.status(201).json({ success: true, sessionId });
+    res.status(201).json({ success: true, sessionId, count: records.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'RECORD_ATTENDANCE');
   }
 });
 
-// Get Timetable Slots
+// Get Timetable Slots (Role-scoped access)
 apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+    const requestedClassId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
+
+    let timetableConditions = [eq(classes.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      if (requestedClassId) {
+        timetableConditions.push(eq(timetables.classId, requestedClassId));
+      }
+    } else if (userRole === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (assignedClassIds.length === 0 && !teacher) {
+        return res.json([]);
+      }
+      if (requestedClassId) {
+        if (!assignedClassIds.includes(requestedClassId)) {
+          return res.status(403).json({ error: 'Accès non autorisé à l’emploi du temps de cette classe.' });
+        }
+        timetableConditions.push(eq(timetables.classId, requestedClassId));
+      } else {
+        timetableConditions.push(
+          teacher
+            ? sql`(${inArray(timetables.classId, assignedClassIds)} OR ${timetables.teacherId} = ${teacher.id})`
+            : inArray(timetables.classId, assignedClassIds)
+        );
+      }
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || !student.classId) {
+        return res.json([]);
+      }
+      timetableConditions.push(eq(timetables.classId, student.classId));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) {
+        return res.json([]);
+      }
+      const childrenClasses = await db
+        .select({ classId: students.classId })
+        .from(students)
+        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+      const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
+      if (classIds.length === 0) {
+        return res.json([]);
+      }
+      if (requestedClassId) {
+        if (!classIds.includes(requestedClassId)) {
+          return res.status(403).json({ error: 'Accès non autorisé à cette classe.' });
+        }
+        timetableConditions.push(eq(timetables.classId, requestedClassId));
+      } else {
+        timetableConditions.push(inArray(timetables.classId, classIds));
+      }
+    }
+
     const list = await db
       .select({
         id: timetables.id,
@@ -1082,57 +1525,122 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       .innerJoin(subjects, eq(subjects.id, timetables.subjectId))
       .leftJoin(teachers, eq(teachers.id, timetables.teacherId))
       .leftJoin(users, eq(users.id, teachers.userId))
-      .where(and(
-        eq(classes.organizationId, req.user!.organizationId),
-        classId ? eq(timetables.classId, classId) : sql`1=1`
-      ))
+      .where(and(...timetableConditions))
       .orderBy(timetables.dayOfWeek, timetables.startTime);
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_TIMETABLE');
   }
 });
 
-// Create Timetable Slot
+// Create Timetable Slot (Direction or Assigned Professor)
 apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } = req.body;
-    if (!classId || !subjectId || !startTime || !endTime) {
-      return res.status(400).json({ error: 'Classe, matière, heure de début et heure de fin requises.' });
+    const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } =
+      timetableCreateSchema.parse(req.body);
+
+    const orgId = req.user!.organizationId;
+
+    // Validate that startTime is strictly before endTime
+    if (startTime >= endTime) {
+      return res.status(400).json({ error: 'L’heure de fin doit être postérieure à l’heure de début.' });
     }
 
-    // Verify class belongs to tenant
-    const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, req.user!.organizationId))).limit(1);
-    if (classCheck.length === 0) {
-      return res.status(403).json({ error: 'Classe non autorisée ou introuvable.' });
-    }
-
+    // Convert dayOfWeek to 1..7 integer
     let dayNum = 1;
     if (typeof dayOfWeek === 'number') {
       dayNum = dayOfWeek;
     } else if (typeof dayOfWeek === 'string') {
       const days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
       const idx = days.indexOf(dayOfWeek.toLowerCase().trim());
-      dayNum = idx >= 0 ? idx + 1 : 1;
+      dayNum = idx >= 0 ? idx + 1 : parseInt(dayOfWeek) || 1;
+    }
+
+    if (dayNum < 1 || dayNum > 7) {
+      return res.status(400).json({ error: 'Le jour de la semaine doit être compris entre 1 et 7.' });
+    }
+
+    // Verify class belongs to tenant
+    const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (classCheck.length === 0) {
+      return res.status(403).json({ error: 'Classe non autorisée ou introuvable.' });
+    }
+
+    // Verify subject belongs to tenant
+    const subjectCheck = await db.select().from(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
+    if (subjectCheck.length === 0) {
+      return res.status(403).json({ error: 'Matière non autorisée ou introuvable.' });
+    }
+
+    // If teacher provided, verify teacher belongs to tenant and is assigned
+    let targetTeacherId = teacherId || null;
+    if (req.user!.role === 'PROFESSEUR') {
+      const t = await getTeacherForUser(req.user!.id, orgId);
+      if (!t) return res.status(403).json({ error: 'Profil enseignant introuvable.' });
+      targetTeacherId = t.id;
+
+      const assigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
+      if (!assigned) {
+        return res.status(403).json({ error: 'Vous n’êtes pas assigné à cette matière pour cette classe.' });
+      }
+    } else if (targetTeacherId) {
+      const tCheck = await db.select().from(teachers).where(and(eq(teachers.id, targetTeacherId), eq(teachers.organizationId, orgId))).limit(1);
+      if (tCheck.length === 0) {
+        return res.status(400).json({ error: 'Enseignant introuvable dans cet établissement.' });
+      }
+    }
+
+    // Prevent scheduling conflict for the same class (overlapping time on the same day)
+    const classConflict = await db
+      .select({ id: timetables.id })
+      .from(timetables)
+      .where(and(
+        eq(timetables.organizationId, orgId),
+        eq(timetables.classId, classId),
+        eq(timetables.dayOfWeek, dayNum),
+        sql`${timetables.startTime} < ${endTime} AND ${timetables.endTime} > ${startTime}`
+      ))
+      .limit(1);
+
+    if (classConflict.length > 0) {
+      return res.status(400).json({ error: 'Conflit d’horaire : la classe a déjà un cours programmé sur ce créneau.' });
+    }
+
+    // Prevent scheduling conflict for the teacher if teacher assigned
+    if (targetTeacherId) {
+      const teacherConflict = await db
+        .select({ id: timetables.id })
+        .from(timetables)
+        .where(and(
+          eq(timetables.organizationId, orgId),
+          eq(timetables.teacherId, targetTeacherId),
+          eq(timetables.dayOfWeek, dayNum),
+          sql`${timetables.startTime} < ${endTime} AND ${timetables.endTime} > ${startTime}`
+        ))
+        .limit(1);
+
+      if (teacherConflict.length > 0) {
+        return res.status(400).json({ error: 'Conflit d’horaire : cet enseignant a déjà un cours sur ce créneau.' });
+      }
     }
 
     const id = 'tt_' + crypto.randomUUID();
     await db.insert(timetables).values({
       id,
-      organizationId: req.user!.organizationId,
+      organizationId: orgId,
       classId,
       subjectId,
-      teacherId: teacherId || null,
+      teacherId: targetTeacherId,
       dayOfWeek: dayNum,
       startTime,
       endTime,
       room: room || '',
     });
 
-    res.status(201).json({ id, classId, subjectId, dayOfWeek: dayNum, startTime, endTime, room });
+    res.status(201).json({ id, classId, subjectId, teacherId: targetTeacherId, dayOfWeek: dayNum, startTime, endTime, room });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_TIMETABLE');
   }
 });
 
@@ -1155,13 +1663,53 @@ apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Resp
 
     res.json(termList);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_TERMS');
   }
 });
 
-// Get Assessments
+// Get Assessments (Role-scoped access control)
 apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    let assessmentConditions = [eq(assessments.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (userRole === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (assignedClassIds.length === 0 && !teacher) {
+        return res.json([]);
+      }
+      assessmentConditions.push(
+        teacher
+          ? sql`(${inArray(assessments.classId, assignedClassIds)} OR ${assessments.teacherId} = ${teacher.id})`
+          : inArray(assessments.classId, assignedClassIds)
+      );
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || !student.classId) {
+        return res.json([]);
+      }
+      assessmentConditions.push(eq(assessments.classId, student.classId));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) {
+        return res.json([]);
+      }
+      const childrenClasses = await db
+        .select({ classId: students.classId })
+        .from(students)
+        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+      const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
+      if (classIds.length === 0) {
+        return res.json([]);
+      }
+      assessmentConditions.push(inArray(assessments.classId, classIds));
+    }
+
     const list = await db
       .select({
         id: assessments.id,
@@ -1181,26 +1729,36 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
       .from(assessments)
       .innerJoin(classes, eq(classes.id, assessments.classId))
       .innerJoin(subjects, eq(subjects.id, assessments.subjectId))
-      .where(eq(assessments.organizationId, req.user!.organizationId))
+      .where(and(...assessmentConditions))
       .orderBy(desc(assessments.date));
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_ASSESSMENTS');
   }
 });
 
-// Create Assessment (Evaluation)
+// Create Assessment (Direction or Assigned Professor)
 apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, title, maxScore, weight, date, termId } = req.body;
-    if (!classId || !subjectId || !title || !date) {
-      return res.status(400).json({ error: 'Titre, classe, matière et date requis.' });
-    }
+    const { classId, subjectId, title, maxScore, weight, date, termId } =
+      assessmentCreateSchema.parse(req.body);
 
     const orgId = req.user!.organizationId;
 
-    // Resolve active term
+    // Verify class belongs to tenant
+    const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (classCheck.length === 0) {
+      return res.status(403).json({ error: 'Classe non autorisée ou introuvable.' });
+    }
+
+    // Verify subject belongs to tenant
+    const subjectCheck = await db.select().from(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
+    if (subjectCheck.length === 0) {
+      return res.status(403).json({ error: 'Matière non autorisée ou introuvable.' });
+    }
+
+    // Resolve and verify active term
     let selectedTermId = termId;
     if (!selectedTermId) {
       const activeYear = await db
@@ -1218,14 +1776,32 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
     }
 
     if (!selectedTermId) {
-      return res.status(400).json({ error: 'Aucune période ou trimestre actif trouvé. Veuillez configurer le trimestre académique.' });
+      return res.status(400).json({ error: 'Trimestre actif introuvable.' });
     }
 
-    // Resolve teacher ID
+    // Verify term belongs to academic year in current organization
+    const termVerification = await db
+      .select({ id: terms.id })
+      .from(terms)
+      .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
+      .where(and(eq(terms.id, selectedTermId), eq(academicYears.organizationId, orgId)))
+      .limit(1);
+
+    if (termVerification.length === 0) {
+      return res.status(403).json({ error: 'Trimestre académique non autorisé ou introuvable.' });
+    }
+
+    // Resolve teacher ID and verify teacher assignment if Professor
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
-      const t = await db.select().from(teachers).where(eq(teachers.userId, req.user!.id)).limit(1);
-      if (t[0]) teacherId = t[0].id;
+      const t = await getTeacherForUser(req.user!.id, orgId);
+      if (!t) return res.status(403).json({ error: 'Profil enseignant introuvable.' });
+      teacherId = t.id;
+
+      const isAssigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
+      if (!isAssigned) {
+        return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas assigné à cette matière pour cette classe.' });
+      }
     } else {
       const t = await db.select().from(teachers).where(eq(teachers.organizationId, orgId)).limit(1);
       if (t[0]) teacherId = t[0].id;
@@ -1244,31 +1820,118 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
       teacherId,
       termId: selectedTermId,
       title,
-      maxScore: maxScore ? parseFloat(maxScore) : 100,
-      weight: weight ? parseFloat(weight) : 1,
+      maxScore,
+      weight,
       date,
       status: 'DRAFT',
     });
 
-    res.status(201).json({ id, title, classId, subjectId, maxScore: maxScore || 100 });
+    res.status(201).json({ id, title, classId, subjectId, maxScore, weight, date });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_ASSESSMENT');
   }
 });
 
-// Get Grades for an Assessment
+// Update Assessment Status (Strict State Machine: DRAFT -> SUBMITTED -> APPROVED -> PUBLISHED -> LOCKED)
+apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const assessmentId = req.params.id;
+    const { status: targetStatus } = assessmentStatusSchema.parse(req.body);
+    const orgId = req.user!.organizationId;
+
+    const asmList = await db.select().from(assessments).where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId))).limit(1);
+    if (asmList.length === 0) {
+      return res.status(404).json({ error: 'Évaluation introuvable.' });
+    }
+
+    const currentAsm = asmList[0];
+    const currentStatus = currentAsm.status;
+
+    if (currentStatus === 'LOCKED') {
+      return res.status(403).json({ error: 'Cette évaluation est verrouillée (LOCKED). Aucune modification de statut sans procédure administrative explicite.' });
+    }
+
+    if (currentStatus === targetStatus) {
+      return res.json({ success: true, status: targetStatus });
+    }
+
+    // Role-specific allowed transitions:
+    // DRAFT -> SUBMITTED (Professeur or Direction)
+    // SUBMITTED -> APPROVED (Direction only)
+    // APPROVED -> PUBLISHED (Direction only)
+    // PUBLISHED -> LOCKED (Direction only)
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || currentAsm.teacherId !== teacher.id) {
+        return res.status(403).json({ error: 'Seul l’enseignant responsable peut soumettre cette évaluation.' });
+      }
+
+      if (currentStatus !== 'DRAFT' || targetStatus !== 'SUBMITTED') {
+        return res.status(403).json({
+          error: `Droits insuffisants : un enseignant peut uniquement soumettre une évaluation (DRAFT → SUBMITTED). Transition demandée : ${currentStatus} → ${targetStatus}.`,
+        });
+      }
+    } else if (req.user!.role === 'DIRECTION') {
+      const validDirectionTransitions: Record<string, string[]> = {
+        DRAFT: ['SUBMITTED', 'APPROVED'],
+        SUBMITTED: ['APPROVED'],
+        APPROVED: ['PUBLISHED'],
+        PUBLISHED: ['LOCKED'],
+      };
+
+      const allowedNext = validDirectionTransitions[currentStatus] || [];
+      if (!allowedNext.includes(targetStatus)) {
+        return res.status(400).json({
+          error: `Transition de statut invalide : impossible de passer de ${currentStatus} à ${targetStatus}. Ordre strict : DRAFT → SUBMITTED → APPROVED → PUBLISHED → LOCKED.`,
+        });
+      }
+    } else {
+      return res.status(403).json({ error: 'Rôle non autorisé à modifier le statut d’une évaluation.' });
+    }
+
+    await db.update(assessments).set({ status: targetStatus }).where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId)));
+    res.json({ success: true, status: targetStatus });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_ASSESSMENT_STATUS');
+  }
+});
+
+// Get Grades for an Assessment (Strict role & object access)
 apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
-    // Check assessment tenant isolation
+    const orgId = req.user!.organizationId;
+
     const asmList = await db
       .select()
       .from(assessments)
-      .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, req.user!.organizationId)))
+      .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId)))
       .limit(1);
 
     if (asmList.length === 0) {
       return res.status(404).json({ error: 'Évaluation introuvable.' });
+    }
+
+    const hasAccess = await requireAssessmentAccess(req.user!, assessmentId);
+    if (!hasAccess) {
+      return res.status(403).json({ error: 'Accès non autorisé aux notes de cette évaluation.' });
+    }
+
+    let gradeConditions = [eq(grades.assessmentId, assessmentId)];
+
+    if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      gradeConditions.push(eq(grades.studentId, student.id));
+    } else if (req.user!.role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+      gradeConditions.push(inArray(grades.studentId, childrenIds));
+    } else if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || asmList[0].teacherId !== teacher.id) {
+        return res.status(403).json({ error: 'Seul l’enseignant responsable ou la Direction peut consulter toutes les notes de cette évaluation.' });
+      }
     }
 
     const gradeList = await db
@@ -1282,39 +1945,81 @@ apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedR
         updatedAt: grades.updatedAt,
       })
       .from(grades)
-      .where(eq(grades.assessmentId, assessmentId));
+      .where(and(...gradeConditions));
 
     res.json(gradeList);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_GRADES');
   }
 });
 
-// Submit Grades for an Assessment
+// Submit Grades for an Assessment (Transactional, locked assessment defense, grade history)
 apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
-    const { gradesList } = req.body;
-    if (!gradesList || !Array.isArray(gradesList)) {
-      return res.status(400).json({ error: 'Liste de notes requise.' });
-    }
+    const orgId = req.user!.organizationId;
+    const { gradesList } = gradesSubmitSchema.parse(req.body);
 
-    // Verify assessment belongs to tenant
+    // 1. Verify Assessment belongs to current organization
     const asmList = await db
       .select()
       .from(assessments)
-      .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, req.user!.organizationId)))
+      .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId)))
       .limit(1);
 
     if (asmList.length === 0) {
       return res.status(404).json({ error: 'Évaluation introuvable.' });
     }
 
-    for (const g of gradesList) {
-      if (g.studentId && g.score !== undefined) {
-        const score = parseFloat(g.score);
+    const assessment = asmList[0];
+
+    // 2. Verify authorization
+    const hasAccess = await requireAssessmentAccess(req.user!, assessmentId);
+    if (!hasAccess) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette évaluation.' });
+    }
+
+    // 3. If professor, verify they are the designated responsible teacher
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || assessment.teacherId !== teacher.id) {
+        return res.status(403).json({ error: 'Seul l’enseignant responsable peut saisir les notes de cette évaluation.' });
+      }
+    }
+
+    // 4. Refuse submissions on LOCKED assessments
+    if (assessment.status === 'LOCKED') {
+      return res.status(403).json({ error: 'Cette évaluation est verrouillée. Modification des notes interdite.' });
+    }
+
+    // 5. Atomic transaction for grade validation, updates, and audit history
+    await db.transaction(async (tx: any) => {
+      for (const g of gradesList) {
+        // Verify student belongs to this organization
+        const stdList = await tx
+          .select()
+          .from(students)
+          .where(and(eq(students.id, g.studentId), eq(students.organizationId, orgId)))
+          .limit(1);
+
+        if (stdList.length === 0) {
+          throw { status: 400, message: `Élève ID ${g.studentId} introuvable dans cet établissement.` };
+        }
+
+        const student = stdList[0];
+
+        // Verify student belongs to assessment class
+        if (student.classId !== assessment.classId) {
+          throw { status: 400, message: `L’élève ${student.firstName} ${student.lastName} n’appartient pas à la classe de cette évaluation.` };
+        }
+
+        // Verify score is within [0, maxScore]
+        if (g.score < 0 || g.score > assessment.maxScore) {
+          throw { status: 400, message: `La note de ${student.firstName} ${student.lastName} doit être comprise entre 0 et ${assessment.maxScore}.` };
+        }
+
         // Check if grade already exists
-        const existing = await db
+        const existing = await tx
           .select()
           .from(grades)
           .where(and(eq(grades.assessmentId, assessmentId), eq(grades.studentId, g.studentId)))
@@ -1322,40 +2027,40 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
 
         if (existing.length > 0) {
           const oldScore = existing[0].score;
-          if (oldScore !== score) {
-            await db
+          if (oldScore !== g.score) {
+            await tx
               .update(grades)
-              .set({ score, comment: g.comment || '', updatedAt: new Date() })
+              .set({ score: g.score, comment: g.comment || '', updatedAt: new Date() })
               .where(eq(grades.id, existing[0].id));
 
-            await db.insert(gradeHistory).values({
+            await tx.insert(gradeHistory).values({
               id: 'gh_' + crypto.randomUUID(),
               gradeId: existing[0].id,
               previousScore: oldScore,
-              newScore: score,
-              reason: g.reason || 'Mise à jour par l’enseignant',
+              newScore: g.score,
+              reason: g.reason || 'Mise à jour autorisée de la note',
               changedByUserId: req.user!.id,
             });
           }
         } else {
-          await db.insert(grades).values({
+          await tx.insert(grades).values({
             id: 'grd_' + crypto.randomUUID(),
             assessmentId,
             studentId: g.studentId,
-            score,
+            score: g.score,
             comment: g.comment || '',
           });
         }
       }
-    }
+    });
 
     res.json({ success: true, message: 'Notes enregistrées avec succès.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'SUBMIT_GRADES');
   }
 });
 
-// Compute & Generate Official Report Cards (Bulletins)
+// Compute & Generate Official Report Cards (Batch queries, zero N+1, full transaction)
 const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, termId } = req.body;
@@ -1365,107 +2070,172 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
 
     const orgId = req.user!.organizationId;
 
-    // Get all students enrolled in this class
-    const enrolledStudents = await db
-      .select()
-      .from(students)
-      .where(and(eq(students.organizationId, orgId), eq(students.classId, classId)));
-
-    if (enrolledStudents.length === 0) {
-      return res.status(400).json({ error: 'Aucun élève inscrit dans cette classe.' });
+    // Verify class belongs to organization
+    const classCheck = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (classCheck.length === 0) {
+      return res.status(403).json({ error: 'Classe introuvable ou non autorisée.' });
     }
 
-    // Get all assessments in this term & class
-    const termAssessments = await db
-      .select()
-      .from(assessments)
-      .where(and(eq(assessments.classId, classId), eq(assessments.termId, termId)));
+    // Verify term belongs to academic year in current organization
+    const termCheck = await db
+      .select({ id: terms.id })
+      .from(terms)
+      .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
+      .where(and(eq(terms.id, termId), eq(academicYears.organizationId, orgId)))
+      .limit(1);
 
-    // Calculate averages per student
-    const studentAverages: { studentId: string; avg: number; totalAbsences: number }[] = [];
+    if (termCheck.length === 0) {
+      return res.status(403).json({ error: 'Trimestre académique introuvable ou non autorisé.' });
+    }
 
-    for (const std of enrolledStudents) {
-      let totalWeightedScore = 0;
-      let totalWeight = 0;
+    let generatedCount = 0;
 
-      for (const asm of termAssessments) {
-        const studentGrade = await db
-          .select()
-          .from(grades)
-          .where(and(eq(grades.assessmentId, asm.id), eq(grades.studentId, std.id)))
-          .limit(1);
+    await db.transaction(async (tx: any) => {
+      // 1. Batch fetch all students in class
+      const enrolledStudents = await tx
+        .select()
+        .from(students)
+        .where(and(eq(students.organizationId, orgId), eq(students.classId, classId)));
 
-        if (studentGrade.length > 0) {
-          const scorePercent = (studentGrade[0].score / asm.maxScore) * 100;
-          totalWeightedScore += scorePercent * asm.weight;
-          totalWeight += asm.weight;
+      if (enrolledStudents.length === 0) {
+        throw { status: 400, message: 'Aucun élève inscrit dans cette classe.' };
+      }
+
+      const studentIds = enrolledStudents.map((s: any) => s.id);
+
+      // 2. Batch fetch all assessments in class and term
+      const termAssessments = await tx
+        .select()
+        .from(assessments)
+        .where(and(
+          eq(assessments.organizationId, orgId),
+          eq(assessments.classId, classId),
+          eq(assessments.termId, termId)
+        ));
+
+      const assessmentIds = termAssessments.map((a: any) => a.id);
+
+      // 3. Batch fetch all grades for these assessments
+      const allGrades = assessmentIds.length > 0
+        ? await tx.select().from(grades).where(inArray(grades.assessmentId, assessmentIds))
+        : [];
+
+      // 4. Batch fetch attendance absences
+      const allAbsences = await tx
+        .select({
+          studentId: attendanceRecords.studentId,
+          count: count(),
+        })
+        .from(attendanceRecords)
+        .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+        .where(and(
+          eq(attendanceSessions.organizationId, orgId),
+          eq(attendanceSessions.classId, classId),
+          inArray(attendanceRecords.studentId, studentIds),
+          eq(attendanceRecords.status, 'ABSENT')
+        ))
+        .groupBy(attendanceRecords.studentId);
+
+      const absenceMap = new Map<string, number>();
+      for (const abs of allAbsences) {
+        absenceMap.set(abs.studentId, Number(abs.count || 0));
+      }
+
+      // Map grades by studentId -> assessmentId -> score
+      const gradesByStudent = new Map<string, Map<string, number>>();
+      for (const g of allGrades) {
+        if (!gradesByStudent.has(g.studentId)) {
+          gradesByStudent.set(g.studentId, new Map());
+        }
+        gradesByStudent.get(g.studentId)!.set(g.assessmentId, g.score);
+      }
+
+      // Compute averages in-memory (No N+1 queries)
+      const studentAverages: { studentId: string; avg: number; totalAbsences: number }[] = [];
+
+      for (const std of enrolledStudents) {
+        let totalWeightedScore = 0;
+        let totalWeight = 0;
+        const studentGrades = gradesByStudent.get(std.id);
+
+        for (const asm of termAssessments) {
+          const score = studentGrades?.get(asm.id);
+          if (score !== undefined) {
+            const scorePercent = (score / asm.maxScore) * 100;
+            totalWeightedScore += scorePercent * asm.weight;
+            totalWeight += asm.weight;
+          }
+        }
+
+        const avg = totalWeight > 0 ? totalWeightedScore / totalWeight : 0;
+        studentAverages.push({
+          studentId: std.id,
+          avg: Math.round(avg * 100) / 100,
+          totalAbsences: absenceMap.get(std.id) || 0,
+        });
+      }
+
+      // Sort descending for ranking
+      studentAverages.sort((a, b) => b.avg - a.avg);
+
+      // Point 10: Batch fetch all existing report cards for (orgId, classId, termId) in ONE query
+      const existingReportCards = await tx
+        .select({ id: reportCards.id, studentId: reportCards.studentId })
+        .from(reportCards)
+        .where(and(
+          eq(reportCards.organizationId, orgId),
+          eq(reportCards.classId, classId),
+          eq(reportCards.termId, termId)
+        ));
+
+      const existingReportCardMap = new Map<string, string>();
+      for (const rc of existingReportCards) {
+        existingReportCardMap.set(rc.studentId, rc.id);
+      }
+
+      const classSize = enrolledStudents.length;
+      for (let i = 0; i < studentAverages.length; i++) {
+        const item = studentAverages[i];
+        const rank = i + 1;
+        let mention = 'Passable';
+        if (item.avg >= 85) mention = 'Excellence';
+        else if (item.avg >= 75) mention = 'Très Bien';
+        else if (item.avg >= 65) mention = 'Bien';
+        else if (item.avg < 50) mention = 'Insuffisant';
+
+        const existingId = existingReportCardMap.get(item.studentId);
+
+        if (existingId) {
+          await tx
+            .update(reportCards)
+            .set({
+              average: item.avg,
+              rank,
+              classSize,
+              totalAbsences: item.totalAbsences,
+              mention,
+              status: 'PUBLISHED',
+            })
+            .where(and(eq(reportCards.id, existingId), eq(reportCards.organizationId, orgId)));
+        } else {
+          await tx.insert(reportCards).values({
+            id: 'rpc_' + crypto.randomUUID(),
+            organizationId: orgId,
+            studentId: item.studentId,
+            termId,
+            classId,
+            average: item.avg,
+            totalAbsences: item.totalAbsences,
+            rank,
+            classSize,
+            mention,
+            status: 'PUBLISHED',
+          });
         }
       }
 
-      const avg = totalWeight > 0 ? totalWeightedScore / totalWeight : 0;
-
-      // Count absences
-      const absCount = await db
-        .select({ count: count() })
-        .from(attendanceRecords)
-        .where(and(eq(attendanceRecords.studentId, std.id), eq(attendanceRecords.status, 'ABSENT')));
-
-      studentAverages.push({
-        studentId: std.id,
-        avg: Math.round(avg * 100) / 100,
-        totalAbsences: Number(absCount[0]?.count || 0),
-      });
-    }
-
-    // Sort descending for ranking
-    studentAverages.sort((a, b) => b.avg - a.avg);
-
-    // Save report cards with ranking
-    const classSize = enrolledStudents.length;
-    for (let i = 0; i < studentAverages.length; i++) {
-      const item = studentAverages[i];
-      const rank = i + 1;
-      let mention = 'Passable';
-      if (item.avg >= 85) mention = 'Excellence';
-      else if (item.avg >= 75) mention = 'Très Bien';
-      else if (item.avg >= 65) mention = 'Bien';
-      else if (item.avg < 50) mention = 'Insuffisant';
-
-      // Check existing
-      const existing = await db
-        .select()
-        .from(reportCards)
-        .where(and(eq(reportCards.studentId, item.studentId), eq(reportCards.termId, termId)))
-        .limit(1);
-
-      if (existing.length > 0) {
-        await db
-          .update(reportCards)
-          .set({
-            average: item.avg,
-            rank,
-            classSize,
-            totalAbsences: item.totalAbsences,
-            mention,
-            status: 'PUBLISHED',
-          })
-          .where(eq(reportCards.id, existing[0].id));
-      } else {
-        await db.insert(reportCards).values({
-          id: 'rpc_' + crypto.randomUUID(),
-          organizationId: orgId,
-          studentId: item.studentId,
-          termId,
-          classId,
-          average: item.avg,
-          totalAbsences: item.totalAbsences,
-          rank,
-          classSize,
-          mention,
-          status: 'PUBLISHED',
-        });
-      }
-    }
+      generatedCount = studentAverages.length;
+    });
 
     await logAudit({
       organizationId: orgId,
@@ -1473,23 +2243,52 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
       action: 'GENERATE_REPORT_CARDS',
       entity: 'REPORT_CARD',
       entityId: classId,
-      details: `Bulletins officiels générés pour la classe ID ${classId} (${classSize} élèves calculés).`,
+      details: `Bulletins officiels générés pour la classe ID ${classId} (${generatedCount} élèves calculés).`,
     });
 
-    res.json({ success: true, count: studentAverages.length });
+    res.json({ success: true, count: generatedCount });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GENERATE_REPORT_CARDS');
   }
 };
 
 apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
 apiRouter.post('/bulletins/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
 
-// Get Student Report Cards (with optional classId and termId filters)
+// Get Student Report Cards (Strict role-scoped access control)
 const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
     const termId = typeof req.query.termId === 'string' && req.query.termId.trim() ? req.query.termId.trim() : null;
+
+    let rpcConditions = [
+      eq(reportCards.organizationId, orgId),
+      classId ? eq(reportCards.classId, classId) : sql`1=1`,
+      termId ? eq(reportCards.termId, termId) : sql`1=1`,
+    ];
+
+    if (userRole === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (userRole === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (assignedClassIds.length === 0) return res.json([]);
+      if (classId && !assignedClassIds.includes(classId)) {
+        return res.status(403).json({ error: 'Accès non autorisé aux bulletins de cette classe.' });
+      }
+      rpcConditions.push(inArray(reportCards.classId, assignedClassIds));
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      rpcConditions.push(eq(reportCards.studentId, student.id));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+      rpcConditions.push(inArray(reportCards.studentId, childrenIds));
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
 
     const list = await db
       .select({
@@ -1515,16 +2314,12 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       .innerJoin(students, eq(students.id, reportCards.studentId))
       .innerJoin(classes, eq(classes.id, reportCards.classId))
       .innerJoin(terms, eq(terms.id, reportCards.termId))
-      .where(and(
-        eq(reportCards.organizationId, req.user!.organizationId),
-        classId ? eq(reportCards.classId, classId) : sql`1=1`,
-        termId ? eq(reportCards.termId, termId) : sql`1=1`
-      ))
+      .where(and(...rpcConditions))
       .orderBy(desc(reportCards.generatedAt));
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_REPORT_CARDS');
   }
 };
 
@@ -1535,8 +2330,12 @@ apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
 // 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
 // ============================================================
 
-// Get Cash Registers
-apiRouter.get('/finance/registers', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+// ============================================================
+// 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
+// ============================================================
+
+// Get Cash Registers (Direction only)
+apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const registers = await db
       .select()
@@ -1544,15 +2343,28 @@ apiRouter.get('/finance/registers', requireAuth, async (req: AuthenticatedReques
       .where(eq(cashRegisters.organizationId, req.user!.organizationId));
     res.json(registers);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_REGISTERS');
   }
 });
 
-// Open Cash Register Session
+// Open Cash Register Session (Direction only)
 apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { cashRegisterId, openingBalance } = req.body;
     if (!cashRegisterId) return res.status(400).json({ error: 'Caisse requise.' });
+
+    const orgId = req.user!.organizationId;
+
+    // Verify cash register belongs to current organization
+    const regCheck = await db
+      .select()
+      .from(cashRegisters)
+      .where(and(eq(cashRegisters.id, cashRegisterId), eq(cashRegisters.organizationId, orgId)))
+      .limit(1);
+
+    if (regCheck.length === 0) {
+      return res.status(404).json({ error: 'Caisse introuvable ou non autorisée dans cet établissement.' });
+    }
 
     const openAmt = parseFloat(openingBalance || '0');
     if (isNaN(openAmt) || openAmt < 0) {
@@ -1560,19 +2372,25 @@ apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION']
     }
 
     const sessionId = 'cs_' + crypto.randomUUID();
-    await db.insert(cashSessions).values({
-      id: sessionId,
-      cashRegisterId,
-      cashierId: req.user!.id,
-      openingBalance: openAmt.toFixed(2),
-      theoreticalBalance: openAmt.toFixed(2),
-      status: 'OPEN',
+
+    await db.transaction(async (tx: any) => {
+      await tx.insert(cashSessions).values({
+        id: sessionId,
+        cashRegisterId,
+        cashierId: req.user!.id,
+        openingBalance: openAmt.toFixed(2),
+        theoreticalBalance: openAmt.toFixed(2),
+        status: 'OPEN',
+      });
+
+      await tx
+        .update(cashRegisters)
+        .set({ isOpen: true, currentBalance: openAmt.toFixed(2) })
+        .where(and(eq(cashRegisters.id, cashRegisterId), eq(cashRegisters.organizationId, orgId)));
     });
 
-    await db.update(cashRegisters).set({ isOpen: true, currentBalance: openAmt.toFixed(2) }).where(eq(cashRegisters.id, cashRegisterId));
-
     await logAudit({
-      organizationId: req.user!.organizationId,
+      organizationId: orgId,
       userId: req.user!.id,
       action: 'OPEN_CASH_SESSION',
       entity: 'CASH_SESSION',
@@ -1582,11 +2400,11 @@ apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION']
 
     res.status(201).json({ sessionId, openingBalance: openAmt.toFixed(2) });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'OPEN_CASH_SESSION');
   }
 });
 
-// Close Cash Session & Count Variance
+// Close Cash Session & Count Variance (Direction only)
 apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const sessionId = req.params.id;
@@ -1594,43 +2412,114 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
     if (actualBalance === undefined) return res.status(400).json({ error: 'Montant physique compté requis.' });
 
     const actualAmt = parseFloat(actualBalance);
-    const sessionList = await db.select().from(cashSessions).where(eq(cashSessions.id, sessionId)).limit(1);
-    if (sessionList.length === 0) return res.status(404).json({ error: 'Session de caisse introuvable.' });
+    if (isNaN(actualAmt) || actualAmt < 0) {
+      return res.status(400).json({ error: 'Montant physique invalide.' });
+    }
 
-    const session = sessionList[0];
-    const theoretical = parseFloat(session.theoreticalBalance);
-    const variance = actualAmt - theoretical;
+    const orgId = req.user!.organizationId;
+    let varianceStr = '0.00';
 
-    await db
-      .update(cashSessions)
-      .set({
-        actualBalance: actualAmt.toFixed(2),
-        variance: variance.toFixed(2),
-        status: 'CLOSED',
-        closedAt: new Date(),
-      })
-      .where(eq(cashSessions.id, sessionId));
+    await db.transaction(async (tx: any) => {
+      // Load session with tenant ID
+      const sessionList = await tx
+        .select()
+        .from(cashSessions)
+        .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
+        .where(and(eq(cashSessions.id, sessionId), eq(cashRegisters.organizationId, orgId)))
+        .limit(1);
 
-    await db.update(cashRegisters).set({ isOpen: false }).where(eq(cashRegisters.id, session.cashRegisterId));
+      if (sessionList.length === 0) {
+        throw { status: 404, message: 'Session de caisse introuvable ou non autorisée dans cet établissement.' };
+      }
+
+      const session = sessionList[0].cash_sessions;
+      const register = sessionList[0].cash_registers;
+
+      if (session.status === 'CLOSED') {
+        throw { status: 400, message: 'Cette session de caisse est déjà clôturée.' };
+      }
+
+      const theoretical = parseFloat(session.theoreticalBalance);
+      const variance = actualAmt - theoretical;
+      varianceStr = variance.toFixed(2);
+
+      await tx
+        .update(cashSessions)
+        .set({
+          actualBalance: actualAmt.toFixed(2),
+          variance: varianceStr,
+          status: 'CLOSED',
+          closedAt: new Date(),
+        })
+        .where(eq(cashSessions.id, sessionId));
+
+      await tx
+        .update(cashRegisters)
+        .set({ isOpen: false })
+        .where(and(eq(cashRegisters.id, register.id), eq(cashRegisters.organizationId, orgId)));
+    });
 
     await logAudit({
-      organizationId: req.user!.organizationId,
+      organizationId: orgId,
       userId: req.user!.id,
       action: 'CLOSE_CASH_SESSION',
       entity: 'CASH_SESSION',
       entityId: sessionId,
-      details: `Clôture de caisse. Théorique: ${theoretical.toFixed(2)} HTG, Réel: ${actualAmt.toFixed(2)} HTG, Écart: ${variance.toFixed(2)} HTG`,
+      details: `Clôture de caisse. Réel: ${actualAmt.toFixed(2)} HTG, Écart: ${varianceStr} HTG`,
     });
 
-    res.json({ success: true, variance: variance.toFixed(2) });
+    res.json({ success: true, variance: varianceStr });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CLOSE_CASH_SESSION');
   }
 });
 
-// Get Invoices
+// Get Invoices (Strict role-scoped access control)
 apiRouter.get('/finance/invoices', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    if (userRole === 'PROFESSEUR') {
+      return res.status(403).json({ error: 'Accès refusé. Les enseignants ne sont pas autorisés à consulter les finances.' });
+    }
+
+    const requestedStudentId = typeof req.query.studentId === 'string' && req.query.studentId.trim() ? req.query.studentId.trim() : undefined;
+    if (requestedStudentId) {
+      const hasAccess = await requireFinanceAccess(req.user!, requestedStudentId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: 'Accès non autorisé aux finances de cet élève.' });
+      }
+    }
+
+    let invoiceConditions = [eq(invoices.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      if (requestedStudentId) {
+        invoiceConditions.push(eq(invoices.studentId, requestedStudentId));
+      }
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      if (requestedStudentId && requestedStudentId !== student.id) {
+        return res.status(403).json({ error: 'Accès non autorisé aux finances d’un autre élève.' });
+      }
+      invoiceConditions.push(eq(invoices.studentId, student.id));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+      if (requestedStudentId) {
+        if (!childrenIds.includes(requestedStudentId)) {
+          return res.status(403).json({ error: 'Accès non autorisé aux finances de cet élève.' });
+        }
+        invoiceConditions.push(eq(invoices.studentId, requestedStudentId));
+      } else {
+        invoiceConditions.push(inArray(invoices.studentId, childrenIds));
+      }
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
     const list = await db
       .select({
         id: invoices.id,
@@ -1650,29 +2539,33 @@ apiRouter.get('/finance/invoices', requireAuth, async (req: AuthenticatedRequest
       .from(invoices)
       .innerJoin(students, eq(students.id, invoices.studentId))
       .leftJoin(classes, eq(classes.id, students.classId))
-      .where(eq(invoices.organizationId, req.user!.organizationId))
+      .where(and(...invoiceConditions))
       .orderBy(desc(invoices.createdAt));
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_INVOICES');
   }
 });
 
 // Create Invoice (Direction only)
 apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { studentId, title, amount, dueDate } = req.body;
-    if (!studentId || !title || !amount || !dueDate) {
-      return res.status(400).json({ error: 'Élève, libellé, montant et date d’échéance requis.' });
-    }
-
-    const amt = parseFloat(amount);
-    if (isNaN(amt) || amt <= 0) {
-      return res.status(400).json({ error: 'Le montant de la facture doit être un nombre positif supérieur à zéro.' });
-    }
-
+    const { studentId, title, amount, dueDate } = invoiceCreateSchema.parse(req.body);
     const orgId = req.user!.organizationId;
+
+    // Strict tenant verification: student must belong to current organization
+    const studentCheck = await db
+      .select({ id: students.id })
+      .from(students)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
+      .limit(1);
+
+    if (studentCheck.length === 0) {
+      return res.status(400).json({ error: 'Élève introuvable ou n’appartient pas à votre établissement.' });
+    }
+
+    const amt = typeof amount === 'number' ? amount : parseFloat(amount);
     const invoiceId = 'inv_' + crypto.randomUUID();
 
     await db.insert(invoices).values({
@@ -1697,76 +2590,121 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION']), asy
 
     res.status(201).json({ id: invoiceId, title, amount: amt.toFixed(2), balance: amt.toFixed(2) });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_INVOICE');
   }
 });
 
-// Process Cash Payment & Generate Strict Official Receipt + Double-Entry Journal
+// Process Cash Payment & Generate Strict Official Receipt + Double-Entry Journal (With Idempotency Key)
 apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { invoiceId, amountReceived, cashSessionId } = req.body;
-    if (!invoiceId || !amountReceived) {
-      return res.status(400).json({ error: 'Facture et montant reçu en espèces requis.' });
-    }
-
-    const amt = parseFloat(amountReceived);
-    if (isNaN(amt) || amt <= 0) {
-      return res.status(400).json({ error: 'Le montant reçu doit être supérieur à zéro.' });
-    }
-
+    const { invoiceId, amountReceived, cashSessionId } = paymentCreateSchema.parse(req.body);
+    const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
     const orgId = req.user!.organizationId;
+    const amt = typeof amountReceived === 'number' ? amountReceived : parseFloat(amountReceived);
 
-    // 1. Fetch Invoice and Student details
-    const invList = await db
-      .select({
-        id: invoices.id,
-        balance: invoices.balance,
-        title: invoices.title,
-        studentId: invoices.studentId,
-        firstName: students.firstName,
-        lastName: students.lastName,
-        matricule: students.matricule,
-        className: classes.name,
-      })
-      .from(invoices)
-      .innerJoin(students, eq(students.id, invoices.studentId))
-      .leftJoin(classes, eq(classes.id, students.classId))
-      .where(and(eq(invoices.id, invoiceId), eq(invoices.organizationId, orgId)))
-      .limit(1);
+    let responsePayload: any = null;
 
-    if (invList.length === 0) {
-      return res.status(404).json({ error: 'Facture introuvable.' });
-    }
-
-    const invoice = invList[0];
-    const currentBalance = parseFloat(invoice.balance);
-
-    if (amt > currentBalance) {
-      return res.status(400).json({
-        error: `Le montant reçu (${amt.toFixed(2)} HTG) excède le solde restant (${currentBalance.toFixed(2)} HTG).`,
-      });
-    }
-
-    const newBalance = currentBalance - amt;
-    const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
-    const currentYear = new Date().getFullYear();
-
-    const paymentId = 'pay_' + crypto.randomUUID();
-    const receiptId = 'rcpt_' + crypto.randomUUID();
-
-    // Execute payment, receipt, invoice balance update, cash session balance, and double-entry in an atomic transaction
-    let receiptNumber = '';
+    // BEGIN ATOMIC TRANSACTION
     await db.transaction(async (tx: any) => {
-      // 2. Generate Safe Sequential Receipt Number
-      const nextNum = await getNextSequenceNumber(tx, orgId, 'RECEIPT');
-      receiptNumber = `REC-${currentYear}-${String(nextNum).padStart(6, '0')}`;
+      // 1. Idempotency Check: if idempotency key provided, check if already processed
+      if (idempotencyKey) {
+        const existingKeyRows = await tx.execute(
+          sql`SELECT id, response_body, status_code FROM idempotency_keys WHERE organization_id = ${orgId} AND key = ${idempotencyKey} LIMIT 1`
+        );
+        const existingKeys = existingKeyRows.rows || existingKeyRows;
+        if (existingKeys && existingKeys.length > 0) {
+          responsePayload = {
+            isIdempotentReplay: true,
+            statusCode: existingKeys[0].status_code,
+            body: JSON.parse(existingKeys[0].response_body),
+          };
+          return;
+        }
+      }
 
-      // 3. Insert Payment (strictly CASH)
+      // 2. Lock invoice row FOR UPDATE
+      const invRows = await tx.execute(
+        sql`SELECT id, organization_id, student_id, title, amount, balance, status FROM invoices WHERE id = ${invoiceId} AND organization_id = ${orgId} FOR UPDATE`
+      );
+      const invoicesFound = invRows.rows || invRows;
+      if (!invoicesFound || invoicesFound.length === 0) {
+        throw { status: 404, message: 'Facture introuvable dans votre établissement.' };
+      }
+
+      // Re-check idempotency key after acquiring row lock (handles concurrent race)
+      if (idempotencyKey) {
+        const recheckRows = await tx.execute(
+          sql`SELECT id, response_body, status_code FROM idempotency_keys WHERE organization_id = ${orgId} AND key = ${idempotencyKey} LIMIT 1`
+        );
+        const recheckKeys = recheckRows.rows || recheckRows;
+        if (recheckKeys && recheckKeys.length > 0) {
+          responsePayload = {
+            isIdempotentReplay: true,
+            statusCode: recheckKeys[0].status_code,
+            body: JSON.parse(recheckKeys[0].response_body),
+          };
+          return;
+        }
+      }
+
+      const invoice = invoicesFound[0];
+      const currentBalance = parseFloat(invoice.balance);
+
+      // Verify student belongs to tenant
+      const stdRows = await tx.execute(
+        sql`SELECT s.id, s.organization_id, s.first_name, s.last_name, s.matricule, c.name as class_name FROM students s LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = ${invoice.student_id} AND s.organization_id = ${orgId} LIMIT 1`
+      );
+      const studentsFound = stdRows.rows || stdRows;
+      if (!studentsFound || studentsFound.length === 0) {
+        throw { status: 400, message: 'Élève associé à la facture introuvable ou d’un autre établissement.' };
+      }
+      const student = studentsFound[0];
+
+      // 3. Verify amount received
+      if (amt > currentBalance) {
+        throw {
+          status: 400,
+          message: `Le montant reçu (${amt.toFixed(2)} HTG) excède le solde restant de la facture (${currentBalance.toFixed(2)} HTG).`,
+        };
+      }
+
+      // 4. Verify Cash Session and Register if cashSessionId provided
+      if (cashSessionId) {
+        const sessRows = await tx.execute(
+          sql`SELECT s.id, s.cash_register_id, s.status, s.theoretical_balance, r.organization_id FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} LIMIT 1`
+        );
+        const sessionsFound = sessRows.rows || sessRows;
+        if (!sessionsFound || sessionsFound.length === 0) {
+          throw { status: 400, message: 'Session de caisse introuvable ou d’un autre établissement.' };
+        }
+        if (sessionsFound[0].status !== 'OPEN') {
+          throw { status: 400, message: 'La session de caisse spécifiée est clôturée.' };
+        }
+      }
+
+      const newBalance = currentBalance - amt;
+      const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
+      const currentYear = new Date().getFullYear();
+
+      const paymentId = 'pay_' + crypto.randomUUID();
+      const receiptId = 'rcpt_' + crypto.randomUUID();
+
+      // 5. Generate Safe Sequential Receipt Number (with global collision avoidance)
+      let nextNum = await getNextSequenceNumber(tx, orgId, 'RECEIPT');
+      let receiptNumber = `REC-${currentYear}-${String(nextNum).padStart(6, '0')}`;
+      let existingReceipt = await tx.select({ id: receipts.id }).from(receipts).where(eq(receipts.receiptNumber, receiptNumber)).limit(1);
+      while (existingReceipt.length > 0) {
+        nextNum = await getNextSequenceNumber(tx, orgId, 'RECEIPT');
+        receiptNumber = `REC-${currentYear}-${String(nextNum).padStart(6, '0')}`;
+        existingReceipt = await tx.select({ id: receipts.id }).from(receipts).where(eq(receipts.receiptNumber, receiptNumber)).limit(1);
+      }
+
+      // 6. Insert Payment (strictly CASH)
       await tx.insert(payments).values({
         id: paymentId,
         organizationId: orgId,
         invoiceId,
-        studentId: invoice.studentId,
+        studentId: invoice.student_id,
         cashSessionId: cashSessionId || null,
         cashierId: req.user!.id,
         amountReceived: amt.toFixed(2),
@@ -1774,14 +2712,14 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
         receiptNumber,
       });
 
-      // 4. Insert Receipt
+      // 7. Insert Receipt
       await tx.insert(receipts).values({
         id: receiptId,
         paymentId,
         receiptNumber,
-        studentName: `${invoice.firstName} ${invoice.lastName}`,
-        studentMatricule: invoice.matricule,
-        className: invoice.className || 'Non assigné',
+        studentName: `${student.first_name} ${student.last_name}`,
+        studentMatricule: student.matricule,
+        className: student.class_name || 'Non assigné',
         amount: amt.toFixed(2),
         currency: 'HTG',
         cashierName: req.user!.fullName,
@@ -1789,13 +2727,13 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
         balanceRemaining: newBalance.toFixed(2),
       });
 
-      // 5. Update Invoice Balance
+      // 8. Update Invoice Balance
       await tx
         .update(invoices)
         .set({ balance: newBalance.toFixed(2), status: newStatus })
-        .where(eq(invoices.id, invoiceId));
+        .where(and(eq(invoices.id, invoiceId), eq(invoices.organizationId, orgId)));
 
-      // 6. Update Cash Register & Session theoretical balance if session provided
+      // 9. Update Cash Register & Session theoretical balance
       if (cashSessionId) {
         const sess = await tx.select().from(cashSessions).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN'))).limit(1);
         if (sess.length > 0) {
@@ -1805,7 +2743,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
             .set({ theoreticalBalance: (curTheor + amt).toFixed(2) })
             .where(eq(cashSessions.id, cashSessionId));
 
-          const reg = await tx.select().from(cashRegisters).where(eq(cashRegisters.id, sess[0].cashRegisterId)).limit(1);
+          const reg = await tx.select().from(cashRegisters).where(and(eq(cashRegisters.id, sess[0].cashRegisterId), eq(cashRegisters.organizationId, orgId))).limit(1);
           if (reg.length > 0) {
             const curRegBal = parseFloat(reg[0].currentBalance);
             await tx
@@ -1816,7 +2754,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
         }
       }
 
-      // 7. Double-Entry Accounting Invariant Enforcement: Total Debit == Total Credit
+      // 10. Double-Entry Accounting
       const cashAcc = await tx.select().from(accounts).where(and(eq(accounts.organizationId, orgId), eq(accounts.code, '531'))).limit(1);
       const revAcc = await tx.select().from(accounts).where(and(eq(accounts.organizationId, orgId), eq(accounts.code, '706'))).limit(1);
 
@@ -1830,43 +2768,105 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
           organizationId: orgId,
           entryNumber: entryNum,
           date: new Date().toISOString().split('T')[0],
-          description: `Encaissement espèces scolarité ${invoice.firstName} ${invoice.lastName} (${receiptNumber})`,
+          description: `Encaissement espèces scolarité ${student.first_name} ${student.last_name} (${receiptNumber})`,
           reference: receiptNumber,
         });
 
-        // Debit Caisse 531, Credit Scolarité 706
         await tx.insert(journalLines).values([
           { id: 'jl_' + crypto.randomUUID(), journalEntryId: entryId, accountId: cashAcc[0].id, debit: amt.toFixed(2), credit: '0.00' },
           { id: 'jl_' + crypto.randomUUID(), journalEntryId: entryId, accountId: revAcc[0].id, debit: '0.00', credit: amt.toFixed(2) },
         ]);
       }
+
+      const responseData = {
+        success: true,
+        paymentId,
+        receiptNumber,
+        amountReceived: amt.toFixed(2),
+        balanceRemaining: newBalance.toFixed(2),
+        status: newStatus,
+      };
+
+      // 11. Save idempotent response with collision catch
+      if (idempotencyKey) {
+        try {
+          await tx.insert(idempotencyKeys).values({
+            id: 'ik_' + crypto.randomUUID(),
+            organizationId: orgId,
+            key: idempotencyKey,
+            responseBody: JSON.stringify(responseData),
+            statusCode: 201,
+          });
+        } catch (idemErr: any) {
+          // If unique constraint collision occurs, re-fetch the stored payload
+          const collisionRows = await tx.execute(
+            sql`SELECT response_body, status_code FROM idempotency_keys WHERE organization_id = ${orgId} AND key = ${idempotencyKey} LIMIT 1`
+          );
+          const collisions = collisionRows.rows || collisionRows;
+          if (collisions && collisions.length > 0) {
+            responsePayload = {
+              isIdempotentReplay: true,
+              statusCode: collisions[0].status_code,
+              body: JSON.parse(collisions[0].response_body),
+            };
+            return;
+          }
+          throw idemErr;
+        }
+      }
+
+      responsePayload = {
+        isIdempotentReplay: false,
+        statusCode: 201,
+        body: responseData,
+      };
     });
+
+    if (responsePayload.isIdempotentReplay) {
+      return res.status(responsePayload.statusCode).json(responsePayload.body);
+    }
 
     await logAudit({
       organizationId: orgId,
       userId: req.user!.id,
       action: 'PROCESS_CASH_PAYMENT',
       entity: 'PAYMENT',
-      entityId: paymentId,
-      details: `Paiement en espèces enregistré: ${amt.toFixed(2)} HTG (Quittance ${receiptNumber}) pour facture ${invoiceId}`,
+      entityId: responsePayload.body.paymentId,
+      details: `Paiement en espèces enregistré: ${amt.toFixed(2)} HTG (Quittance ${responsePayload.body.receiptNumber}) pour facture ${invoiceId}`,
     });
 
-    res.status(201).json({
-      success: true,
-      receiptNumber,
-      amountReceived: amt.toFixed(2),
-      balanceRemaining: newBalance.toFixed(2),
-      status: newStatus,
-    });
+    res.status(201).json(responsePayload.body);
   } catch (err: any) {
-    console.error('Payment error:', err);
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'PROCESS_PAYMENT');
   }
 });
 
-// Get Payments
+// Get Payments (Strict role-scoped access control)
 apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    if (userRole === 'PROFESSEUR') {
+      return res.status(403).json({ error: 'Accès refusé. Les enseignants ne sont pas autorisés à consulter les finances.' });
+    }
+
+    let paymentConditions = [eq(payments.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      paymentConditions.push(eq(payments.studentId, student.id));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+      paymentConditions.push(inArray(payments.studentId, childrenIds));
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
     const list = await db
       .select({
         id: payments.id,
@@ -1890,19 +2890,41 @@ apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest
       .leftJoin(classes, eq(classes.id, students.classId))
       .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
       .leftJoin(users, eq(users.id, payments.cashierId))
-      .where(eq(payments.organizationId, req.user!.organizationId))
+      .where(and(...paymentConditions))
       .orderBy(desc(payments.createdAt));
 
     res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_PAYMENTS');
   }
 });
 
-// Get Receipt by Number
-apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+// Get Receipts (Strict role-scoped access control)
+apiRouter.get('/finance/receipts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const rcptNumber = req.params.receiptNumber.trim().toUpperCase();
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    if (userRole === 'PROFESSEUR') {
+      return res.status(403).json({ error: 'Accès refusé. Les enseignants ne sont pas autorisés à consulter les finances.' });
+    }
+
+    let receiptConditions = [eq(payments.organizationId, orgId)];
+
+    if (userRole === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      receiptConditions.push(eq(payments.studentId, student.id));
+    } else if (userRole === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+      receiptConditions.push(inArray(payments.studentId, childrenIds));
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
     const list = await db
       .select({
         id: receipts.id,
@@ -1919,59 +2941,68 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, async (req: Authe
       })
       .from(receipts)
       .innerJoin(payments, eq(payments.id, receipts.paymentId))
-      .where(and(eq(receipts.receiptNumber, rcptNumber), eq(payments.organizationId, req.user!.organizationId)))
+      .where(and(...receiptConditions))
+      .orderBy(desc(receipts.createdAt));
+
+    res.json(list);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_RECEIPTS');
+  }
+});
+
+// Get Receipt by Number (Strict authorization)
+apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rcptNumber = req.params.receiptNumber.trim().toUpperCase();
+    const userRole = req.user!.role;
+    const orgId = req.user!.organizationId;
+
+    if (userRole === 'PROFESSEUR') {
+      return res.status(403).json({ error: 'Accès refusé. Les enseignants ne sont pas autorisés à consulter les quittances.' });
+    }
+
+    const list = await db
+      .select({
+        id: receipts.id,
+        receiptNumber: receipts.receiptNumber,
+        studentId: payments.studentId,
+        studentName: receipts.studentName,
+        studentMatricule: receipts.studentMatricule,
+        className: receipts.className,
+        amount: receipts.amount,
+        currency: receipts.currency,
+        cashierName: receipts.cashierName,
+        invoiceTitle: receipts.invoiceTitle,
+        balanceRemaining: receipts.balanceRemaining,
+        createdAt: receipts.createdAt,
+      })
+      .from(receipts)
+      .innerJoin(payments, eq(payments.id, receipts.paymentId))
+      .where(and(eq(receipts.receiptNumber, rcptNumber), eq(payments.organizationId, orgId)))
       .limit(1);
 
     if (list.length === 0) {
       return res.status(404).json({ error: 'Quittance introuvable.' });
     }
 
-    res.json(list[0]);
+    const receipt = list[0];
+
+    // Check object authorization for ELEVE and PARENT
+    if (userRole === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || student.id !== receipt.studentId) {
+        return res.status(403).json({ error: 'Accès non autorisé à cette quittance.' });
+      }
+    } else if (userRole === 'PARENT') {
+      const hasAccess = await requireParentChildAccess(req.user!, receipt.studentId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: 'Accès non autorisé à cette quittance.' });
+      }
+    }
+
+    res.json(receipt);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Get Accounting Entries (Double-Entry Journal)
-apiRouter.get('/finance/accounting', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const entries = await db
-      .select()
-      .from(journalEntries)
-      .where(eq(journalEntries.organizationId, req.user!.organizationId))
-      .orderBy(desc(journalEntries.createdAt));
-
-    res.json(entries);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Get Receipts
-apiRouter.get('/finance/receipts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const list = await db
-      .select({
-        id: receipts.id,
-        receiptNumber: receipts.receiptNumber,
-        studentName: receipts.studentName,
-        studentMatricule: receipts.studentMatricule,
-        className: receipts.className,
-        amount: receipts.amount,
-        currency: receipts.currency,
-        cashierName: receipts.cashierName,
-        invoiceTitle: receipts.invoiceTitle,
-        balanceRemaining: receipts.balanceRemaining,
-        createdAt: receipts.createdAt,
-      })
-      .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
-      .where(eq(payments.organizationId, req.user!.organizationId))
-      .orderBy(desc(receipts.createdAt));
-
-    res.json(list);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_RECEIPT_BY_NUMBER');
   }
 });
 
@@ -2799,41 +3830,154 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
 });
 
 // ============================================================
-// 9. DOCUMENTS & ATTACHMENTS (S3 / Supabase Storage Integration)
+// 9. DOCUMENTS & ATTACHMENTS (Secure role-scoped storage & presigned downloads)
 // ============================================================
 
+// Point 3: Role-scoped documents listing with student access verification
 apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const orgId = req.user!.organizationId;
-    const studentId = req.query.studentId as string | undefined;
+    const user = req.user!;
+    const orgId = user.organizationId;
+    const requestedStudentId = typeof req.query.studentId === 'string' && req.query.studentId.trim() ? req.query.studentId.trim() : undefined;
 
-    let query = db
-      .select({
-        id: documents.id,
-        title: documents.title,
-        category: documents.category,
-        fileUrl: documents.fileUrl,
-        studentId: documents.studentId,
-        createdAt: documents.createdAt,
-        uploaderName: users.fullName,
-        uploaderRole: users.role,
-      })
-      .from(documents)
-      .innerJoin(users, eq(users.id, documents.uploadedByUserId))
-      .where(
-        studentId
-          ? and(eq(documents.organizationId, orgId), eq(documents.studentId, studentId))
-          : eq(documents.organizationId, orgId)
-      )
-      .orderBy(desc(documents.createdAt));
+    // If ?studentId is supplied, verify access before returning any data
+    if (requestedStudentId) {
+      const hasAccess = await requireStudentAccess(user, requestedStudentId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: 'Accès non autorisé aux documents de cet élève.' });
+      }
 
-    const docList = await query;
-    res.json(docList);
+      const docList = await db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          category: documents.category,
+          fileUrl: documents.fileUrl,
+          studentId: documents.studentId,
+          createdAt: documents.createdAt,
+          uploaderName: users.fullName,
+          uploaderRole: users.role,
+        })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(eq(documents.organizationId, orgId), eq(documents.studentId, requestedStudentId)))
+        .orderBy(desc(documents.createdAt));
+
+      return res.json(docList);
+    }
+
+    // Role-scoped listing without studentId query parameter
+    if (user.role === 'DIRECTION') {
+      const docList = await db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          category: documents.category,
+          fileUrl: documents.fileUrl,
+          studentId: documents.studentId,
+          createdAt: documents.createdAt,
+          uploaderName: users.fullName,
+          uploaderRole: users.role,
+        })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(eq(documents.organizationId, orgId))
+        .orderBy(desc(documents.createdAt));
+
+      return res.json(docList);
+    }
+
+    if (user.role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(user.id, orgId);
+      let allowedStudentIds: string[] = [];
+      if (assignedClassIds.length > 0) {
+        const classStudents = await db
+          .select({ id: students.id })
+          .from(students)
+          .where(and(inArray(students.classId, assignedClassIds), eq(students.organizationId, orgId)));
+        allowedStudentIds = classStudents.map((s: { id: string }) => s.id);
+      }
+
+      const conditions = [
+        eq(documents.uploadedByUserId, user.id),
+        sql`${documents.studentId} IS NULL`,
+      ];
+      if (allowedStudentIds.length > 0) {
+        conditions.push(inArray(documents.studentId, allowedStudentIds));
+      }
+
+      const docList = await db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          category: documents.category,
+          fileUrl: documents.fileUrl,
+          studentId: documents.studentId,
+          createdAt: documents.createdAt,
+          uploaderName: users.fullName,
+          uploaderRole: users.role,
+        })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(eq(documents.organizationId, orgId), or(...conditions)))
+        .orderBy(desc(documents.createdAt));
+
+      return res.json(docList);
+    }
+
+    if (user.role === 'ELEVE') {
+      const student = await getStudentForUser(user.id, orgId);
+      if (!student) return res.json([]);
+
+      const docList = await db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          category: documents.category,
+          fileUrl: documents.fileUrl,
+          studentId: documents.studentId,
+          createdAt: documents.createdAt,
+          uploaderName: users.fullName,
+          uploaderRole: users.role,
+        })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(eq(documents.organizationId, orgId), eq(documents.studentId, student.id)))
+        .orderBy(desc(documents.createdAt));
+
+      return res.json(docList);
+    }
+
+    if (user.role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(user.id, orgId);
+      if (childrenIds.length === 0) return res.json([]);
+
+      const docList = await db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          category: documents.category,
+          fileUrl: documents.fileUrl,
+          studentId: documents.studentId,
+          createdAt: documents.createdAt,
+          uploaderName: users.fullName,
+          uploaderRole: users.role,
+        })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(eq(documents.organizationId, orgId), inArray(documents.studentId, childrenIds)))
+        .orderBy(desc(documents.createdAt));
+
+      return res.json(docList);
+    }
+
+    return res.status(403).json({ error: 'Rôle non autorisé pour lister les documents.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_DOCUMENTS');
   }
 });
 
+// Point 4 & 12: Secure Document Upload with MIME/Magic Bytes validation & Student authorization
 apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { title, category, fileData, fileName, mimeType, studentId } = req.body;
@@ -2841,12 +3985,37 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       return res.status(400).json({ error: 'Titre, catégorie, fichier et nom de fichier requis.' });
     }
 
-    const orgId = req.user!.organizationId;
+    const user = req.user!;
+    const orgId = user.organizationId;
+
+    // Student authorization check
+    if (studentId) {
+      const stdList = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+      const targetStudent = stdList[0];
+      if (!targetStudent) {
+        return res.status(404).json({ error: 'Élève introuvable.' });
+      }
+
+      if (targetStudent.organizationId !== orgId) {
+        return res.status(403).json({ error: 'Accès refusé : cet élève n’appartient pas à votre établissement.' });
+      }
+
+      if (user.role === 'PROFESSEUR') {
+        const hasAccess = await requireStudentAccess(user, studentId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: 'Accès refusé : vous n’avez pas accès aux documents de cet élève.' });
+        }
+      }
+    }
+
+    // Point 12: Validate file extension, MIME, size, magic bytes & filename sanitization
     const fileBuffer = Buffer.from(fileData, 'base64');
+    const { safeFileName, verifiedMime } = validateSchoolDocumentFile(fileName, fileBuffer, mimeType);
+
     const uploadResult = await uploadFile({
-      fileName,
+      fileName: safeFileName,
       buffer: fileBuffer,
-      contentType: mimeType || 'application/octet-stream',
+      contentType: verifiedMime,
       organizationId: orgId,
       category,
     });
@@ -2859,12 +4028,12 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       category,
       fileUrl: uploadResult.fileUrl,
       studentId: studentId || null,
-      uploadedByUserId: req.user!.id,
+      uploadedByUserId: user.id,
     });
 
     await logAudit({
       organizationId: orgId,
-      userId: req.user!.id,
+      userId: user.id,
       action: 'UPLOAD_DOCUMENT',
       entity: 'DOCUMENT',
       entityId: docId,
@@ -2879,15 +4048,72 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       storageType: uploadResult.storageType,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'UPLOAD_DOCUMENT');
   }
 });
 
-// File download / view route for local storage
-apiRouter.get('/files/:filename', (req, res) => {
-  const filePath = getLocalFilePath(req.params.filename);
-  if (!filePath) {
-    return res.status(404).json({ error: 'Fichier non trouvé.' });
+// Point 13: Presigned upload URL generator for large files
+apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { fileName, contentType, category } = req.body;
+    if (!fileName) {
+      return res.status(400).json({ error: 'Nom de fichier requis.' });
+    }
+    const orgId = req.user!.organizationId;
+    const presigned = await getPresignedUploadUrl({
+      fileName,
+      contentType: contentType || 'application/octet-stream',
+      organizationId: orgId,
+      category,
+    });
+    res.json(presigned);
+  } catch (err: any) {
+    return sendError(res, err, req, 'PRESIGN_UPLOAD');
   }
-  res.sendFile(filePath);
+});
+
+// Point 2: Secure Document Download workflow (Role, Student & Tenant verification + short-lived signed URL or secure local stream)
+apiRouter.get('/documents/:id/download', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const docId = req.params.id;
+    const user = req.user!;
+    const orgId = user.organizationId;
+
+    // 1. Charger le document
+    const docList = await db.select().from(documents).where(eq(documents.id, docId)).limit(1);
+    const doc = docList[0];
+    if (!doc) {
+      return res.status(404).json({ error: 'Document scolaire introuvable.' });
+    }
+
+    // 2. Vérifier organizationId
+    if (doc.organizationId !== orgId) {
+      return res.status(403).json({ error: 'Accès non autorisé à un document d’un autre établissement.' });
+    }
+
+    // 3. Vérifier studentId et autorisations
+    if (doc.studentId) {
+      const hasStudentAccess = await requireStudentAccess(user, doc.studentId);
+      if (!hasStudentAccess) {
+        return res.status(403).json({ error: 'Accès refusé au document de cet élève.' });
+      }
+    } else {
+      const hasDocAccess = await requireDocumentAccess(user, doc.id);
+      if (!hasDocAccess) {
+        return res.status(403).json({ error: 'Accès refusé à ce document.' });
+      }
+    }
+
+    // 4. Générer presigned S3 URL courte durée OU stream local sécurisé en dev/test
+    const download = await getDocumentDownload(doc.fileUrl);
+    if (download.type === 'REDIRECT') {
+      return res.redirect(download.target);
+    } else if (download.type === 'FILE') {
+      return res.sendFile(download.target);
+    }
+
+    return res.status(404).json({ error: 'Fichier physique introuvable.' });
+  } catch (err: any) {
+    return sendError(res, err, req, 'DOWNLOAD_DOCUMENT');
+  }
 });

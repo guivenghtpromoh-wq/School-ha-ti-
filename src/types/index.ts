@@ -1,4 +1,4 @@
-export type Role = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
+export type Role = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' | 'PLATFORM_ADMIN';
 
 export interface User {
   id: string;
@@ -13,7 +13,102 @@ export interface User {
   publicKeyE2ee?: string;
   keyVersion?: number;
   keyFingerprint?: string;
+  mfaEnabled?: boolean;
   isActive: boolean;
+  createdAt: string;
+}
+
+export interface SchoolRequest {
+  id: string;
+  institutionName: string;
+  institutionType: string;
+  address: string;
+  city: string;
+  department: string;
+  phone: string;
+  email: string;
+  responsibleName: string;
+  responsibleFunction: string;
+  estimatedStudentCount: number;
+  message?: string;
+  optionalDocuments?: string;
+  status: 'PENDING' | 'UNDER_REVIEW' | 'CONTACTED' | 'NEEDS_INFORMATION' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  reviewNotes?: string;
+  reviewedByUserId?: string;
+  reviewedAt?: string;
+  approvedOrganizationId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Personnel {
+  id: string;
+  organizationId: string;
+  userId?: string;
+  matricule: string;
+  firstName: string;
+  lastName: string;
+  gender: 'M' | 'F';
+  email?: string;
+  phone?: string;
+  nationalId?: string;
+  address?: string;
+  functionTitle: string;
+  departmentName?: string;
+  contractType: 'CDI' | 'CDD' | 'TEMPORAIRE' | 'VACATAIRE' | 'STAGIAIRE';
+  contractStartDate?: string;
+  contractEndDate?: string;
+  salary?: string;
+  status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PersonnelFunction {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  isTeaching: boolean;
+  createdAt: string;
+}
+
+export interface PersonnelDepartment {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+}
+
+export interface PersonnelPermission {
+  id: string;
+  organizationId: string;
+  personnelId: string;
+  permission: string;
+  grantedByUserId: string;
+  createdAt: string;
+}
+
+export interface PersonnelDocument {
+  id: string;
+  organizationId: string;
+  personnelId: string;
+  title: string;
+  documentType: 'CONTRAT' | 'DIPLOME' | 'IDENTITE' | 'CERTIFICAT' | 'CV' | 'AUTRE';
+  fileUrl: string;
+  uploadedByUserId: string;
+  createdAt: string;
+}
+
+export interface PersonnelHistory {
+  id: string;
+  organizationId: string;
+  personnelId: string;
+  action: string;
+  performedByUserId: string;
+  details?: string;
   createdAt: string;
 }
 

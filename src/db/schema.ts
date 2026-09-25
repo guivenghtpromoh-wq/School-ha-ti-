@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique } from 'drizzle-orm/pg-core';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
 export const organizations = pgTable('organizations', {
@@ -59,6 +59,8 @@ export const users = pgTable('users', {
   keyVersion: integer('key_version').default(1).notNull(),
   keyFingerprint: text('key_fingerprint').default(''),
   keyUpdatedAt: timestamp('key_updated_at'),
+  mfaSecret: text('mfa_secret').default(''),
+  mfaEnabled: boolean('mfa_enabled').default(false).notNull(),
   isActive: boolean('is_active').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -104,16 +106,6 @@ export const activationCodes = pgTable('activation_codes', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// 8b. IDEMPOTENCY KEYS (for financial and sensitive transactional idempotency)
-export const idempotencyKeys = pgTable('idempotency_keys', {
-  id: text('id').primaryKey(),
-  organizationId: text('organization_id').references(() => organizations.id).notNull(),
-  key: text('key').notNull(),
-  responseBody: text('response_body').notNull(),
-  statusCode: integer('status_code').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
-
 // 9. CLASSES
 export const classes = pgTable('classes', {
   id: text('id').primaryKey(),
@@ -142,6 +134,7 @@ export const teachers = pgTable('teachers', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
+  personnelId: text('personnel_id'),
   matricule: text('matricule').notNull(),
   specialty: text('specialty').default(''),
   hireDate: text('hire_date').default(''),
@@ -819,4 +812,130 @@ export const documentSequences = pgTable('document_sequences', {
   sequenceType: text('sequence_type').notNull(), // 'RECEIPT' | 'JOURNAL' | 'INVOICE'
   currentValue: integer('current_value').default(0).notNull(),
 });
+
+// 39. IDEMPOTENCY KEYS (Unique per organization and key)
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id').references(() => organizations.id).notNull(),
+    key: text('key').notNull(),
+    responseBody: text('response_body').notNull(),
+    statusCode: integer('status_code').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    unique('uq_idempotency').on(t.organizationId, t.key),
+  ]
+);
+
+// 40. SCHOOL REQUESTS (Demande d’ouverture d’un établissement)
+export const schoolRequests = pgTable('school_requests', {
+  id: text('id').primaryKey(),
+  institutionName: text('institution_name').notNull(),
+  institutionType: text('institution_type').notNull(), // 'FONDAMENTALE' | 'SECONDAIRE' | 'COLLEGE' | 'UNIVERSITE' | 'AUTRE'
+  address: text('address').notNull(),
+  city: text('city').notNull(),
+  department: text('department').notNull(), // Ouest, Nord, etc.
+  phone: text('phone').notNull(),
+  email: text('email').notNull(),
+  responsibleName: text('responsible_name').notNull(),
+  responsibleFunction: text('responsible_function').notNull(),
+  estimatedStudentCount: integer('estimated_student_count').notNull(),
+  message: text('message').default(''),
+  optionalDocuments: text('optional_documents').default(''),
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'UNDER_REVIEW' | 'CONTACTED' | 'NEEDS_INFORMATION' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+  reviewNotes: text('review_notes').default(''),
+  reviewedByUserId: text('reviewed_by_user_id'),
+  reviewedAt: timestamp('reviewed_at'),
+  approvedOrganizationId: text('approved_organization_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 41. PLATFORM PERMISSIONS (Role & Capability Control for Platform Admins)
+export const platformPermissions = pgTable('platform_permissions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  permission: text('permission').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 42. PERSONNEL (Gestion générale de l'équipe et des employés de l'établissement)
+export const personnel = pgTable('personnel', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id),
+  matricule: text('matricule').notNull(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  gender: text('gender').notNull(), // 'M' | 'F'
+  email: text('email').default(''),
+  phone: text('phone').default(''),
+  nationalId: text('national_id').default(''), // CIN ou NIF
+  address: text('address').default(''),
+  functionTitle: text('function_title').notNull(),
+  departmentName: text('department_name').default(''),
+  contractType: text('contract_type').default('CDI').notNull(), // 'CDI' | 'CDD' | 'TEMPORAIRE' | 'VACATAIRE' | 'STAGIAIRE'
+  contractStartDate: text('contract_start_date').default(''),
+  contractEndDate: text('contract_end_date').default(''),
+  salary: text('salary').default('0.00'),
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'
+  notes: text('notes').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 43. PERSONNEL FUNCTIONS (Configurable functions per establishment)
+export const personnelFunctions = pgTable('personnel_functions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  description: text('description').default(''),
+  isTeaching: boolean('is_teaching').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 44. PERSONNEL DEPARTMENTS (Configurable departments per establishment)
+export const personnelDepartments = pgTable('personnel_departments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  description: text('description').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 45. PERSONNEL PERMISSIONS (Granular functional permissions)
+export const personnelPermissions = pgTable('personnel_permissions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  personnelId: text('personnel_id').references(() => personnel.id).notNull(),
+  permission: text('permission').notNull(),
+  grantedByUserId: text('granted_by_user_id').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 46. PERSONNEL DOCUMENTS (Contracts, Diplomas, Identity, CV, Certificates)
+export const personnelDocuments = pgTable('personnel_documents', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  personnelId: text('personnel_id').references(() => personnel.id).notNull(),
+  title: text('title').notNull(),
+  documentType: text('document_type').notNull(), // 'CONTRAT' | 'DIPLOME' | 'IDENTITE' | 'CERTIFICAT' | 'CV' | 'AUTRE'
+  fileUrl: text('file_url').notNull(),
+  uploadedByUserId: text('uploaded_by_user_id').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 47. PERSONNEL HISTORY (Audit and administrative actions tracking)
+export const personnelHistory = pgTable('personnel_history', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  personnelId: text('personnel_id').references(() => personnel.id).notNull(),
+  action: text('action').notNull(), // 'CREATED' | 'UPDATED' | 'SUSPENDED' | 'REACTIVATED' | 'INVITED' | 'PERMISSIONS_MODIFIED' | 'DOCUMENT_ADDED' | 'ARCHIVED'
+  performedByUserId: text('performed_by_user_id').notNull(),
+  details: text('details').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 

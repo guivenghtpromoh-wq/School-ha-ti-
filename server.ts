@@ -9,8 +9,9 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users } from './src/db/schema.ts';
+import { users, sessions } from './src/db/schema.ts';
 import { eq } from 'drizzle-orm';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -25,7 +26,16 @@ interface AuthenticatedSocket extends WebSocket {
   isAlive?: boolean;
 }
 
-// In-memory active calls state machine on server
+/**
+ * ARCHITECTURAL NOTICE (Production Multi-Instance Signaling):
+ * In-memory state tracking (`clients` and `activeServerCalls`) is currently single-instance scoped.
+ * In a multi-replica production environment (e.g. multi-container Cloud Run or Kubernetes cluster),
+ * this signaling broker must be integrated with an external shared-state pub/sub layer (such as
+ * Redis Pub/Sub, Dragonfly, or Postgres LISTEN/NOTIFY) so WebRTC offers, answers, and ICE candidates
+ * can be delivered seamlessly between users connected to different server instances.
+ */
+
+// In-memory active calls state machine on server (single instance)
 interface ServerCallSession {
   callId: string;
   callerId: string;
@@ -38,10 +48,23 @@ interface ServerCallSession {
 
 const activeServerCalls = new Map<string, ServerCallSession>();
 
+function parseCookies(cookieHeader?: string): Record<string, string> {
+  const list: Record<string, string> = {};
+  if (!cookieHeader) return list;
+  cookieHeader.split(';').forEach((cookie) => {
+    const parts = cookie.split('=');
+    const name = parts[0]?.trim();
+    if (!name) return;
+    const value = parts.slice(1).join('=').trim();
+    list[name] = decodeURIComponent(value);
+  });
+  return list;
+}
+
 export async function createExpressApp() {
   const app = express();
 
-  // Real CSP compatible with application while avoiding wide unsafe directives
+  // Real CSP compatible with application while allowing iframe embedding in AI Studio preview
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
@@ -53,10 +76,13 @@ export async function createExpressApp() {
         connectSrc: ["'self'", 'ws:', 'wss:', 'https:'],
         mediaSrc: ["'self'", 'blob:', 'data:'],
         objectSrc: ["'none'"],
-        frameAncestors: ["'self'"],
+        frameAncestors: ["'self'", 'https://*.google.com', 'https://*.run.app', 'https://localhost.corp.google.com:*'],
       },
     },
+    frameguard: false,
     crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: false,
+    crossOriginOpenerPolicy: false,
   }));
 
   app.use(cookieParser());
@@ -113,7 +139,6 @@ export async function createExpressApp() {
   // Security response headers
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('X-XSS-Protection', '1; mode=block');
     next();
   });
@@ -143,20 +168,49 @@ async function startServer() {
   const clients = new Map<string, AuthenticatedSocket>();
 
   server.on('upgrade', async (request, socket, head) => {
-    const url = new URL(request.url || '', `http://${request.headers.host}`);
+    const host = request.headers.host || 'localhost';
+    const url = new URL(request.url || '', `http://${host}`);
     if (url.pathname !== '/ws/signaling') {
       socket.destroy();
       return;
     }
 
-    // Authenticate WebSocket connection via token in query parameter or cookie
-    const token = url.searchParams.get('token');
+    // Point 15: Validate Origin strictly during handshake
+    const origin = request.headers.origin;
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        const [expectedHost] = host.split(':');
+        const originHost = parsedOrigin.hostname.toLowerCase();
+        const isAllowedOrigin =
+          originHost === expectedHost.toLowerCase() ||
+          originHost === 'localhost' ||
+          originHost === '127.0.0.1' ||
+          originHost.endsWith('.run.app') ||
+          originHost.endsWith('.google.com');
+
+        if (!isAllowedOrigin) {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+      } catch {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+    }
+
+    // Point 14: Prefer secure cookie authentication over URL token during handshake
+    const cookies = parseCookies(request.headers.cookie);
+    const token = cookies.sh_session || url.searchParams.get('token');
     if (!token) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
 
+    // Cryptographic signature & format verification
     const session = verifySessionToken(token);
     if (!session) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -164,11 +218,25 @@ async function startServer() {
       return;
     }
 
-    // Check user active status in database
+    // Handshake checks: DB session, non-revoked, expiration, user active, organization match
     try {
-      const userList = await db.select().from(users).where(eq(users.id, session.id)).limit(1);
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const sessionList = await db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.tokenHash, tokenHash))
+        .limit(1);
+
+      const dbSession = sessionList[0];
+      if (!dbSession || dbSession.isRevoked || new Date(dbSession.expiresAt).getTime() <= Date.now()) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
+      const userList = await db.select().from(users).where(eq(users.id, dbSession.userId)).limit(1);
       const user = userList[0];
-      if (!user || !user.isActive || user.organizationId !== session.organizationId) {
+      if (!user || !user.isActive || user.organizationId !== dbSession.organizationId) {
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;

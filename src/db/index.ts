@@ -12,6 +12,10 @@ import path from 'path';
 const isProduction = process.env.NODE_ENV === 'production';
 const databaseUrl = process.env.DATABASE_URL;
 
+if (isProduction && !databaseUrl) {
+  throw new Error('FATAL: DATABASE_URL is strictly required in production environment. In-memory/PGlite fallback is only permitted in development and test environments.');
+}
+
 let clientInstance: any;
 let dbInstance: any;
 
@@ -855,10 +859,114 @@ export async function initDatabase() {
       CONSTRAINT uq_idempotency UNIQUE (organization_id, key)
     );
 
+    CREATE TABLE IF NOT EXISTS school_requests (
+      id TEXT PRIMARY KEY,
+      institution_name TEXT NOT NULL,
+      institution_type TEXT NOT NULL,
+      address TEXT NOT NULL,
+      city TEXT NOT NULL,
+      department TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      email TEXT NOT NULL,
+      responsible_name TEXT NOT NULL,
+      responsible_function TEXT NOT NULL,
+      estimated_student_count INTEGER NOT NULL,
+      message TEXT DEFAULT '',
+      optional_documents TEXT DEFAULT '',
+      status TEXT DEFAULT 'PENDING' NOT NULL,
+      review_notes TEXT DEFAULT '',
+      reviewed_by_user_id TEXT,
+      reviewed_at TIMESTAMP,
+      approved_organization_id TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_permissions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL,
+      permission TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS personnel (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      matricule TEXT NOT NULL,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      gender TEXT NOT NULL,
+      email TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      national_id TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      function_title TEXT NOT NULL,
+      department_name TEXT DEFAULT '',
+      contract_type TEXT DEFAULT 'CDI' NOT NULL,
+      contract_start_date TEXT DEFAULT '',
+      contract_end_date TEXT DEFAULT '',
+      salary TEXT DEFAULT '0.00',
+      status TEXT DEFAULT 'ACTIVE' NOT NULL,
+      notes TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS personnel_functions (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      is_teaching BOOLEAN DEFAULT FALSE NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS personnel_departments (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS personnel_permissions (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      personnel_id TEXT REFERENCES personnel(id) ON DELETE CASCADE NOT NULL,
+      permission TEXT NOT NULL,
+      granted_by_user_id TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS personnel_documents (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      personnel_id TEXT REFERENCES personnel(id) ON DELETE CASCADE NOT NULL,
+      title TEXT NOT NULL,
+      document_type TEXT NOT NULL,
+      file_url TEXT NOT NULL,
+      uploaded_by_user_id TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS personnel_history (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      personnel_id TEXT REFERENCES personnel(id) ON DELETE CASCADE NOT NULL,
+      action TEXT NOT NULL,
+      performed_by_user_id TEXT NOT NULL,
+      details TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
     -- Schema migrations for existing databases
     ALTER TABLE users ADD COLUMN IF NOT EXISTS key_version INTEGER DEFAULT 1 NOT NULL;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS key_fingerprint TEXT DEFAULT '';
     ALTER TABLE users ADD COLUMN IF NOT EXISTS key_updated_at TIMESTAMP;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT DEFAULT '';
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL;
+    ALTER TABLE teachers ADD COLUMN IF NOT EXISTS personnel_id TEXT;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_hash TEXT;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_masked TEXT;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP;
@@ -886,7 +994,10 @@ export async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_posts_org ON posts(organization_id);
     CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_org ON audit_logs(organization_id);
-    CREATE INDEX IF NOT EXISTS idx_idempotency_keys_key ON idempotency_keys(key);
+    CREATE INDEX IF NOT EXISTS idx_school_requests_status ON school_requests(status);
+    CREATE INDEX IF NOT EXISTS idx_personnel_org ON personnel(organization_id);
+    CREATE INDEX IF NOT EXISTS idx_personnel_matricule ON personnel(matricule);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_idx_idempotency_org_key ON idempotency_keys(organization_id, key);
 
   `);
 
