@@ -26,6 +26,8 @@ import {
   hashPassword,
   comparePassword,
   generateActivationCode,
+  requireReauth,
+  createReauthToken,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { z } from 'zod';
@@ -36,13 +38,13 @@ export const platformRouter = Router();
 const AUTHORIZED_PLATFORM_EMAIL = 'michelguiveng@gmail.com';
 
 /**
- * Middleware: Require PLATFORM_ADMIN role
+ * Middleware: Require PLATFORM_ADMIN role & strict root platform tenant isolation
  */
 export function requirePlatformAdmin(req: AuthenticatedRequest, res: Response, next: any) {
   if (!req.user) {
     return res.status(401).json({ error: 'Non authentifié.' });
   }
-  if (req.user.role !== 'PLATFORM_ADMIN') {
+  if (req.user.role !== 'PLATFORM_ADMIN' || req.user.organizationId !== 'org_platform_root') {
     return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
   }
   next();
@@ -534,7 +536,7 @@ platformRouter.patch('/platform-admin/schools/:id', requireAuth, requirePlatform
 });
 
 // Suspend school
-platformRouter.post('/platform-admin/schools/:id/suspend', requireAuth, requirePlatformPerm('platform.schools.suspend'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.post('/platform-admin/schools/:id/suspend', requireAuth, requirePlatformPerm('platform.schools.suspend'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const schoolId = req.params.id;
     const { reason } = req.body;
@@ -570,7 +572,7 @@ platformRouter.post('/platform-admin/schools/:id/suspend', requireAuth, requireP
 });
 
 // Archive school
-platformRouter.post('/platform-admin/schools/:id/archive', requireAuth, requirePlatformPerm('platform.schools.archive'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.post('/platform-admin/schools/:id/archive', requireAuth, requirePlatformPerm('platform.schools.archive'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const schoolId = req.params.id;
 
@@ -1196,7 +1198,8 @@ platformRouter.post('/platform-admin/reauth', requireAuth, requirePlatformAdmin,
       return res.status(401).json({ error: 'Mot de passe de confirmation incorrect.' });
     }
 
-    res.json({ success: true, verified: true });
+    const reauthToken = createReauthToken(req.user!.id);
+    res.json({ success: true, verified: true, reauthToken, expiresIn: 300 });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

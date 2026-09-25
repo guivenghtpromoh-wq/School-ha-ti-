@@ -53,6 +53,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   let platformAdminUser: User;
   let platformAdminToken: string;
 
+  let studentAId: string;
   let invoiceAId: string;
   let docPrivateAId: string;
   let conversationAId: string;
@@ -138,21 +139,55 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     };
 
     // 4. Platform Admin
-    platformAdminUser = {
-      id: 'usr_plat_mand_01',
-      organizationId: 'org_platform_root',
-      institutionalId: 'PLAT-ADMIN-01',
-      email: 'michelguiveng@gmail.com',
-      role: 'PLATFORM_ADMIN',
-      fullName: 'Super Platform Admin',
-      phone: '',
-      avatarUrl: '',
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
+    const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    if (existingPlatformAdmin.length > 0) {
+      platformAdminUser = {
+        id: existingPlatformAdmin[0].id,
+        organizationId: existingPlatformAdmin[0].organizationId,
+        institutionalId: existingPlatformAdmin[0].institutionalId,
+        email: existingPlatformAdmin[0].email,
+        role: existingPlatformAdmin[0].role as any,
+        fullName: existingPlatformAdmin[0].fullName,
+        phone: existingPlatformAdmin[0].phone || '',
+        avatarUrl: existingPlatformAdmin[0].avatarUrl || '',
+        isActive: existingPlatformAdmin[0].isActive,
+        createdAt: new Date().toISOString(),
+      };
+      // Ensure MFA secret is set
+      await db.update(users).set({
+        mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
+        mfaEnabled: true,
+      }).where(eq(users.id, platformAdminUser.id));
+    } else {
+      platformAdminUser = {
+        id: 'usr_plat_mand_01',
+        organizationId: 'org_platform_root',
+        institutionalId: 'PLAT-ADMIN-01',
+        email: 'michelguiveng@gmail.com',
+        role: 'PLATFORM_ADMIN',
+        fullName: 'Super Platform Admin',
+        phone: '',
+        avatarUrl: '',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+      await db.insert(users).values({
+        id: platformAdminUser.id,
+        organizationId: platformAdminUser.organizationId,
+        institutionalId: platformAdminUser.institutionalId,
+        email: platformAdminUser.email,
+        passwordHash: pwdHash,
+        role: platformAdminUser.role,
+        fullName: platformAdminUser.fullName,
+        phone: platformAdminUser.phone,
+        mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
+        mfaEnabled: true,
+        isActive: true,
+      }).onConflictDoNothing();
+    }
 
-    // Insert all users in DB
-    for (const u of [dirUserA, teacherUserA, studentUserA, dirUserB, studentUserB, platformAdminUser]) {
+    // Insert tenant users in DB
+    for (const u of [dirUserA, teacherUserA, studentUserA, dirUserB, studentUserB]) {
       await db.insert(users).values({
         id: u.id,
         organizationId: u.organizationId,
@@ -162,8 +197,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         role: u.role,
         fullName: u.fullName,
         phone: u.phone,
-        mfaSecret: u.role === 'PLATFORM_ADMIN' ? 'MFA_SECRET_SUPER_ADMIN_2026_TEST' : '',
-        mfaEnabled: u.role === 'PLATFORM_ADMIN',
+        mfaSecret: '',
+        mfaEnabled: false,
         isActive: true,
       }).onConflictDoNothing();
     }
@@ -177,11 +212,12 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     platformAdminToken = await createSession(platformAdminUser);
 
     // Seed student in School A
+    studentAId = 'std_rec_mand_a_' + crypto.randomUUID().slice(0, 8);
     await db.insert(students).values({
-      id: 'std_rec_mand_a',
+      id: studentAId,
       organizationId: schoolAId,
       userId: studentUserA.id,
-      matricule: 'ELV-A1',
+      matricule: 'ELV-A-' + crypto.randomUUID().slice(0, 6),
       firstName: 'Élève',
       lastName: 'A',
       gender: 'M',
@@ -193,7 +229,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     await db.insert(invoices).values({
       id: invoiceAId,
       organizationId: schoolAId,
-      studentId: 'std_rec_mand_a',
+      studentId: studentAId,
       title: 'Frais de scolarité Octobre 2026',
       amount: '3500.00',
       balance: '3500.00',
@@ -209,7 +245,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       title: 'Dossier Médical Confidentiel - Élève A',
       category: 'MEDICAL',
       fileUrl: '/uploads/medical_eleve_a.pdf',
-      studentId: 'std_rec_mand_a',
+      studentId: studentAId,
       uploadedByUserId: dirUserA.id,
     });
 
@@ -340,7 +376,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .set('Authorization', `Bearer ${dirTokenB}`)
       .send({
         invoiceId: invoiceAId,
-        studentId: 'std_rec_mand_a',
+        studentId: studentAId,
         amountReceived: '1000.00',
         paymentMethod: 'CASH',
       });
@@ -353,7 +389,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         invoiceId: invoiceAId,
-        studentId: 'std_rec_mand_a',
+        studentId: studentAId,
         amountReceived: '999999.00',
         paymentMethod: 'CASH',
       });

@@ -87,7 +87,14 @@ import {
   revokeAllUserSessions,
   setCsrfCookie,
   generateActivationCode,
+  createMfaChallengeToken,
+  verifyMfaChallengeToken,
+  createReauthToken,
+  verifyReauthToken,
+  requireReauth,
 } from './auth.ts';
+import { User } from '../types/index.ts';
+import { verifyTotpCode } from '../utils/totp.ts';
 import { logAudit } from './audit.ts';
 import {
   uploadFile,
@@ -318,7 +325,7 @@ apiRouter.post('/admin/institutional-init', institutionalInitLimiter, async (req
 // Login endpoint with credentials verification and cookie session
 apiRouter.post('/auth/login', async (req, res: Response) => {
   try {
-    const { schoolCode, identifier, password, role } = loginSchema.parse(req.body);
+    const { schoolCode, identifier, password, role, category } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
 
     // Multi-tenant organization resolution
@@ -383,7 +390,14 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       return res.status(403).json({ error: 'Ce compte est inactif ou a été suspendu par la Direction.' });
     }
 
-    if (role && user.role !== role) {
+    // Server-authoritative role verification: check category or specific role
+    if (category === 'PERSONNEL' && !['DIRECTION', 'PROFESSEUR', 'PLATFORM_ADMIN'].includes(user.role)) {
+      return res.status(403).json({ error: "Ce compte n'est pas autorisé pour l'espace Personnel." });
+    }
+    if (category === 'STUDENT_GUARDIAN' && !['ELEVE', 'PARENT'].includes(user.role)) {
+      return res.status(403).json({ error: "Ce compte n'est pas autorisé pour l'espace Élève / Parent." });
+    }
+    if (role && user.role !== role && !category) {
       return res.status(403).json({ error: `Ce compte n'est pas autorisé pour l'espace ${role}.` });
     }
 
@@ -392,7 +406,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       return res.status(401).json({ error: 'Identifiants invalides.' });
     }
 
-    const userPayload = {
+    const userPayload: User = {
       id: user.id,
       organizationId: user.organizationId,
       institutionalId: user.institutionalId,
@@ -408,6 +422,26 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       isActive: user.isActive,
       createdAt: user.createdAt.toISOString(),
     };
+
+    // Mandatory MFA for Platform Admin
+    if (user.role === 'PLATFORM_ADMIN') {
+      const mfaChallengeToken = createMfaChallengeToken(userPayload);
+      await logAudit({
+        organizationId: user.organizationId,
+        userId: user.id,
+        action: 'MFA_CHALLENGE_ISSUED',
+        entity: 'USER',
+        entityId: user.id,
+        details: 'Défi MFA émis pour connexion Platform Admin.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      });
+
+      return res.json({
+        mfaRequired: true,
+        mfaChallengeToken,
+        message: 'Authentification à deux facteurs requise pour le Platform Admin.',
+      });
+    }
 
     const token = await createSession(userPayload, req);
 
@@ -437,6 +471,138 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
     });
   } catch (err: any) {
     return sendError(res, err, undefined, 'LOGIN');
+  }
+});
+
+// MFA Verification for Platform Admin
+apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
+  try {
+    const { mfaChallengeToken, mfaCode } = z.object({
+      mfaChallengeToken: z.string().min(10, 'Jeton de défi MFA requis.'),
+      mfaCode: z.string().min(6, 'Code MFA requis.'),
+    }).parse(req.body);
+
+    const payload = verifyMfaChallengeToken(mfaChallengeToken);
+    if (!payload) {
+      return res.status(401).json({ error: 'Jeton de validation MFA expiré ou invalide.' });
+    }
+
+    const userList = await db.select().from(users).where(eq(users.id, payload.uid)).limit(1);
+    const user = userList[0];
+    if (!user || !user.isActive || user.role !== 'PLATFORM_ADMIN') {
+      return res.status(401).json({ error: 'Compte Platform Admin introuvable ou inactif.' });
+    }
+
+    const isValid = verifyTotpCode(user.mfaSecret || '', mfaCode);
+    if (!isValid) {
+      await logAudit({
+        organizationId: user.organizationId,
+        userId: user.id,
+        action: 'MFA_VERIFICATION_FAILED',
+        entity: 'USER',
+        entityId: user.id,
+        details: 'Échec de saisie du code MFA Platform Admin.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      });
+      return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
+    }
+
+    const orgList = await db.select().from(organizations).where(eq(organizations.id, user.organizationId)).limit(1);
+    const targetOrg = orgList[0] || { id: user.organizationId, status: 'ACTIVE' };
+
+    const userPayload: User = {
+      id: user.id,
+      organizationId: user.organizationId,
+      institutionalId: user.institutionalId,
+      email: user.email,
+      role: user.role as any,
+      fullName: user.fullName,
+      phone: user.phone || '',
+      avatarUrl: user.avatarUrl || '',
+      bio: user.bio || '',
+      publicKeyE2ee: user.publicKeyE2ee || '',
+      keyVersion: user.keyVersion || 1,
+      keyFingerprint: user.keyFingerprint || '',
+      isActive: user.isActive,
+      createdAt: user.createdAt.toISOString(),
+    };
+
+    const token = await createSession(userPayload, req);
+
+    res.cookie('sh_session', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    setCsrfCookie(res);
+
+    await logAudit({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'LOGIN_MFA_SUCCESS',
+      entity: 'USER',
+      entityId: user.id,
+      details: 'Connexion Platform Admin réussie avec validation MFA.',
+      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+    });
+
+    res.json({
+      user: userPayload,
+      organization: targetOrg,
+    });
+  } catch (err: any) {
+    return sendError(res, err, undefined, 'MFA_VERIFY');
+  }
+});
+
+// Critical operations re-authentication endpoint
+apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { password } = z.object({
+      password: z.string().min(1, 'Mot de passe requis pour la réauthentification.'),
+    }).parse(req.body);
+
+    const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const user = userList[0];
+    if (!user) {
+      return res.status(401).json({ error: 'Utilisateur introuvable.' });
+    }
+
+    const match = await comparePassword(password, user.passwordHash);
+    if (!match) {
+      await logAudit({
+        organizationId: req.user!.organizationId,
+        userId: req.user!.id,
+        action: 'REAUTH_FAILED',
+        entity: 'USER',
+        entityId: req.user!.id,
+        details: 'Échec de réauthentification par mot de passe.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      });
+      return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+    }
+
+    const reauthToken = createReauthToken(req.user!.id);
+
+    await logAudit({
+      organizationId: req.user!.organizationId,
+      userId: req.user!.id,
+      action: 'REAUTH_SUCCESS',
+      entity: 'USER',
+      entityId: req.user!.id,
+      details: 'Réauthentification réussie pour actions sensibles.',
+      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+    });
+
+    res.json({
+      success: true,
+      reauthToken,
+      expiresIn: 300,
+      message: 'Réauthentification confirmée avec succès (valable 5 minutes).',
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'REAUTHENTICATE');
   }
 });
 
