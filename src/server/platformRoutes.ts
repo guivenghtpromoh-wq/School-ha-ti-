@@ -88,6 +88,9 @@ export function requirePlatformPerm(permission: string) {
 const publicRequestLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  standardHeaders: true,
+  legacyHeaders: true,
+  validate: { xForwardedForHeader: false, forwardedHeader: false },
   message: { error: 'Trop de demandes soumises. Veuillez réessayer dans quelques minutes.' },
 });
 

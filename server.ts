@@ -65,6 +65,10 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
 export async function createExpressApp() {
   const app = express();
 
+  // Trust the first hop reverse proxy (Cloud Run / AI Studio preview / Load Balancer)
+  // Ensures Express accurately extracts client IP from X-Forwarded-For headers
+  app.set('trust proxy', 1);
+
   // Real CSP compatible with application while allowing iframe embedding in AI Studio preview
   app.use(helmet({
     contentSecurityPolicy: {
@@ -121,6 +125,7 @@ export async function createExpressApp() {
     max: 1000,
     standardHeaders: true,
     legacyHeaders: true,
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
     message: { error: 'Trop de requêtes, veuillez réessayer plus tard.' },
   });
   app.use('/api', generalLimiter);
@@ -131,6 +136,7 @@ export async function createExpressApp() {
     max: 40,
     standardHeaders: true,
     legacyHeaders: true,
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
     message: { error: 'Trop de tentatives de connexion. Compte temporairement protégé (15 min).' },
   });
   app.use('/api/auth/login', authLimiter);
