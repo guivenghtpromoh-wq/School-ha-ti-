@@ -31,6 +31,7 @@ import { CoursesManager } from '../academic/CoursesManager.tsx';
 import { TimetableManager } from '../academic/TimetableManager.tsx';
 import { StudentsList } from '../direction/StudentsList.tsx';
 import { TeachersList } from '../direction/TeachersList.tsx';
+import { PersonnelManager } from '../direction/PersonnelManager.tsx';
 import { ClassesAndSubjects } from '../direction/ClassesAndSubjects.tsx';
 import { AuditLogsView } from '../direction/AuditLogsView.tsx';
 import { GuardiansList } from '../direction/GuardiansList.tsx';
@@ -62,6 +63,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'STUDENTS', label: t('students'), icon: Users },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
           { id: 'TEACHERS', label: t('teachers'), icon: GraduationCap },
+          { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl' : 'Personnel', icon: Users },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'ATTENDANCE', label: t('attendance'), icon: ClipboardCheck },
@@ -323,6 +325,7 @@ export const DashboardLayout: React.FC = () => {
           {activeTab === 'STUDENTS' && <StudentsList />}
           {activeTab === 'GUARDIANS' && <GuardiansList />}
           {activeTab === 'TEACHERS' && <TeachersList />}
+          {activeTab === 'PERSONNEL' && <PersonnelManager />}
           {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
           {activeTab === 'TIMETABLE' && <TimetableManager />}
           {activeTab === 'ATTENDANCE' && <AttendanceManager />}

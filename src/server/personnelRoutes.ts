@@ -1,0 +1,781 @@
+import { Router, Response } from 'express';
+import crypto from 'crypto';
+import { db } from '../db/index.ts';
+import {
+  personnel,
+  personnelFunctions,
+  personnelDepartments,
+  personnelPermissions,
+  personnelDocuments,
+  personnelHistory,
+  teachers,
+  users,
+  sessions,
+  activationCodes,
+} from '../db/schema.ts';
+import { eq, and, desc, sql, or, ilike } from 'drizzle-orm';
+import {
+  AuthenticatedRequest,
+  requireAuth,
+  requireRole,
+  generateActivationCode,
+} from './auth.ts';
+import { logAudit } from './audit.ts';
+import { z } from 'zod';
+
+export const personnelRouter = Router();
+
+// Validation Schemas
+const personnelCreateSchema = z.object({
+  matricule: z.string().min(2, 'Le matricule est requis.'),
+  firstName: z.string().min(2, 'Le prénom est requis.'),
+  lastName: z.string().min(2, 'Le nom de famille est requis.'),
+  gender: z.enum(['M', 'F']),
+  email: z.string().email('Email invalide.').optional().or(z.literal('')),
+  phone: z.string().optional().default(''),
+  nationalId: z.string().optional().default(''), // CIN ou NIF
+  address: z.string().optional().default(''),
+  functionTitle: z.string().min(2, 'La fonction est requise.'),
+  departmentName: z.string().optional().default(''),
+  contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).default('CDI'),
+  contractStartDate: z.string().optional().default(''),
+  contractEndDate: z.string().optional().default(''),
+  salary: z.string().optional().default('0.00'),
+  notes: z.string().optional().default(''),
+  // Teacher-specific if applicable
+  specialty: z.string().optional().default(''),
+});
+
+const personnelUpdateSchema = z.object({
+  firstName: z.string().min(2).optional(),
+  lastName: z.string().min(2).optional(),
+  gender: z.enum(['M', 'F']).optional(),
+  email: z.string().email().optional().or(z.literal('')),
+  phone: z.string().optional(),
+  nationalId: z.string().optional(),
+  address: z.string().optional(),
+  functionTitle: z.string().min(2).optional(),
+  departmentName: z.string().optional(),
+  contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).optional(),
+  contractStartDate: z.string().optional(),
+  contractEndDate: z.string().optional(),
+  salary: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+// ============================================================
+// 1. PERSONNEL LIST & DETAIL (Direction only)
+// ============================================================
+
+// List personnel of organization
+personnelRouter.get('/direction/personnel', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const { department, functionTitle, status, search } = req.query as Record<string, string>;
+
+    const conditions = [eq(personnel.organizationId, orgId)];
+
+    if (department && department !== 'ALL') {
+      conditions.push(eq(personnel.departmentName, department));
+    }
+    if (functionTitle && functionTitle !== 'ALL') {
+      conditions.push(eq(personnel.functionTitle, functionTitle));
+    }
+    if (status && status !== 'ALL') {
+      conditions.push(eq(personnel.status, status as any));
+    }
+    if (search && search.trim()) {
+      const q = `%${search.trim().toLowerCase()}%`;
+      conditions.push(
+        or(
+          ilike(personnel.firstName, q),
+          ilike(personnel.lastName, q),
+          ilike(personnel.matricule, q),
+          ilike(personnel.email, q)
+        ) as any
+      );
+    }
+
+    const list = await db
+      .select({
+        id: personnel.id,
+        organizationId: personnel.organizationId,
+        userId: personnel.userId,
+        matricule: personnel.matricule,
+        firstName: personnel.firstName,
+        lastName: personnel.lastName,
+        gender: personnel.gender,
+        email: personnel.email,
+        phone: personnel.phone,
+        nationalId: personnel.nationalId,
+        address: personnel.address,
+        functionTitle: personnel.functionTitle,
+        departmentName: personnel.departmentName,
+        contractType: personnel.contractType,
+        contractStartDate: personnel.contractStartDate,
+        contractEndDate: personnel.contractEndDate,
+        salary: personnel.salary,
+        status: personnel.status,
+        notes: personnel.notes,
+        createdAt: personnel.createdAt,
+        updatedAt: personnel.updatedAt,
+      })
+      .from(personnel)
+      .where(and(...conditions))
+      .orderBy(desc(personnel.createdAt));
+
+    res.json(list);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get single personnel detail with full relations (documents, history, permissions, user status)
+personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+
+    const staffList = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+
+    if (staffList.length === 0) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable.' });
+    }
+    const staff = staffList[0];
+
+    // Documents
+    const docs = await db
+      .select()
+      .from(personnelDocuments)
+      .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
+      .orderBy(desc(personnelDocuments.createdAt));
+
+    // History
+    const history = await db
+      .select({
+        id: personnelHistory.id,
+        action: personnelHistory.action,
+        details: personnelHistory.details,
+        createdAt: personnelHistory.createdAt,
+        performedByUserId: personnelHistory.performedByUserId,
+        authorName: users.fullName,
+      })
+      .from(personnelHistory)
+      .leftJoin(users, eq(users.id, personnelHistory.performedByUserId))
+      .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
+      .orderBy(desc(personnelHistory.createdAt));
+
+    // Permissions
+    const perms = await db
+      .select()
+      .from(personnelPermissions)
+      .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
+
+    // User account if active
+    let linkedUser = null;
+    if (staff.userId) {
+      const u = await db
+        .select({
+          id: users.id,
+          email: users.email,
+          role: users.role,
+          isActive: users.isActive,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(eq(users.id, staff.userId))
+        .limit(1);
+      linkedUser = u[0] || null;
+    }
+
+    // Teacher record if applicable
+    const teacherRecord = await db
+      .select()
+      .from(teachers)
+      .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)))
+      .limit(1);
+
+    res.json({
+      personnel: staff,
+      documents: docs,
+      history,
+      permissions: perms.map((p: any) => p.permission),
+      user: linkedUser,
+      teacher: teacherRecord[0] || null,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Create new personnel member
+personnelRouter.post('/direction/personnel', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const data = personnelCreateSchema.parse(req.body);
+    const cleanMatricule = data.matricule.trim().toUpperCase();
+
+    // Check matricule uniqueness within tenant
+    const existing = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.organizationId, orgId), eq(personnel.matricule, cleanMatricule)))
+      .limit(1);
+
+    if (existing.length > 0) {
+      return res.status(400).json({ error: 'Un membre du personnel possède déjà ce matricule dans votre établissement.' });
+    }
+
+    const personnelId = 'per_' + crypto.randomUUID();
+
+    await db.transaction(async (tx: any) => {
+      // 1. Insert into personnel
+      await tx.insert(personnel).values({
+        id: personnelId,
+        organizationId: orgId,
+        matricule: cleanMatricule,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        gender: data.gender,
+        email: data.email?.toLowerCase().trim() || '',
+        phone: data.phone || '',
+        nationalId: data.nationalId || '',
+        address: data.address || '',
+        functionTitle: data.functionTitle.trim(),
+        departmentName: data.departmentName || '',
+        contractType: data.contractType,
+        contractStartDate: data.contractStartDate || '',
+        contractEndDate: data.contractEndDate || '',
+        salary: data.salary || '0.00',
+        status: 'ACTIVE',
+        notes: data.notes || '',
+      });
+
+      // 2. Check if function represents teaching (e.g. "Professeur" or flagged as isTeaching in personnelFunctions)
+      const funcList = await tx
+        .select()
+        .from(personnelFunctions)
+        .where(and(eq(personnelFunctions.organizationId, orgId), eq(personnelFunctions.name, data.functionTitle)))
+        .limit(1);
+
+      const isTeacher = data.functionTitle.toLowerCase().includes('prof') || (funcList[0]?.isTeaching ?? false);
+
+      if (isTeacher) {
+        // Automatically link a teacher record to this personnel
+        const teacherId = 'tch_' + crypto.randomUUID();
+        // Placeholder or user reference when user account activates
+        await tx.insert(teachers).values({
+          id: teacherId,
+          organizationId: orgId,
+          userId: 'pending_' + personnelId, // Updated on account activation
+          personnelId,
+          matricule: cleanMatricule,
+          specialty: data.specialty || data.functionTitle,
+          hireDate: data.contractStartDate || new Date().toISOString().slice(0, 10),
+        });
+      }
+
+      // 3. Insert administrative history entry
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId,
+        action: 'CREATED',
+        performedByUserId: req.user!.id,
+        details: `Création de la fiche de personnel pour ${data.firstName} ${data.lastName} (${data.functionTitle})`,
+      });
+
+      // 4. Organization Audit Log
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId,
+        action: 'CONTRACT_ASSIGNED',
+        performedByUserId: req.user!.id,
+        details: `Attribution du contrat ${data.contractType} (${data.departmentName || 'Département général'})`,
+      });
+    });
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'CREATE_PERSONNEL',
+      entity: 'PERSONNEL',
+      entityId: personnelId,
+      details: `Création du membre ${data.firstName} ${data.lastName} (Matricule: ${cleanMatricule})`,
+      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Fiche de personnel créée avec succès.',
+      personnelId,
+    });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: (err as any).issues?.[0]?.message || 'Données invalides.' });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update personnel member
+personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+    const data = personnelUpdateSchema.parse(req.body);
+
+    const existing = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable.' });
+    }
+    const current = existing[0];
+
+    await db.transaction(async (tx: any) => {
+      await tx
+        .update(personnel)
+        .set({
+          firstName: data.firstName ?? current.firstName,
+          lastName: data.lastName ?? current.lastName,
+          gender: data.gender ?? current.gender,
+          email: data.email !== undefined ? data.email : current.email,
+          phone: data.phone !== undefined ? data.phone : current.phone,
+          nationalId: data.nationalId !== undefined ? data.nationalId : current.nationalId,
+          address: data.address !== undefined ? data.address : current.address,
+          functionTitle: data.functionTitle ?? current.functionTitle,
+          departmentName: data.departmentName !== undefined ? data.departmentName : current.departmentName,
+          contractType: data.contractType ?? current.contractType,
+          contractStartDate: data.contractStartDate !== undefined ? data.contractStartDate : current.contractStartDate,
+          contractEndDate: data.contractEndDate !== undefined ? data.contractEndDate : current.contractEndDate,
+          salary: data.salary !== undefined ? data.salary : current.salary,
+          notes: data.notes !== undefined ? data.notes : current.notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(personnel.id, id));
+
+      // Administrative History log
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'UPDATED',
+        performedByUserId: req.user!.id,
+        details: `Mise à jour des informations administratives par la Direction`,
+      });
+    });
+
+    res.json({ success: true, message: 'Fiche du personnel mise à jour avec succès.' });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: (err as any).issues?.[0]?.message || 'Données invalides.' });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Suspend personnel
+personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+    const { reason } = req.body;
+
+    const existing = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable.' });
+    }
+    const staff = existing[0];
+
+    await db.transaction(async (tx: any) => {
+      await tx
+        .update(personnel)
+        .set({ status: 'SUSPENDED', updatedAt: new Date() })
+        .where(eq(personnel.id, id));
+
+      if (staff.userId) {
+        await tx
+          .update(users)
+          .set({ isActive: false })
+          .where(eq(users.id, staff.userId));
+
+        // Revoke active sessions
+        await tx
+          .update(sessions)
+          .set({ isRevoked: true })
+          .where(eq(sessions.userId, staff.userId));
+      }
+
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'SUSPENDED',
+        performedByUserId: req.user!.id,
+        details: `Suspension du membre. Motif : ${reason || 'Non spécifié'}`,
+      });
+    });
+
+    res.json({ success: true, message: 'Membre du personnel suspendu.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Reactivate personnel
+personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+
+    const existing = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable.' });
+    }
+    const staff = existing[0];
+
+    await db.transaction(async (tx: any) => {
+      await tx
+        .update(personnel)
+        .set({ status: 'ACTIVE', updatedAt: new Date() })
+        .where(eq(personnel.id, id));
+
+      if (staff.userId) {
+        await tx
+          .update(users)
+          .set({ isActive: true })
+          .where(eq(users.id, staff.userId));
+      }
+
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'REACTIVATED',
+        performedByUserId: req.user!.id,
+        details: `Réactivation du membre du personnel par la Direction`,
+      });
+    });
+
+    res.json({ success: true, message: 'Membre du personnel réactivé.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// 2. PERMISSIONS MANAGEMENT
+// ============================================================
+personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+
+    const perms = await db
+      .select()
+      .from(personnelPermissions)
+      .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
+
+    res.json(perms);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+    const { permissions } = req.body; // array of strings
+
+    if (!Array.isArray(permissions)) {
+      return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
+    }
+
+    await db.transaction(async (tx: any) => {
+      // Clear existing
+      await tx
+        .delete(personnelPermissions)
+        .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
+
+      // Add new
+      for (const p of permissions) {
+        await tx.insert(personnelPermissions).values({
+          id: 'ppm_' + crypto.randomUUID(),
+          organizationId: orgId,
+          personnelId: id,
+          permission: p,
+          grantedByUserId: req.user!.id,
+        });
+      }
+
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'PERMISSIONS_MODIFIED',
+        performedByUserId: req.user!.id,
+        details: `Mise à jour des privilèges fonctionnels (${permissions.length} accordés)`,
+      });
+    });
+
+    res.json({ success: true, message: 'Permissions mises à jour avec succès.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// 3. DOCUMENTS MANAGEMENT (Contracts, Diplomas, ID, CV, etc.)
+// ============================================================
+personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+
+    const docs = await db
+      .select()
+      .from(personnelDocuments)
+      .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
+      .orderBy(desc(personnelDocuments.createdAt));
+
+    res.json(docs);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+    const { title, documentType, fileUrl } = req.body;
+
+    if (!title || !documentType || !fileUrl) {
+      return res.status(400).json({ error: 'Titre, type de document et lien requis.' });
+    }
+
+    const docId = 'pdoc_' + crypto.randomUUID();
+
+    await db.transaction(async (tx: any) => {
+      await tx.insert(personnelDocuments).values({
+        id: docId,
+        organizationId: orgId,
+        personnelId: id,
+        title,
+        documentType,
+        fileUrl,
+        uploadedByUserId: req.user!.id,
+      });
+
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'DOCUMENT_ADDED',
+        performedByUserId: req.user!.id,
+        details: `Ajout du document "${title}" (${documentType})`,
+      });
+    });
+
+    res.status(201).json({ success: true, documentId: docId });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// 4. HISTORY (Audit & tracking)
+// ============================================================
+personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+
+    const history = await db
+      .select({
+        id: personnelHistory.id,
+        action: personnelHistory.action,
+        details: personnelHistory.details,
+        createdAt: personnelHistory.createdAt,
+        performedByUserId: personnelHistory.performedByUserId,
+        authorName: users.fullName,
+      })
+      .from(personnelHistory)
+      .leftJoin(users, eq(users.id, personnelHistory.performedByUserId))
+      .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
+      .orderBy(desc(personnelHistory.createdAt));
+
+    res.json(history);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// 5. CONFIGURABLE FUNCTIONS & DEPARTMENTS
+// ============================================================
+personnelRouter.get('/direction/personnel/functions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const funcs = await db
+      .select()
+      .from(personnelFunctions)
+      .where(eq(personnelFunctions.organizationId, orgId))
+      .orderBy(personnelFunctions.name);
+
+    res.json(funcs);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+personnelRouter.post('/direction/personnel/functions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const { name, description, isTeaching } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Le nom de la fonction est requis.' });
+    }
+
+    const funcId = 'pfn_' + crypto.randomUUID();
+    await db.insert(personnelFunctions).values({
+      id: funcId,
+      organizationId: orgId,
+      name: name.trim(),
+      description: description || '',
+      isTeaching: Boolean(isTeaching),
+    });
+
+    res.status(201).json({ success: true, functionId: funcId });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+personnelRouter.get('/direction/personnel/departments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const depts = await db
+      .select()
+      .from(personnelDepartments)
+      .where(eq(personnelDepartments.organizationId, orgId))
+      .orderBy(personnelDepartments.name);
+
+    res.json(depts);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+personnelRouter.post('/direction/personnel/departments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const { name, description } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Le nom du département est requis.' });
+    }
+
+    const deptId = 'pdp_' + crypto.randomUUID();
+    await db.insert(personnelDepartments).values({
+      id: deptId,
+      organizationId: orgId,
+      name: name.trim(),
+      description: description || '',
+    });
+
+    res.status(201).json({ success: true, departmentId: deptId });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// 6. PERSONNEL INVITATION (Single-use activation token)
+// ============================================================
+personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+
+    const staffList = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+
+    if (staffList.length === 0) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable.' });
+    }
+    const staff = staffList[0];
+
+    // Determine target role: if teacher -> PROFESSEUR, otherwise generic institutional role
+    const isTeacher = staff.functionTitle.toLowerCase().includes('prof');
+    const targetRole = isTeacher ? 'PROFESSEUR' : 'DIRECTION';
+
+    const invitation = generateActivationCode('PERS');
+
+    await db.transaction(async (tx: any) => {
+      // Insert activation code
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(),
+        organizationId: orgId,
+        codeHash: invitation.codeHash,
+        codeMasked: invitation.codeMasked,
+        role: targetRole,
+        targetIdentifier: staff.matricule,
+        targetName: `${staff.firstName} ${staff.lastName}`,
+        expiresAt: invitation.expiresAt,
+        isRevoked: false,
+        isUsed: false,
+      });
+
+      // Log in history
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'INVITED',
+        performedByUserId: req.user!.id,
+        details: `Génération d'un code d'activation sécurisé (${invitation.codeMasked})`,
+      });
+    });
+
+    res.json({
+      success: true,
+      message: 'Invitation générée avec succès.',
+      invitation: {
+        rawCode: invitation.rawCode,
+        maskedCode: invitation.codeMasked,
+        expiresAt: invitation.expiresAt.toISOString(),
+        role: targetRole,
+        matricule: staff.matricule,
+        recipient: `${staff.firstName} ${staff.lastName}`,
+        activationUrl: `/auth/activate?code=${invitation.rawCode}`,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});

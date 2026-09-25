@@ -118,6 +118,8 @@ import {
   postCreateSchema,
   commentCreateSchema,
 } from './validation.ts';
+import { platformRouter } from './platformRoutes.ts';
+import { personnelRouter } from './personnelRoutes.ts';
 import {
   requireStudentAccess,
   requireParentChildAccess,
@@ -172,6 +174,10 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 }
 
 export const apiRouter = Router();
+
+// Mount Platform Admin and Personnel routers
+apiRouter.use(platformRouter);
+apiRouter.use(personnelRouter);
 
 // ============================================================
 // 1. AUTHENTICATION & INSTITUTIONAL AUTHORIZATION
@@ -316,7 +322,18 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
     let targetOrgId: string | null = null;
     let targetOrg: any = null;
 
-    if (schoolCode && schoolCode.trim()) {
+    // Check if the user is a Platform Admin logging in
+    const platformAdminUser = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.role, 'PLATFORM_ADMIN'), sql`lower(${users.email}) = ${cleanId}`))
+      .limit(1);
+
+    if (platformAdminUser.length > 0) {
+      targetOrgId = platformAdminUser[0].organizationId;
+      const orgList = await db.select().from(organizations).where(eq(organizations.id, targetOrgId!)).limit(1);
+      targetOrg = orgList[0] || { id: targetOrgId, status: 'ACTIVE' };
+    } else if (schoolCode && schoolCode.trim()) {
       const orgList = await db
         .select()
         .from(organizations)
