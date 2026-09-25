@@ -267,11 +267,11 @@ personnelRouter.post('/direction/personnel', requireAuth, requireRole(['DIRECTIO
       if (isTeacher) {
         // Automatically link a teacher record to this personnel
         const teacherId = 'tch_' + crypto.randomUUID();
-        // Placeholder or user reference when user account activates
+        // Updated on account activation
         await tx.insert(teachers).values({
           id: teacherId,
           organizationId: orgId,
-          userId: 'pending_' + personnelId, // Updated on account activation
+          userId: null,
           personnelId,
           matricule: cleanMatricule,
           specialty: data.specialty || data.functionTitle,

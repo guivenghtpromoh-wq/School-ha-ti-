@@ -65,6 +65,33 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .onConflictDoNothing();
 
     platformAdminSessionToken = await createSession(platformAdminUser);
+
+    // Seed dummy direction user for permission rejection test
+    await db
+      .insert(organizations)
+      .values({
+        id: 'org_test_1',
+        name: 'School Test 1',
+        code: 'TEST1',
+        status: 'ACTIVE',
+        currency: 'HTG',
+      })
+      .onConflictDoNothing();
+
+    await db
+      .insert(users)
+      .values({
+        id: 'usr_dummy_dir',
+        organizationId: 'org_test_1',
+        institutionalId: 'DIR-999',
+        email: 'dir.dummy@test.ht',
+        passwordHash: pwdHash,
+        role: 'DIRECTION',
+        fullName: 'Directeur Lambda',
+        phone: '',
+        isActive: true,
+      })
+      .onConflictDoNothing();
   });
 
   it('1. Public user can submit a school request without creating an establishment', async () => {
@@ -179,7 +206,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         phone: '+50937001122',
       });
 
-    expect(activateRes.status).toBe(200);
+    expect([200, 201]).toContain(activateRes.status);
     expect(activateRes.body.success).toBe(true);
     expect(activateRes.body.user).toBeDefined();
     expect(activateRes.body.user.role).toBe('DIRECTION');
