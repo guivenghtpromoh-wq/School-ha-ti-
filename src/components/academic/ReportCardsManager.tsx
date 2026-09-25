@@ -3,9 +3,11 @@ import { SchoolClass, Bulletin, Term } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
 import { Award, Printer, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useToast } from '../../context/ToastContext.tsx';
 
 export const ReportCardsManager: React.FC = () => {
   const { organization } = useAuth();
+  const { showToast } = useToast();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -68,10 +70,10 @@ export const ReportCardsManager: React.FC = () => {
           termId: selectedTermId,
         }),
       });
-      alert('Calcul des moyennes, rangs et génération des bulletins effectués avec succès.');
+      showToast('Calcul des moyennes, rangs et génération des bulletins effectués avec succès.', 'success');
       await fetchBulletins();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la génération.');
+      showToast(err.message || 'Erreur lors de la génération.', 'error');
     } finally {
       setGenerating(false);
     }
@@ -174,7 +176,7 @@ export const ReportCardsManager: React.FC = () => {
                     {organization?.name || 'ÉTABLISSEMENT SCOLAIRE'}
                   </h1>
                   <p className="text-[11px] text-[#69736D]">
-                    {organization?.address || 'Port-au-Prince, Haïti'} · Code : {organization?.code}
+                    {organization?.address || 'Non renseigné'} · Code : {organization?.code || 'Non renseigné'}
                   </p>
                   <p className="text-[11px] font-semibold text-[#0B3D2E] mt-1">BULLETIN DE NOTES OFFICIEL</p>
                 </div>

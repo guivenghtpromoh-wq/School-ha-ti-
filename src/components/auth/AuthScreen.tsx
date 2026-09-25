@@ -14,6 +14,7 @@ export const AuthScreen: React.FC = () => {
   const [authMode, setAuthMode] = useState<'LOGIN' | 'ACTIVATE'>('LOGIN');
 
   // Form states
+  const [schoolCode, setSchoolCode] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
@@ -32,6 +33,7 @@ export const AuthScreen: React.FC = () => {
     setLoading(true);
     try {
       await login({
+        schoolCode: schoolCode.trim().toUpperCase() || undefined,
         identifier: identifier.trim(),
         password,
         role: isDirectionMode ? 'DIRECTION' : selectedRole,
@@ -264,6 +266,19 @@ export const AuthScreen: React.FC = () => {
             )}
 
             <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
+                  Code Établissement (optionnel si unique)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: SH ou code remis par l'école"
+                  value={schoolCode}
+                  onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
                   {isDirectionMode ? 'Identifiant Direction ou Email' : 'Matricule institutionnel ou Email'}

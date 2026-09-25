@@ -3,9 +3,11 @@ import { Course, Homework, SchoolClass, Subject } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
 import { BookOpen, FileText, PlusCircle, CheckCircle2, Calendar } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useToast } from '../../context/ToastContext.tsx';
 
 export const CoursesManager: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const isTeacherOrAdmin = user?.role === 'DIRECTION' || user?.role === 'PROFESSEUR';
 
   const [activeTab, setActiveTab] = useState<'COURSES' | 'HOMEWORK'>('COURSES');
@@ -80,9 +82,10 @@ export const CoursesManager: React.FC = () => {
       setCTitle('');
       setCContent('');
       setCResourceUrl('');
+      showToast('Cours publié avec succès.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la création du cours.');
+      showToast(err.message || 'Erreur lors de la création du cours.', 'error');
     }
   };
 
@@ -102,9 +105,10 @@ export const CoursesManager: React.FC = () => {
       setShowHomeworkModal(false);
       setHTitle('');
       setHDescription('');
+      showToast('Devoir assigné avec succès.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la création du devoir.');
+      showToast(err.message || 'Erreur lors de la création du devoir.', 'error');
     }
   };
 

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { SchoolClass, Subject } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
+import { useToast } from '../../context/ToastContext.tsx';
 import { PlusCircle, Layers, BookOpen } from 'lucide-react';
 
 export const ClassesAndSubjects: React.FC = () => {
+  const { showToast } = useToast();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,9 +57,10 @@ export const ClassesAndSubjects: React.FC = () => {
       });
       setShowClassModal(false);
       setClassName('');
+      showToast('Classe créée avec succès.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la création de la classe.');
+      showToast(err.message || 'Erreur lors de la création de la classe.', 'error');
     }
   };
 
@@ -75,9 +78,10 @@ export const ClassesAndSubjects: React.FC = () => {
       setShowSubjectModal(false);
       setSubjectName('');
       setSubjectCode('');
+      showToast('Matière créée avec succès.', 'success');
       await fetchData();
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la création de la matière.');
+      showToast(err.message || 'Erreur lors de la création de la matière.', 'error');
     }
   };
 

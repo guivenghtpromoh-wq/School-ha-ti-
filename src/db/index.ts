@@ -29,11 +29,17 @@ if (databaseUrl) {
   };
   dbInstance = drizzlePg(pool, { schema });
 } else {
-  const dataDir = path.resolve(process.cwd(), 'data/pglite_db');
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
+  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+  let pglite: PGlite;
+  if (isTest) {
+    pglite = new PGlite();
+  } else {
+    const dataDir = path.resolve(process.cwd(), 'data/pglite_db');
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    pglite = new PGlite(dataDir);
   }
-  const pglite = new PGlite(dataDir);
   clientInstance = pglite;
   dbInstance = drizzlePglite(pglite, { schema });
 }
@@ -127,10 +133,13 @@ export async function initDatabase() {
     CREATE TABLE IF NOT EXISTS activation_codes (
       id TEXT PRIMARY KEY,
       organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
-      code TEXT NOT NULL UNIQUE,
+      code_hash TEXT NOT NULL UNIQUE,
+      code_masked TEXT NOT NULL,
       role TEXT NOT NULL,
       target_identifier TEXT NOT NULL,
       target_name TEXT NOT NULL,
+      expires_at TIMESTAMP NOT NULL,
+      is_revoked BOOLEAN DEFAULT FALSE NOT NULL,
       is_used BOOLEAN DEFAULT FALSE NOT NULL,
       used_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
@@ -828,9 +837,37 @@ export async function initDatabase() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS document_sequences (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      sequence_type TEXT NOT NULL,
+      current_value INTEGER DEFAULT 0 NOT NULL,
+      CONSTRAINT uq_seq UNIQUE (organization_id, sequence_type)
+    );
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      key TEXT NOT NULL,
+      response_body TEXT NOT NULL,
+      status_code INTEGER NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      CONSTRAINT uq_idempotency UNIQUE (organization_id, key)
+    );
+
+    -- Schema migrations for existing databases
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS key_version INTEGER DEFAULT 1 NOT NULL;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS key_fingerprint TEXT DEFAULT '';
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS key_updated_at TIMESTAMP;
+    ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_hash TEXT;
+    ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_masked TEXT;
+    ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP;
+    ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS is_revoked BOOLEAN DEFAULT FALSE NOT NULL;
+
     -- INDEXES FOR MULTI-TENANT ISOLATION & QUERY PERFORMANCE
     CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_activation_codes_hash ON activation_codes(code_hash);
     CREATE INDEX IF NOT EXISTS idx_students_org ON students(organization_id);
     CREATE INDEX IF NOT EXISTS idx_students_class ON students(class_id);
     CREATE INDEX IF NOT EXISTS idx_teachers_org ON teachers(organization_id);
@@ -848,6 +885,8 @@ export async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_posts_org ON posts(organization_id);
     CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_org ON audit_logs(organization_id);
+    CREATE INDEX IF NOT EXISTS idx_idempotency_keys_key ON idempotency_keys(key);
+
   `);
 
   console.log('PostgreSQL database schema initialized successfully (empty state ready).');

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { SchoolClass, Student, AttendanceRecord } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
+import { useToast } from '../../context/ToastContext.tsx';
 import { Check, X, Clock, AlertCircle } from 'lucide-react';
 
 export const AttendanceManager: React.FC = () => {
+  const { showToast } = useToast();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -76,11 +78,11 @@ export const AttendanceManager: React.FC = () => {
         }),
       });
 
-      alert('Appel de présence enregistré avec succès.');
+      showToast('Appel de présence enregistré avec succès.', 'success');
       const hist = await apiRequest<AttendanceRecord[]>(`/attendance?classId=${selectedClassId}`);
       setHistory(hist);
     } catch (err: any) {
-      alert(err.message || "Erreur d'enregistrement.");
+      showToast(err.message || "Erreur d'enregistrement.", 'error');
     } finally {
       setSubmitting(false);
     }

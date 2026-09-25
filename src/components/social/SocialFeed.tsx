@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useToast } from '../../context/ToastContext.tsx';
 import { Post, Comment } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
 import { Heart, MessageSquare, Send, Image, Video, AlertTriangle } from 'lucide-react';
 
 export const SocialFeed: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +57,9 @@ export const SocialFeed: React.FC = () => {
       setNewContent('');
       setMediaUrl('');
       setMediaType('TEXT');
+      showToast('Publication partagée.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la publication.');
+      showToast(err.message || 'Erreur lors de la publication.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -111,7 +114,7 @@ export const SocialFeed: React.FC = () => {
         prev.map((p) => (p.id === activePostId ? { ...p, commentsCount: p.commentsCount + 1 } : p))
       );
     } catch (err: any) {
-      alert(err.message);
+      showToast(err.message, 'error');
     }
   };
 

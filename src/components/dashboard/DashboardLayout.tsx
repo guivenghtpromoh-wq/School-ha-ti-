@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../context/LanguageContext.tsx';
 import {
@@ -33,11 +33,25 @@ import { StudentsList } from '../direction/StudentsList.tsx';
 import { TeachersList } from '../direction/TeachersList.tsx';
 import { ClassesAndSubjects } from '../direction/ClassesAndSubjects.tsx';
 import { AuditLogsView } from '../direction/AuditLogsView.tsx';
+import { GuardiansList } from '../direction/GuardiansList.tsx';
+import { apiRequest } from '../../api/client.ts';
+
+interface DashboardStats {
+  studentsCount: number;
+  teachersCount: number;
+  classesCount: number;
+  invoicesCount: number;
+  paymentsCount: number;
+  hasOpenRegister: boolean;
+  totalCashBalance: string;
+}
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const role = user?.role || 'ELEVE';
+
+  const [stats, setStats] = useState<DashboardStats | null>(null);
 
   // Navigation tabs depending on role
   const getNavItems = () => {
@@ -46,6 +60,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'STUDENTS', label: t('students'), icon: Users },
+          { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
           { id: 'TEACHERS', label: t('teachers'), icon: GraduationCap },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -98,6 +113,14 @@ export const DashboardLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('OVERVIEW');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (role === 'DIRECTION') {
+      apiRequest<DashboardStats>('/dashboard/stats')
+        .then((data) => setStats(data))
+        .catch((err) => console.warn('Failed to load dashboard stats:', err));
+    }
+  }, [role, activeTab]);
+
   return (
     <div className="min-h-screen bg-[#F7F8F7] flex flex-col">
       {/* Top Header Navigation */}
@@ -118,7 +141,7 @@ export const DashboardLayout: React.FC = () => {
                 {organization?.name || 'Établissement Scolaire'}
               </span>
               <span className="text-[10px] text-[#69736D] tracking-wide block">
-                Code : {organization?.code || 'SH'} · Port-au-Prince, Haïti
+                Code : {organization?.code || 'Non renseigné'} · {organization?.address || 'Non renseigné'}
               </span>
             </div>
           </div>
@@ -241,32 +264,48 @@ export const DashboardLayout: React.FC = () => {
                     <span className="text-[11px] font-semibold text-[#69736D] block uppercase tracking-wider">
                       Élèves Inscrits
                     </span>
-                    <span className="text-2xl font-bold text-[#0A0A0A] mt-1 block">Connectés en direct</span>
-                    <span className="text-[10px] text-[#18A66A] font-medium mt-1 block">Effectif certifié</span>
+                    <span className="text-2xl font-bold text-[#0A0A0A] mt-1 block">
+                      {stats ? stats.studentsCount : '...'}
+                    </span>
+                    <span className="text-[10px] text-[#18A66A] font-medium mt-1 block">
+                      Effectif certifié
+                    </span>
                   </div>
 
                   <div className="bg-white p-4 rounded-xl border border-[#E8ECEA] shadow-xs">
                     <span className="text-[11px] font-semibold text-[#69736D] block uppercase tracking-wider">
                       Corps Enseignant
                     </span>
-                    <span className="text-2xl font-bold text-[#0A0A0A] mt-1 block">Actif</span>
-                    <span className="text-[10px] text-[#0B3D2E] font-medium mt-1 block">Professeurs qualifiés</span>
+                    <span className="text-2xl font-bold text-[#0A0A0A] mt-1 block">
+                      {stats ? stats.teachersCount : '...'}
+                    </span>
+                    <span className="text-[10px] text-[#0B3D2E] font-medium mt-1 block">
+                      Classes : {stats ? stats.classesCount : 0}
+                    </span>
                   </div>
 
                   <div className="bg-white p-4 rounded-xl border border-[#E8ECEA] shadow-xs">
                     <span className="text-[11px] font-semibold text-[#69736D] block uppercase tracking-wider">
                       Guichet Caisse
                     </span>
-                    <span className="text-2xl font-bold text-[#0B3D2E] mt-1 block">Paiements Cash</span>
-                    <span className="text-[10px] text-[#69736D] font-medium mt-1 block">Reçus séquentiels</span>
+                    <span className="text-2xl font-bold text-[#0B3D2E] mt-1 block font-mono">
+                      {stats ? `${stats.totalCashBalance} HTG` : '0.00 HTG'}
+                    </span>
+                    <span className="text-[10px] text-[#69736D] font-medium mt-1 block">
+                      {stats?.hasOpenRegister ? 'Guichet Ouvert' : 'Guichet Fermé'}
+                    </span>
                   </div>
 
                   <div className="bg-white p-4 rounded-xl border border-[#E8ECEA] shadow-xs">
                     <span className="text-[11px] font-semibold text-[#69736D] block uppercase tracking-wider">
-                      Messagerie Sécurisée
+                      Encaissements Cash
                     </span>
-                    <span className="text-2xl font-bold text-[#18A66A] mt-1 block">E2EE 256-bit</span>
-                    <span className="text-[10px] text-[#69736D] font-medium mt-1 block">Chiffrement matériel</span>
+                    <span className="text-2xl font-bold text-[#18A66A] mt-1 block">
+                      {stats ? `${stats.paymentsCount}` : '0'} reçus
+                    </span>
+                    <span className="text-[10px] text-[#69736D] font-medium mt-1 block">
+                      Sur {stats ? stats.invoicesCount : 0} factures
+                    </span>
                   </div>
                 </div>
               )}
@@ -282,6 +321,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           {activeTab === 'STUDENTS' && <StudentsList />}
+          {activeTab === 'GUARDIANS' && <GuardiansList />}
           {activeTab === 'TEACHERS' && <TeachersList />}
           {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
           {activeTab === 'TIMETABLE' && <TimetableManager />}

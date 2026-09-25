@@ -1,37 +1,36 @@
-// Central API client with token management and type safety
+// Central API client with HttpOnly session cookies, CSRF protection and type safety.
+// Session tokens are NEVER stored in localStorage.
 
-const TOKEN_KEY = 'sh_auth_token';
-
-export function getAuthToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setAuthToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearAuthToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const value = `; ${document.cookie}`;
+  const parts = value.split(`; ${name}=`);
+  if (parts.length === 2) {
+    return parts.pop()?.split(';').shift() || null;
+  }
+  return null;
 }
 
 export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = getAuthToken();
   const headers = new Headers(options.headers || {});
 
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+  // Double-submit CSRF protection header
+  const csrfToken = getCookie('sh_csrf');
+  if (csrfToken && !headers.has('X-CSRF-Token')) {
+    headers.set('X-CSRF-Token', csrfToken);
   }
 
   const response = await fetch(`/api${endpoint}`, {
     ...options,
     headers,
+    credentials: 'include', // Strictly maintains HttpOnly session cookie
   });
 
   if (!response.ok) {

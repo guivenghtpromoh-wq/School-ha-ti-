@@ -81,33 +81,79 @@ import {
   createSession,
   revokeSession,
   revokeAllUserSessions,
+  setCsrfCookie,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { uploadFile, getLocalFilePath } from './storage.ts';
+import {
+  loginSchema,
+  activateSchema,
+  changePasswordSchema,
+  publicKeySchema,
+  classCreateSchema,
+  subjectCreateSchema,
+  teacherCreateSchema,
+  studentCreateSchema,
+  guardianCreateSchema,
+  attendanceSessionSchema,
+  timetableCreateSchema,
+  assessmentCreateSchema,
+  assessmentStatusSchema,
+  gradesSubmitSchema,
+  courseCreateSchema,
+  lessonCreateSchema,
+  assignmentCreateSchema,
+  invoiceCreateSchema,
+  paymentCreateSchema,
+  postCreateSchema,
+  commentCreateSchema,
+} from './validation.ts';
+import {
+  requireStudentAccess,
+  requireParentChildAccess,
+  requireTeacherClassAccess,
+  requireTeacherSubjectAccess,
+  requireAssessmentAccess,
+  requireFinanceAccess,
+  requireConversationMembership,
+  getTeacherForUser,
+  getGuardianForUser,
+  getStudentForUser,
+} from './authorization.ts';
+import { computeKeyFingerprint } from '../utils/crypto.ts';
 
-// Safe transactional sequence increment helper (prevents count(*) + 1 concurrency race conditions)
+// Central error handler without internal leak
+export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
+  const requestId = crypto.randomUUID();
+  console.error(`[API_ERROR] [${requestId}] [${context || 'REQUEST'}] User:${req?.user?.id || 'anon'} Org:${req?.user?.organizationId || 'none'}`, err);
+  if (err?.name === 'ZodError') {
+    return res.status(400).json({ error: err.issues?.[0]?.message || 'Données invalides.' });
+  }
+  if (err?.status && typeof err.status === 'number') {
+    return res.status(err.status).json({ error: err.message });
+  }
+  return res.status(500).json({ error: 'Une erreur interne est survenue. Veuillez réessayer.' });
+}
+
+// Atomic transactional sequence increment helper (strictly prevents race conditions under concurrency)
 async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE'): Promise<number> {
-  const existing = await txOrDb
-    .select()
-    .from(documentSequences)
-    .where(and(eq(documentSequences.organizationId, orgId), eq(documentSequences.sequenceType, sequenceType)))
-    .limit(1);
+  const result = await txOrDb.execute(
+    sql`SELECT id, current_value FROM document_sequences WHERE organization_id = ${orgId} AND sequence_type = ${sequenceType} FOR UPDATE`
+  );
 
-  if (existing.length === 0) {
+  const rows = result.rows || result;
+  if (!rows || rows.length === 0) {
     const seqId = 'seq_' + crypto.randomUUID();
-    await txOrDb.insert(documentSequences).values({
-      id: seqId,
-      organizationId: orgId,
-      sequenceType,
-      currentValue: 1,
-    });
+    await txOrDb.execute(
+      sql`INSERT INTO document_sequences (id, organization_id, sequence_type, current_value) VALUES (${seqId}, ${orgId}, ${sequenceType}, 1)`
+    );
     return 1;
   } else {
-    const nextVal = (existing[0].currentValue || 0) + 1;
-    await txOrDb
-      .update(documentSequences)
-      .set({ currentValue: nextVal })
-      .where(eq(documentSequences.id, existing[0].id));
+    const currentVal = Number(rows[0].current_value || 0);
+    const nextVal = currentVal + 1;
+    await txOrDb.execute(
+      sql`UPDATE document_sequences SET current_value = ${nextVal} WHERE id = ${rows[0].id}`
+    );
     return nextVal;
   }
 }
@@ -240,18 +286,49 @@ apiRouter.post('/admin/institutional-init', async (req, res: Response) => {
 // Login endpoint with credentials verification and cookie session
 apiRouter.post('/auth/login', async (req, res: Response) => {
   try {
-    const { identifier, password, role } = req.body;
-    if (!identifier || !password) {
-      return res.status(400).json({ error: 'Identifiant (email ou matricule) et mot de passe requis.' });
-    }
-
+    const { schoolCode, identifier, password, role } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
 
-    // Query user by email or institutionalId
+    // Multi-tenant organization resolution
+    let targetOrgId: string | null = null;
+    let targetOrg: any = null;
+
+    if (schoolCode && schoolCode.trim()) {
+      const orgList = await db
+        .select()
+        .from(organizations)
+        .where(eq(organizations.code, schoolCode.trim().toUpperCase()))
+        .limit(1);
+      if (orgList.length === 0) {
+        return res.status(401).json({ error: 'Établissement introuvable avec ce code institutionnel.' });
+      }
+      targetOrg = orgList[0];
+      targetOrgId = targetOrg.id;
+    } else {
+      // If no schoolCode provided, check if only 1 active school exists in system
+      const allOrgs = await db.select().from(organizations).where(eq(organizations.status, 'ACTIVE')).limit(2);
+      if (allOrgs.length === 1) {
+        targetOrg = allOrgs[0];
+        targetOrgId = targetOrg.id;
+      } else if (allOrgs.length > 1) {
+        return res.status(400).json({ error: 'Veuillez renseigner le code de votre établissement.' });
+      } else {
+        return res.status(401).json({ error: 'Identifiants invalides.' });
+      }
+    }
+
+    if (targetOrg.status !== 'ACTIVE') {
+      return res.status(403).json({ error: 'Établissement inactif ou suspendu.' });
+    }
+
+    // Strictly scoped query by organizationId (prevents global cross-tenant leakage)
     const userList = await db
       .select()
       .from(users)
-      .where(sql`lower(${users.email}) = ${cleanId} OR lower(${users.institutionalId}) = ${cleanId}`)
+      .where(and(
+        eq(users.organizationId, targetOrgId!),
+        sql`(lower(${users.email}) = ${cleanId} OR lower(${users.institutionalId}) = ${cleanId})`
+      ))
       .limit(1);
 
     const user = userList[0];
@@ -263,7 +340,6 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       return res.status(403).json({ error: 'Ce compte est inactif ou a été suspendu par la Direction.' });
     }
 
-    // Role check if specified by client portal
     if (role && user.role !== role) {
       return res.status(403).json({ error: `Ce compte n'est pas autorisé pour l'espace ${role}.` });
     }
@@ -271,13 +347,6 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
     const match = await comparePassword(password, user.passwordHash);
     if (!match) {
       return res.status(401).json({ error: 'Identifiants invalides.' });
-    }
-
-    // Get Organization
-    const orgList = await db.select().from(organizations).where(eq(organizations.id, user.organizationId)).limit(1);
-    const org = orgList[0];
-    if (!org || org.status !== 'ACTIVE') {
-      return res.status(403).json({ error: 'Établissement inactif ou suspendu.' });
     }
 
     const userPayload = {
@@ -291,19 +360,22 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       avatarUrl: user.avatarUrl || '',
       bio: user.bio || '',
       publicKeyE2ee: user.publicKeyE2ee || '',
+      keyVersion: user.keyVersion || 1,
+      keyFingerprint: user.keyFingerprint || '',
       isActive: user.isActive,
       createdAt: user.createdAt.toISOString(),
     };
 
     const token = await createSession(userPayload, req);
 
-    // Set secure cookie
+    // Set secure HttpOnly cookie
     res.cookie('sh_session', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
+    setCsrfCookie(res);
 
     await logAudit({
       organizationId: user.organizationId,
@@ -315,14 +387,13 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
     });
 
+    // Rule 4: Do not return token in JSON response
     res.json({
-      token,
       user: userPayload,
-      organization: org,
+      organization: targetOrg,
     });
   } catch (err: any) {
-    console.error('Login error:', err);
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, undefined, 'LOGIN');
   }
 });
 
@@ -349,79 +420,95 @@ apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, re
 
     res.json({ success: true, message: 'Déconnexion réussie.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'LOGOUT');
   }
 });
 
-// Activate account with institutional single-use code
+// Activate account with institutional single-use code (Strict transaction & lock, hash-only)
 apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
-    const { code, password, email, phone } = req.body;
-    if (!code || !password) {
-      return res.status(400).json({ error: 'Code d’activation et mot de passe requis.' });
-    }
-    if (password.length < 8) {
-      return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
-    }
-
+    const { code, password, email, phone } = activateSchema.parse(req.body);
     const cleanCode = code.trim().toUpperCase();
+    const enteredHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
-    // Check activation code
-    const codes = await db
-      .select()
-      .from(activationCodes)
-      .where(and(eq(activationCodes.code, cleanCode), eq(activationCodes.isUsed, false)))
-      .limit(1);
+    let createdUser: any = null;
+    let targetOrg: any = null;
 
-    if (codes.length === 0) {
-      return res.status(400).json({ error: 'Code d’activation invalide, expiré ou déjà utilisé.' });
-    }
+    // Strict transactional workflow with row lock to guarantee concurrency safety
+    await db.transaction(async (tx: any) => {
+      const actRows = await tx.execute(
+        sql`SELECT id, organization_id, role, target_identifier, target_name, expires_at, is_revoked, is_used FROM activation_codes WHERE code_hash = ${enteredHash} FOR UPDATE`
+      );
 
-    const actCode = codes[0];
-    const pwdHash = await hashPassword(password);
-    const userId = 'usr_' + crypto.randomUUID();
+      const rows = actRows.rows || actRows;
+      if (!rows || rows.length === 0) {
+        throw { status: 400, message: 'Code d’activation invalide ou introuvable.' };
+      }
 
-    const userEmail = email ? email.toLowerCase().trim() : `${actCode.targetIdentifier.toLowerCase()}@activation.schoolhait.local`;
+      const actCode = rows[0];
+      if (actCode.is_used) {
+        throw { status: 400, message: 'Ce code d’activation a déjà été utilisé.' };
+      }
+      if (actCode.is_revoked) {
+        throw { status: 400, message: 'Ce code d’activation a été révoqué par la Direction.' };
+      }
+      if (actCode.expires_at && new Date(actCode.expires_at).getTime() < Date.now()) {
+        throw { status: 400, message: 'Ce code d’activation a expiré.' };
+      }
 
-    await db.insert(users).values({
-      id: userId,
-      organizationId: actCode.organizationId,
-      institutionalId: actCode.targetIdentifier,
-      email: userEmail,
-      passwordHash: pwdHash,
-      role: actCode.role,
-      fullName: actCode.targetName,
-      phone: phone || '',
-      isActive: true,
+      const userId = 'usr_' + crypto.randomUUID();
+      const pwdHash = await hashPassword(password);
+      const userEmail = email && email.trim() ? email.toLowerCase().trim() : `${actCode.target_identifier.toLowerCase()}@activation.schoolhait.local`;
+
+      await tx.insert(users).values({
+        id: userId,
+        organizationId: actCode.organization_id,
+        institutionalId: actCode.target_identifier,
+        email: userEmail,
+        passwordHash: pwdHash,
+        role: actCode.role,
+        fullName: actCode.target_name,
+        phone: phone || '',
+        isActive: true,
+      });
+
+      // Mark code consumed
+      await tx
+        .update(activationCodes)
+        .set({ isUsed: true, usedByUserId: userId })
+        .where(eq(activationCodes.id, actCode.id));
+
+      // Link to role entity
+      if (actCode.role === 'ELEVE') {
+        await tx.update(students).set({ userId }).where(and(eq(students.organizationId, actCode.organization_id), eq(students.matricule, actCode.target_identifier)));
+      } else if (actCode.role === 'PROFESSEUR') {
+        await tx.update(teachers).set({ userId }).where(and(eq(teachers.organizationId, actCode.organization_id), eq(teachers.matricule, actCode.target_identifier)));
+      } else if (actCode.role === 'PARENT') {
+        await tx.update(guardians).set({ userId }).where(and(eq(guardians.organizationId, actCode.organization_id), eq(guardians.id, actCode.target_identifier)));
+      }
+
+      createdUser = {
+        id: userId,
+        organizationId: actCode.organization_id,
+        institutionalId: actCode.target_identifier,
+        email: userEmail,
+        role: actCode.role,
+        fullName: actCode.target_name,
+        phone: phone || '',
+        avatarUrl: '',
+        bio: '',
+        publicKeyE2ee: '',
+        keyVersion: 1,
+        keyFingerprint: '',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
     });
 
-    // Mark activation code as used
-    await db.update(activationCodes).set({ isUsed: true, usedByUserId: userId }).where(eq(activationCodes.id, actCode.id));
+    const orgList = await db.select().from(organizations).where(eq(organizations.id, createdUser.organizationId)).limit(1);
+    targetOrg = orgList[0];
 
-    // Link user to student or teacher record if applicable
-    if (actCode.role === 'ELEVE') {
-      await db.update(students).set({ userId }).where(and(eq(students.organizationId, actCode.organizationId), eq(students.matricule, actCode.targetIdentifier)));
-    } else if (actCode.role === 'PROFESSEUR') {
-      await db.update(teachers).set({ userId }).where(and(eq(teachers.organizationId, actCode.organizationId), eq(teachers.matricule, actCode.targetIdentifier)));
-    }
-
-    const orgList = await db.select().from(organizations).where(eq(organizations.id, actCode.organizationId)).limit(1);
-    const org = orgList[0];
-
-    const userPayload = {
-      id: userId,
-      organizationId: actCode.organizationId,
-      institutionalId: actCode.targetIdentifier,
-      email: userEmail,
-      role: actCode.role as any,
-      fullName: actCode.targetName,
-      phone: phone || '',
-      avatarUrl: '',
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    const token = await createSession(userPayload, req);
+    const token = await createSession(createdUser, req);
 
     res.cookie('sh_session', token, {
       httpOnly: true,
@@ -429,24 +516,24 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       sameSite: 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
+    setCsrfCookie(res);
 
     await logAudit({
-      organizationId: actCode.organizationId,
-      userId,
-      action: 'ACTIVATE_ACCOUNT',
+      organizationId: createdUser.organizationId,
+      userId: createdUser.id,
+      action: 'ACCOUNT_ACTIVATED',
       entity: 'USER',
-      entityId: userId,
-      details: `Activation du compte pour ${actCode.targetName} (${actCode.role}) via code officiel.`,
+      entityId: createdUser.id,
+      details: `Activation du compte pour ${createdUser.fullName} (${createdUser.role}) via code sécurisé.`,
     });
 
+    // Rule 4: Do not return token in JSON response
     res.status(201).json({
-      token,
-      user: userPayload,
-      organization: org,
+      user: createdUser,
+      organization: targetOrg,
     });
   } catch (err: any) {
-    console.error('Activation error:', err);
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, undefined, 'ACTIVATE');
   }
 });
 
@@ -459,33 +546,49 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res: Re
       organization: orgList[0],
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'ME');
   }
 });
 
 // Update E2EE Public Key
 apiRouter.post('/auth/update-public-key', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { publicKeyE2ee } = req.body;
-    if (!publicKeyE2ee) return res.status(400).json({ error: 'Clé publique E2EE requise.' });
+    const { publicKeyE2ee } = publicKeySchema.parse(req.body);
+    const fingerprint = await computeKeyFingerprint(publicKeyE2ee);
 
-    await db.update(users).set({ publicKeyE2ee }).where(eq(users.id, req.user!.id));
-    res.json({ success: true });
+    const currentUserList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const currentVer = currentUserList[0]?.keyVersion || 1;
+    const newVer = currentVer + 1;
+
+    await db
+      .update(users)
+      .set({
+        publicKeyE2ee,
+        keyVersion: newVer,
+        keyFingerprint: fingerprint,
+        keyUpdatedAt: new Date(),
+      })
+      .where(eq(users.id, req.user!.id));
+
+    await logAudit({
+      organizationId: req.user!.organizationId,
+      userId: req.user!.id,
+      action: 'KEY_ROTATED',
+      entity: 'KEY',
+      entityId: req.user!.id,
+      details: `Clé publique E2EE mise à jour (Version ${newVer}, Empreinte: ${fingerprint})`,
+    });
+
+    res.json({ success: true, keyVersion: newVer, keyFingerprint: fingerprint });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'UPDATE_PUBLIC_KEY');
   }
 });
 
 // Change Password
 apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ error: 'Mot de passe actuel et nouveau mot de passe requis.' });
-    }
-    if (newPassword.length < 8) {
-      return res.status(400).json({ error: 'Le nouveau mot de passe doit comporter au moins 8 caractères.' });
-    }
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
 
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
@@ -499,7 +602,7 @@ apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRe
     const newHash = await hashPassword(newPassword);
     await db.update(users).set({ passwordHash: newHash }).where(eq(users.id, req.user!.id));
 
-    // Revoke all existing sessions and create new session token
+    // Revoke all existing sessions and create fresh session
     await revokeAllUserSessions(req.user!.id);
     const newToken = await createSession(req.user!, req);
 
@@ -509,6 +612,7 @@ apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRe
       sameSite: 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
+    setCsrfCookie(res);
 
     await logAudit({
       organizationId: req.user!.organizationId,
@@ -519,9 +623,10 @@ apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRe
       details: 'Modification du mot de passe et révocation de toutes les sessions actives.',
     });
 
-    res.json({ success: true, token: newToken });
+    // Rule 4: Do not return token in JSON
+    res.json({ success: true, message: 'Mot de passe modifié avec succès.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CHANGE_PASSWORD');
   }
 });
 
@@ -630,7 +735,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
         email: users.email,
         phone: users.phone,
         isActive: users.isActive,
-        activationCode: activationCodes.code,
+        activationCode: activationCodes.codeMasked,
       })
       .from(teachers)
       .innerJoin(users, eq(users.id, teachers.userId))
@@ -754,7 +859,7 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
         classId: students.classId,
         className: classes.name,
         status: students.status,
-        activationCode: activationCodes.code,
+        activationCode: activationCodes.codeMasked,
       })
       .from(students)
       .leftJoin(classes, eq(classes.id, students.classId))

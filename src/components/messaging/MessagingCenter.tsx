@@ -5,10 +5,12 @@ import { Conversation, E2EEMessage, User } from '../../types/index.ts';
 import { apiRequest } from '../../api/client.ts';
 import { encryptMessage, decryptMessage, loadPrivateKey } from '../../utils/crypto.ts';
 import { Phone, Video, Send, ShieldCheck, UserPlus, Lock } from 'lucide-react';
+import { useToast } from '../../context/ToastContext.tsx';
 
 export const MessagingCenter: React.FC = () => {
   const { user } = useAuth();
   const { startCall } = useCall();
+  const { showToast } = useToast();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -97,7 +99,7 @@ export const MessagingCenter: React.FC = () => {
     const otherMember = activeConv.members.find((m) => m.id !== user.id);
 
     if (!myPrivKey || !otherMember || !otherMember.publicKeyE2ee) {
-      alert("Impossible de chiffrer : clé publique du destinataire ou clé privée locale indisponible.");
+      showToast("Impossible de chiffrer : clé publique du destinataire ou clé privée locale indisponible.", 'error');
       return;
     }
 
@@ -125,7 +127,7 @@ export const MessagingCenter: React.FC = () => {
       setInputMessage('');
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     } catch (err: any) {
-      alert(err.message || "Erreur d'envoi chiffré.");
+      showToast(err.message || "Erreur d'envoi chiffré.", 'error');
     } finally {
       setSending(false);
     }
@@ -151,7 +153,7 @@ export const MessagingCenter: React.FC = () => {
       await fetchConversations();
       setActiveConv(conv);
     } catch (err: any) {
-      alert(err.message);
+      showToast(err.message, 'error');
     }
   };
 
