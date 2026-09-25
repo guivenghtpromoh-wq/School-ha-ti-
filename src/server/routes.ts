@@ -7,6 +7,7 @@ import {
   terms,
   users,
   sessions,
+  passwordResets,
   activationCodes,
   classes,
   subjects,
@@ -586,11 +587,156 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
 
     // Rule 4: Do not return token in JSON response
     res.status(201).json({
+      success: true,
       user: createdUser,
       organization: targetOrg,
     });
   } catch (err: any) {
     return sendError(res, err, undefined, 'ACTIVATE');
+  }
+});
+
+// Forgot Password - Generates single-use expiring token with SHA-256 hash storage
+apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
+  try {
+    const { email, schoolCode } = z.object({
+      email: z.string().email(),
+      schoolCode: z.string().optional(),
+    }).parse(req.body);
+
+    const cleanEmail = email.toLowerCase().trim();
+
+    // Query user
+    let userQuery = db.select().from(users).where(sql`lower(${users.email}) = ${cleanEmail}`);
+    const matchedUsers = await userQuery;
+
+    if (matchedUsers.length > 0) {
+      const user = matchedUsers[0];
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const resetId = 'rst_' + crypto.randomUUID();
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      await db.insert(passwordResets).values({
+        id: resetId,
+        organizationId: user.organizationId,
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+        attempts: 0,
+        isUsed: false,
+      });
+
+      await logAudit({
+        organizationId: user.organizationId,
+        userId: user.id,
+        action: 'PASSWORD_RESET_REQUESTED',
+        entity: 'USER',
+        entityId: user.id,
+        details: `Demande de réinitialisation de mot de passe`,
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      });
+
+      // In development / test mode, include resetToken for verification
+      const isDevOrTest = process.env.NODE_ENV !== 'production';
+      return res.json({
+        success: true,
+        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
+        ...(isDevOrTest ? { resetToken: rawToken } : {}),
+      });
+    }
+
+    // Always return success message (prevent account enumeration)
+    res.json({
+      success: true,
+      message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
+    });
+  } catch (err: any) {
+    return sendError(res, err, undefined, 'FORGOT_PASSWORD');
+  }
+});
+
+// Reset Password - Validates token hash, updates password, revokes sessions
+apiRouter.post('/auth/reset-password', async (req, res: Response) => {
+  try {
+    const { token, newPassword } = z.object({
+      token: z.string().min(10),
+      newPassword: z.string().min(8, 'Le mot de passe doit comporter au moins 8 caractères.'),
+    }).parse(req.body);
+
+    const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
+
+    await db.transaction(async (tx: any) => {
+      const resetRows = await tx.execute(
+        sql`SELECT id, organization_id, user_id, expires_at, is_used, attempts FROM password_resets WHERE token_hash = ${tokenHash} FOR UPDATE`
+      );
+      const rows = resetRows.rows || resetRows;
+      if (!rows || rows.length === 0) {
+        throw { status: 400, message: 'Jeton de réinitialisation invalide ou introuvable.' };
+      }
+
+      const resetRecord = rows[0];
+      if (resetRecord.is_used) {
+        throw { status: 400, message: 'Ce jeton de réinitialisation a déjà été utilisé.' };
+      }
+      if (new Date(resetRecord.expires_at).getTime() < Date.now()) {
+        throw { status: 400, message: 'Ce jeton de réinitialisation a expiré.' };
+      }
+      if (Number(resetRecord.attempts || 0) >= 5) {
+        throw { status: 400, message: 'Trop de tentatives avec ce jeton. Veuillez en demander un nouveau.' };
+      }
+
+      const pwdHash = await hashPassword(newPassword);
+
+      // Update password
+      await tx
+        .update(users)
+        .set({ passwordHash: pwdHash })
+        .where(eq(users.id, resetRecord.user_id));
+
+      // Mark token used
+      await tx
+        .update(passwordResets)
+        .set({ isUsed: true })
+        .where(eq(passwordResets.id, resetRecord.id));
+
+      // Revoke all existing sessions for user
+      await tx
+        .update(sessions)
+        .set({ isRevoked: true })
+        .where(eq(sessions.userId, resetRecord.user_id));
+
+      await tx.insert(auditLogs).values({
+        id: 'aud_' + crypto.randomUUID(),
+        organizationId: resetRecord.organization_id,
+        userId: resetRecord.user_id,
+        action: 'PASSWORD_RESET_COMPLETED',
+        entity: 'USER',
+        entityId: resetRecord.user_id,
+        details: 'Mot de passe réinitialisé via jeton sécurisé et toutes les sessions révoquées.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      });
+    });
+
+    res.json({
+      success: true,
+      message: 'Votre mot de passe a été réinitialisé avec succès. Veuillez vous connecter avec votre nouveau mot de passe.',
+    });
+  } catch (err: any) {
+    return sendError(res, err, undefined, 'RESET_PASSWORD');
+  }
+});
+
+// Verify Account / Session authenticity
+apiRouter.get('/auth/verify', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json({
+      success: true,
+      verified: true,
+      user: req.user,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'VERIFY');
   }
 });
 
@@ -3746,7 +3892,7 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
 // 8. AUDIT LOGS VIEW (Direction Only)
 // ============================================================
 
-apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+const handleGetDirectionAuditLogs = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const logs = await db
       .select({
@@ -3777,7 +3923,10 @@ apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), async (req
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
+
+apiRouter.get('/audit-logs', requireAuth, requireRole(['DIRECTION']), handleGetDirectionAuditLogs);
+apiRouter.get('/direction/audit-logs', requireAuth, requireRole(['DIRECTION']), handleGetDirectionAuditLogs);
 
 // ============================================================
 // 8. WEBRTC ICE / TURN SERVERS (Metered.live Integration)

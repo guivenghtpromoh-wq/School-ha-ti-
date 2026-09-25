@@ -191,6 +191,9 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
     req.path.includes('/auth/activate') ||
+    req.path.includes('/auth/forgot-password') ||
+    req.path.includes('/auth/reset-password') ||
+    req.path.includes('/auth/verify') ||
     req.path.includes('/school-requests')
   ) {
     return next();

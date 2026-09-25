@@ -119,7 +119,7 @@ export async function createExpressApp() {
     windowMs: 15 * 60 * 1000,
     max: 1000,
     standardHeaders: true,
-    legacyHeaders: false,
+    legacyHeaders: true,
     message: { error: 'Trop de requêtes, veuillez réessayer plus tard.' },
   });
   app.use('/api', generalLimiter);
@@ -129,12 +129,14 @@ export async function createExpressApp() {
     windowMs: 15 * 60 * 1000,
     max: 40,
     standardHeaders: true,
-    legacyHeaders: false,
+    legacyHeaders: true,
     message: { error: 'Trop de tentatives de connexion. Compte temporairement protégé (15 min).' },
   });
   app.use('/api/auth/login', authLimiter);
   app.use('/api/auth/activate', authLimiter);
   app.use('/api/auth/reset-password', authLimiter);
+  app.use('/api/auth/forgot-password', authLimiter);
+  app.use('/api/auth/verify', authLimiter);
 
   // Security response headers
   app.use((_req, res, next) => {

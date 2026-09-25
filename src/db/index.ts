@@ -173,7 +173,7 @@ export async function initDatabase() {
     CREATE TABLE IF NOT EXISTS teachers (
       id TEXT PRIMARY KEY,
       organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
-      user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
       matricule TEXT NOT NULL,
       specialty TEXT DEFAULT '',
       hire_date TEXT DEFAULT '',
@@ -967,6 +967,7 @@ export async function initDatabase() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT DEFAULT '';
     ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL;
     ALTER TABLE teachers ADD COLUMN IF NOT EXISTS personnel_id TEXT;
+    ALTER TABLE teachers ALTER COLUMN user_id DROP NOT NULL;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_hash TEXT;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_masked TEXT;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP;

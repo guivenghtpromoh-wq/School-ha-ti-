@@ -133,7 +133,7 @@ export const subjects = pgTable('subjects', {
 export const teachers = pgTable('teachers', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
-  userId: text('user_id').references(() => users.id).notNull(),
+  userId: text('user_id').references(() => users.id),
   personnelId: text('personnel_id'),
   matricule: text('matricule').notNull(),
   specialty: text('specialty').default(''),

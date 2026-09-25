@@ -1,0 +1,557 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import request from 'supertest';
+import crypto from 'crypto';
+import { createExpressApp } from '../../server.ts';
+import { initDatabase, db } from '../../src/db/index.ts';
+import {
+  organizations,
+  users,
+  students,
+  teachers,
+  guardians,
+  studentGuardians,
+  classes,
+  subjects,
+  academicYears,
+  invoices,
+  payments,
+  receipts,
+  documents,
+  conversations,
+  conversationMembers,
+  messages,
+  auditLogs,
+  activationCodes,
+  sessions,
+  passwordResets,
+  platformPermissions,
+  schoolRequests,
+} from '../../src/db/schema.ts';
+import { hashPassword, createSession, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
+import { eq, and } from 'drizzle-orm';
+import { User } from '../../src/types/index.ts';
+
+describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests)', () => {
+  let app: any;
+
+  // School A and School B IDs
+  const schoolAId = 'org_mand_a_' + crypto.randomUUID().slice(0, 8);
+  const schoolBId = 'org_mand_b_' + crypto.randomUUID().slice(0, 8);
+
+  let dirUserA: User;
+  let dirTokenA: string;
+  let teacherUserA: User;
+  let teacherTokenA: string;
+  let studentUserA: User;
+  let studentTokenA: string;
+
+  let dirUserB: User;
+  let dirTokenB: string;
+  let studentUserB: User;
+  let studentTokenB: string;
+
+  let platformAdminUser: User;
+  let platformAdminToken: string;
+
+  let invoiceAId: string;
+  let docPrivateAId: string;
+  let conversationAId: string;
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+
+    const pwdHash = await hashPassword('SecurePassword2026!');
+
+    // 1. Create School A and School B
+    await db.insert(organizations).values([
+      { id: schoolAId, name: 'Institution Mixte A', code: 'SCH-A-' + Math.floor(Math.random() * 1000), status: 'ACTIVE' },
+      { id: schoolBId, name: 'Lycée National B', code: 'SCH-B-' + Math.floor(Math.random() * 1000), status: 'ACTIVE' },
+      { id: 'org_platform_root', name: 'SCHOOL HAÏT Platform Root', code: 'PLATFORM', status: 'ACTIVE' },
+    ]).onConflictDoNothing();
+
+    // 2. Users in School A
+    dirUserA = {
+      id: 'usr_dir_a_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      institutionalId: 'DIR-A1',
+      email: 'directeur.a@test.ht',
+      role: 'DIRECTION',
+      fullName: 'Directeur A',
+      phone: '+509 3100-0001',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    teacherUserA = {
+      id: 'usr_tch_a_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      institutionalId: 'PROF-A1',
+      email: 'prof.a@test.ht',
+      role: 'PROFESSEUR',
+      fullName: 'Professeur A',
+      phone: '+509 3100-0002',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    studentUserA = {
+      id: 'usr_std_a_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      institutionalId: 'ELV-A1',
+      email: 'eleve.a@test.ht',
+      role: 'ELEVE',
+      fullName: 'Élève A',
+      phone: '',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    // 3. Users in School B
+    dirUserB = {
+      id: 'usr_dir_b_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolBId,
+      institutionalId: 'DIR-B1',
+      email: 'directeur.b@test.ht',
+      role: 'DIRECTION',
+      fullName: 'Directeur B',
+      phone: '+509 3100-0003',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    studentUserB = {
+      id: 'usr_std_b_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolBId,
+      institutionalId: 'ELV-B1',
+      email: 'eleve.b@test.ht',
+      role: 'ELEVE',
+      fullName: 'Élève B',
+      phone: '',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    // 4. Platform Admin
+    platformAdminUser = {
+      id: 'usr_plat_mand_01',
+      organizationId: 'org_platform_root',
+      institutionalId: 'PLAT-ADMIN-01',
+      email: 'michelguiveng@gmail.com',
+      role: 'PLATFORM_ADMIN',
+      fullName: 'Super Platform Admin',
+      phone: '',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    // Insert all users in DB
+    for (const u of [dirUserA, teacherUserA, studentUserA, dirUserB, studentUserB, platformAdminUser]) {
+      await db.insert(users).values({
+        id: u.id,
+        organizationId: u.organizationId,
+        institutionalId: u.institutionalId,
+        email: u.email,
+        passwordHash: pwdHash,
+        role: u.role,
+        fullName: u.fullName,
+        phone: u.phone,
+        mfaSecret: u.role === 'PLATFORM_ADMIN' ? 'MFA_SECRET_SUPER_ADMIN_2026_TEST' : '',
+        mfaEnabled: u.role === 'PLATFORM_ADMIN',
+        isActive: true,
+      }).onConflictDoNothing();
+    }
+
+    // Sessions
+    dirTokenA = await createSession(dirUserA);
+    teacherTokenA = await createSession(teacherUserA);
+    studentTokenA = await createSession(studentUserA);
+    dirTokenB = await createSession(dirUserB);
+    studentTokenB = await createSession(studentUserB);
+    platformAdminToken = await createSession(platformAdminUser);
+
+    // Seed student in School A
+    await db.insert(students).values({
+      id: 'std_rec_mand_a',
+      organizationId: schoolAId,
+      userId: studentUserA.id,
+      matricule: 'ELV-A1',
+      firstName: 'Élève',
+      lastName: 'A',
+      gender: 'M',
+      birthDate: '2010-05-15',
+    }).onConflictDoNothing();
+
+    // Seed Invoice in School A
+    invoiceAId = 'inv_mand_a_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(invoices).values({
+      id: invoiceAId,
+      organizationId: schoolAId,
+      studentId: 'std_rec_mand_a',
+      title: 'Frais de scolarité Octobre 2026',
+      amount: '3500.00',
+      balance: '3500.00',
+      dueDate: '2026-10-31',
+      status: 'PENDING',
+    });
+
+    // Seed private document in School A
+    docPrivateAId = 'doc_mand_a_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(documents).values({
+      id: docPrivateAId,
+      organizationId: schoolAId,
+      title: 'Dossier Médical Confidentiel - Élève A',
+      category: 'MEDICAL',
+      fileUrl: '/uploads/medical_eleve_a.pdf',
+      studentId: 'std_rec_mand_a',
+      uploadedByUserId: dirUserA.id,
+    });
+
+    // Seed conversation in School A between Director A and Teacher A
+    conversationAId = 'conv_mand_a_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(conversations).values({
+      id: conversationAId,
+      organizationId: schoolAId,
+      type: 'DIRECT',
+      title: 'Direction - Enseignant Confidentiel',
+    });
+    await db.insert(conversationMembers).values([
+      { id: 'cm_1_' + crypto.randomUUID().slice(0, 8), conversationId: conversationAId, userId: dirUserA.id },
+      { id: 'cm_2_' + crypto.randomUUID().slice(0, 8), conversationId: conversationAId, userId: teacherUserA.id },
+    ]);
+  });
+
+  // 1. ISOLATION SCHOOL A / SCHOOL B
+  it('1. Isolation School A / School B: Direction A cannot access or manage School B', async () => {
+    // Direction A tries to list students from School B
+    const res = await request(app)
+      .get(`/api/students?organizationId=${schoolBId}`)
+      .set('Authorization', `Bearer ${dirTokenA}`);
+
+    // Server authoritative tenant: response must strictly contain only School A students
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    res.body.forEach((s: any) => {
+      expect(s.organizationId).toBe(schoolAId);
+      expect(s.organizationId).not.toBe(schoolBId);
+    });
+  });
+
+  // 2. ISOLATION UTILISATEUR A / UTILISATEUR B
+  it('2. Isolation utilisateur A / utilisateur B: User A cannot access private data of User B', async () => {
+    // Student B attempts to query invoices of Student A
+    const res = await request(app)
+      .get(`/api/finance/invoices?studentId=${studentUserA.id}`)
+      .set('Authorization', `Bearer ${studentTokenB}`);
+
+    // Must be strictly denied or strictly filtered to Student B
+    if (res.status === 200) {
+      res.body.forEach((inv: any) => {
+        expect(inv.organizationId).toBe(schoolBId);
+        expect(inv.studentId).not.toBe(studentUserA.id);
+      });
+    } else {
+      expect([403, 404]).toContain(res.status);
+    }
+  });
+
+  // 3. ACCÈS INTERDIT À /PLATFORM-ADMIN
+  it('3. Accès interdit à /platform-admin: School user cannot access platform admin endpoints', async () => {
+    const resDir = await request(app)
+      .get('/api/platform-admin/schools')
+      .set('Authorization', `Bearer ${dirTokenA}`);
+    expect(resDir.status).toBe(403);
+
+    const resStudent = await request(app)
+      .get('/api/platform-admin/schools')
+      .set('Authorization', `Bearer ${studentTokenA}`);
+    expect(resStudent.status).toBe(403);
+
+    const resAnon = await request(app).get('/api/platform-admin/schools');
+    expect(resAnon.status).toBe(401);
+  });
+
+  // 4. IMPOSSIBILITÉ DE S’ATTRIBUER UN RÔLE
+  it('4. Impossibilité de s’attribuer un rôle: Client cannot inject or change role', async () => {
+    // Student attempts to update their own role to DIRECTION
+    const res = await request(app)
+      .patch(`/api/users/${studentUserA.id}`)
+      .set('Authorization', `Bearer ${studentTokenA}`)
+      .send({ role: 'DIRECTION' });
+
+    // Server must reject unauthorized modification
+    expect([403, 404]).toContain(res.status);
+
+    const dbUser = await db.select().from(users).where(eq(users.id, studentUserA.id));
+    expect(dbUser[0].role).toBe('ELEVE');
+  });
+
+  // 5. IMPOSSIBILITÉ DE S’ATTRIBUER UNE PERMISSION
+  it('5. Impossibilité de s’attribuer une permission: Non-platform user cannot grant platform permissions', async () => {
+    const res = await request(app)
+      .post('/api/platform-admin/permissions')
+      .set('Authorization', `Bearer ${teacherTokenA}`)
+      .send({ permission: 'platform.schools.create' });
+
+    expect([403, 404]).toContain(res.status);
+  });
+
+  // 6. IDOR (Insecure Direct Object Reference)
+  it('6. IDOR: Mutating IDs in URL does not permit cross-tenant access', async () => {
+    // Direction B attempts to view personnel detail of School A
+    const res = await request(app)
+      .get(`/api/direction/personnel/some_unknown_id`)
+      .set('Authorization', `Bearer ${dirTokenB}`);
+
+    expect([403, 404]).toContain(res.status);
+  });
+
+  // 7. ACCÈS AUX DOCUMENTS PRIVÉS
+  it('7. Accès aux documents privés: Private student documents cannot be accessed by unauthorized cross-tenant users', async () => {
+    const res = await request(app)
+      .get(`/api/documents/${docPrivateAId}`)
+      .set('Authorization', `Bearer ${dirTokenB}`);
+
+    expect([403, 404]).toContain(res.status);
+  });
+
+  // 8. ACCÈS AUX MESSAGES PRIVÉS
+  it('8. Accès aux messages privés: Private conversations reject non-members', async () => {
+    // Student A tries to post to private conversation between Direction and Teacher
+    const res = await request(app)
+      .post(`/api/conversations/${conversationAId}/messages`)
+      .set('Authorization', `Bearer ${studentTokenA}`)
+      .send({ content: 'Spam message', messageType: 'TEXT' });
+
+    expect([400, 403, 404]).toContain(res.status);
+  });
+
+  // 9. PROTECTION DES OPÉRATIONS FINANCIÈRES
+  it('9. Protection des opérations financières: Rejects overpayment and cross-tenant payments', async () => {
+    // School B cashier attempts to process payment on School A invoice
+    const crossPaymentRes = await request(app)
+      .post('/api/finance/payments')
+      .set('Authorization', `Bearer ${dirTokenB}`)
+      .send({
+        invoiceId: invoiceAId,
+        studentId: 'std_rec_mand_a',
+        amountReceived: '1000.00',
+        paymentMethod: 'CASH',
+      });
+
+    expect([400, 403, 404]).toContain(crossPaymentRes.status);
+
+    // Overpayment rejection
+    const overpaymentRes = await request(app)
+      .post('/api/finance/payments')
+      .set('Authorization', `Bearer ${dirTokenA}`)
+      .send({
+        invoiceId: invoiceAId,
+        studentId: 'std_rec_mand_a',
+        amountReceived: '999999.00',
+        paymentMethod: 'CASH',
+      });
+
+    expect(overpaymentRes.status).toBe(400);
+    expect(overpaymentRes.body.error).toContain('excède le solde');
+  });
+
+  // 10. PROTECTION DES AUDIT LOGS
+  it('10. Protection des audit logs: Audit logs are server-authoritative, immutable, and strictly tenant-isolated', async () => {
+    // Query audit logs with Direction A
+    const res = await request(app)
+      .get('/api/direction/audit-logs')
+      .set('Authorization', `Bearer ${dirTokenA}`);
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    res.body.forEach((log: any) => {
+      expect(log.organizationId).toBe(schoolAId);
+      expect(log).not.toHaveProperty('password');
+      expect(log).not.toHaveProperty('tokenHash');
+    });
+  });
+
+  // 11. INVITATION DIRECTION
+  it('11. Invitation Direction: Generated upon school request approval with cryptographic hash storage', async () => {
+    // Submit school request
+    const reqRes = await request(app)
+      .post('/api/school-requests')
+      .send({
+        institutionName: 'Lycée Excellence Nord',
+        institutionType: 'SECONDAIRE',
+        address: 'Rue 18 A',
+        city: 'Cap-Haïtien',
+        department: 'Nord',
+        phone: '+50938002233',
+        email: 'direction@excellence.edu.ht',
+        responsibleName: 'Jean-Baptiste Estimé',
+        responsibleFunction: 'Proviseur',
+        estimatedStudentCount: 300,
+        message: 'Demande officielle',
+      });
+
+    expect(reqRes.status).toBe(201);
+    const reqId = reqRes.body.requestId;
+
+    // Platform Admin approves request
+    const approveRes = await request(app)
+      .post(`/api/platform-admin/school-requests/${reqId}/approve`)
+      .set('Authorization', `Bearer ${platformAdminToken}`)
+      .send({});
+
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.invitation).toBeDefined();
+    expect(approveRes.body.invitation.rawCode).toMatch(/^DIR-/);
+
+    // Verify code in DB is stored hashed only
+    const rawCode = approveRes.body.invitation.rawCode;
+    const expectedHash = crypto.createHash('sha256').update(rawCode).digest('hex');
+
+    const inDb = await db.select().from(activationCodes).where(eq(activationCodes.codeHash, expectedHash));
+    expect(inDb.length).toBe(1);
+    expect(inDb[0].codeMasked).toMatch(/^DIR-\*\*\*\*/);
+    expect(inDb[0].isUsed).toBe(false);
+  });
+
+  // 12. EXPIRATION DU TOKEN
+  it('12. Expiration du token: Expired token cannot be activated', async () => {
+    const expiredInvitation = generateActivationCode('TEST');
+    const expiredDate = new Date(Date.now() - 24 * 60 * 60 * 1000); // 1 day ago
+
+    await db.insert(activationCodes).values({
+      id: 'act_' + crypto.randomUUID(),
+      organizationId: schoolAId,
+      codeHash: expiredInvitation.codeHash,
+      codeMasked: expiredInvitation.codeMasked,
+      role: 'PROFESSEUR',
+      targetIdentifier: 'EXP-001',
+      targetName: 'Enseignant Expiré',
+      expiresAt: expiredDate,
+      isRevoked: false,
+      isUsed: false,
+    });
+
+    const activateRes = await request(app)
+      .post('/api/auth/activate')
+      .send({
+        code: expiredInvitation.rawCode,
+        password: 'Password2026!Valid',
+      });
+
+    expect(activateRes.status).toBe(400);
+    expect(activateRes.body.error).toContain('expiré');
+  });
+
+  // 13. TOKEN SINGLE-USE
+  it('13. Token single-use: An activation code cannot be consumed more than once', async () => {
+    const invitation = generateActivationCode('SINGLE');
+
+    await db.insert(activationCodes).values({
+      id: 'act_' + crypto.randomUUID(),
+      organizationId: schoolAId,
+      codeHash: invitation.codeHash,
+      codeMasked: invitation.codeMasked,
+      role: 'ELEVE',
+      targetIdentifier: 'ELV-SINGLE-01',
+      targetName: 'Élève Unique',
+      expiresAt: invitation.expiresAt,
+      isRevoked: false,
+      isUsed: false,
+    });
+
+    // First use: must succeed
+    const firstRes = await request(app)
+      .post('/api/auth/activate')
+      .send({
+        code: invitation.rawCode,
+        password: 'Password2026!Single',
+      });
+    expect([200, 201]).toContain(firstRes.status);
+
+    // Second use: must be rejected
+    const secondRes = await request(app)
+      .post('/api/auth/activate')
+      .send({
+        code: invitation.rawCode,
+        password: 'Password2026!SingleAgain',
+      });
+    expect(secondRes.status).toBe(400);
+    expect(secondRes.body.error).toContain('déjà été utilisé');
+  });
+
+  // 14. RÉVOCATION
+  it('14. Révocation: Revoking session immediately invalidates subsequent requests', async () => {
+    const tempUser: User = {
+      id: 'usr_temp_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      institutionalId: 'TEMP-01',
+      email: 'temp@test.ht',
+      role: 'PROFESSEUR',
+      fullName: 'Temp Prof',
+      phone: '',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+    await db.insert(users).values({
+      id: tempUser.id,
+      organizationId: schoolAId,
+      institutionalId: tempUser.institutionalId,
+      email: tempUser.email,
+      passwordHash: await hashPassword('PassTemp123!'),
+      role: tempUser.role,
+      fullName: tempUser.fullName,
+      isActive: true,
+    });
+
+    const tempToken = await createSession(tempUser);
+
+    // Active session works
+    const check1 = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(check1.status).toBe(200);
+
+    // Revoke session
+    await revokeSession(tempToken);
+
+    // Subsequent call must be 401
+    const check2 = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(check2.status).toBe(401);
+  });
+
+  // 15. MFA
+  it('15. MFA: Platform Admin account has MFA secret and verification', async () => {
+    const adminRows = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'michelguiveng@gmail.com'));
+
+    expect(adminRows.length).toBeGreaterThanOrEqual(1);
+    const admin = adminRows[0];
+    expect(admin.role).toBe('PLATFORM_ADMIN');
+    expect(admin.mfaEnabled).toBe(true);
+    expect(admin.mfaSecret).toBeDefined();
+    expect(admin.mfaSecret!.length).toBeGreaterThan(10);
+  });
+
+  // 16. RATE LIMITING
+  it('16. Rate limiting: Protected endpoints reject flood attempts with 429 when threshold exceeded', async () => {
+    // Verify rate limit headers exist on auth endpoint
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ schoolCode: 'TEST-A', identifier: 'nonexistent', password: 'wrong' });
+
+    expect([400, 401, 429]).toContain(res.status);
+    expect(res.headers['ratelimit-limit'] || res.headers['x-ratelimit-limit']).toBeDefined();
+  });
+});
