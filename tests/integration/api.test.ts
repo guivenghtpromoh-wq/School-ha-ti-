@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
-import { initDatabase } from '../../src/db/index.ts';
+import { initDatabase, db } from '../../src/db/index.ts';
+import { organizations } from '../../src/db/schema.ts';
 
 describe('Institutional Setup & API Flow Integration', () => {
   let app: any;
@@ -9,6 +10,22 @@ describe('Institutional Setup & API Flow Integration', () => {
   beforeAll(async () => {
     await initDatabase();
     app = await createExpressApp();
+
+    // Seed two establishments to test multiple establishments disambiguation
+    await db.insert(organizations).values([
+      {
+        id: 'org_test_1',
+        name: 'Lycée National Test',
+        code: 'LNT',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'org_test_2',
+        name: 'Lycée Classique Test',
+        code: 'LCT',
+        status: 'ACTIVE',
+      },
+    ]).onConflictDoNothing();
   });
 
   it('should return database status', async () => {

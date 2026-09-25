@@ -4,11 +4,16 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 
+const isProduction = process.env.NODE_ENV === 'production';
 const endpoint = process.env.S3_ENDPOINT;
 const region = process.env.S3_REGION || 'us-west-2';
 const bucket = process.env.S3_BUCKET || 'school-haiti-bucket';
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+
+if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
+  throw new Error('FATAL: S3 object storage (S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET) is strictly required in production environment.');
+}
 
 let s3Client: S3Client | null = null;
 
@@ -76,16 +81,23 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         storageType: 'S3',
       };
     } catch (s3Err: any) {
-      console.warn('S3 upload unavailable, falling back to secure local storage:', s3Err?.message || s3Err);
+      if (isProduction) {
+        throw new Error(`S3 upload failed in production: ${s3Err?.message || s3Err}`);
+      }
+      console.warn('S3 upload unavailable, falling back to secure local storage in dev/test:', s3Err?.message || s3Err);
     }
   }
 
-  // Resilient Local Storage Fallback
+  if (isProduction) {
+    throw new Error('FATAL: Object storage client is not configured in production environment.');
+  }
+
+  // Resilient Local Storage Fallback for dev/test
   const localFileName = `${options.organizationId}_${sanitizedBaseName}-${uniqueSuffix}${fileExt}`;
   const localFilePath = path.join(LOCAL_STORAGE_DIR, localFileName);
   await fs.promises.writeFile(localFilePath, options.buffer);
 
-  const fileUrl = `/api/files/${encodeURIComponent(localFileName)}`;
+  const fileUrl = `/api/documents/local/${encodeURIComponent(localFileName)}`;
   return {
     fileUrl,
     storageKey: localFileName,
@@ -94,29 +106,214 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
 }
 
 /**
- * Generate a download/view URL for an existing file
+ * Generate a secure download/view URL or file path for an existing document.
+ * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
-export async function getFileUrl(storageKey: string): Promise<string> {
-  if (s3Client && bucket && !storageKey.includes('/') === false) {
+export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+  // If it's an S3 file or contains bucket/key
+  if (s3Client && bucket) {
+    let key = fileUrlOrKey;
+    if (fileUrlOrKey.startsWith('http')) {
+      try {
+        const parsed = new URL(fileUrlOrKey);
+        const pathParts = parsed.pathname.split('/').filter(Boolean);
+        // bucket/org/... or org/...
+        if (pathParts[0] === bucket) {
+          key = pathParts.slice(1).join('/');
+        } else {
+          key = pathParts.join('/');
+        }
+      } catch {}
+    }
+
     try {
       const command = new GetObjectCommand({
         Bucket: bucket,
-        Key: storageKey,
+        Key: key,
       });
-      return await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+      // Short-lived signed URL (300 seconds = 5 minutes)
+      const signedUrl = await getSignedUrl(s3Client, command, { expiresIn: 300 });
+      return { type: 'REDIRECT', target: signedUrl };
     } catch (err) {
       console.warn('Failed to sign S3 URL:', err);
     }
   }
 
-  return `/api/files/${encodeURIComponent(storageKey)}`;
+  // Check local file
+  const fileName = path.basename(fileUrlOrKey);
+  const localPath = getLocalFilePath(fileName);
+  if (localPath) {
+    return { type: 'FILE', target: localPath };
+  }
+
+  throw new Error('Fichier introuvable sur le support de stockage.');
+}
+
+/**
+ * Generate a download/view URL for an existing file
+ */
+export async function getFileUrl(storageKey: string): Promise<string> {
+  if (s3Client && bucket && storageKey.includes('/')) {
+    try {
+      const command = new GetObjectCommand({
+        Bucket: bucket,
+        Key: storageKey,
+      });
+      return await getSignedUrl(s3Client, command, { expiresIn: 300 });
+    } catch (err) {
+      console.warn('Failed to sign S3 URL:', err);
+    }
+  }
+
+  return `/api/documents/local/${encodeURIComponent(storageKey)}`;
 }
 
 export function getLocalFilePath(fileName: string): string | null {
   const safeName = path.basename(fileName);
-  const fullPath = path.join(LOCAL_STORAGE_DIR, safeName);
+  const fullPath = path.resolve(LOCAL_STORAGE_DIR, safeName);
+  // Prevent directory traversal
+  if (!fullPath.startsWith(LOCAL_STORAGE_DIR)) {
+    return null;
+  }
   if (fs.existsSync(fullPath)) {
     return fullPath;
   }
   return null;
 }
+
+/**
+ * Validates document type, size, extension, MIME, magic bytes, and sanitizes filename.
+ * Restricts allowed types to school-appropriate files (PDF, Images, Office docs).
+ */
+export function validateSchoolDocumentFile(
+  fileName: string,
+  buffer: Buffer,
+  declaredMime?: string
+): { safeFileName: string; verifiedMime: string } {
+  if (!buffer || buffer.length === 0) {
+    throw new Error('Le fichier est vide.');
+  }
+
+  // Max size limit: 15 MB
+  const MAX_FILE_SIZE = 15 * 1024 * 1024;
+  if (buffer.length > MAX_FILE_SIZE) {
+    throw new Error('La taille du fichier excède la limite maximale autorisée (15 Mo).');
+  }
+
+  const rawExt = path.extname(fileName || '').toLowerCase();
+  if (!rawExt) {
+    throw new Error('Extension de fichier manquante.');
+  }
+
+  const sanitizedBase = path.basename(fileName, rawExt).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
+  if (!sanitizedBase) {
+    throw new Error('Nom de fichier invalide.');
+  }
+  const safeFileName = `${sanitizedBase}${rawExt}`;
+
+  // Magic bytes checks
+  const isPdf = buffer.length >= 4 && buffer.slice(0, 4).toString('ascii') === '%PDF';
+  const isPng =
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a;
+  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isWebp =
+    buffer.length >= 12 &&
+    buffer.slice(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.slice(8, 12).toString('ascii') === 'WEBP';
+  const isZipBasedOffice =
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    buffer[2] === 0x03 &&
+    buffer[3] === 0x04; // .docx, .xlsx
+  const isOldOffice =
+    buffer.length >= 8 &&
+    buffer[0] === 0xd0 &&
+    buffer[1] === 0xcf &&
+    buffer[2] === 0x11 &&
+    buffer[3] === 0xe0; // .doc, .xls
+
+  let verifiedMime = declaredMime || 'application/octet-stream';
+
+  if (rawExt === '.pdf') {
+    if (!isPdf) throw new Error('Contenu de fichier PDF invalide ou corrompu (signature magique non conforme).');
+    verifiedMime = 'application/pdf';
+  } else if (rawExt === '.png') {
+    if (!isPng) throw new Error('Contenu de fichier PNG invalide (signature binaire incorrecte).');
+    verifiedMime = 'image/png';
+  } else if (rawExt === '.jpg' || rawExt === '.jpeg') {
+    if (!isJpeg) throw new Error('Contenu de fichier JPEG invalide (signature binaire incorrecte).');
+    verifiedMime = 'image/jpeg';
+  } else if (rawExt === '.webp') {
+    if (!isWebp) throw new Error('Contenu de fichier WEBP invalide.');
+    verifiedMime = 'image/webp';
+  } else if (rawExt === '.docx') {
+    if (!isZipBasedOffice) throw new Error('Document Word (.docx) corrompu ou invalide.');
+    verifiedMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  } else if (rawExt === '.xlsx') {
+    if (!isZipBasedOffice) throw new Error('Feuille de calcul Excel (.xlsx) corrompue ou invalide.');
+    verifiedMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  } else if (rawExt === '.doc') {
+    if (!isOldOffice) throw new Error('Document Word (.doc) invalide.');
+    verifiedMime = 'application/msword';
+  } else if (rawExt === '.xls') {
+    if (!isOldOffice) throw new Error('Feuille Excel (.xls) invalide.');
+    verifiedMime = 'application/vnd.ms-excel';
+  } else if (rawExt === '.txt' || rawExt === '.csv') {
+    // Text check: verify no null bytes
+    if (buffer.includes(0x00)) {
+      throw new Error('Fichier texte invalide contenant des octets binaires suspects.');
+    }
+    verifiedMime = rawExt === '.csv' ? 'text/csv' : 'text/plain';
+  } else {
+    throw new Error(`Extension de fichier non autorisée (${rawExt}). Sont acceptés : PDF, PNG, JPG/JPEG, WEBP, DOCX, XLSX.`);
+  }
+
+  return { safeFileName, verifiedMime };
+}
+
+/**
+ * Generate a presigned S3 upload URL for large files (direct-to-bucket upload without server memory bloat)
+ */
+export async function getPresignedUploadUrl(options: {
+  fileName: string;
+  contentType: string;
+  organizationId: string;
+  category?: string;
+}): Promise<{ uploadUrl: string; storageKey: string; fileUrl: string; method: 'PUT'; storageType: 'S3' | 'LOCAL' }> {
+  const fileExt = path.extname(options.fileName) || '';
+  const sanitizedBase = path.basename(options.fileName, fileExt).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 60);
+  const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const storageKey = `${options.organizationId}/${options.category || 'documents'}/${sanitizedBase}-${uniqueSuffix}${fileExt}`;
+
+  if (s3Client && bucket) {
+    const command = new PutObjectCommand({
+      Bucket: bucket,
+      Key: storageKey,
+      ContentType: options.contentType,
+    });
+    // 15-minute presigned upload ticket
+    const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
+    const fileUrl = `${endpoint?.replace(/\/$/, '')}/${bucket}/${storageKey}`;
+    return { uploadUrl, storageKey, fileUrl, method: 'PUT', storageType: 'S3' };
+  }
+
+  // Local streaming fallback for dev/test
+  const localFileName = `${options.organizationId}_${sanitizedBase}-${uniqueSuffix}${fileExt}`;
+  return {
+    uploadUrl: `/api/documents/stream-upload?key=${encodeURIComponent(localFileName)}`,
+    storageKey: localFileName,
+    fileUrl: `/api/documents/local/${encodeURIComponent(localFileName)}`,
+    method: 'PUT',
+    storageType: 'LOCAL',
+  };
+}
+

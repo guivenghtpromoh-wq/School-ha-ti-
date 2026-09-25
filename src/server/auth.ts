@@ -144,6 +144,42 @@ export function setCsrfCookie(res: Response, token?: string): string {
   return csrfToken;
 }
 
+export function isStrictSameOrigin(originOrReferer: string, req: Request): boolean {
+  try {
+    const parsed = new URL(originOrReferer);
+    const hostHeader = (req.headers.host || '').trim();
+    if (!hostHeader) return false;
+
+    // hostHeader is "hostname:port" or "hostname"
+    const [expectedHost, expectedPortRaw] = hostHeader.split(':');
+    const reqIsHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const defaultHostPort = reqIsHttps ? '443' : '80';
+    const expectedPort = expectedPortRaw || defaultHostPort;
+
+    const originPort = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+    const originProtocol = parsed.protocol;
+
+    // 1. Hostname must match strictly
+    if (parsed.hostname.toLowerCase() !== expectedHost.toLowerCase()) {
+      return false;
+    }
+
+    // 2. Port must match strictly
+    if (originPort !== expectedPort) {
+      return false;
+    }
+
+    // 3. Protocol must match strictly
+    if (reqIsHttps && originProtocol !== 'https:') {
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function csrfProtection(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return next();
@@ -168,24 +204,28 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   const cookieToken = req.cookies?.sh_csrf;
   const headerToken = (req.headers['x-csrf-token'] as string) || (req.headers['x-xsrf-token'] as string);
 
-  if (!cookieToken || !headerToken) {
-    // If browser sent Origin or Referer matching Host (e.g. direct form/API from same origin), allow
-    const origin = req.headers.origin || req.headers.referer;
-    const host = req.headers.host;
-    if (origin && host && (origin.includes(host) || origin.includes('localhost') || origin.includes('127.0.0.1'))) {
-      return next();
+  // If valid double-submit CSRF token is provided, verify it cryptographically
+  if (cookieToken && headerToken) {
+    try {
+      const cookieBuf = Buffer.from(cookieToken);
+      const headerBuf = Buffer.from(headerToken);
+      if (cookieBuf.length === headerBuf.length && crypto.timingSafeEqual(cookieBuf, headerBuf)) {
+        return next();
+      }
+      return res.status(403).json({ error: 'Protection CSRF: Jeton CSRF invalide.' });
+    } catch {
+      return res.status(403).json({ error: 'Protection CSRF: Échec de validation du jeton.' });
     }
-    return res.status(403).json({ error: 'Protection CSRF: Jeton CSRF manquant ou invalide.' });
   }
 
-  try {
-    const cookieBuf = Buffer.from(cookieToken);
-    const headerBuf = Buffer.from(headerToken);
-    if (cookieBuf.length !== headerBuf.length || !crypto.timingSafeEqual(cookieBuf, headerBuf)) {
-      return res.status(403).json({ error: 'Protection CSRF: Jeton CSRF invalide.' });
-    }
-  } catch {
-    return res.status(403).json({ error: 'Protection CSRF: Échec de validation du jeton.' });
+  // If no CSRF token provided, enforce strict same-origin verification
+  const originHeader = (req.headers.origin as string) || (req.headers.referer as string);
+  if (!originHeader) {
+    return res.status(403).json({ error: 'Protection CSRF: Jeton CSRF ou en-tête d’origine manquant.' });
+  }
+
+  if (!isStrictSameOrigin(originHeader, req)) {
+    return res.status(403).json({ error: 'Protection CSRF: Origine de la requête non autorisée.' });
   }
 
   next();
@@ -267,5 +307,30 @@ export function requireRole(allowedRoles: Role[]) {
       return res.status(403).json({ error: 'Accès refusé. Droits insuffisants pour cette action.' });
     }
     next();
+  };
+}
+
+export interface GeneratedActivationCode {
+  rawCode: string;
+  codeHash: string;
+  codeMasked: string;
+  expiresAt: Date;
+}
+
+/**
+ * Generate secure single-use activation code with cryptographic hash and masked representation.
+ * Raw code is returned strictly once to the authorized initiator, only hash and mask are stored.
+ */
+export function generateActivationCode(prefix = 'ACT'): GeneratedActivationCode {
+  const randomPart = crypto.randomBytes(4).toString('hex').toUpperCase();
+  const rawCode = `${prefix}-${randomPart}`;
+  const codeHash = crypto.createHash('sha256').update(rawCode).digest('hex');
+  const codeMasked = `${prefix}-****-${rawCode.slice(-3)}`;
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+  return {
+    rawCode,
+    codeHash,
+    codeMasked,
+    expiresAt,
   };
 }

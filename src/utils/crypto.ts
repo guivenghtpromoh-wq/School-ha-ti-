@@ -219,6 +219,22 @@ export async function detectPeerKeyChange(peerUserId: string, peerPublicKeyJwk: 
 }
 
 /**
+ * Update and trust a new peer public key fingerprint
+ */
+export async function trustPeerKey(peerUserId: string, newPublicKeyJwk: string): Promise<string> {
+  const currentFingerprint = await computeKeyFingerprint(newPublicKeyJwk);
+  MEMORY_PEER_STORE.set(peerUserId, currentFingerprint);
+  const db = await openKeystoreDB();
+  if (db) {
+    try {
+      const tx = db.transaction(IDB_STORE_PEERS, 'readwrite');
+      tx.objectStore(IDB_STORE_PEERS).put(currentFingerprint, peerUserId);
+    } catch {}
+  }
+  return currentFingerprint;
+}
+
+/**
  * Derive AES-GCM 256-bit symmetric key from Local Private Key + Peer Public Key
  */
 export async function deriveSharedKey(myPrivateKey: CryptoKey, theirPublicKeyJwk: string): Promise<CryptoKey> {

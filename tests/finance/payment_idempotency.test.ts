@@ -1,0 +1,215 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import request from 'supertest';
+import { createExpressApp } from '../../server.ts';
+import { initDatabase, db } from '../../src/db/index.ts';
+import {
+  organizations,
+  users,
+  students,
+  invoices,
+  payments,
+  receipts,
+  idempotencyKeys,
+} from '../../src/db/schema.ts';
+import { createSession } from '../../src/server/auth.ts';
+import { eq } from 'drizzle-orm';
+import crypto from 'crypto';
+
+describe('Payment Idempotency & Concurrency Security', () => {
+  let app: any;
+  const orgA = 'org_finance_test';
+  const orgB = 'org_finance_cross';
+
+  let dirSessionToken: string;
+  const csrfToken = 'test_csrf_token_finance_999';
+
+  let testStudentId: string;
+  let testInvoiceId: string;
+  let crossInvoiceId: string;
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+
+    // Seed organizations
+    await db.insert(organizations).values([
+      { id: orgA, name: 'Lycée Finance A', code: 'LFA', status: 'ACTIVE' },
+      { id: orgB, name: 'Lycée Finance B', code: 'LFB', status: 'ACTIVE' },
+    ]).onConflictDoNothing();
+
+    // Direction User in Org A
+    const dirUser = {
+      id: 'usr_dir_finance_1',
+      organizationId: orgA,
+      institutionalId: 'DIR-FIN-1',
+      email: 'dir_finance@test.ht',
+      role: 'DIRECTION' as const,
+      fullName: 'Directeur Finance',
+      phone: '',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    await db.insert(users).values({
+      id: dirUser.id,
+      organizationId: orgA,
+      institutionalId: dirUser.institutionalId,
+      email: dirUser.email,
+      passwordHash: 'hashed_dummy_password',
+      role: 'DIRECTION',
+      fullName: dirUser.fullName,
+      phone: '',
+      isActive: true,
+    }).onConflictDoNothing();
+
+    dirSessionToken = await createSession(dirUser);
+
+    // Student in Org A
+    testStudentId = 'std_fin_' + crypto.randomUUID();
+    await db.insert(students).values({
+      id: testStudentId,
+      organizationId: orgA,
+      matricule: 'ELV-FIN-' + Math.floor(Math.random() * 100000),
+      firstName: 'Jean',
+      lastName: 'Finance',
+      gender: 'M',
+      birthDate: '2010-05-12',
+      status: 'ENROLLED',
+    });
+
+    // Invoice for Student in Org A (Balance: 5000.00 HTG)
+    testInvoiceId = 'inv_fin_' + crypto.randomUUID();
+    await db.insert(invoices).values({
+      id: testInvoiceId,
+      organizationId: orgA,
+      studentId: testStudentId,
+      title: 'Frais de scolarité Octobre',
+      amount: '5000.00',
+      balance: '5000.00',
+      dueDate: '2026-10-31',
+      status: 'PENDING',
+    });
+
+    // Student in Org B
+    const crossStudentId = 'std_cross_' + crypto.randomUUID();
+    await db.insert(students).values({
+      id: crossStudentId,
+      organizationId: orgB,
+      matricule: 'ELV-CROSS-' + Math.floor(Math.random() * 100000),
+      firstName: 'Cross',
+      lastName: 'Student',
+      gender: 'F',
+      birthDate: '2011-01-01',
+      status: 'ENROLLED',
+    });
+
+    // Cross-tenant Invoice in Org B
+    crossInvoiceId = 'inv_fin_cross_' + crypto.randomUUID();
+    await db.insert(invoices).values({
+      id: crossInvoiceId,
+      organizationId: orgB,
+      studentId: crossStudentId,
+      title: 'Facture Org B',
+      amount: '10000.00',
+      balance: '10000.00',
+      dueDate: '2026-10-31',
+      status: 'PENDING',
+    });
+  });
+
+  it('should process concurrent payment requests with the same idempotency key exactly once', async () => {
+    const idempotencyKey = 'idem_key_' + crypto.randomUUID();
+
+    const paymentPayload = {
+      invoiceId: testInvoiceId,
+      amountReceived: 2000.0,
+      paymentMethod: 'CASH',
+    };
+
+    // Fire two identical payment requests with the SAME Idempotency-Key in parallel
+    const req1 = request(app)
+      .post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .set('Idempotency-Key', idempotencyKey)
+      .send(paymentPayload);
+
+    const req2 = request(app)
+      .post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .set('Idempotency-Key', idempotencyKey)
+      .send(paymentPayload);
+
+    const [res1, res2] = await Promise.all([req1, req2]);
+
+    // Both requests must return 201 Created
+    expect(res1.status).toBe(201);
+    expect(res2.status).toBe(201);
+
+    // Both responses must contain the EXACT same payment details
+    expect(res1.body.paymentId).toBe(res2.body.paymentId);
+    expect(res1.body.receiptNumber).toBe(res2.body.receiptNumber);
+    expect(res1.body.amountReceived).toBe('2000.00');
+
+    // Verify in database: exactly ONE payment and ONE receipt exists for this paymentId
+    const storedPayments = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.id, res1.body.paymentId));
+    expect(storedPayments.length).toBe(1);
+
+    const storedReceipts = await db
+      .select()
+      .from(receipts)
+      .where(eq(receipts.paymentId, res1.body.paymentId));
+    expect(storedReceipts.length).toBe(1);
+
+    // Verify the invoice balance was deducted only ONCE (5000 - 2000 = 3000)
+    const updatedInvoice = await db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, testInvoiceId))
+      .limit(1);
+    expect(parseFloat(updatedInvoice[0].balance)).toBe(3000.0);
+
+    // Verify idempotency key is stored in database
+    const storedIdem = await db
+      .select()
+      .from(idempotencyKeys)
+      .where(eq(idempotencyKeys.key, idempotencyKey));
+    expect(storedIdem.length).toBe(1);
+    expect(storedIdem[0].organizationId).toBe(orgA);
+  });
+
+  it('should reject payment if amount exceeds remaining invoice balance', async () => {
+    const res = await request(app)
+      .post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .send({
+        invoiceId: testInvoiceId,
+        amountReceived: 99999.0, // Remaining is 3000.00
+        paymentMethod: 'CASH',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('excède le solde');
+  });
+
+  it('should reject cross-tenant payment attempts for invoices belonging to another organization', async () => {
+    const res = await request(app)
+      .post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .send({
+        invoiceId: crossInvoiceId, // Invoice in org B, user in org A
+        amountReceived: 500.0,
+        paymentMethod: 'CASH',
+      });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toContain('Facture introuvable');
+  });
+});
