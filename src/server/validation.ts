@@ -16,6 +16,7 @@ export const loginSchema = z.object({
   identifier: z.string().min(1, 'Identifiant (email ou matricule) requis.'),
   password: z.string().min(1, 'Mot de passe requis.'),
   role: z.enum(['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT']).optional(),
+  category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN', 'PLATFORM_ADMIN']).optional(),
 });
 
 export const activateSchema = z.object({

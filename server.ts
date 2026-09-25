@@ -140,6 +140,8 @@ export async function createExpressApp() {
     message: { error: 'Trop de tentatives de connexion. Compte temporairement protégé (15 min).' },
   });
   app.use('/api/auth/login', authLimiter);
+  app.use('/api/auth/mfa-verify', authLimiter);
+  app.use('/api/auth/reauthenticate', authLimiter);
   app.use('/api/auth/activate', authLimiter);
   app.use('/api/auth/reset-password', authLimiter);
   app.use('/api/auth/forgot-password', authLimiter);
@@ -149,6 +151,11 @@ export async function createExpressApp() {
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), interest-cohort=()');
+    if (process.env.NODE_ENV === 'production' || _req.secure) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
@@ -327,6 +334,12 @@ async function startServer() {
 
         if (data.type === 'ICE_CANDIDATE') {
           if (!data.targetUserId) return;
+          if (data.callId) {
+            const activeCall = activeServerCalls.get(data.callId);
+            if (!activeCall || (activeCall.callerId !== currentUserId && activeCall.receiverId !== currentUserId)) {
+              return;
+            }
+          }
           const targetWs = clients.get(data.targetUserId);
           if (targetWs && targetWs.organizationId === currentOrgId && targetWs.readyState === WebSocket.OPEN) {
             targetWs.send(JSON.stringify({

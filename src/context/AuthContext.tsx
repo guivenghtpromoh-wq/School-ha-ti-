@@ -3,11 +3,19 @@ import { User, Organization } from '../types/index.ts';
 import { apiRequest } from '../api/client.ts';
 import { generateE2EEKeyPair, loadPrivateKey, savePrivateKey } from '../utils/crypto.ts';
 
+export interface LoginResult {
+  mfaRequired?: boolean;
+  mfaChallengeToken?: string;
+  message?: string;
+}
+
 interface AuthContextType {
   user: User | null;
   organization: Organization | null;
   isLoading: boolean;
-  login: (credentials: { schoolCode?: string; identifier: string; password: string; role?: string }) => Promise<void>;
+  login: (credentials: { schoolCode?: string; identifier: string; password: string; role?: string; category?: string }) => Promise<LoginResult | void>;
+  verifyMfa: (data: { mfaChallengeToken: string; mfaCode: string }) => Promise<void>;
+  reauthenticate: (password: string) => Promise<string>;
   activate: (data: { code: string; password: string; email?: string; phone?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -56,12 +64,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, []);
 
-  const login = async (credentials: { schoolCode?: string; identifier: string; password: string; role?: string }) => {
+  const login = async (credentials: { schoolCode?: string; identifier: string; password: string; role?: string; category?: string }) => {
     setIsLoading(true);
     try {
-      const data = await apiRequest<{ user: User; organization: Organization }>('/auth/login', {
+      const data = await apiRequest<{ user?: User; organization?: Organization; mfaRequired?: boolean; mfaChallengeToken?: string; message?: string }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(credentials),
+      });
+
+      if (data.mfaRequired && data.mfaChallengeToken) {
+        return {
+          mfaRequired: true,
+          mfaChallengeToken: data.mfaChallengeToken,
+          message: data.message,
+        };
+      }
+
+      if (data.user && data.organization) {
+        setUser(data.user);
+        setOrganization(data.organization);
+        await ensureE2EEKeys(data.user);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const verifyMfa = async (payload: { mfaChallengeToken: string; mfaCode: string }) => {
+    setIsLoading(true);
+    try {
+      const data = await apiRequest<{ user: User; organization: Organization }>('/auth/mfa-verify', {
+        method: 'POST',
+        body: JSON.stringify(payload),
       });
       setUser(data.user);
       setOrganization(data.organization);
@@ -69,6 +103,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const reauthenticate = async (password: string): Promise<string> => {
+    const res = await apiRequest<{ success: boolean; reauthToken: string }>('/auth/reauthenticate', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    return res.reauthToken;
   };
 
   const activate = async (data: { code: string; password: string; email?: string; phone?: string }) => {
@@ -104,6 +146,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         organization,
         isLoading,
         login,
+        verifyMfa,
+        reauthenticate,
         activate,
         logout,
         refreshUser,

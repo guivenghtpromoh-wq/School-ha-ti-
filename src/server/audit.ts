@@ -2,6 +2,13 @@ import { db } from '../db/index.ts';
 import { auditLogs } from '../db/schema.ts';
 import crypto from 'crypto';
 
+function sanitizeAuditDetails(details?: string): string {
+  if (!details) return '';
+  return details
+    .replace(/(password|pwd|secret|token|bearer|key|credential)[=:\s]+[^\s,;]+/gi, '$1=[REDACTED]')
+    .slice(0, 1000);
+}
+
 export async function logAudit(params: {
   organizationId: string;
   userId: string;
@@ -19,7 +26,7 @@ export async function logAudit(params: {
       action: params.action,
       entity: params.entity,
       entityId: params.entityId,
-      details: params.details || '',
+      details: sanitizeAuditDetails(params.details),
       ip: params.ip || '127.0.0.1',
     });
   } catch (err) {

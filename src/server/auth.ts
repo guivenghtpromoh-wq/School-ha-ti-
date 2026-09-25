@@ -189,6 +189,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     req.path.includes('/admin/institutional-init') ||
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
+    req.path.includes('/auth/mfa-verify') ||
     req.path.includes('/auth/activate') ||
     req.path.includes('/auth/forgot-password') ||
     req.path.includes('/auth/reset-password') ||
@@ -336,4 +337,98 @@ export function generateActivationCode(prefix = 'ACT'): GeneratedActivationCode 
     codeMasked,
     expiresAt,
   };
+}
+
+/**
+ * Cryptographic MFA Challenge Token for Platform Admin
+ */
+export function createMfaChallengeToken(user: User): string {
+  const payload = JSON.stringify({
+    uid: user.id,
+    purpose: 'PLATFORM_MFA',
+    exp: Date.now() + 5 * 60 * 1000, // 5 minutes
+    salt: crypto.randomBytes(16).toString('hex'),
+  });
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+  return Buffer.from(payload).toString('base64url') + '.' + sig;
+}
+
+export function verifyMfaChallengeToken(token: string): { uid: string } | null {
+  try {
+    const [payloadB64, sig] = token.split('.');
+    if (!payloadB64 || !sig) return null;
+    const payloadStr = Buffer.from(payloadB64, 'base64url').toString('utf8');
+    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payloadStr).digest('hex');
+    const sigBuf = Buffer.from(sig);
+    const expSigBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expSigBuf.length || !crypto.timingSafeEqual(sigBuf, expSigBuf)) return null;
+    const data = JSON.parse(payloadStr);
+    if (data.purpose !== 'PLATFORM_MFA') return null;
+    if (Date.now() > data.exp) return null;
+    return { uid: data.uid };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cryptographic Reauthentication Token for Sensitive Actions
+ */
+export function createReauthToken(userId: string): string {
+  const payload = JSON.stringify({
+    uid: userId,
+    purpose: 'CRITICAL_ACTION_REAUTH',
+    exp: Date.now() + 5 * 60 * 1000, // 5 minutes
+    salt: crypto.randomBytes(16).toString('hex'),
+  });
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+  return Buffer.from(payload).toString('base64url') + '.' + sig;
+}
+
+export function verifyReauthToken(token: string, expectedUserId: string): boolean {
+  try {
+    const [payloadB64, sig] = token.split('.');
+    if (!payloadB64 || !sig) return false;
+    const payloadStr = Buffer.from(payloadB64, 'base64url').toString('utf8');
+    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payloadStr).digest('hex');
+    const sigBuf = Buffer.from(sig);
+    const expSigBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expSigBuf.length || !crypto.timingSafeEqual(sigBuf, expSigBuf)) return false;
+    const data = JSON.parse(payloadStr);
+    if (data.purpose !== 'CRITICAL_ACTION_REAUTH') return false;
+    if (data.uid !== expectedUserId) return false;
+    if (Date.now() > data.exp) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Middleware: Require Reauthentication for Critical / Sensitive Actions
+ */
+export async function requireReauth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Non authentifié.' });
+  }
+
+  // Check 1: X-Reauth-Token header
+  const reauthToken = req.headers['x-reauth-token'] as string;
+  if (reauthToken && verifyReauthToken(reauthToken, req.user.id)) {
+    return next();
+  }
+
+  // Check 2: Inline password reauthentication in header or body
+  const reauthPassword = (req.headers['x-reauth-password'] as string) || req.body?.reauthPassword;
+  if (reauthPassword && typeof reauthPassword === 'string') {
+    const userList = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, req.user.id)).limit(1);
+    if (userList[0] && (await comparePassword(reauthPassword, userList[0].passwordHash))) {
+      return next();
+    }
+  }
+
+  return res.status(428).json({
+    error: 'Cette action sensible requiert une réauthentification par mot de passe.',
+    code: 'REAUTH_REQUIRED',
+  });
 }
