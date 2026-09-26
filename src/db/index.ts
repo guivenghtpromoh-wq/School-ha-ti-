@@ -883,6 +883,32 @@ export async function initDatabase() {
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS platform_identities (
+      id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL UNIQUE,
+      status TEXT DEFAULT 'ACTIVE' NOT NULL,
+      mfa_enabled BOOLEAN DEFAULT TRUE NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      last_login_at TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_bootstrap_tokens (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TIMESTAMP NOT NULL,
+      used_at TIMESTAMP,
+      revoked_at TIMESTAMP,
+      attempt_count INTEGER DEFAULT 0 NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_system_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS platform_permissions (
       id TEXT PRIMARY KEY,
       platform_identity_id TEXT REFERENCES platform_identities(id) ON DELETE CASCADE,
@@ -960,32 +986,6 @@ export async function initDatabase() {
       performed_by_user_id TEXT NOT NULL,
       details TEXT DEFAULT '',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS platform_identities (
-      id TEXT PRIMARY KEY,
-      user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL UNIQUE,
-      status TEXT DEFAULT 'ACTIVE' NOT NULL,
-      mfa_enabled BOOLEAN DEFAULT TRUE NOT NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-      last_login_at TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS platform_bootstrap_tokens (
-      id TEXT PRIMARY KEY,
-      token_hash TEXT NOT NULL UNIQUE,
-      expires_at TIMESTAMP NOT NULL,
-      used_at TIMESTAMP,
-      revoked_at TIMESTAMP,
-      attempt_count INTEGER DEFAULT 0 NOT NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS platform_system_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     );
 
     -- Schema migrations for existing databases
