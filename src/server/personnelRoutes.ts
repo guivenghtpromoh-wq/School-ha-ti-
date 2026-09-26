@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { db } from '../db/index.ts';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../db/schema.ts';
 import { eq, and, desc, sql, or, ilike } from 'drizzle-orm';
 import {
-  AuthenticatedRequest,
+  type AuthenticatedRequest,
   requireAuth,
   requireRole,
   generateActivationCode,
@@ -501,14 +501,59 @@ personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, require
   }
 });
 
+export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
+  'personnel.read',
+  'personnel.create',
+  'personnel.update',
+  'personnel.archive',
+  'personnel.permissions.read',
+  'personnel.permissions.manage',
+  'personnel.documents.read',
+  'personnel.documents.manage',
+  'personnel.history.read',
+  'personnel.invitations.manage',
+  'academic.grades.manage',
+  'academic.attendance.take',
+  'academic.courses.manage',
+  'academic.timetables.manage',
+  'academic.report_cards.manage',
+  'finance.cash.manage',
+  'finance.invoices.manage',
+]);
+
 personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
     const { permissions } = req.body; // array of strings
 
+    if (!orgId) {
+      return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    }
+
+    // Verify target personnel exists and belongs to the same organization
+    const targetStaff = await db
+      .select()
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+
+    if (targetStaff.length === 0) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
+    }
+
     if (!Array.isArray(permissions)) {
       return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
+    }
+
+    // Strict allow-list validation (Directive 9)
+    for (const p of permissions) {
+      if (typeof p !== 'string' || !ALLOWED_PERSONNEL_PERMISSIONS.has(p)) {
+        return res.status(400).json({
+          error: `Permission non autorisée ou inconnue : '${p}'.`,
+          allowedPermissions: Array.from(ALLOWED_PERSONNEL_PERMISSIONS),
+        });
+      }
     }
 
     await db.transaction(async (tx: any) => {
@@ -517,7 +562,7 @@ personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requir
         .delete(personnelPermissions)
         .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
 
-      // Add new
+      // Add new validated permissions
       for (const p of permissions) {
         await tx.insert(personnelPermissions).values({
           id: 'ppm_' + crypto.randomUUID(),

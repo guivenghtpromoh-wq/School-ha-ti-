@@ -46,19 +46,7 @@ export async function generateBootstrapLink(): Promise<string> {
     process.exit(1);
   }
 
-  // 3. Verify if any user with role PLATFORM_ADMIN already exists in users table
-  const existingAdminUsers = await db
-    .select({ count: count() })
-    .from(users)
-    .where(eq(users.role, 'PLATFORM_ADMIN'));
-
-  if (Number(existingAdminUsers[0]?.count || 0) > 0) {
-    console.error('❌ ERREUR DE SÉCURITÉ : Un utilisateur administrateur de plateforme existe déjà.');
-    console.error('   Génération du lien refusée.\n');
-    process.exit(1);
-  }
-
-  // 4. Revoke previous unused bootstrap tokens to maintain single active link
+  // 3. Revoke previous unused bootstrap tokens to maintain single active link
   await db
     .update(platformBootstrapTokens)
     .set({ revokedAt: new Date() })

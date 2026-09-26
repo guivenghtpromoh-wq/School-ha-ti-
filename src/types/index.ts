@@ -19,8 +19,20 @@ export type PlatformPermission =
   | 'platform.audit.read'
   | 'platform.security.manage';
 
-// Role type maintains compatibility while conceptually separating school roles from platform scope
-export type Role = SchoolRole | 'PLATFORM_ADMIN';
+export type PersonnelPermissionKey =
+  | 'personnel.read'
+  | 'personnel.create'
+  | 'personnel.update'
+  | 'personnel.archive'
+  | 'personnel.permissions.read'
+  | 'personnel.permissions.manage'
+  | 'personnel.documents.read'
+  | 'personnel.documents.manage'
+  | 'personnel.history.read'
+  | 'personnel.invitations.manage';
+
+// Role type represents school roles only; Platform Admin is identified strictly by platform_identities
+export type Role = SchoolRole;
 
 export interface PlatformIdentity {
   id: string;
@@ -34,12 +46,12 @@ export interface PlatformIdentity {
 
 export interface User {
   id: string;
-  organizationId: string | null; // NULL for global Platform Admin
+  organizationId: string | null; // NULL for Platform Admin, required for School users
   institutionalId: string;
   email: string;
-  role: Role;
+  role: Role | null; // NULL for Platform Admin; SchoolRole for School users
   scope?: AuthScope;
-  platformIdentityId?: string | null;
+  platformIdentityId?: string | null; // Mandatory for Platform Admin
   fullName: string;
   phone: string;
   avatarUrl: string;

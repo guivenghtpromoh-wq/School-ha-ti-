@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../context/LanguageContext.tsx';
 import {
@@ -151,29 +152,25 @@ export const DashboardLayout: React.FC = () => {
     }
   };
 
+  const navigate = useNavigate();
+  const location = useLocation();
   const navItems = getNavItems();
   const [activeTab, setActiveTab] = useState<string>(() =>
-    typeof window !== 'undefined' ? getTabFromPath(window.location.pathname) : 'OVERVIEW'
+    getTabFromPath(location.pathname)
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const tab = getTabFromPath(location.pathname);
+    setActiveTab(tab);
+  }, [location.pathname]);
 
   const navigateTab = (tabId: string) => {
     setActiveTab(tabId);
     setMobileMenuOpen(false);
     const newPath = getPathForTab(tabId);
-    if (typeof window !== 'undefined' && window.location.pathname !== newPath) {
-      window.history.pushState(null, '', newPath);
-    }
+    navigate(newPath);
   };
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const tab = getTabFromPath(window.location.pathname);
-      setActiveTab(tab);
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
 
   useEffect(() => {
     if (role === 'DIRECTION') {

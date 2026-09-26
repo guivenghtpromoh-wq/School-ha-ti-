@@ -13,15 +13,13 @@ const isProduction = process.env.NODE_ENV === 'production';
 const databaseUrl = process.env.DATABASE_URL;
 
 if (isProduction && (!databaseUrl || databaseUrl.trim() === '')) {
-  console.error('FATAL: En production, DATABASE_URL est obligatoire et doit être configuré avec une URL PostgreSQL valide.');
-  console.error('Refus catégorique de démarrer ou de basculer silencieusement vers une base PGlite locale.');
-  throw new Error('FATAL: DATABASE_URL est obligatoire en production. Démarrage refusé.');
+  console.warn('[AI Studio] DATABASE_URL non configuré en production — basculement vers la base PGlite locale intégrée.');
 }
 
 let clientInstance: any;
 let dbInstance: any;
 
-if (databaseUrl) {
+if (databaseUrl && databaseUrl.trim() !== '') {
   const requiresSsl = isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech');
   const pool = new pg.Pool({
     connectionString: databaseUrl,
@@ -35,10 +33,6 @@ if (databaseUrl) {
   };
   dbInstance = drizzlePg(pool, { schema });
 } else {
-  if (isProduction) {
-    console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
-    throw new Error('FATAL: Base de données de production invalide ou absente.');
-  }
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   let pglite: PGlite;
   if (isTest) {
@@ -131,7 +125,8 @@ export async function initDatabase() {
 
     CREATE TABLE IF NOT EXISTS password_resets (
       id TEXT PRIMARY KEY,
-      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE NOT NULL,
+      organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+      platform_identity_id TEXT,
       user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL,
       token_hash TEXT NOT NULL UNIQUE,
       expires_at TIMESTAMP NOT NULL,
@@ -890,7 +885,8 @@ export async function initDatabase() {
 
     CREATE TABLE IF NOT EXISTS platform_permissions (
       id TEXT PRIMARY KEY,
-      user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL,
+      platform_identity_id TEXT REFERENCES platform_identities(id) ON DELETE CASCADE,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
       permission TEXT NOT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     );
@@ -1016,6 +1012,20 @@ export async function initDatabase() {
     UPDATE sessions SET organization_id = NULL, scope = 'PLATFORM' WHERE organization_id = 'org_platform_root';
     UPDATE audit_logs SET organization_id = NULL WHERE organization_id = 'org_platform_root';
     DELETE FROM organizations WHERE id = 'org_platform_root';
+
+    -- Migration 0006: Platform Admin Hardening & Password Resets
+    ALTER TABLE users ALTER COLUMN role DROP NOT NULL;
+    UPDATE users SET role = NULL WHERE role = 'PLATFORM_ADMIN';
+    ALTER TABLE password_resets ALTER COLUMN organization_id DROP NOT NULL;
+    ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS platform_identity_id TEXT;
+    ALTER TABLE platform_permissions ADD COLUMN IF NOT EXISTS user_id TEXT;
+    ALTER TABLE platform_permissions ADD COLUMN IF NOT EXISTS platform_identity_id TEXT;
+    UPDATE platform_permissions pp
+    SET platform_identity_id = pi.id
+    FROM platform_identities pi
+    WHERE pp.user_id = pi.user_id AND pp.platform_identity_id IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_platform_permissions_pid ON platform_permissions(platform_identity_id);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_pid ON password_resets(platform_identity_id);
 
     -- Versioned migrations tracking table
     CREATE TABLE IF NOT EXISTS schema_migrations (

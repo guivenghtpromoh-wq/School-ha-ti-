@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { db } from '../db/index.ts';
 import {
@@ -24,13 +24,14 @@ import {
 import { eq, and, desc, sql, count, or, ilike, ne } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
-  AuthenticatedRequest,
+  type AuthenticatedRequest,
   requireAuth,
   hashPassword,
   comparePassword,
   generateActivationCode,
   requireReauth,
   createReauthToken,
+  ALLOWED_PLATFORM_PERMISSIONS,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
@@ -96,6 +97,10 @@ export function requirePlatformPerm(permission: string) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
 
+    if (!ALLOWED_PLATFORM_PERMISSIONS.has(permission)) {
+      return res.status(403).json({ error: `Permission plateforme inconnue ou non autorisée : '${permission}'.` });
+    }
+
     try {
       const platformIdentity = await db
         .select()
@@ -107,11 +112,21 @@ export function requirePlatformPerm(permission: string) {
         return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
       }
 
-      // Verify stored permission in platformPermissions
+      const pid = platformIdentity[0].id;
+
+      // Verify stored permission in platformPermissions by platformIdentityId or userId
       const permRecord = await db
         .select()
         .from(platformPermissions)
-        .where(and(eq(platformPermissions.userId, req.user.id), eq(platformPermissions.permission, permission)))
+        .where(
+          and(
+            or(
+              eq(platformPermissions.platformIdentityId, pid),
+              eq(platformPermissions.userId, req.user.id)
+            ),
+            eq(platformPermissions.permission, permission)
+          )
+        )
         .limit(1);
 
       if (permRecord.length === 0) {
@@ -389,7 +404,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         institutionalId: 'ADM-ROOT',
         email: cleanEmail,
         passwordHash: pwdHash,
-        role: 'PLATFORM_ADMIN',
+        role: null,
         fullName: fullName.trim(),
         phone: phone?.trim() || '',
         mfaSecret: mfaSecret || '',
@@ -405,10 +420,11 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         mfaEnabled: true,
       });
 
-      // 7. Grant all platform permissions in platformPermissions
+      // 7. Grant all platform permissions bound to platformIdentityId
       for (const perm of ALL_PERMISSIONS) {
         await tx.insert(platformPermissions).values({
           id: 'perm_' + crypto.randomUUID(),
+          platformIdentityId: platformId,
           userId: userId,
           permission: perm,
         });
