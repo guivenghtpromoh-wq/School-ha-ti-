@@ -198,7 +198,7 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
     const orgs = await db.select().from(organizations).limit(1);
     res.json({ hasOrganization: orgs.length > 0 });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, undefined, 'AUTH_STATUS');
   }
 });
 
@@ -967,14 +967,81 @@ apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRe
 // Get Classes
 apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const classList = await db
-      .select()
-      .from(classes)
-      .where(eq(classes.organizationId, req.user!.organizationId))
-      .orderBy(classes.level, classes.name);
+    const orgId = req.user!.organizationId;
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const level = typeof req.query.level === 'string' ? req.query.level.trim() : '';
+
+    const conditions = [eq(classes.organizationId, orgId)];
+    if (search) {
+      conditions.push(sql`lower(${classes.name}) LIKE ${'%' + search + '%'}`);
+    }
+    if (level) {
+      conditions.push(eq(classes.level, level));
+    }
+
+    const [countResult, classList] = await Promise.all([
+      db.select({ count: count() }).from(classes).where(and(...conditions)),
+      db
+        .select()
+        .from(classes)
+        .where(and(...conditions))
+        .orderBy(classes.level, classes.name)
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: classList,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
+
     res.json(classList);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_CLASSES');
+  }
+});
+
+// Get Class by ID (Strict Object Access Control)
+apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const classId = req.params.id;
+    const orgId = req.user!.organizationId;
+
+    const existsElsewhere = await db
+      .select({ id: classes.id, organizationId: classes.organizationId })
+      .from(classes)
+      .where(eq(classes.id, classId))
+      .limit(1);
+
+    if (existsElsewhere.length === 0) {
+      return res.status(404).json({ error: 'Classe introuvable.' });
+    }
+    if (existsElsewhere[0].organizationId !== orgId) {
+      return res.status(403).json({ error: 'Accès interdit aux classes d’un autre établissement.' });
+    }
+
+    const cls = await db
+      .select()
+      .from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId)))
+      .limit(1);
+
+    res.json(cls[0]);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_CLASS_BY_ID');
   }
 });
 
@@ -1050,11 +1117,143 @@ apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), async (req:
   }
 });
 
-// Get Teachers
+// Get Teachers (with robust pagination)
 apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const specialty = typeof req.query.specialty === 'string' ? req.query.specialty.trim() : '';
+
+    const conditions = [eq(teachers.organizationId, orgId)];
+    if (search) {
+      conditions.push(sql`(lower(${users.fullName}) LIKE ${'%' + search + '%'} OR lower(${teachers.matricule}) LIKE ${'%' + search + '%'})`);
+    }
+    if (specialty) {
+      conditions.push(eq(teachers.specialty, specialty));
+    }
+
+    if (userRole === 'DIRECTION') {
+      const [countResult, teacherList] = await Promise.all([
+        db
+          .select({ count: count() })
+          .from(teachers)
+          .innerJoin(users, eq(users.id, teachers.userId))
+          .where(and(...conditions)),
+        db
+          .select({
+            id: teachers.id,
+            organizationId: teachers.organizationId,
+            userId: teachers.userId,
+            matricule: teachers.matricule,
+            specialty: teachers.specialty,
+            hireDate: teachers.hireDate,
+            fullName: users.fullName,
+            email: users.email,
+            phone: users.phone,
+            isActive: users.isActive,
+            activationCode: activationCodes.codeMasked,
+          })
+          .from(teachers)
+          .innerJoin(users, eq(users.id, teachers.userId))
+          .leftJoin(
+            activationCodes,
+            and(
+              eq(activationCodes.organizationId, teachers.organizationId),
+              eq(activationCodes.targetIdentifier, teachers.matricule),
+              eq(activationCodes.isUsed, false),
+              eq(activationCodes.isRevoked, false)
+            )
+          )
+          .where(and(...conditions))
+          .orderBy(users.fullName)
+          .limit(limit)
+          .offset(offset),
+      ]);
+
+      const total = Number(countResult[0]?.count || 0);
+      const totalPages = Math.ceil(total / limit);
+      res.setHeader('X-Total-Count', total);
+      res.setHeader('X-Page', page);
+      res.setHeader('X-Limit', limit);
+      res.setHeader('X-Total-Pages', totalPages);
+
+      if (req.query.paginated === 'true' || req.query.page !== undefined) {
+        return res.json({
+          data: teacherList,
+          pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+        });
+      }
+
+      return res.json(teacherList);
+    } else {
+      // Non-direction users: only public profile information (strictly no private phone, email, hireDate, matricule, activationCode)
+      const publicConditions = [...conditions, eq(users.isActive, true)];
+      const [countResult, publicList] = await Promise.all([
+        db
+          .select({ count: count() })
+          .from(teachers)
+          .innerJoin(users, eq(users.id, teachers.userId))
+          .where(and(...publicConditions)),
+        db
+          .select({
+            id: teachers.id,
+            organizationId: teachers.organizationId,
+            fullName: users.fullName,
+            specialty: teachers.specialty,
+            avatarUrl: users.avatarUrl,
+          })
+          .from(teachers)
+          .innerJoin(users, eq(users.id, teachers.userId))
+          .where(and(...publicConditions))
+          .orderBy(users.fullName)
+          .limit(limit)
+          .offset(offset),
+      ]);
+
+      const total = Number(countResult[0]?.count || 0);
+      const totalPages = Math.ceil(total / limit);
+      res.setHeader('X-Total-Count', total);
+      res.setHeader('X-Page', page);
+      res.setHeader('X-Limit', limit);
+      res.setHeader('X-Total-Pages', totalPages);
+
+      if (req.query.paginated === 'true' || req.query.page !== undefined) {
+        return res.json({
+          data: publicList,
+          pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+        });
+      }
+
+      return res.json(publicList);
+    }
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_TEACHERS');
+  }
+});
+
+// Get Teacher by ID (Strict Object Access Control)
+apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const teacherId = req.params.id;
+    const orgId = req.user!.organizationId;
+    const userRole = req.user!.role;
+
+    const existsElsewhere = await db
+      .select({ id: teachers.id, organizationId: teachers.organizationId })
+      .from(teachers)
+      .where(eq(teachers.id, teacherId))
+      .limit(1);
+
+    if (existsElsewhere.length === 0) {
+      return res.status(404).json({ error: 'Enseignant introuvable.' });
+    }
+    if (existsElsewhere[0].organizationId !== orgId) {
+      return res.status(403).json({ error: 'Accès interdit aux enseignants d’un autre établissement.' });
+    }
 
     if (userRole === 'DIRECTION') {
       const teacherList = await db
@@ -1082,12 +1281,12 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
             eq(activationCodes.isRevoked, false)
           )
         )
-        .where(eq(teachers.organizationId, orgId))
-        .orderBy(users.fullName);
+        .where(and(eq(teachers.id, teacherId), eq(teachers.organizationId, orgId)))
+        .limit(1);
 
-      return res.json(teacherList);
+      if (teacherList.length === 0) return res.status(404).json({ error: 'Enseignant introuvable.' });
+      return res.json(teacherList[0]);
     } else {
-      // Non-direction users: only public profile information (strictly no private phone, email, hireDate, matricule, activationCode)
       const publicList = await db
         .select({
           id: teachers.id,
@@ -1098,13 +1297,14 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
         })
         .from(teachers)
         .innerJoin(users, eq(users.id, teachers.userId))
-        .where(and(eq(teachers.organizationId, orgId), eq(users.isActive, true)))
-        .orderBy(users.fullName);
+        .where(and(eq(teachers.id, teacherId), eq(teachers.organizationId, orgId), eq(users.isActive, true)))
+        .limit(1);
 
-      return res.json(publicList);
+      if (publicList.length === 0) return res.status(404).json({ error: 'Enseignant introuvable.' });
+      return res.json(publicList[0]);
     }
   } catch (err: any) {
-    return sendError(res, err, req, 'GET_TEACHERS');
+    return sendError(res, err, req, 'GET_TEACHER_BY_ID');
   }
 });
 
@@ -1197,13 +1397,35 @@ apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req:
   }
 });
 
-// Get Students (Strict role-based isolation)
+// Get Students (Strict role-based isolation with robust pagination)
 apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const classIdFilter = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    const genderFilter = typeof req.query.gender === 'string' ? req.query.gender.trim() : '';
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
 
     const studentConditions = [eq(students.organizationId, orgId)];
+
+    if (search) {
+      studentConditions.push(
+        sql`(lower(${students.firstName}) LIKE ${'%' + search + '%'} OR lower(${students.lastName}) LIKE ${'%' + search + '%'} OR lower(${students.matricule}) LIKE ${'%' + search + '%'})`
+      );
+    }
+    if (classIdFilter) {
+      studentConditions.push(eq(students.classId, classIdFilter));
+    }
+    if (genderFilter) {
+      studentConditions.push(eq(students.gender, genderFilter));
+    }
+    if (statusFilter) {
+      studentConditions.push(eq(students.status, statusFilter));
+    }
 
     if (userRole === 'DIRECTION') {
       // Direction sees all in tenant
@@ -1223,6 +1445,80 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
       studentConditions.push(eq(students.userId, req.user!.id));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
+    const [countResult, studentList] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(students)
+        .where(and(...studentConditions)),
+      db
+        .select({
+          id: students.id,
+          organizationId: students.organizationId,
+          userId: students.userId,
+          matricule: students.matricule,
+          firstName: students.firstName,
+          lastName: students.lastName,
+          gender: students.gender,
+          birthDate: students.birthDate,
+          classId: students.classId,
+          className: classes.name,
+          status: students.status,
+          activationCode: userRole === 'DIRECTION' ? activationCodes.codeMasked : sql`NULL`,
+        })
+        .from(students)
+        .leftJoin(classes, eq(classes.id, students.classId))
+        .leftJoin(
+          activationCodes,
+          and(
+            eq(activationCodes.organizationId, students.organizationId),
+            eq(activationCodes.targetIdentifier, students.matricule),
+            eq(activationCodes.isUsed, false),
+            eq(activationCodes.isRevoked, false)
+          )
+        )
+        .where(and(...studentConditions))
+        .orderBy(students.lastName, students.firstName)
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: studentList,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
+
+    res.json(studentList);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_STUDENTS');
+  }
+});
+
+// Get Student by ID (Strict Object-Level Authorization)
+apiRouter.get('/students/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const studentId = req.params.id;
+    const orgId = req.user!.organizationId;
+    const userRole = req.user!.role;
+
+    const hasAccess = await requireStudentAccess(req.user!, studentId);
+    if (!hasAccess) {
+      const existsElsewhere = await db.select({ id: students.id }).from(students).where(eq(students.id, studentId)).limit(1);
+      if (existsElsewhere.length > 0) {
+        return res.status(403).json({ error: 'Accès interdit aux élèves d’un autre établissement.' });
+      }
+      return res.status(404).json({ error: 'Élève introuvable.' });
     }
 
     const studentList = await db
@@ -1251,12 +1547,99 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
           eq(activationCodes.isRevoked, false)
         )
       )
-      .where(and(...studentConditions))
-      .orderBy(students.lastName, students.firstName);
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
+      .limit(1);
 
-    res.json(studentList);
+    if (studentList.length === 0) {
+      return res.status(404).json({ error: 'Élève introuvable.' });
+    }
+
+    res.json(studentList[0]);
   } catch (err: any) {
-    return sendError(res, err, req, 'GET_STUDENTS');
+    return sendError(res, err, req, 'GET_STUDENT_BY_ID');
+  }
+});
+
+// Update Student (Direction only)
+apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const studentId = req.params.id;
+    const orgId = req.user!.organizationId;
+
+    const existing = await db
+      .select()
+      .from(students)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Élève introuvable dans votre établissement.' });
+    }
+
+    const { firstName, lastName, gender, classId, status, birthDate } = req.body;
+
+    if (classId) {
+      const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+      if (cls.length === 0) {
+        return res.status(400).json({ error: 'Classe introuvable ou non autorisée dans cet établissement.' });
+      }
+    }
+
+    const updateData: any = {};
+    if (firstName) updateData.firstName = firstName;
+    if (lastName) updateData.lastName = lastName;
+    if (gender) updateData.gender = gender;
+    if (classId !== undefined) updateData.classId = classId || null;
+    if (status) updateData.status = status;
+    if (birthDate) updateData.birthDate = birthDate;
+
+    await db.update(students).set(updateData).where(eq(students.id, studentId));
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'UPDATE_STUDENT',
+      entity: 'STUDENT',
+      entityId: studentId,
+      details: `Mise à jour élève ${studentId}`,
+    });
+
+    res.json({ success: true, message: 'Élève mis à jour avec succès.' });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_STUDENT');
+  }
+});
+
+// Delete Student (Direction only)
+apiRouter.delete('/students/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const studentId = req.params.id;
+    const orgId = req.user!.organizationId;
+
+    const existing = await db
+      .select()
+      .from(students)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Élève introuvable dans votre établissement.' });
+    }
+
+    await db.delete(students).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'DELETE_STUDENT',
+      entity: 'STUDENT',
+      entityId: studentId,
+      details: `Suppression élève ${studentId}`,
+    });
+
+    res.json({ success: true, message: 'Élève supprimé avec succès.' });
+  } catch (err: any) {
+    return sendError(res, err, req, 'DELETE_STUDENT');
   }
 });
 
@@ -2810,27 +3193,66 @@ apiRouter.get('/finance/invoices', requireAuth, async (req: AuthenticatedRequest
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
-    const list = await db
-      .select({
-        id: invoices.id,
-        organizationId: invoices.organizationId,
-        studentId: invoices.studentId,
-        title: invoices.title,
-        amount: invoices.amount,
-        balance: invoices.balance,
-        dueDate: invoices.dueDate,
-        status: invoices.status,
-        createdAt: invoices.createdAt,
-        studentFirstName: students.firstName,
-        studentLastName: students.lastName,
-        studentMatricule: students.matricule,
-        className: classes.name,
-      })
-      .from(invoices)
-      .innerJoin(students, eq(students.id, invoices.studentId))
-      .leftJoin(classes, eq(classes.id, students.classId))
-      .where(and(...invoiceConditions))
-      .orderBy(desc(invoices.createdAt));
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+    if (statusFilter) {
+      invoiceConditions.push(eq(invoices.status, statusFilter));
+    }
+    if (search) {
+      invoiceConditions.push(
+        sql`(lower(${invoices.title}) LIKE ${'%' + search + '%'} OR lower(${students.firstName}) LIKE ${'%' + search + '%'} OR lower(${students.lastName}) LIKE ${'%' + search + '%'})`
+      );
+    }
+
+    const [countResult, list] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(invoices)
+        .innerJoin(students, eq(students.id, invoices.studentId))
+        .where(and(...invoiceConditions)),
+      db
+        .select({
+          id: invoices.id,
+          organizationId: invoices.organizationId,
+          studentId: invoices.studentId,
+          title: invoices.title,
+          amount: invoices.amount,
+          balance: invoices.balance,
+          dueDate: invoices.dueDate,
+          status: invoices.status,
+          createdAt: invoices.createdAt,
+          studentFirstName: students.firstName,
+          studentLastName: students.lastName,
+          studentMatricule: students.matricule,
+          className: classes.name,
+        })
+        .from(invoices)
+        .innerJoin(students, eq(students.id, invoices.studentId))
+        .leftJoin(classes, eq(classes.id, students.classId))
+        .where(and(...invoiceConditions))
+        .orderBy(desc(invoices.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: list,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
 
     res.json(list);
   } catch (err: any) {
@@ -3157,31 +3579,70 @@ apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
-    const list = await db
-      .select({
-        id: payments.id,
-        organizationId: payments.organizationId,
-        invoiceId: payments.invoiceId,
-        studentId: payments.studentId,
-        cashierId: payments.cashierId,
-        amountReceived: payments.amountReceived,
-        paymentMethod: payments.paymentMethod,
-        receiptNumber: payments.receiptNumber,
-        createdAt: payments.createdAt,
-        studentFirstName: students.firstName,
-        studentLastName: students.lastName,
-        studentMatricule: students.matricule,
-        className: classes.name,
-        invoiceTitle: invoices.title,
-        cashierName: users.fullName,
-      })
-      .from(payments)
-      .innerJoin(students, eq(students.id, payments.studentId))
-      .leftJoin(classes, eq(classes.id, students.classId))
-      .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
-      .leftJoin(users, eq(users.id, payments.cashierId))
-      .where(and(...paymentConditions))
-      .orderBy(desc(payments.createdAt));
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const paymentMethodFilter = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod.trim() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+    if (paymentMethodFilter) {
+      paymentConditions.push(eq(payments.paymentMethod, paymentMethodFilter));
+    }
+    if (search) {
+      paymentConditions.push(
+        sql`(lower(${payments.receiptNumber}) LIKE ${'%' + search + '%'} OR lower(${students.firstName}) LIKE ${'%' + search + '%'} OR lower(${students.lastName}) LIKE ${'%' + search + '%'})`
+      );
+    }
+
+    const [countResult, list] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(payments)
+        .innerJoin(students, eq(students.id, payments.studentId))
+        .where(and(...paymentConditions)),
+      db
+        .select({
+          id: payments.id,
+          organizationId: payments.organizationId,
+          invoiceId: payments.invoiceId,
+          studentId: payments.studentId,
+          cashierId: payments.cashierId,
+          amountReceived: payments.amountReceived,
+          paymentMethod: payments.paymentMethod,
+          receiptNumber: payments.receiptNumber,
+          createdAt: payments.createdAt,
+          studentFirstName: students.firstName,
+          studentLastName: students.lastName,
+          studentMatricule: students.matricule,
+          className: classes.name,
+          invoiceTitle: invoices.title,
+          cashierName: users.fullName,
+        })
+        .from(payments)
+        .innerJoin(students, eq(students.id, payments.studentId))
+        .leftJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+        .leftJoin(users, eq(users.id, payments.cashierId))
+        .where(and(...paymentConditions))
+        .orderBy(desc(payments.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: list,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
 
     res.json(list);
   } catch (err: any) {
@@ -3500,14 +3961,13 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
 });
 
 // User Search (within organization only - strict tenant isolation)
-// Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone)
+// Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone, no sensitive ID)
 apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const userList = await db
       .select({
         id: users.id,
-        institutionalId: users.institutionalId,
         role: users.role,
         fullName: users.fullName,
         avatarUrl: users.avatarUrl,
@@ -3517,7 +3977,7 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
       .where(and(
         eq(users.organizationId, req.user!.organizationId),
         eq(users.isActive, true),
-        q ? sql`(lower(${users.fullName}) LIKE ${'%' + q + '%'} OR lower(${users.institutionalId}) LIKE ${'%' + q + '%'})` : sql`1=1`
+        q ? sql`lower(${users.fullName}) LIKE ${'%' + q + '%'}` : sql`1=1`
       ))
       .limit(30);
 
@@ -3525,13 +3985,74 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
     const filtered = userList.filter((u: any) => u.id !== req.user!.id);
     res.json(filtered);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'USERS_SEARCH');
   }
 });
 
-// Conversations (E2EE) - returns conversations with full members array
+// Get User by ID (Strict Tenant & Privacy Isolation)
+apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const targetUserId = req.params.id;
+    const orgId = req.user!.organizationId;
+
+    const userList = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1);
+
+    const targetUser = userList[0];
+    if (!targetUser) {
+      return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    }
+
+    // Cross-tenant verification:
+    if (req.user!.scope === 'SCHOOL') {
+      if (targetUser.organizationId !== orgId) {
+        return res.status(403).json({ error: 'Accès interdit aux utilisateurs d’un autre établissement.' });
+      }
+    }
+
+    // Self or Direction gets full profile, others get safe public messaging profile
+    const isSelfOrDirection = req.user!.id === targetUser.id || req.user!.role === 'DIRECTION' || req.user!.scope === 'PLATFORM';
+
+    if (isSelfOrDirection) {
+      return res.json({
+        id: targetUser.id,
+        organizationId: targetUser.organizationId,
+        institutionalId: targetUser.institutionalId,
+        email: targetUser.email,
+        role: targetUser.role,
+        fullName: targetUser.fullName,
+        phone: targetUser.phone,
+        avatarUrl: targetUser.avatarUrl,
+        bio: targetUser.bio,
+        publicKeyE2ee: targetUser.publicKeyE2ee,
+        isActive: targetUser.isActive,
+        createdAt: targetUser.createdAt,
+      });
+    }
+
+    // Safe public profile (no email, no phone, no sensitive ID)
+    res.json({
+      id: targetUser.id,
+      fullName: targetUser.fullName,
+      role: targetUser.role,
+      avatarUrl: targetUser.avatarUrl,
+      publicKeyE2ee: targetUser.publicKeyE2ee,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_USER_BY_ID');
+  }
+});
+
+// Conversations (E2EE) - returns conversations with full members array (robust pagination)
 const handleGetConversations = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 30));
+    const offset = (page - 1) * limit;
+
     const members = await db
       .select({
         conversationId: conversationMembers.conversationId,
@@ -3540,13 +4061,36 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       .where(eq(conversationMembers.userId, req.user!.id));
 
     const convIds = members.map((m: { conversationId: string }) => m.conversationId);
-    if (convIds.length === 0) return res.json([]);
+    if (convIds.length === 0) {
+      res.setHeader('X-Total-Count', 0);
+      res.setHeader('X-Page', page);
+      res.setHeader('X-Limit', limit);
+      res.setHeader('X-Total-Pages', 0);
+      if (req.query.paginated === 'true' || req.query.page !== undefined) {
+        return res.json({
+          data: [],
+          pagination: { total: 0, page, limit, totalPages: 0, hasMore: false },
+        });
+      }
+      return res.json([]);
+    }
 
-    const convList = await db
-      .select()
-      .from(conversations)
-      .where(and(eq(conversations.organizationId, req.user!.organizationId), inArray(conversations.id, convIds)))
-      .orderBy(desc(conversations.createdAt));
+    const [countResult, convList] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(conversations)
+        .where(and(eq(conversations.organizationId, req.user!.organizationId), inArray(conversations.id, convIds))),
+      db
+        .select()
+        .from(conversations)
+        .where(and(eq(conversations.organizationId, req.user!.organizationId), inArray(conversations.id, convIds)))
+        .orderBy(desc(conversations.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
 
     // Populate members for each conversation
     const result = await Promise.all(
@@ -3570,9 +4114,21 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       })
     );
 
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: result,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
+
     res.json(result);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_CONVERSATIONS');
   }
 };
 
@@ -3748,15 +4304,39 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(403).json({ error: 'Accès non autorisé à cette conversation.' });
     }
 
-    const msgList = await db
-      .select()
-      .from(messages)
-      .where(eq(messages.conversationId, conversationId))
-      .orderBy(messages.createdAt);
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+
+    const [countResult, msgList] = await Promise.all([
+      db.select({ count: count() }).from(messages).where(eq(messages.conversationId, conversationId)),
+      db
+        .select()
+        .from(messages)
+        .where(eq(messages.conversationId, conversationId))
+        .orderBy(messages.createdAt)
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: msgList,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
 
     res.json(msgList);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_MESSAGES');
   }
 };
 
@@ -4033,34 +4613,70 @@ const handleGetDirectionAuditLogs = async (req: AuthenticatedRequest, res: Respo
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
     }
     const orgId = req.user.organizationId;
-    const logs = await db
-      .select({
-        id: auditLogs.id,
-        action: auditLogs.action,
-        entity: auditLogs.entity,
-        entityId: auditLogs.entityId,
-        details: auditLogs.details,
-        ip: auditLogs.ip,
-        createdAt: auditLogs.createdAt,
-        userFullName: users.fullName,
-        actorName: users.fullName,
-        actorId: users.id,
-        userRole: users.role,
-      })
-      .from(auditLogs)
-      .innerJoin(users, eq(users.id, auditLogs.userId))
-      .where(eq(auditLogs.organizationId, orgId))
-      .orderBy(desc(auditLogs.createdAt))
-      .limit(100);
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const actionFilter = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+    const entityFilter = typeof req.query.entity === 'string' ? req.query.entity.trim() : '';
+
+    const conditions = [eq(auditLogs.organizationId, orgId)];
+    if (actionFilter) {
+      conditions.push(eq(auditLogs.action, actionFilter));
+    }
+    if (entityFilter) {
+      conditions.push(eq(auditLogs.entity, entityFilter));
+    }
+
+    const [countResult, logs] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(auditLogs)
+        .where(and(...conditions)),
+      db
+        .select({
+          id: auditLogs.id,
+          action: auditLogs.action,
+          entity: auditLogs.entity,
+          entityId: auditLogs.entityId,
+          details: auditLogs.details,
+          ip: auditLogs.ip,
+          createdAt: auditLogs.createdAt,
+          userFullName: users.fullName,
+          actorName: users.fullName,
+          actorId: users.id,
+          userRole: users.role,
+        })
+        .from(auditLogs)
+        .innerJoin(users, eq(users.id, auditLogs.userId))
+        .where(and(...conditions))
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
 
     const formatted = logs.map((l: any) => ({
       ...l,
       changes: l.details,
     }));
 
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: formatted,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
+
     res.json(formatted);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_AUDIT_LOGS');
   }
 };
 
@@ -4147,7 +4763,7 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
 // 9. DOCUMENTS & ATTACHMENTS (Secure role-scoped storage & presigned downloads)
 // ============================================================
 
-// Point 3: Role-scoped documents listing with student access verification
+// Point 3: Role-scoped documents listing with student access verification (robust pagination)
 apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.user!;
@@ -4155,7 +4771,14 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
       return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     }
     const orgId = user.organizationId;
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const categoryFilter = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     const requestedStudentId = typeof req.query.studentId === 'string' && req.query.studentId.trim() ? req.query.studentId.trim() : undefined;
+
+    let baseDocConditions: any[] = [eq(documents.organizationId, orgId)];
 
     // If ?studentId is supplied, verify access before returning any data
     if (requestedStudentId) {
@@ -4163,48 +4786,10 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
       if (!hasAccess) {
         return res.status(403).json({ error: 'Accès non autorisé aux documents de cet élève.' });
       }
-
-      const docList = await db
-        .select({
-          id: documents.id,
-          title: documents.title,
-          category: documents.category,
-          fileUrl: documents.fileUrl,
-          studentId: documents.studentId,
-          createdAt: documents.createdAt,
-          uploaderName: users.fullName,
-          uploaderRole: users.role,
-        })
-        .from(documents)
-        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
-        .where(and(eq(documents.organizationId, orgId), eq(documents.studentId, requestedStudentId)))
-        .orderBy(desc(documents.createdAt));
-
-      return res.json(docList);
-    }
-
-    // Role-scoped listing without studentId query parameter
-    if (user.role === 'DIRECTION') {
-      const docList = await db
-        .select({
-          id: documents.id,
-          title: documents.title,
-          category: documents.category,
-          fileUrl: documents.fileUrl,
-          studentId: documents.studentId,
-          createdAt: documents.createdAt,
-          uploaderName: users.fullName,
-          uploaderRole: users.role,
-        })
-        .from(documents)
-        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
-        .where(eq(documents.organizationId, orgId))
-        .orderBy(desc(documents.createdAt));
-
-      return res.json(docList);
-    }
-
-    if (user.role === 'PROFESSEUR') {
+      baseDocConditions.push(eq(documents.studentId, requestedStudentId));
+    } else if (user.role === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (user.role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(user.id, orgId);
       let allowedStudentIds: string[] = [];
       if (assignedClassIds.length > 0) {
@@ -4215,61 +4800,46 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
         allowedStudentIds = classStudents.map((s: { id: string }) => s.id);
       }
 
-      const conditions = [
+      const profConditions = [
         eq(documents.uploadedByUserId, user.id),
         sql`${documents.studentId} IS NULL`,
       ];
       if (allowedStudentIds.length > 0) {
-        conditions.push(inArray(documents.studentId, allowedStudentIds));
+        profConditions.push(inArray(documents.studentId, allowedStudentIds));
       }
-
-      const docList = await db
-        .select({
-          id: documents.id,
-          title: documents.title,
-          category: documents.category,
-          fileUrl: documents.fileUrl,
-          studentId: documents.studentId,
-          createdAt: documents.createdAt,
-          uploaderName: users.fullName,
-          uploaderRole: users.role,
-        })
-        .from(documents)
-        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
-        .where(and(eq(documents.organizationId, orgId), or(...conditions)))
-        .orderBy(desc(documents.createdAt));
-
-      return res.json(docList);
-    }
-
-    if (user.role === 'ELEVE') {
+      baseDocConditions.push(or(...profConditions));
+    } else if (user.role === 'ELEVE') {
       const student = await getStudentForUser(user.id, orgId);
-      if (!student) return res.json([]);
-
-      const docList = await db
-        .select({
-          id: documents.id,
-          title: documents.title,
-          category: documents.category,
-          fileUrl: documents.fileUrl,
-          studentId: documents.studentId,
-          createdAt: documents.createdAt,
-          uploaderName: users.fullName,
-          uploaderRole: users.role,
-        })
-        .from(documents)
-        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
-        .where(and(eq(documents.organizationId, orgId), eq(documents.studentId, student.id)))
-        .orderBy(desc(documents.createdAt));
-
-      return res.json(docList);
-    }
-
-    if (user.role === 'PARENT') {
+      if (!student) {
+        res.setHeader('X-Total-Count', 0);
+        return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
+      }
+      baseDocConditions.push(eq(documents.studentId, student.id));
+    } else if (user.role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(user.id, orgId);
-      if (childrenIds.length === 0) return res.json([]);
+      if (childrenIds.length === 0) {
+        res.setHeader('X-Total-Count', 0);
+        return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
+      }
+      baseDocConditions.push(inArray(documents.studentId, childrenIds));
+    } else {
+      return res.status(403).json({ error: 'Rôle non autorisé pour lister les documents.' });
+    }
 
-      const docList = await db
+    if (categoryFilter) {
+      baseDocConditions.push(eq(documents.category, categoryFilter));
+    }
+    if (search) {
+      baseDocConditions.push(sql`lower(${documents.title}) LIKE ${'%' + search + '%'}`);
+    }
+
+    const [countResult, docList] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(...baseDocConditions)),
+      db
         .select({
           id: documents.id,
           title: documents.title,
@@ -4282,13 +4852,28 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
         })
         .from(documents)
         .innerJoin(users, eq(users.id, documents.uploadedByUserId))
-        .where(and(eq(documents.organizationId, orgId), inArray(documents.studentId, childrenIds)))
-        .orderBy(desc(documents.createdAt));
+        .where(and(...baseDocConditions))
+        .orderBy(desc(documents.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
-      return res.json(docList);
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: docList,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
     }
 
-    return res.status(403).json({ error: 'Rôle non autorisé pour lister les documents.' });
+    return res.json(docList);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_DOCUMENTS');
   }

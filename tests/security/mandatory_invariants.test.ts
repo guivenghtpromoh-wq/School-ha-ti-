@@ -612,7 +612,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const adminRows = await db
       .select()
       .from(users)
-      .where(and(eq(users.email, 'michelguiveng@gmail.com'), eq(users.role, 'PLATFORM_ADMIN')));
+      .where(eq(users.id, platformAdminUser.id));
 
     expect(adminRows.length).toBeGreaterThanOrEqual(1);
     const admin = adminRows[0];

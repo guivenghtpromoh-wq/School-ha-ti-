@@ -62,7 +62,71 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
   return list;
 }
 
+export function validateStartupConfig() {
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (!isProduction) return;
+
+  const errors: string[] = [];
+
+  // 1. Mandatory PostgreSQL DATABASE_URL in production
+  const dbUrl = process.env.DATABASE_URL?.trim();
+  if (!dbUrl) {
+    errors.push('DATABASE_URL est obligatoire en production.');
+  } else if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
+    errors.push('DATABASE_URL doit être une URL de connexion PostgreSQL valide (commençant par postgres:// ou postgresql://).');
+  }
+
+  // 2. Mandatory SESSION_SECRET in production (min 32 chars, not insecure default)
+  const sessionSecret = process.env.SESSION_SECRET?.trim();
+  const INSECURE_DEFAULTS = ['secret', 'development-secret', 'change-me', 'random-secret', 'default-secret'];
+  if (!sessionSecret) {
+    errors.push('SESSION_SECRET est obligatoire en production (minimum 32 caractères).');
+  } else if (sessionSecret.length < 32) {
+    errors.push(`SESSION_SECRET est trop court (${sessionSecret.length} caractères, minimum 32 caractères requis).`);
+  } else if (INSECURE_DEFAULTS.includes(sessionSecret.toLowerCase())) {
+    errors.push('SESSION_SECRET ne peut pas être une valeur par défaut triviale ou vulnérable.');
+  }
+
+  // 3. S3 configuration validation if enabled or in production
+  const hasS3Vars = Boolean(
+    process.env.S3_ENDPOINT ||
+    process.env.S3_BUCKET ||
+    process.env.S3_ACCESS_KEY_ID ||
+    process.env.S3_SECRET_ACCESS_KEY
+  );
+  if (hasS3Vars) {
+    if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est manquant pour le stockage S3.');
+    if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est manquant pour le stockage S3.');
+    if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est manquant pour le stockage S3.');
+    if (!process.env.S3_REGION?.trim()) errors.push('S3_REGION est manquant pour le stockage S3.');
+    if (!process.env.S3_SECRET_ACCESS_KEY?.trim()) errors.push('S3_SECRET_ACCESS_KEY est manquant pour le stockage S3.');
+  }
+
+  // 4. WebRTC TURN configuration validation if defined
+  const hasTurnVars = Boolean(
+    process.env.TURN_SERVER_URI ||
+    process.env.TURN_USERNAME ||
+    process.env.TURN_CREDENTIAL
+  );
+  if (hasTurnVars) {
+    if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est requis pour WebRTC.');
+    if (!process.env.TURN_USERNAME?.trim() && !process.env.TURN_CREDENTIAL?.trim()) {
+      errors.push('Identifiants TURN manquants (TURN_USERNAME et/ou TURN_CREDENTIAL requis).');
+    }
+  }
+
+  if (errors.length > 0) {
+    console.error('\n======================================================');
+    console.error('❌ ERREUR CRITIQUE DE CONFIGURATION PRODUCTION');
+    console.error('======================================================');
+    errors.forEach((err) => console.error(` - ${err}`));
+    console.error('======================================================\n');
+    throw new Error(`Configuration de production invalide:\n${errors.join('\n')}`);
+  }
+}
+
 export async function createExpressApp() {
+  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   const app = express();
 
   // Trust the first hop reverse proxy (Cloud Run / AI Studio preview / Load Balancer)
@@ -122,7 +186,7 @@ export async function createExpressApp() {
   // General rate limiter
   const generalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 1000,
+    max: isTest ? 10000 : 1000,
     standardHeaders: true,
     legacyHeaders: true,
     validate: { xForwardedForHeader: false, forwardedHeader: false },
@@ -133,7 +197,7 @@ export async function createExpressApp() {
   // Stricter rate limiter for auth endpoints (brute-force defense)
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 40,
+    max: isTest ? 5000 : 40,
     standardHeaders: true,
     legacyHeaders: true,
     validate: { xForwardedForHeader: false, forwardedHeader: false },
@@ -170,9 +234,10 @@ export async function createExpressApp() {
 
 async function startServer() {
   try {
+    validateStartupConfig();
     await initDatabase();
   } catch (err) {
-    console.error('FATAL: Failed to initialize database schema on startup:', err);
+    console.error('FATAL: Failed to initialize server startup:', err);
     process.exit(1);
   }
 
