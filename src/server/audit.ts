@@ -10,7 +10,7 @@ function sanitizeAuditDetails(details?: string): string {
 }
 
 export async function logAudit(params: {
-  organizationId: string;
+  organizationId: string | null;
   userId: string;
   action: string;
   entity: string;

@@ -33,9 +33,31 @@ import {
   createReauthToken,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
+import { verifyTotpCode } from '../utils/totp.ts';
 import { z } from 'zod';
 
 export const platformRouter = Router();
+
+// Server-side cryptographically secure Base32 secret generator for MFA enrollment
+function generateSecureBase32Secret(byteLength = 20): string {
+  const buf = crypto.randomBytes(byteLength);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < buf.length; i++) {
+    value = (value << 8) | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += alphabet[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
 
 /**
  * Middleware: Require active Platform Identity from platform_identities table
@@ -168,6 +190,50 @@ platformRouter.get('/platform-bootstrap/verify/:token', bootstrapLimiter, async 
   }
 });
 
+// Server-authoritative MFA Secret Generation for Platform Admin Bootstrap (Directive 14)
+platformRouter.get('/platform-bootstrap/mfa-setup/:token', bootstrapLimiter, async (req, res: Response) => {
+  try {
+    const rawToken = req.params.token;
+    if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    // Check if bootstrap already sealed
+    const completedSetting = await db
+      .select()
+      .from(platformSystemSettings)
+      .where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'))
+      .limit(1);
+    if (completedSetting.length > 0 && completedSetting[0].value === 'true') {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const tokenRecordList = await db
+      .select()
+      .from(platformBootstrapTokens)
+      .where(eq(platformBootstrapTokens.tokenHash, tokenHash))
+      .limit(1);
+
+    const tokenRecord = tokenRecordList[0];
+    if (!tokenRecord || tokenRecord.usedAt || tokenRecord.revokedAt || new Date(tokenRecord.expiresAt).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    // Generate cryptographic 20-byte base32 secret server-side (RFC 4648)
+    const secret = generateSecureBase32Secret(20);
+    const otpAuthUri = `otpauth://totp/SCHOOL%20HA%C3%8FT:PlatformAdmin?secret=${secret}&issuer=SCHOOL%20HA%C3%8FT`;
+
+    return res.json({
+      secret,
+      otpAuthUri,
+      expiresAt: tokenRecord.expiresAt,
+    });
+  } catch {
+    return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+  }
+});
+
 const bootstrapSubmitSchema = z.object({
   fullName: z.string().min(3, 'Le nom complet est requis (minimum 3 caractères).'),
   email: z.string().email('Adresse email invalide.'),
@@ -181,6 +247,7 @@ const bootstrapSubmitSchema = z.object({
     .regex(/[^A-Za-z0-9]/, 'Le mot de passe doit contenir au moins un caractère spécial.'),
   confirmPassword: z.string(),
   mfaSecret: z.string().optional().default(''),
+  totpCode: z.string().optional().default(''),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'Les mots de passe ne correspondent pas.',
   path: ['confirmPassword'],
@@ -194,7 +261,16 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
       return res.status(400).json({ error: 'Lien invalide ou expiré.' });
     }
 
-    const { fullName, email, phone, password, mfaSecret } = bootstrapSubmitSchema.parse(req.body);
+    const { fullName, email, phone, password, mfaSecret, totpCode } = bootstrapSubmitSchema.parse(req.body);
+
+    // If TOTP code provided with secret, verify it server-side before activating
+    if (mfaSecret && totpCode && totpCode.trim().length >= 6) {
+      const isTotpValid = verifyTotpCode(mfaSecret, totpCode.trim());
+      if (!isTotpValid) {
+        return res.status(400).json({ error: 'Code de confirmation TOTP invalide. Veuillez vérifier votre application d’authentification.' });
+      }
+    }
+
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
     const cleanEmail = email.toLowerCase().trim();
@@ -258,25 +334,10 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         throw new Error('EMAIL_ALREADY_EXISTS');
       }
 
-      // 5. Create Root Platform Organization if not present
-      await tx
-        .insert(organizations)
-        .values({
-          id: 'org_platform_root',
-          name: 'Administration Centrale SCHOOL HAÏT',
-          code: 'ROOT-PLATFORM',
-          address: 'Port-au-Prince, Haïti',
-          phone: '+509 3000-0000',
-          email: 'platform-root@schoolhait.com',
-          currency: 'HTG',
-          status: 'ACTIVE',
-        })
-        .onConflictDoNothing();
-
-      // 6. Create User record
+      // 5. Create User record with organizationId = NULL (Global Platform Admin - Directive 4 & 5)
       await tx.insert(users).values({
         id: userId,
-        organizationId: 'org_platform_root',
+        organizationId: null,
         institutionalId: 'ADM-ROOT',
         email: cleanEmail,
         passwordHash: pwdHash,
@@ -288,7 +349,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         isActive: true,
       });
 
-      // 7. Create Dedicated Platform Identity
+      // 6. Create Dedicated Platform Identity in platform_identities (Directive 2 & 3)
       await tx.insert(platformIdentities).values({
         id: platformId,
         userId: userId,
@@ -296,7 +357,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         mfaEnabled: true,
       });
 
-      // 8. Grant all platform permissions in platformPermissions
+      // 7. Grant all platform permissions in platformPermissions
       for (const perm of ALL_PERMISSIONS) {
         await tx.insert(platformPermissions).values({
           id: 'perm_' + crypto.randomUUID(),
@@ -305,7 +366,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         });
       }
 
-      // 9. Seal bootstrap permanently in platform_system_settings
+      // 8. Seal bootstrap permanently in platform_system_settings
       await tx
         .insert(platformSystemSettings)
         .values({
@@ -317,10 +378,10 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
           set: { value: 'true', updatedAt: new Date() },
         });
 
-      // 11. Create audit log for this momentous initialization
+      // 9. Create audit log for this momentous initialization (organizationId: null for global event)
       await tx.insert(auditLogs).values({
         id: 'aud_' + crypto.randomUUID(),
-        organizationId: 'org_platform_root',
+        organizationId: null,
         userId: userId,
         action: 'PLATFORM_ADMIN_BOOTSTRAP_COMPLETED',
         entity: 'PLATFORM_IDENTITY',
@@ -421,16 +482,15 @@ platformRouter.post('/school-requests', publicRequestLimiter, async (req, res: R
 // 1. STATS OVERVIEW
 platformRouter.get('/platform-admin/stats', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    // Total schools (excluding platform root org)
+    // Total schools
     const schoolCountRes = await db
       .select({ count: count() })
-      .from(organizations)
-      .where(ne(organizations.id, 'org_platform_root'));
+      .from(organizations);
 
     const activeSchoolCountRes = await db
       .select({ count: count() })
       .from(organizations)
-      .where(and(ne(organizations.id, 'org_platform_root'), eq(organizations.status, 'ACTIVE')));
+      .where(eq(organizations.status, 'ACTIVE'));
 
     const pendingRequestsRes = await db
       .select({ count: count() })
@@ -467,7 +527,7 @@ platformRouter.get('/platform-admin/schools', requireAuth, requirePlatformPerm('
     const status = req.query.status as string;
     const search = req.query.search as string;
 
-    const conditions = [ne(organizations.id, 'org_platform_root')];
+    const conditions: any[] = [];
     if (status && status !== 'ALL') {
       conditions.push(eq(organizations.status, status));
     }
@@ -1002,7 +1062,7 @@ platformRouter.post('/platform-admin/school-requests/:id/reject', requireAuth, r
       .where(eq(schoolRequests.id, req.params.id));
 
     await logAudit({
-      organizationId: 'org_platform_root',
+      organizationId: null,
       userId: req.user!.id,
       action: 'PLATFORM_REJECT_REQUEST',
       entity: 'SCHOOL_REQUEST',
@@ -1048,19 +1108,22 @@ platformRouter.post('/platform-admin/school-requests/:id/approve', requireAuth, 
       return res.status(400).json({ error: 'Cette demande a déjà été approuvée.' });
     }
 
-    // Generate or clean school code
+    // Generate or clean school code using cryptographically secure random integers
     let schoolCode = customSchoolCode ? customSchoolCode.trim().toUpperCase() : '';
     if (!schoolCode) {
       const words = schoolReq.institutionName.replace(/[^a-zA-Z0-9\s]/g, '').trim().split(/\s+/);
       const prefix = words.map((w: string) => w[0]).join('').slice(0, 4).toUpperCase() || 'SCH';
-      const randomDigits = Math.floor(100 + Math.random() * 900);
+      const randomDigits = crypto.randomInt(100, 1000);
       schoolCode = `${prefix}${randomDigits}`;
     }
 
-    // Check code collision
-    const existingOrg = await db.select().from(organizations).where(eq(organizations.code, schoolCode)).limit(1);
-    if (existingOrg.length > 0) {
-      schoolCode = `${schoolCode}-${Math.floor(10 + Math.random() * 90)}`;
+    // Check code collision with retry loop and cryptographically secure suffix
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const existingOrg = await db.select().from(organizations).where(eq(organizations.code, schoolCode)).limit(1);
+      if (existingOrg.length === 0) {
+        break;
+      }
+      schoolCode = `${schoolCode}-${crypto.randomInt(10, 100)}`;
     }
 
     const orgId = 'org_' + crypto.randomUUID();
@@ -1361,7 +1424,6 @@ platformRouter.get('/platform-admin/reports', requireAuth, requirePlatformPerm('
         count: count(),
       })
       .from(organizations)
-      .where(ne(organizations.id, 'org_platform_root'))
       .groupBy(organizations.status);
 
     res.json({

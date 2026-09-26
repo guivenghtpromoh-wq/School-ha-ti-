@@ -34,6 +34,8 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
 
   // MFA Setup
   const [mfaSecret, setMfaSecret] = useState('');
+  const [otpAuthUri, setOtpAuthUri] = useState('');
+  const [totpCode, setTotpCode] = useState('');
   const [mfaConfirmed, setMfaConfirmed] = useState(false);
 
   // State & feedback
@@ -41,7 +43,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  // 1. Verify token with backend immediately on mount
+  // 1. Verify token with backend immediately on mount and fetch server MFA secret
   useEffect(() => {
     let isMounted = true;
     const verifyToken = async () => {
@@ -54,13 +56,19 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
           if (res.valid) {
             setIsValid(true);
             setExpiresAt(res.expiresAt || null);
-            // Generate standard Base32 TOTP secret for the admin
-            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-            let secret = '';
-            for (let i = 0; i < 32; i++) {
-              secret += chars.charAt(Math.floor(Math.random() * chars.length));
+
+            // Fetch cryptographically secure server-generated Base32 TOTP secret (Directive 14)
+            try {
+              const mfaRes = await apiRequest<{ secret: string; otpAuthUri: string }>(
+                `/platform-bootstrap/mfa-setup/${encodeURIComponent(token)}`
+              );
+              if (isMounted && mfaRes?.secret) {
+                setMfaSecret(mfaRes.secret);
+                setOtpAuthUri(mfaRes.otpAuthUri || '');
+              }
+            } catch (mfaErr) {
+              console.warn('Could not pre-fetch MFA secret:', mfaErr);
             }
-            setMfaSecret(secret);
           } else {
             setIsValid(false);
           }
@@ -124,11 +132,12 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
         method: 'POST',
         body: JSON.stringify({
           fullName: fullName.trim(),
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           phone: phone.trim() || undefined,
           password,
           confirmPassword,
           mfaSecret,
+          totpCode: totpCode.trim() || undefined,
         }),
       });
 
@@ -358,6 +367,20 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
 
             <div className="p-2.5 rounded-lg bg-white border border-[#E8ECEA] font-mono text-[11px] text-center select-all tracking-wider font-semibold text-[#0A0A0A]">
               {mfaSecret}
+            </div>
+
+            <div className="space-y-1 pt-1">
+              <label className="text-[11px] font-semibold text-[#0A0A0A]">
+                Code de test TOTP (6 chiffres de votre application) :
+              </label>
+              <input
+                type="text"
+                maxLength={6}
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="123456"
+                className="w-full px-3.5 py-2 text-xs font-mono text-center tracking-widest rounded-lg border border-[#E8ECEA] focus:outline-none focus:border-[#0B3D2E] focus:ring-1 focus:ring-[#0B3D2E] bg-white"
+              />
             </div>
 
             <label className="flex items-start gap-2.5 text-xs text-[#0A0A0A] cursor-pointer pt-1">

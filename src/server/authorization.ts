@@ -56,10 +56,13 @@ export async function getStudentForUser(userId: string, orgId: string) {
  * - PARENT: only their linked children in studentGuardians
  */
 export async function requireStudentAccess(user: User, studentId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   const stdList = await db
     .select()
     .from(students)
-    .where(and(eq(students.id, studentId), eq(students.organizationId, user.organizationId)))
+    .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
     .limit(1);
 
   const student = stdList[0];
@@ -87,20 +90,23 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
  * Verify that a parent is actively linked to a child in studentGuardians
  */
 export async function requireParentChildAccess(user: User, studentId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   if (user.role === 'DIRECTION') {
-    const std = await db.select().from(students).where(and(eq(students.id, studentId), eq(students.organizationId, user.organizationId))).limit(1);
+    const std = await db.select().from(students).where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
     return std.length > 0;
   }
   if (user.role !== 'PARENT') return false;
 
-  const guardian = await getGuardianForUser(user.id, user.organizationId);
+  const guardian = await getGuardianForUser(user.id, orgId);
   if (!guardian) return false;
 
   const link = await db
     .select()
     .from(studentGuardians)
     .where(and(
-      eq(studentGuardians.organizationId, user.organizationId),
+      eq(studentGuardians.organizationId, orgId),
       eq(studentGuardians.guardianId, guardian.id),
       eq(studentGuardians.studentId, studentId)
     ))
@@ -113,20 +119,23 @@ export async function requireParentChildAccess(user: User, studentId: string): P
  * Verify that a teacher is officially assigned to teach a class
  */
 export async function requireTeacherClassAccess(user: User, classId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   if (user.role === 'DIRECTION') {
-    const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, user.organizationId))).limit(1);
+    const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
     return cls.length > 0;
   }
   if (user.role !== 'PROFESSEUR') return false;
 
-  const teacher = await getTeacherForUser(user.id, user.organizationId);
+  const teacher = await getTeacherForUser(user.id, orgId);
   if (!teacher) return false;
 
   const assignment = await db
     .select()
     .from(teacherAssignments)
     .where(and(
-      eq(teacherAssignments.organizationId, user.organizationId),
+      eq(teacherAssignments.organizationId, orgId),
       eq(teacherAssignments.teacherId, teacher.id),
       eq(teacherAssignments.classId, classId)
     ))
@@ -139,21 +148,24 @@ export async function requireTeacherClassAccess(user: User, classId: string): Pr
  * Verify that a teacher is assigned to teach a specific subject in a specific class
  */
 export async function requireTeacherSubjectAccess(user: User, classId: string, subjectId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   if (user.role === 'DIRECTION') {
-    const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, user.organizationId))).limit(1);
-    const sbj = await db.select().from(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, user.organizationId))).limit(1);
+    const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    const sbj = await db.select().from(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
     return cls.length > 0 && sbj.length > 0;
   }
   if (user.role !== 'PROFESSEUR') return false;
 
-  const teacher = await getTeacherForUser(user.id, user.organizationId);
+  const teacher = await getTeacherForUser(user.id, orgId);
   if (!teacher) return false;
 
   const assignment = await db
     .select()
     .from(teacherAssignments)
     .where(and(
-      eq(teacherAssignments.organizationId, user.organizationId),
+      eq(teacherAssignments.organizationId, orgId),
       eq(teacherAssignments.teacherId, teacher.id),
       eq(teacherAssignments.classId, classId),
       eq(teacherAssignments.subjectId, subjectId)
@@ -171,10 +183,13 @@ export async function requireTeacherSubjectAccess(user: User, classId: string, s
  * - PARENT: assessment belongs to one of their children's classes
  */
 export async function requireAssessmentAccess(user: User, assessmentId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   const asmList = await db
     .select()
     .from(assessments)
-    .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, user.organizationId)))
+    .where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId)))
     .limit(1);
 
   const asm = asmList[0];
@@ -183,17 +198,17 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
   if (user.role === 'DIRECTION') return true;
 
   if (user.role === 'PROFESSEUR') {
-    const teacher = await getTeacherForUser(user.id, user.organizationId);
+    const teacher = await getTeacherForUser(user.id, orgId);
     return teacher ? asm.teacherId === teacher.id : false;
   }
 
   if (user.role === 'ELEVE') {
-    const student = await getStudentForUser(user.id, user.organizationId);
+    const student = await getStudentForUser(user.id, orgId);
     return student ? asm.classId === student.classId : false;
   }
 
   if (user.role === 'PARENT') {
-    const guardian = await getGuardianForUser(user.id, user.organizationId);
+    const guardian = await getGuardianForUser(user.id, orgId);
     if (!guardian) return false;
 
     const links = await db
@@ -201,7 +216,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
       .from(studentGuardians)
       .innerJoin(students, eq(students.id, studentGuardians.studentId))
       .where(and(
-        eq(studentGuardians.organizationId, user.organizationId),
+        eq(studentGuardians.organizationId, orgId),
         eq(studentGuardians.guardianId, guardian.id)
       ));
 
@@ -224,8 +239,11 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
 
   if (!studentId) return true; // If general list request, filtered by caller
 
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   if (user.role === 'ELEVE') {
-    const student = await getStudentForUser(user.id, user.organizationId);
+    const student = await getStudentForUser(user.id, orgId);
     return student ? student.id === studentId : false;
   }
 
@@ -296,10 +314,13 @@ export async function getGuardianChildrenIds(userId: string, orgId: string): Pro
  * - PROFESSEUR: documents they uploaded, or student belongs to assigned class
  */
 export async function requireDocumentAccess(user: User, documentId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   const docList = await db
     .select()
     .from(documents)
-    .where(and(eq(documents.id, documentId), eq(documents.organizationId, user.organizationId)))
+    .where(and(eq(documents.id, documentId), eq(documents.organizationId, orgId)))
     .limit(1);
 
   const doc = docList[0];

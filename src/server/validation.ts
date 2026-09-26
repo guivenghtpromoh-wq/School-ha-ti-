@@ -1,22 +1,11 @@
 import { z } from 'zod';
 
-export const institutionalInitSchema = z.object({
-  schoolName: z.string().min(2, 'Le nom de l’établissement doit comporter au moins 2 caractères.'),
-  schoolCode: z.string().min(2).max(12).regex(/^[A-Z0-9_-]+$/i, 'Le code institutionnel doit être alphanumérique.'),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email('Email administratif invalide.'),
-  adminFullName: z.string().min(2, 'Nom complet requis.'),
-  adminEmail: z.string().email('Email directeur invalide.'),
-  adminPassword: z.string().min(8, 'Le mot de passe doit comporter au moins 8 caractères.'),
-});
-
 export const loginSchema = z.object({
   schoolCode: z.string().optional(),
   identifier: z.string().min(1, 'Identifiant (email ou matricule) requis.'),
   password: z.string().min(1, 'Mot de passe requis.'),
   role: z.enum(['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT']).optional(),
-  category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN', 'PLATFORM_ADMIN']).optional(),
+  category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN']).optional(),
 });
 
 export const activateSchema = z.object({

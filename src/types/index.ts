@@ -1,11 +1,45 @@
-export type Role = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' | 'PLATFORM_ADMIN';
+export type SchoolRole = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
+export type AuthScope = 'SCHOOL' | 'PLATFORM';
+
+export type PlatformPermission =
+  | 'platform.schools.read'
+  | 'platform.schools.create'
+  | 'platform.schools.update'
+  | 'platform.schools.suspend'
+  | 'platform.schools.archive'
+  | 'platform.requests.read'
+  | 'platform.requests.review'
+  | 'platform.requests.approve'
+  | 'platform.requests.reject'
+  | 'platform.users.read'
+  | 'platform.personnel.read'
+  | 'platform.personnel.manage'
+  | 'platform.support.manage'
+  | 'platform.reports.read'
+  | 'platform.audit.read'
+  | 'platform.security.manage';
+
+// Role type maintains compatibility while conceptually separating school roles from platform scope
+export type Role = SchoolRole | 'PLATFORM_ADMIN';
+
+export interface PlatformIdentity {
+  id: string;
+  userId: string;
+  status: 'ACTIVE' | 'SUSPENDED';
+  mfaEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string;
+}
 
 export interface User {
   id: string;
-  organizationId: string;
+  organizationId: string | null; // NULL for global Platform Admin
   institutionalId: string;
   email: string;
   role: Role;
+  scope?: AuthScope;
+  platformIdentityId?: string | null;
   fullName: string;
   phone: string;
   avatarUrl: string;

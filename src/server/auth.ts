@@ -2,9 +2,9 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { db } from '../db/index.ts';
-import { users, sessions } from '../db/schema.ts';
+import { users, sessions, platformIdentities } from '../db/schema.ts';
 import { eq, and } from 'drizzle-orm';
-import { User, Role } from '../types/index.ts';
+import { User, Role, AuthScope } from '../types/index.ts';
 
 // Get and enforce session secret with resilient fallback
 function getSessionSecret(): string {
@@ -21,27 +21,71 @@ function getSessionSecret(): string {
 const SESSION_SECRET = getSessionSecret();
 
 export interface AuthenticatedRequest extends Request {
-  user?: User;
+  user?: Omit<User, 'organizationId'> & { organizationId: any };
   tokenHash?: string;
 }
 
-// Generate secure session token and record session
+export interface SessionTokenData {
+  sid?: string;
+  id: string;
+  scope: AuthScope;
+  organizationId: string | null;
+  platformIdentityId: string | null;
+  role: Role;
+  institutionalId: string;
+  exp: number;
+}
+
+// Generate secure session token and record session with explicit AuthScope (SCHOOL vs PLATFORM)
 export async function createSession(
   user: User,
-  req?: Request
+  req?: Request,
+  options?: { scope?: AuthScope; platformIdentityId?: string | null }
 ): Promise<string> {
   const sessionId = 'ses_' + crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
-  const payload = JSON.stringify({
+  let isPlatformScope =
+    options?.scope === 'PLATFORM' ||
+    user.scope === 'PLATFORM' ||
+    user.role === 'PLATFORM_ADMIN' ||
+    user.organizationId === null;
+
+  let platId = isPlatformScope ? (options?.platformIdentityId || user.platformIdentityId || null) : null;
+  if (isPlatformScope && !platId) {
+    try {
+      const plat = await db
+        .select()
+        .from(platformIdentities)
+        .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .limit(1);
+      if (plat.length > 0) {
+        platId = plat[0].id;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const scope: AuthScope = isPlatformScope ? 'PLATFORM' : 'SCHOOL';
+  const orgId = isPlatformScope ? null : user.organizationId;
+
+  if (scope === 'SCHOOL' && !orgId) {
+    throw new Error('Une session scolaire requiert impérativement un identifiant d’établissement (organizationId).');
+  }
+
+  const payloadData: SessionTokenData = {
     sid: sessionId,
     id: user.id,
-    organizationId: user.organizationId,
+    scope,
+    organizationId: orgId,
+    platformIdentityId: platId,
     role: user.role,
     institutionalId: user.institutionalId,
     exp: expiresAt.getTime(),
-  });
+  };
 
+  const payload = JSON.stringify(payloadData);
   const signature = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
   const token = Buffer.from(payload).toString('base64url') + '.' + signature;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -52,9 +96,11 @@ export async function createSession(
   // Rule 3: Session DB obligatoire. Si la création de session DB échoue, ne JAMAIS retourner de token.
   await db.insert(sessions).values({
     id: sessionId,
-    organizationId: user.organizationId,
+    organizationId: orgId,
     userId: user.id,
     tokenHash,
+    scope,
+    platformIdentityId: platId,
     userAgent: typeof userAgent === 'string' ? userAgent.substring(0, 255) : '',
     ipAddress: typeof ipAddress === 'string' ? ipAddress.substring(0, 45) : '',
     expiresAt,
@@ -68,20 +114,25 @@ export async function createSession(
 export function createSessionToken(user: User): string {
   const sessionId = 'ses_' + crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const payload = JSON.stringify({
+  const isPlatformScope = user.scope === 'PLATFORM' || user.organizationId === null;
+  const scope: AuthScope = isPlatformScope ? 'PLATFORM' : 'SCHOOL';
+  const payloadData: SessionTokenData = {
     sid: sessionId,
     id: user.id,
-    organizationId: user.organizationId,
+    scope,
+    organizationId: isPlatformScope ? null : user.organizationId,
+    platformIdentityId: isPlatformScope ? (user.platformIdentityId || null) : null,
     role: user.role,
     institutionalId: user.institutionalId,
     exp: expiresAt.getTime(),
-  });
+  };
+  const payload = JSON.stringify(payloadData);
   const signature = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
   return Buffer.from(payload).toString('base64url') + '.' + signature;
 }
 
 // Verify session token
-export function verifySessionToken(token: string): { sid?: string; id: string; organizationId: string; role: Role; exp: number } | null {
+export function verifySessionToken(token: string): SessionTokenData | null {
   try {
     const [payloadB64, signature] = token.split('.');
     if (!payloadB64 || !signature) return null;
@@ -187,6 +238,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   // Exempt unauthenticated onboarding / auth entry points
   if (
     req.path.includes('/platform-bootstrap') ||
+    req.path.includes('/admin/institutional-init') ||
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
     req.path.includes('/auth/mfa-verify') ||
@@ -274,30 +326,115 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
       return res.status(401).json({ error: 'Utilisateur inactif ou introuvable.' });
     }
 
-    // Strict Tenant Isolation verification: token tenant MUST match user tenant
-    if (user.organizationId !== sessionPayload.organizationId || dbSession.organizationId !== sessionPayload.organizationId) {
-      return res.status(403).json({ error: 'Échec d’isolation multi-tenant. Accès refusé.' });
-    }
+    // Strict Scope & Tenant Isolation verification:
+    const isPlatform = dbSession.scope === 'PLATFORM';
 
-    req.user = {
-      id: user.id,
-      organizationId: user.organizationId,
-      institutionalId: user.institutionalId,
-      email: user.email,
-      role: user.role as Role,
-      fullName: user.fullName,
-      phone: user.phone || '',
-      avatarUrl: user.avatarUrl || '',
-      bio: user.bio || '',
-      publicKeyE2ee: user.publicKeyE2ee || '',
-      isActive: user.isActive,
-      createdAt: user.createdAt.toISOString(),
-    };
+    if (isPlatform) {
+      if (sessionPayload.scope !== 'PLATFORM') {
+        return res.status(403).json({ error: 'Incohérence de périmètre d’authentification. Accès refusé.' });
+      }
+
+      // Platform identity verification from platform_identities
+      const platIdentityList = await db
+        .select()
+        .from(platformIdentities)
+        .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .limit(1);
+
+      if (platIdentityList.length === 0) {
+        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+      }
+
+      req.user = {
+        id: user.id,
+        organizationId: null,
+        scope: 'PLATFORM',
+        platformIdentityId: platIdentityList[0].id,
+        institutionalId: user.institutionalId,
+        email: user.email,
+        role: 'PLATFORM_ADMIN',
+        fullName: user.fullName,
+        phone: user.phone || '',
+        avatarUrl: user.avatarUrl || '',
+        bio: user.bio || '',
+        publicKeyE2ee: user.publicKeyE2ee || '',
+        keyVersion: user.keyVersion || 1,
+        keyFingerprint: user.keyFingerprint || '',
+        mfaEnabled: user.mfaEnabled,
+        isActive: user.isActive,
+        createdAt: user.createdAt.toISOString(),
+      };
+    } else {
+      // School user verification: MUST have organizationId
+      if (!user.organizationId || !sessionPayload.organizationId || !dbSession.organizationId) {
+        return res.status(403).json({ error: 'Établissement non valide pour cet utilisateur scolaire.' });
+      }
+
+      if (user.organizationId !== sessionPayload.organizationId || dbSession.organizationId !== sessionPayload.organizationId) {
+        return res.status(403).json({ error: 'Échec d’isolation multi-tenant. Accès refusé.' });
+      }
+
+      req.user = {
+        id: user.id,
+        organizationId: user.organizationId,
+        scope: 'SCHOOL',
+        platformIdentityId: null,
+        institutionalId: user.institutionalId,
+        email: user.email,
+        role: user.role as Role,
+        fullName: user.fullName,
+        phone: user.phone || '',
+        avatarUrl: user.avatarUrl || '',
+        bio: user.bio || '',
+        publicKeyE2ee: user.publicKeyE2ee || '',
+        keyVersion: user.keyVersion || 1,
+        keyFingerprint: user.keyFingerprint || '',
+        mfaEnabled: user.mfaEnabled,
+        isActive: user.isActive,
+        createdAt: user.createdAt.toISOString(),
+      };
+    }
 
     next();
   } catch (error) {
     console.error('Auth verification error', error);
     return res.status(500).json({ error: 'Erreur interne lors de la vérification de session.' });
+  }
+}
+
+// Middleware: Require School User scope
+export function requireSchoolUser(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Non authentifié.' });
+  }
+  if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+    return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+  }
+  next();
+}
+
+// Middleware: Require Platform Admin scope backed by platform_identities
+export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Non authentifié.' });
+  }
+  if (req.user.scope !== 'PLATFORM') {
+    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+  }
+  try {
+    const platformIdentity = await db
+      .select()
+      .from(platformIdentities)
+      .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+      .limit(1);
+
+    if (platformIdentity.length === 0) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+    }
+    next();
+  } catch (err) {
+    console.error('requirePlatformAdmin error', err);
+    return res.status(500).json({ error: 'Erreur lors de la vérification des droits plateforme.' });
   }
 }
 

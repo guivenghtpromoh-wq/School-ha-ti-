@@ -994,6 +994,9 @@ export async function initDatabase() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL;
     ALTER TABLE users ALTER COLUMN organization_id DROP NOT NULL;
     ALTER TABLE sessions ALTER COLUMN organization_id DROP NOT NULL;
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS scope TEXT DEFAULT 'SCHOOL' NOT NULL;
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS platform_identity_id TEXT;
+    ALTER TABLE audit_logs ALTER COLUMN organization_id DROP NOT NULL;
     ALTER TABLE teachers ADD COLUMN IF NOT EXISTS personnel_id TEXT;
     ALTER TABLE teachers ALTER COLUMN user_id DROP NOT NULL;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_hash TEXT;
@@ -1001,6 +1004,19 @@ export async function initDatabase() {
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS is_revoked BOOLEAN DEFAULT FALSE NOT NULL;
     ALTER TABLE activation_codes DROP COLUMN IF EXISTS code;
+
+    -- Eradicate fake org_platform_root if present
+    UPDATE users SET organization_id = NULL WHERE organization_id = 'org_platform_root';
+    UPDATE sessions SET organization_id = NULL, scope = 'PLATFORM' WHERE organization_id = 'org_platform_root';
+    UPDATE audit_logs SET organization_id = NULL WHERE organization_id = 'org_platform_root';
+    DELETE FROM organizations WHERE id = 'org_platform_root';
+
+    -- Versioned migrations tracking table
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
 
     -- INDEXES FOR MULTI-TENANT ISOLATION & QUERY PERFORMANCE
     CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);
