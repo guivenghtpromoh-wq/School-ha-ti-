@@ -39,6 +39,10 @@ export interface PlatformIdentity {
   userId: string;
   status: 'ACTIVE' | 'SUSPENDED';
   mfaEnabled: boolean;
+  mfaSecret?: string;
+  recoveryCodesHash?: string;
+  lastMfaCode?: string;
+  lastMfaVerifiedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
@@ -47,7 +51,7 @@ export interface PlatformIdentity {
 export interface User {
   id: string;
   organizationId: string | null; // NULL for Platform Admin, required for School users
-  institutionalId: string;
+  institutionalId: string | null; // NULL for Platform Admin; required unique per school for School users
   email: string;
   role: Role | null; // NULL for Platform Admin; SchoolRole for School users
   scope?: AuthScope;

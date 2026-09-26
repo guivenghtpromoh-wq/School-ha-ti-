@@ -47,7 +47,7 @@ export const terms = pgTable('terms', {
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
-  institutionalId: text('institutional_id').notNull(), // Unique per tenant
+  institutionalId: text('institutional_id'), // Nullable for Platform Admin; Unique per tenant for school users
   email: text('email').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: text('role'), // 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' (NULL for Platform Admin)
@@ -856,11 +856,10 @@ export const schoolRequests = pgTable('school_requests', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// 41. PLATFORM PERMISSIONS (Capability Control bound to Platform Identity)
+// 41. PLATFORM PERMISSIONS (Capability Control bound exclusively to Platform Identity)
 export const platformPermissions = pgTable('platform_permissions', {
   id: text('id').primaryKey(),
   platformIdentityId: text('platform_identity_id').references(() => platformIdentities.id).notNull(),
-  userId: text('user_id').references(() => users.id),
   permission: text('permission').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -948,6 +947,10 @@ export const platformIdentities = pgTable('platform_identities', {
   userId: text('user_id').references(() => users.id).notNull().unique(),
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED'
   mfaEnabled: boolean('mfa_enabled').default(true).notNull(),
+  mfaSecret: text('mfa_secret').default(''),
+  recoveryCodesHash: text('recovery_codes_hash').default(''),
+  lastMfaCode: text('last_mfa_code').default(''),
+  lastMfaVerifiedAt: timestamp('last_mfa_verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
   lastLoginAt: timestamp('last_login_at'),
