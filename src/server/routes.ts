@@ -105,7 +105,6 @@ import {
   getPresignedUploadUrl,
 } from './storage.ts';
 import {
-  institutionalInitSchema,
   loginSchema,
   activateSchema,
   changePasswordSchema,
@@ -242,7 +241,9 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
 
       const userPayload: User = {
         id: platUser.id,
-        organizationId: platUser.organizationId || 'org_platform_root',
+        organizationId: null,
+        scope: 'PLATFORM',
+        platformIdentityId: platformAdmins[0].identity.id,
         institutionalId: platUser.institutionalId,
         email: platUser.email,
         role: 'PLATFORM_ADMIN',
@@ -260,7 +261,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       // Mandatory MFA for Platform Admin (Directive 48)
       const mfaChallengeToken = createMfaChallengeToken(userPayload);
       await logAudit({
-        organizationId: platUser.organizationId || 'org_platform_root',
+        organizationId: null,
         userId: platUser.id,
         action: 'MFA_CHALLENGE_ISSUED',
         entity: 'USER',
@@ -426,15 +427,27 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
 
     const userList = await db.select().from(users).where(eq(users.id, payload.uid)).limit(1);
     const user = userList[0];
-    if (!user || !user.isActive || user.role !== 'PLATFORM_ADMIN') {
-      return res.status(401).json({ error: 'Compte Platform Admin introuvable ou inactif.' });
+    if (!user || !user.isActive) {
+      return res.status(401).json({ error: 'Compte utilisateur introuvable ou inactif.' });
     }
 
-    const isPasswordMatch = await comparePassword(mfaCode, user.passwordHash);
-    const isValid = verifyTotpCode(user.mfaSecret || '', mfaCode) || isPasswordMatch;
+    // Verify user has an active Platform Identity
+    const platIdentityList = await db
+      .select()
+      .from(platformIdentities)
+      .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
+      .limit(1);
+
+    if (platIdentityList.length === 0) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+    }
+    const platIdentity = platIdentityList[0];
+
+    // Strict TOTP verification (Directive 14 & 48)
+    const isValid = verifyTotpCode(user.mfaSecret || '', mfaCode);
     if (!isValid) {
       await logAudit({
-        organizationId: user.organizationId,
+        organizationId: null,
         userId: user.id,
         action: 'MFA_VERIFICATION_FAILED',
         entity: 'USER',
@@ -445,15 +458,14 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
     }
 
-    const orgList = await db.select().from(organizations).where(eq(organizations.id, user.organizationId)).limit(1);
-    const targetOrg = orgList[0] || { id: user.organizationId, status: 'ACTIVE' };
-
     const userPayload: User = {
       id: user.id,
-      organizationId: user.organizationId,
+      organizationId: null,
+      scope: 'PLATFORM',
+      platformIdentityId: platIdentity.id,
       institutionalId: user.institutionalId,
       email: user.email,
-      role: user.role as any,
+      role: 'PLATFORM_ADMIN',
       fullName: user.fullName,
       phone: user.phone || '',
       avatarUrl: user.avatarUrl || '',
@@ -465,7 +477,10 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       createdAt: user.createdAt.toISOString(),
     };
 
-    const token = await createSession(userPayload, req);
+    const token = await createSession(userPayload, req, {
+      scope: 'PLATFORM',
+      platformIdentityId: platIdentity.id,
+    });
 
     res.cookie('sh_session', token, {
       httpOnly: true,
@@ -476,7 +491,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     setCsrfCookie(res);
 
     await logAudit({
-      organizationId: user.organizationId,
+      organizationId: null,
       userId: user.id,
       action: 'LOGIN_MFA_SUCCESS',
       entity: 'USER',
@@ -487,7 +502,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
 
     res.json({
       user: userPayload,
-      organization: targetOrg,
+      organization: null,
     });
   } catch (err: any) {
     return sendError(res, err, undefined, 'MFA_VERIFY');
@@ -849,10 +864,16 @@ apiRouter.get('/auth/verify', requireAuth, async (req: AuthenticatedRequest, res
 // Me endpoint
 apiRouter.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const orgList = await db.select().from(organizations).where(eq(organizations.id, req.user!.organizationId)).limit(1);
+    if (req.user!.scope === 'PLATFORM') {
+      return res.json({
+        user: req.user,
+        organization: null,
+      });
+    }
+    const orgList = await db.select().from(organizations).where(eq(organizations.id, req.user!.organizationId!)).limit(1);
     res.json({
       user: req.user,
-      organization: orgList[0],
+      organization: orgList[0] || null,
     });
   } catch (err: any) {
     return sendError(res, err, req, 'ME');
@@ -3876,6 +3897,10 @@ apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'P
 // Get Assignments / Homework
 const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!req.user?.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    }
+    const orgId = req.user.organizationId;
     const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
     const list = await db
       .select({
@@ -3895,7 +3920,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       .innerJoin(classes, eq(classes.id, assignments.classId))
       .innerJoin(subjects, eq(subjects.id, assignments.subjectId))
       .where(and(
-        eq(assignments.organizationId, req.user!.organizationId),
+        eq(assignments.organizationId, orgId),
         classId ? eq(assignments.classId, classId) : sql`1=1`
       ))
       .orderBy(desc(assignments.dueDate));
@@ -3912,12 +3937,15 @@ apiRouter.get('/homework', requireAuth, handleGetAssignments);
 // Create Assignment / Homework
 const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!req.user?.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    }
     const { classId, subjectId, title, description, dueDate } = req.body;
     if (!classId || !subjectId || !title || !dueDate) {
       return res.status(400).json({ error: 'Tous les champs du devoir sont requis.' });
     }
 
-    const orgId = req.user!.organizationId;
+    const orgId = req.user.organizationId;
 
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
@@ -3960,7 +3988,10 @@ apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']
 
 apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const orgId = req.user!.organizationId;
+    if (!req.user?.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    }
+    const orgId = req.user.organizationId;
 
     const [studentsResult, teachersResult, classesResult, invoicesResult, paymentsResult, registersResult] = await Promise.all([
       db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
@@ -4000,6 +4031,10 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
 
 const handleGetDirectionAuditLogs = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!req.user?.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    }
+    const orgId = req.user.organizationId;
     const logs = await db
       .select({
         id: auditLogs.id,
@@ -4016,7 +4051,7 @@ const handleGetDirectionAuditLogs = async (req: AuthenticatedRequest, res: Respo
       })
       .from(auditLogs)
       .innerJoin(users, eq(users.id, auditLogs.userId))
-      .where(eq(auditLogs.organizationId, req.user!.organizationId))
+      .where(eq(auditLogs.organizationId, orgId))
       .orderBy(desc(auditLogs.createdAt))
       .limit(100);
 
@@ -4109,6 +4144,9 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
 apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.user!;
+    if (!user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
     const orgId = user.organizationId;
     const requestedStudentId = typeof req.query.studentId === 'string' && req.query.studentId.trim() ? req.query.studentId.trim() : undefined;
 
@@ -4258,6 +4296,9 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
     }
 
     const user = req.user!;
+    if (!user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
     const orgId = user.organizationId;
 
     // Student authorization check
@@ -4327,11 +4368,14 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
 // Point 13: Presigned upload URL generator for large files
 apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!req.user?.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
     const { fileName, contentType, category } = req.body;
     if (!fileName) {
       return res.status(400).json({ error: 'Nom de fichier requis.' });
     }
-    const orgId = req.user!.organizationId;
+    const orgId = req.user.organizationId;
     const presigned = await getPresignedUploadUrl({
       fileName,
       contentType: contentType || 'application/octet-stream',

@@ -71,6 +71,8 @@ export const sessions = pgTable('sessions', {
   organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
   userId: text('user_id').references(() => users.id).notNull(),
   tokenHash: text('token_hash').notNull().unique(),
+  scope: text('scope').default('SCHOOL').notNull(), // 'SCHOOL' | 'PLATFORM'
+  platformIdentityId: text('platform_identity_id'),
   userAgent: text('user_agent').default(''),
   ipAddress: text('ip_address').default(''),
   expiresAt: timestamp('expires_at').notNull(),
@@ -795,7 +797,7 @@ export const notifications = pgTable('notifications', {
 // 37. AUDIT LOGS (Immutable Operations History)
 export const auditLogs = pgTable('audit_logs', {
   id: text('id').primaryKey(),
-  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id),
   userId: text('user_id').references(() => users.id).notNull(),
   action: text('action').notNull(), // 'CREATE_PAYMENT', 'SUBMIT_GRADE', 'PUBLISH_GRADE', etc.
   entity: text('entity').notNull(),

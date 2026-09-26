@@ -113,17 +113,17 @@ export const DashboardLayout: React.FC = () => {
 
   const getTabFromPath = (path: string): string => {
     const p = path.toLowerCase();
-    if (p.includes('/students')) return 'STUDENTS';
-    if (p.includes('/guardians')) return 'GUARDIANS';
-    if (p.includes('/teachers')) return 'TEACHERS';
+    if (p.includes('/students') || p.includes('/eleves')) return 'STUDENTS';
+    if (p.includes('/guardians') || p.includes('/parents')) return 'GUARDIANS';
+    if (p.includes('/teachers') || p.includes('/professeurs')) return 'TEACHERS';
     if (p.includes('/personnel')) return 'PERSONNEL';
-    if (p.includes('/classes') || p.includes('/subjects')) return 'CLASSES_SUBJECTS';
-    if (p.includes('/timetable')) return 'TIMETABLE';
-    if (p.includes('/attendance')) return 'ATTENDANCE';
-    if (p.includes('/grades')) return 'GRADES';
+    if (p.includes('/classes') || p.includes('/subjects') || p.includes('/matieres')) return 'CLASSES_SUBJECTS';
+    if (p.includes('/timetable') || p.includes('/horaires')) return 'TIMETABLE';
+    if (p.includes('/attendance') || p.includes('/presence')) return 'ATTENDANCE';
+    if (p.includes('/grades') || p.includes('/notes')) return 'GRADES';
     if (p.includes('/bulletins') || p.includes('/report-cards')) return 'BULLETINS';
-    if (p.includes('/courses')) return 'COURSES';
-    if (p.includes('/finance')) return 'FINANCE';
+    if (p.includes('/courses') || p.includes('/cours')) return 'COURSES';
+    if (p.includes('/finance') || p.includes('/finances')) return 'FINANCE';
     if (p.includes('/messages')) return 'MESSAGES';
     if (p.includes('/social')) return 'SOCIAL';
     if (p.includes('/audit')) return 'AUDIT';

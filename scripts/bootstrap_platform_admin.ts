@@ -5,8 +5,7 @@ import { organizations, users, platformPermissions, platformIdentities, platform
 import { hashPassword } from '../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 
-const AUTHORIZED_EMAIL = 'michelguiveng@gmail.com';
-const PLATFORM_ORG_ID = 'org_platform_root';
+const AUTHORIZED_EMAIL = process.env.PLATFORM_ADMIN_EMAIL || 'michelguiveng@gmail.com';
 
 const ALL_PLATFORM_PERMISSIONS = [
   'platform.schools.read',
@@ -153,29 +152,17 @@ export async function bootstrapPlatformAdmin() {
   console.log(`Clé secrète de secours MFA générée : ${mfaSecretHex.slice(0, 16).toUpperCase()}`);
   console.log('MFA activée par défaut pour le compte Platform Admin.');
 
-  // 5. Création et provisionnement sécurisé
+  // 5. Création et provisionnement sécurisé (Identité globale sans fausse organisation)
   console.log('\n[Étape 5/5] Provisionnement sécurisé du compte Platform Admin...');
-
-  // Assurer l'existence de l'organisation racine de la plateforme
-  await db
-    .insert(organizations)
-    .values({
-      id: PLATFORM_ORG_ID,
-      name: 'SCHOOL HAÏT — Administration Plateforme',
-      code: 'PLATFORM',
-      status: 'ACTIVE',
-      currency: 'HTG',
-    })
-    .onConflictDoNothing();
 
   const userId = 'usr_plat_' + crypto.randomUUID();
   const passwordHash = await hashPassword(password);
 
   await db.transaction(async (tx: any) => {
-    // Insérer l'utilisateur avec rôle PLATFORM_ADMIN
+    // Insérer l'utilisateur avec organizationId = NULL (identifiant global)
     await tx.insert(users).values({
       id: userId,
-      organizationId: PLATFORM_ORG_ID,
+      organizationId: null,
       institutionalId: 'PLATFORM-ADMIN-01',
       email: AUTHORIZED_EMAIL,
       passwordHash,
@@ -217,7 +204,7 @@ export async function bootstrapPlatformAdmin() {
     // Journal d'audit d'initialisation
     await tx.insert(auditLogs).values({
       id: 'aud_' + crypto.randomUUID(),
-      organizationId: PLATFORM_ORG_ID,
+      organizationId: null,
       userId,
       action: 'BOOTSTRAP_PLATFORM_ADMIN',
       entity: 'PLATFORM_ADMIN',

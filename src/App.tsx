@@ -46,23 +46,58 @@ const AppContent: React.FC = () => {
   }
 
   // 1. One-time Secret Platform Bootstrap Route (Directives 12-16)
-  if (currentPath.startsWith('/secure-bootstrap/')) {
-    const token = currentPath.replace('/secure-bootstrap/', '').split('/')[0].split('?')[0];
+  if (currentPath.startsWith('/secure-bootstrap/') || currentPath.startsWith('/bootstrap-platform-admin/')) {
+    const token = currentPath
+      .replace('/secure-bootstrap/', '')
+      .replace('/bootstrap-platform-admin/', '')
+      .split('/')[0]
+      .split('?')[0];
     return <SecureBootstrapScreen token={token} />;
   }
 
   // 2. Public activation route
-  if (currentPath.startsWith('/auth/activate')) {
-    return <ActivateAccount onBackToLogin={() => { window.location.href = '/auth/personnel'; }} />;
+  if (currentPath.startsWith('/auth/activate') || currentPath.startsWith('/activate')) {
+    return (
+      <ActivateAccount
+        onBackToLogin={() => {
+          window.history.pushState(null, '', '/login');
+          setCurrentPath('/login');
+        }}
+      />
+    );
   }
 
-  // 3. Unauthenticated User Flow: Onboarding (Directives 45-47) -> AuthScreen (Directives 6-7)
+  // 3. Unauthenticated User Flow: Onboarding -> AuthScreen
   if (!user) {
-    if (!onboardingCompleted) {
+    if (currentPath === '/onboarding') {
       return (
         <OnboardingScreen
           onComplete={() => {
             setOnboardingCompleted(true);
+            try {
+              localStorage.setItem('onboardingCompleted', 'true');
+            } catch {
+              // ignore
+            }
+            window.history.pushState(null, '', '/login');
+            setCurrentPath('/login');
+          }}
+        />
+      );
+    }
+
+    if (!onboardingCompleted && currentPath !== '/login' && !currentPath.startsWith('/auth/')) {
+      return (
+        <OnboardingScreen
+          onComplete={() => {
+            setOnboardingCompleted(true);
+            try {
+              localStorage.setItem('onboardingCompleted', 'true');
+            } catch {
+              // ignore
+            }
+            window.history.pushState(null, '', '/login');
+            setCurrentPath('/login');
           }}
         />
       );
@@ -70,8 +105,8 @@ const AppContent: React.FC = () => {
     return <AuthScreen />;
   }
 
-  // 4. Platform Admin Dashboard (Directives 20, 21, 23)
-  if (user.role === 'PLATFORM_ADMIN') {
+  // 4. Platform Admin Dashboard
+  if (user.scope === 'PLATFORM' || user.role === 'PLATFORM_ADMIN' || Boolean(user.platformIdentityId)) {
     return <PlatformAdminLayout />;
   }
 

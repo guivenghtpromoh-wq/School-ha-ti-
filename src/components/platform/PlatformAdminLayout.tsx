@@ -42,7 +42,7 @@ const getTabFromPath = (path: string): string => {
   const p = path.toLowerCase();
   if (p.startsWith('/platform-admin/schools/new')) return 'SCHOOLS';
   if (p.startsWith('/platform-admin/schools')) return 'SCHOOLS';
-  if (p.startsWith('/platform-admin/school-requests')) return 'REQUESTS';
+  if (p.startsWith('/platform-admin/school-requests') || p.startsWith('/platform-admin/requests')) return 'REQUESTS';
   if (p.startsWith('/platform-admin/users')) return 'USERS';
   if (p.startsWith('/platform-admin/personnel')) return 'PERSONNEL';
   if (p.startsWith('/platform-admin/support')) return 'SUPPORT';
@@ -50,6 +50,7 @@ const getTabFromPath = (path: string): string => {
   if (p.startsWith('/platform-admin/audit')) return 'AUDIT';
   if (p.startsWith('/platform-admin/security')) return 'SECURITY';
   if (p.startsWith('/platform-admin/settings')) return 'SETTINGS';
+  if (p.startsWith('/platform-admin/overview')) return 'DASHBOARD';
   return 'DASHBOARD';
 };
 
