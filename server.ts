@@ -14,40 +14,13 @@ import { users, sessions } from './src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { validateEnvironment } from './src/server/env.ts';
+import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-interface AuthenticatedSocket extends WebSocket {
-  userId?: string;
-  organizationId?: string;
-  role?: string;
-  isAlive?: boolean;
-}
-
-/**
- * ARCHITECTURAL NOTICE (Production Multi-Instance Signaling):
- * In-memory state tracking (`clients` and `activeServerCalls`) is currently single-instance scoped.
- * In a multi-replica production environment (e.g. multi-container Cloud Run or Kubernetes cluster),
- * this signaling broker must be integrated with an external shared-state pub/sub layer (such as
- * Redis Pub/Sub, Dragonfly, or Postgres LISTEN/NOTIFY) so WebRTC offers, answers, and ICE candidates
- * can be delivered seamlessly between users connected to different server instances.
- */
-
-// In-memory active calls state machine on server (single instance)
-interface ServerCallSession {
-  callId: string;
-  callerId: string;
-  receiverId: string;
-  organizationId: string;
-  status: 'INITIATED' | 'ACCEPTED' | 'ENDED';
-  callType: 'AUDIO' | 'VIDEO';
-  createdAt: number;
-}
-
-const activeServerCalls = new Map<string, ServerCallSession>();
 
 function parseCookies(cookieHeader?: string): Record<string, string> {
   const list: Record<string, string> = {};
@@ -62,72 +35,17 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
   return list;
 }
 
-export function validateStartupConfig() {
-  const isProduction = process.env.NODE_ENV === 'production';
-  if (!isProduction) return;
-
-  const warnings: string[] = [];
-
-  // 1. PostgreSQL DATABASE_URL in production (fallback to PGlite if absent)
-  const dbUrl = process.env.DATABASE_URL?.trim();
-  if (!dbUrl) {
-    warnings.push('[AI Studio] DATABASE_URL non configuré — utilisation du moteur PostgreSQL PGlite intégré.');
-  } else if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
-    warnings.push('[AI Studio] DATABASE_URL doit être une URL de connexion PostgreSQL valide (commençant par postgres:// ou postgresql://).');
-  }
-
-  // 2. SESSION_SECRET in production (fallback if absent)
-  const sessionSecret = process.env.SESSION_SECRET?.trim();
-  const INSECURE_DEFAULTS = ['secret', 'development-secret', 'change-me', 'random-secret', 'default-secret'];
-  if (!sessionSecret || sessionSecret.length < 32 || INSECURE_DEFAULTS.includes(sessionSecret.toLowerCase())) {
-    warnings.push('[AI Studio] SESSION_SECRET absent ou invalide — utilisation d’un secret de session résilient.');
-  }
-
-  // 3. S3 configuration warning if partially defined
-  const hasS3Vars = Boolean(
-    process.env.S3_ENDPOINT ||
-    process.env.S3_BUCKET ||
-    process.env.S3_ACCESS_KEY_ID ||
-    process.env.S3_SECRET_ACCESS_KEY
-  );
-  if (hasS3Vars) {
-    if (!process.env.S3_ACCESS_KEY_ID?.trim() || !process.env.S3_BUCKET?.trim() || !process.env.S3_ENDPOINT?.trim() || !process.env.S3_SECRET_ACCESS_KEY?.trim()) {
-      warnings.push('[AI Studio] Configuration S3 incomplète — stockage local résilient actif.');
-    }
-  }
-
-  // 4. WebRTC TURN configuration warning if partially defined
-  const hasTurnVars = Boolean(
-    process.env.TURN_SERVER_URI ||
-    process.env.TURN_USERNAME ||
-    process.env.TURN_CREDENTIAL
-  );
-  if (hasTurnVars) {
-    if (!process.env.TURN_SERVER_URI?.trim() || (!process.env.TURN_USERNAME?.trim() && !process.env.TURN_CREDENTIAL?.trim())) {
-      warnings.push('[AI Studio] Identifiants WebRTC TURN incomplets.');
-    }
-  }
-
-  if (warnings.length > 0) {
-    console.warn('\n======================================================');
-    console.warn('⚠️ AVERTISSEMENTS DE CONFIGURATION ENVIRONNEMENT');
-    console.warn('======================================================');
-    warnings.forEach((warn) => console.warn(` - ${warn}`));
-    console.warn('======================================================\n');
-  }
-}
-
 export async function createExpressApp() {
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   const app = express();
 
-  // Trust the first hop reverse proxy (Cloud Run / AI Studio preview / Load Balancer)
-  // Ensures Express accurately extracts client IP from X-Forwarded-For headers
+  // Trust reverse proxy (Cloud Run / Load Balancer) to extract real client IP
   app.set('trust proxy', 1);
 
-  // Real CSP compatible with application while allowing iframe embedding in AI Studio preview
+  // Security headers via Helmet (relaxed in dev mode to allow Vite dev tooling)
+  const isDev = process.env.NODE_ENV !== 'production' && !isTest;
   app.use(helmet({
-    contentSecurityPolicy: {
+    contentSecurityPolicy: isDev ? false : {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", "'unsafe-inline'"],
@@ -137,7 +55,7 @@ export async function createExpressApp() {
         connectSrc: ["'self'", 'ws:', 'wss:', 'https:'],
         mediaSrc: ["'self'", 'blob:', 'data:'],
         objectSrc: ["'none'"],
-        frameAncestors: ["'self'", 'https://*.google.com', 'https://*.run.app', 'https://localhost.corp.google.com:*'],
+        frameAncestors: ["'self'", 'https://*.google.com', 'https://*.run.app'],
       },
     },
     frameguard: false,
@@ -147,7 +65,6 @@ export async function createExpressApp() {
   }));
 
   app.use(cookieParser());
-  // Standard JSON limit reduced from 10mb to 200kb for security
   app.use(express.json({ limit: '200kb' }));
   app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 
@@ -226,19 +143,24 @@ export async function createExpressApp() {
 
 async function startServer() {
   try {
-    validateStartupConfig();
+    // 1. Strict Environment Validation (startup failure on missing production variables)
+    validateEnvironment();
+
+    // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
   } catch (err) {
-    console.error('FATAL: Failed to initialize server startup:', err);
+    console.error('FATAL: Échec lors de l’initialisation du serveur :', err);
     process.exit(1);
   }
 
   const app = await createExpressApp();
   const server = http.createServer(app);
 
-  // Cryptographically authenticated WebSocket Server for WebRTC Signaling & E2EE notifications
+  // Decoupled Signaling Broker for WebRTC and Realtime Notifications
+  const signalingBroker = new SignalingBroker();
+
+  // Cryptographically authenticated WebSocket Server
   const wss = new WebSocketServer({ noServer: true });
-  const clients = new Map<string, AuthenticatedSocket>();
 
   server.on('upgrade', async (request, socket, head) => {
     const host = request.headers.host || 'localhost';
@@ -248,7 +170,7 @@ async function startServer() {
       return;
     }
 
-    // Point 15: Validate Origin strictly during handshake
+    // Origin verification during WebSocket handshake
     const origin = request.headers.origin;
     if (origin) {
       try {
@@ -274,7 +196,7 @@ async function startServer() {
       }
     }
 
-    // Point 14: Prefer secure cookie authentication over URL token during handshake
+    // Authenticate via secure session cookie
     const cookies = parseCookies(request.headers.cookie);
     const token = cookies.sh_session || url.searchParams.get('token');
     if (!token) {
@@ -283,7 +205,6 @@ async function startServer() {
       return;
     }
 
-    // Cryptographic signature & format verification
     const session = verifySessionToken(token);
     if (!session) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -291,7 +212,6 @@ async function startServer() {
       return;
     }
 
-    // Handshake checks: DB session, non-revoked, expiration, user active, organization match
     try {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const sessionList = await db
@@ -319,7 +239,7 @@ async function startServer() {
         const authWs = ws as AuthenticatedSocket;
         authWs.userId = user.id;
         authWs.organizationId = user.organizationId;
-        authWs.role = user.role;
+        authWs.role = user.role || undefined;
         authWs.isAlive = true;
         wss.emit('connection', authWs, request);
       });
@@ -337,116 +257,23 @@ async function startServer() {
 
     const currentUserId = ws.userId;
     const currentOrgId = ws.organizationId;
-    clients.set(currentUserId, ws);
+    signalingBroker.registerSocket(currentUserId, ws);
 
     ws.on('message', (messageRaw: string) => {
       try {
         const data = JSON.parse(messageRaw.toString());
-        const callId = data.callId || (data.targetUserId ? `call_${[currentUserId, data.targetUserId].sort().join('_')}` : null);
-
-        // Server authoritative call state machine
-        if (data.type === 'CALL_OFFER') {
-          if (!data.targetUserId) return;
-          const targetWs = clients.get(data.targetUserId);
-          // Strict tenant check: sender and receiver must be in the same organization
-          if (targetWs && targetWs.organizationId === currentOrgId && targetWs.readyState === WebSocket.OPEN) {
-            const serverCallId = data.callId || 'call_' + crypto.randomUUID();
-            activeServerCalls.set(serverCallId, {
-              callId: serverCallId,
-              callerId: currentUserId,
-              receiverId: data.targetUserId,
-              organizationId: currentOrgId,
-              status: 'INITIATED',
-              callType: data.callType || 'AUDIO',
-              createdAt: Date.now(),
-            });
-
-            targetWs.send(JSON.stringify({
-              ...data,
-              callId: serverCallId,
-              fromUserId: currentUserId, // Server authoritative caller ID
-            }));
-          }
-          return;
-        }
-
-        if (data.type === 'CALL_ANSWER') {
-          if (!data.callId) return;
-          const activeCall = activeServerCalls.get(data.callId);
-          // Must have an active offer and sender must be the invited receiver
-          if (!activeCall || activeCall.receiverId !== currentUserId || activeCall.organizationId !== currentOrgId) {
-            return;
-          }
-          activeCall.status = 'ACCEPTED';
-
-          const callerWs = clients.get(activeCall.callerId);
-          if (callerWs && callerWs.readyState === WebSocket.OPEN) {
-            callerWs.send(JSON.stringify({
-              ...data,
-              fromUserId: currentUserId,
-            }));
-          }
-          return;
-        }
-
-        if (data.type === 'ICE_CANDIDATE') {
-          if (!data.targetUserId) return;
-          if (data.callId) {
-            const activeCall = activeServerCalls.get(data.callId);
-            if (!activeCall || (activeCall.callerId !== currentUserId && activeCall.receiverId !== currentUserId)) {
-              return;
-            }
-          }
-          const targetWs = clients.get(data.targetUserId);
-          if (targetWs && targetWs.organizationId === currentOrgId && targetWs.readyState === WebSocket.OPEN) {
-            targetWs.send(JSON.stringify({
-              ...data,
-              fromUserId: currentUserId,
-            }));
-          }
-          return;
-        }
-
-        if (data.type === 'CALL_HANGUP') {
-          if (data.callId) {
-            const activeCall = activeServerCalls.get(data.callId);
-            if (activeCall && (activeCall.callerId === currentUserId || activeCall.receiverId === currentUserId)) {
-              activeServerCalls.delete(data.callId);
-              const peerId = activeCall.callerId === currentUserId ? activeCall.receiverId : activeCall.callerId;
-              const peerWs = clients.get(peerId);
-              if (peerWs && peerWs.readyState === WebSocket.OPEN) {
-                peerWs.send(JSON.stringify({
-                  type: 'CALL_HANGUP',
-                  callId: data.callId,
-                  fromUserId: currentUserId,
-                }));
-              }
-            }
-          }
-          return;
-        }
-
-        // Realtime message notification forwarder
-        if (data.type === 'NEW_MESSAGE' && data.recipientId) {
-          const recipientWs = clients.get(data.recipientId);
-          if (recipientWs && recipientWs.organizationId === currentOrgId && recipientWs.readyState === WebSocket.OPEN) {
-            recipientWs.send(JSON.stringify({
-              ...data,
-              senderId: currentUserId,
-            }));
-          }
-        }
+        signalingBroker.handleMessage(currentUserId, currentOrgId, data);
       } catch (err) {
         console.error('WS message processing error:', err);
       }
     });
 
     ws.on('close', () => {
-      clients.delete(currentUserId);
+      signalingBroker.unregisterSocket(currentUserId);
     });
   });
 
-  // Setup Vite dev server or static serve
+  // Setup Vite dev server or static distribution
   const isProduction = process.env.NODE_ENV === 'production';
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   const distPath = path.resolve(__dirname, 'dist');
@@ -463,17 +290,33 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
+
+    app.use('*', async (req, res, next) => {
+      const url = req.originalUrl;
+      if (url.startsWith('/api') || url.startsWith('/health') || url.startsWith('/ws')) {
+        return next();
+      }
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        let template = fs.readFileSync(indexPath, 'utf-8');
+        template = await vite.transformIndexHtml(url, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+      } catch (e: any) {
+        vite.ssrFixStacktrace?.(e);
+        next(e);
+      }
+    });
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`SCHOOL HAÏT running on http://0.0.0.0:${PORT}`);
+    console.log(`SCHOOL HAÏT en ligne sur http://0.0.0.0:${PORT}`);
   });
 }
 
 if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
   startServer().catch((err) => {
-    console.error('Fatal server startup error:', err);
+    console.error('Erreur fatale au démarrage du serveur :', err);
     process.exit(1);
   });
 }

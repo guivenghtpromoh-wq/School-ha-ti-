@@ -68,7 +68,7 @@ const personnelUpdateSchema = z.object({
 // ============================================================
 
 // List personnel of organization
-personnelRouter.get('/direction/personnel', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { department, functionTitle, status, search } = req.query as Record<string, string>;
@@ -213,7 +213,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 });
 
 // Create new personnel member
-personnelRouter.post('/direction/personnel', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const data = personnelCreateSchema.parse(req.body);
@@ -310,10 +310,17 @@ personnelRouter.post('/direction/personnel', requireAuth, requireRole(['DIRECTIO
       ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
     });
 
+    const createdPersonnelList = await db
+      .select()
+      .from(personnel)
+      .where(eq(personnel.id, personnelId))
+      .limit(1);
+
     res.status(201).json({
       success: true,
       message: 'Fiche de personnel créée avec succès.',
       personnelId,
+      personnel: createdPersonnelList[0] || null,
     });
   } catch (err: any) {
     if (err instanceof z.ZodError) {

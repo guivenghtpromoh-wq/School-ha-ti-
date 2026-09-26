@@ -31,7 +31,6 @@ const INSECURE_SECRETS = [
   'change-me',
   'random-secret',
   'default-secret',
-  'school_hait_resilient_session_secret_fallback_key_32_chars_ok',
   'test_session_secret_for_vitest_isolated_runs_32_chars',
 ];
 

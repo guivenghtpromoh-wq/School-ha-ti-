@@ -58,13 +58,13 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       {
         id: orgA,
         name: 'Collège Excelsior E2E',
-        code: 'CE_' + Math.floor(Math.random() * 10000),
+        code: 'CE_' + crypto.randomUUID().slice(0, 8),
         status: 'ACTIVE',
       },
       {
         id: orgB,
         name: 'Lycée Toussaint E2E',
-        code: 'LT_' + Math.floor(Math.random() * 10000),
+        code: 'LT_' + crypto.randomUUID().slice(0, 8),
         status: 'ACTIVE',
       },
     ]);
@@ -156,7 +156,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: teacherRecordId,
       organizationId: orgA,
       userId: teacherUser.id,
-      matricule: 'TCH-MAT-' + Math.floor(Math.random() * 100000),
+      matricule: 'TCH-MAT-' + crypto.randomUUID().slice(0, 8),
       specialty: 'Mathématiques',
     });
 
@@ -165,7 +165,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: subjectId,
       organizationId: orgA,
       name: 'Algèbre',
-      code: 'ALG',
+      code: 'ALG_' + crypto.randomUUID().slice(0, 6),
       coefficient: 3,
     });
 
@@ -181,7 +181,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
     const studentUser1: User = {
       id: 'usr_std_1_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
-      institutionalId: 'STD-E2E-1',
+      institutionalId: 'STD-E2E-1-' + crypto.randomUUID().slice(0, 6),
       email: 'std_1_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'ELEVE',
       fullName: 'Élève Un',
@@ -200,7 +200,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       organizationId: orgA,
       userId: studentUser1.id,
       classId: class1Id,
-      matricule: 'MAT-1-' + Math.floor(Math.random() * 100000),
+      matricule: 'MAT-1-' + crypto.randomUUID().slice(0, 8),
       firstName: 'Paul',
       lastName: 'Désir',
       gender: 'M',
@@ -212,7 +212,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
     const studentUser2: User = {
       id: 'usr_std_2_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
-      institutionalId: 'STD-E2E-2',
+      institutionalId: 'STD-E2E-2-' + crypto.randomUUID().slice(0, 6),
       email: 'std_2_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'ELEVE',
       fullName: 'Élève Deux',
@@ -231,7 +231,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       organizationId: orgA,
       userId: studentUser2.id,
       classId: class2Id,
-      matricule: 'MAT-2-' + Math.floor(Math.random() * 100000),
+      matricule: 'MAT-2-' + crypto.randomUUID().slice(0, 8),
       firstName: 'Marie',
       lastName: 'Joseph',
       gender: 'F',
@@ -244,7 +244,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
     await db.insert(students).values({
       id: studentBId,
       organizationId: orgB,
-      matricule: 'MAT-B-' + Math.floor(Math.random() * 100000),
+      matricule: 'MAT-B-' + crypto.randomUUID().slice(0, 8),
       firstName: 'Cross',
       lastName: 'Student',
       gender: 'M',

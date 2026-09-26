@@ -96,6 +96,9 @@ export function requirePlatformPerm(permission: string) {
     if (!req.user) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
+    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+    }
 
     if (!ALLOWED_PLATFORM_PERMISSIONS.has(permission)) {
       return res.status(403).json({ error: `Permission plateforme inconnue ou non autorisée : '${permission}'.` });
@@ -105,7 +108,13 @@ export function requirePlatformPerm(permission: string) {
       const platformIdentity = await db
         .select()
         .from(platformIdentities)
-        .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .where(
+          and(
+            eq(platformIdentities.id, req.user.platformIdentityId),
+            eq(platformIdentities.userId, req.user.id),
+            eq(platformIdentities.status, 'ACTIVE')
+          )
+        )
         .limit(1);
 
       if (platformIdentity.length === 0) {
@@ -583,7 +592,7 @@ platformRouter.get('/platform-admin/stats', requireAuth, requirePlatformAdmin, a
 
 // 2. SCHOOLS MANAGEMENT
 // List schools
-platformRouter.get('/platform-admin/schools', requireAuth, requirePlatformPerm('platform.schools.read'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.get(['/platform-admin/schools', '/platform/schools'], requireAuth, requirePlatformPerm('platform.schools.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const status = req.query.status as string;
     const search = req.query.search as string;
@@ -926,6 +935,41 @@ platformRouter.patch('/platform-admin/schools/:id', requireAuth, requirePlatform
 
 // Suspend school
 platformRouter.post('/platform-admin/schools/:id/suspend', requireAuth, requirePlatformPerm('platform.schools.suspend'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const schoolId = req.params.id;
+    const { reason } = req.body;
+
+    await db.transaction(async (tx: any) => {
+      await tx
+        .update(organizations)
+        .set({ status: 'SUSPENDED' })
+        .where(eq(organizations.id, schoolId));
+
+      // Revoke all active sessions for this organization
+      await tx
+        .update(sessions)
+        .set({ isRevoked: true })
+        .where(eq(sessions.organizationId, schoolId));
+
+      await tx.insert(auditLogs).values({
+        id: 'aud_' + crypto.randomUUID(),
+        organizationId: schoolId,
+        userId: req.user!.id,
+        action: 'PLATFORM_SUSPEND_SCHOOL',
+        entity: 'ORGANIZATION',
+        entityId: schoolId,
+        details: `Suspension de l'établissement par le Platform Admin. Motif : ${reason || 'Non précisé'}`,
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      });
+    });
+
+    res.json({ success: true, message: 'Établissement suspendu et sessions révoquées.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+platformRouter.post('/platform/schools/:id/suspend', requireAuth, requirePlatformPerm('platform.schools.suspend'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const schoolId = req.params.id;
     const { reason } = req.body;
