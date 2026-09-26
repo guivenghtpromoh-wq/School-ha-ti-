@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { CallProvider } from './context/CallContext.tsx';
 import { LanguageProvider } from './context/LanguageContext.tsx';
@@ -11,9 +12,25 @@ import { SecureBootstrapScreen } from './components/auth/SecureBootstrapScreen.t
 import { OnboardingScreen } from './components/onboarding/OnboardingScreen.tsx';
 import { CallModal } from './components/CallModal.tsx';
 
+const SecureBootstrapWrapper: React.FC = () => {
+  const { token } = useParams<{ token: string }>();
+  return <SecureBootstrapScreen token={token || ''} />;
+};
+
+const ActivateWrapper: React.FC = () => {
+  const navigate = useNavigate();
+  return <ActivateAccount onBackToLogin={() => navigate('/login')} />;
+};
+
+const OnboardingWrapper: React.FC<{ onFinish: () => void }> = ({ onFinish }) => {
+  return <OnboardingScreen onComplete={onFinish} />;
+};
+
 const AppContent: React.FC = () => {
   const { user, isLoading } = useAuth();
-  const [currentPath, setCurrentPath] = useState(() => (typeof window !== 'undefined' ? window.location.pathname : '/'));
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(() => {
     try {
       return localStorage.getItem('onboardingCompleted') === 'true';
@@ -22,13 +39,15 @@ const AppContent: React.FC = () => {
     }
   });
 
-  useEffect(() => {
-    const handlePopState = () => {
-      setCurrentPath(window.location.pathname);
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  const handleOnboardingComplete = () => {
+    setOnboardingCompleted(true);
+    try {
+      localStorage.setItem('onboardingCompleted', 'true');
+    } catch {
+      // ignore
+    }
+    navigate('/login');
+  };
 
   if (isLoading) {
     return (
@@ -45,77 +64,124 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // 1. One-time Secret Platform Bootstrap Route (Directives 12-16)
-  if (currentPath.startsWith('/secure-bootstrap/') || currentPath.startsWith('/bootstrap-platform-admin/')) {
-    const token = currentPath
-      .replace('/secure-bootstrap/', '')
-      .replace('/bootstrap-platform-admin/', '')
-      .split('/')[0]
-      .split('?')[0];
-    return <SecureBootstrapScreen token={token} />;
-  }
-
-  // 2. Public activation route
-  if (currentPath.startsWith('/auth/activate') || currentPath.startsWith('/activate')) {
-    return (
-      <ActivateAccount
-        onBackToLogin={() => {
-          window.history.pushState(null, '', '/login');
-          setCurrentPath('/login');
-        }}
-      />
-    );
-  }
-
-  // 3. Unauthenticated User Flow: Onboarding -> AuthScreen
-  if (!user) {
-    if (currentPath === '/onboarding') {
-      return (
-        <OnboardingScreen
-          onComplete={() => {
-            setOnboardingCompleted(true);
-            try {
-              localStorage.setItem('onboardingCompleted', 'true');
-            } catch {
-              // ignore
-            }
-            window.history.pushState(null, '', '/login');
-            setCurrentPath('/login');
-          }}
-        />
-      );
-    }
-
-    if (!onboardingCompleted && currentPath !== '/login' && !currentPath.startsWith('/auth/')) {
-      return (
-        <OnboardingScreen
-          onComplete={() => {
-            setOnboardingCompleted(true);
-            try {
-              localStorage.setItem('onboardingCompleted', 'true');
-            } catch {
-              // ignore
-            }
-            window.history.pushState(null, '', '/login');
-            setCurrentPath('/login');
-          }}
-        />
-      );
-    }
-    return <AuthScreen />;
-  }
-
-  // 4. Platform Admin Dashboard
-  if (user.scope === 'PLATFORM' || user.role === 'PLATFORM_ADMIN' || Boolean(user.platformIdentityId)) {
-    return <PlatformAdminLayout />;
-  }
-
-  // 5. Standard School Admin & Community Dashboard
+  // Public unauthenticated routes
   return (
-    <>
-      <DashboardLayout />
-      <CallModal />
-    </>
+    <Routes>
+      {/* 1. One-time Secret Platform Bootstrap Routes */}
+      <Route path="/secure-bootstrap/:token" element={<SecureBootstrapWrapper />} />
+      <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapWrapper />} />
+
+      {/* 2. Public activation routes */}
+      <Route path="/activate" element={<ActivateWrapper />} />
+      <Route path="/auth/activate" element={<ActivateWrapper />} />
+
+      {/* 3. Onboarding */}
+      <Route
+        path="/onboarding"
+        element={<OnboardingWrapper onFinish={handleOnboardingComplete} />}
+      />
+
+      {/* 4. Login */}
+      <Route
+        path="/login"
+        element={
+          user ? (
+            user.scope === 'PLATFORM' || Boolean(user.platformIdentityId) ? (
+              <Navigate to="/platform-admin/dashboard" replace />
+            ) : (
+              <Navigate to="/dashboard" replace />
+            )
+          ) : (
+            <AuthScreen />
+          )
+        }
+      />
+      <Route
+        path="/auth/*"
+        element={
+          user ? (
+            user.scope === 'PLATFORM' || Boolean(user.platformIdentityId) ? (
+              <Navigate to="/platform-admin/dashboard" replace />
+            ) : (
+              <Navigate to="/dashboard" replace />
+            )
+          ) : (
+            <AuthScreen />
+          )
+        }
+      />
+
+      {/* 5. Authenticated Flows */}
+      {user ? (
+        user.scope === 'PLATFORM' || Boolean(user.platformIdentityId) ? (
+          <>
+            <Route path="/platform-admin/*" element={<PlatformAdminLayout />} />
+            <Route path="*" element={<Navigate to="/platform-admin/dashboard" replace />} />
+          </>
+        ) : (
+          <>
+            <Route
+              path="/direction/*"
+              element={
+                <>
+                  <DashboardLayout />
+                  <CallModal />
+                </>
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
+                <>
+                  <DashboardLayout />
+                  <CallModal />
+                </>
+              }
+            />
+            <Route
+              path="/messages"
+              element={
+                <>
+                  <DashboardLayout />
+                  <CallModal />
+                </>
+              }
+            />
+            <Route
+              path="/social"
+              element={
+                <>
+                  <DashboardLayout />
+                  <CallModal />
+                </>
+              }
+            />
+            <Route
+              path="/"
+              element={
+                <>
+                  <DashboardLayout />
+                  <CallModal />
+                </>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
+        )
+      ) : (
+        /* If unauthenticated, redirect to onboarding or login */
+        <Route
+          path="*"
+          element={
+            !onboardingCompleted && location.pathname !== '/login' ? (
+              <Navigate to="/onboarding" replace />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+      )}
+    </Routes>
   );
 };
 
@@ -125,7 +191,9 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <CallProvider>
-            <AppContent />
+            <BrowserRouter>
+              <AppContent />
+            </BrowserRouter>
           </CallProvider>
         </AuthProvider>
       </LanguageProvider>

@@ -13,7 +13,7 @@ import {
   documents,
 } from '../db/schema.ts';
 import { eq, and } from 'drizzle-orm';
-import { User } from '../types/index.ts';
+import type { User } from '../types/index.ts';
 
 /**
  * Authorization Matrix Helpers

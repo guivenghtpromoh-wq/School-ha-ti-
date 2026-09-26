@@ -10,10 +10,11 @@ import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
   let app: any;
-  const platformAdminEmail = 'michelguiveng@gmail.com';
+  const platformAdminEmail = 'admin-test@platform.schoolhait.internal';
   const platformPassword = 'PlatformSecretPassword2026!';
   const mfaSecretHex = '***REMOVED FROM GIT HISTORY***';
   let platformUserId: string;
+  let platformIdentityId: string;
 
   const testSchoolId = 'org_sec_test_' + crypto.randomUUID().slice(0, 8);
   const testSchoolCode = 'SEC-' + crypto.randomInt(1000, 9999);
@@ -22,6 +23,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
   let directionSessionToken: string;
 
   beforeAll(async () => {
+    process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
     await initDatabase();
     app = await createExpressApp();
 
@@ -46,6 +48,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       await db.update(users).set({
         organizationId: null,
         passwordHash: platPwdHash,
+        role: null,
         mfaSecret: mfaSecretHex,
         mfaEnabled: true,
         isActive: true,
@@ -58,7 +61,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         institutionalId: 'PLATFORM-ADMIN-MFA',
         email: platformAdminEmail,
         passwordHash: platPwdHash,
-        role: 'PLATFORM_ADMIN',
+        role: null,
         fullName: 'Super Administrateur Plateforme',
         phone: '+509 3000-0000',
         mfaSecret: mfaSecretHex,
@@ -67,20 +70,23 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       });
     }
 
-    // Grant school suspend permission to Platform Admin
-    await db.insert(platformPermissions).values({
-      id: 'pp_' + crypto.randomUUID(),
-      userId: platformUserId,
-      permission: 'platform.schools.suspend',
-    });
+    platformIdentityId = 'pid_test_' + crypto.randomUUID().slice(0, 8);
 
     // Seed dedicated Platform Identity
     await db.insert(platformIdentities).values({
-      id: 'pid_test_' + crypto.randomUUID(),
+      id: platformIdentityId,
       userId: platformUserId,
       status: 'ACTIVE',
       mfaEnabled: true,
     }).onConflictDoNothing();
+
+    // Grant school suspend permission to Platform Admin
+    await db.insert(platformPermissions).values({
+      id: 'pp_' + crypto.randomUUID(),
+      platformIdentityId: platformIdentityId,
+      userId: platformUserId,
+      permission: 'platform.schools.suspend',
+    });
 
     // 4. Seed Direction user in test school
     directionUserId = 'usr_dir_sec_' + crypto.randomUUID().slice(0, 8);
@@ -160,7 +166,9 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
       expect(res.status).toBe(200);
       expect(res.body.user).toBeDefined();
-      expect(res.body.user.role).toBe('PLATFORM_ADMIN');
+      expect(res.body.user.role).toBeNull();
+      expect(res.body.user.scope).toBe('PLATFORM');
+      expect(res.body.user.platformIdentityId).toBeDefined();
       expect(res.body.user.email).toBe(platformAdminEmail);
 
       // Verify session cookie was set
@@ -204,12 +212,17 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         organizationId: null,
         institutionalId: 'PLATFORM-ADMIN-MFA',
         email: platformAdminEmail,
-        role: 'PLATFORM_ADMIN',
+        role: null,
+        scope: 'PLATFORM',
+        platformIdentityId,
         fullName: 'Super Administrateur Plateforme',
         phone: '',
         avatarUrl: '',
         isActive: true,
         createdAt: new Date().toISOString(),
+      }, undefined, {
+        scope: 'PLATFORM',
+        platformIdentityId,
       });
     });
 

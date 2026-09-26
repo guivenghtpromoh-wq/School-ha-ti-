@@ -78,7 +78,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Verify user and platform identity were created in DB
     const adminUser = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
     expect(adminUser.length).toBe(1);
-    expect(adminUser[0].role).toBe('PLATFORM_ADMIN');
+    expect(adminUser[0].role).toBeNull();
+    expect(adminUser[0].organizationId).toBeNull();
 
     const adminIdentity = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, adminUser[0].id)).limit(1);
     expect(adminIdentity.length).toBe(1);

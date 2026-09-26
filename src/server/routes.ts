@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
@@ -78,7 +78,7 @@ import {
 import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
-  AuthenticatedRequest,
+  type AuthenticatedRequest,
   requireAuth,
   requireRole,
   hashPassword,
@@ -94,7 +94,7 @@ import {
   verifyReauthToken,
   requireReauth,
 } from './auth.ts';
-import { User } from '../types/index.ts';
+import type { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
 import { logAudit } from './audit.ts';
 import {
@@ -246,7 +246,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
         platformIdentityId: platformAdmins[0].identity.id,
         institutionalId: platUser.institutionalId,
         email: platUser.email,
-        role: 'PLATFORM_ADMIN',
+        role: null,
         fullName: platUser.fullName,
         phone: platUser.phone || '',
         avatarUrl: platUser.avatarUrl || '',
@@ -329,7 +329,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
     }
 
     // Server-authoritative role verification: check category or specific role
-    if (category === 'PERSONNEL' && !['DIRECTION', 'PROFESSEUR', 'PLATFORM_ADMIN'].includes(user.role)) {
+    if (category === 'PERSONNEL' && !['DIRECTION', 'PROFESSEUR'].includes(user.role)) {
       return res.status(403).json({ error: "Ce compte n'est pas autorisé pour l'espace Personnel." });
     }
     if (category === 'STUDENT_GUARDIAN' && !['ELEVE', 'PARENT'].includes(user.role)) {
@@ -350,6 +350,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       institutionalId: user.institutionalId,
       email: user.email,
       role: user.role as any,
+      scope: 'SCHOOL',
       fullName: user.fullName,
       phone: user.phone || '',
       avatarUrl: user.avatarUrl || '',
@@ -360,26 +361,6 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       isActive: user.isActive,
       createdAt: user.createdAt.toISOString(),
     };
-
-    // Mandatory MFA for Platform Admin
-    if (user.role === 'PLATFORM_ADMIN') {
-      const mfaChallengeToken = createMfaChallengeToken(userPayload);
-      await logAudit({
-        organizationId: user.organizationId,
-        userId: user.id,
-        action: 'MFA_CHALLENGE_ISSUED',
-        entity: 'USER',
-        entityId: user.id,
-        details: 'Défi MFA émis pour connexion Platform Admin.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
-      });
-
-      return res.json({
-        mfaRequired: true,
-        mfaChallengeToken,
-        message: 'Authentification à deux facteurs requise pour le Platform Admin.',
-      });
-    }
 
     const token = await createSession(userPayload, req);
 
@@ -465,7 +446,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       platformIdentityId: platIdentity.id,
       institutionalId: user.institutionalId,
       email: user.email,
-      role: 'PLATFORM_ADMIN',
+      role: null,
       fullName: user.fullName,
       phone: user.phone || '',
       avatarUrl: user.avatarUrl || '',
@@ -738,9 +719,21 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
       const resetId = 'rst_' + crypto.randomUUID();
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
+      // Check if user is a Platform Identity (Directive 6)
+      const plat = await db
+        .select()
+        .from(platformIdentities)
+        .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .limit(1);
+
+      const isPlatform = plat.length > 0;
+      const orgId = isPlatform ? null : user.organizationId;
+      const platformIdentityId = isPlatform ? plat[0].id : null;
+
       await db.insert(passwordResets).values({
         id: resetId,
-        organizationId: user.organizationId,
+        organizationId: orgId,
+        platformIdentityId,
         userId: user.id,
         tokenHash,
         expiresAt,
@@ -749,7 +742,7 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
       });
 
       await logAudit({
-        organizationId: user.organizationId,
+        organizationId: orgId,
         userId: user.id,
         action: 'PASSWORD_RESET_REQUESTED',
         entity: 'USER',
@@ -758,12 +751,12 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // In development / test mode, include resetToken for verification
-      const isDevOrTest = process.env.NODE_ENV !== 'production';
+      // Directive 6: Explicit EXPOSE_TEST_RESET_TOKEN variable only (default false)
+      const exposeTestToken = process.env.EXPOSE_TEST_RESET_TOKEN === 'true';
       return res.json({
         success: true,
         message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
-        ...(isDevOrTest ? { resetToken: rawToken } : {}),
+        ...(exposeTestToken ? { resetToken: rawToken } : {}),
       });
     }
 
@@ -789,7 +782,7 @@ apiRouter.post('/auth/reset-password', async (req, res: Response) => {
 
     await db.transaction(async (tx: any) => {
       const resetRows = await tx.execute(
-        sql`SELECT id, organization_id, user_id, expires_at, is_used, attempts FROM password_resets WHERE token_hash = ${tokenHash} FOR UPDATE`
+        sql`SELECT id, organization_id, platform_identity_id, user_id, expires_at, is_used, attempts FROM password_resets WHERE token_hash = ${tokenHash} FOR UPDATE`
       );
       const rows = resetRows.rows || resetRows;
       if (!rows || rows.length === 0) {

@@ -18,24 +18,27 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
   let approvedOrgId: string;
 
   beforeAll(async () => {
+    process.env.PLATFORM_ADMIN_EMAIL = 'admin-test@platform.schoolhait.internal';
     await initDatabase();
     app = await createExpressApp();
 
     // 1. Provision test Platform Admin (Global Platform Identity with organizationId: null)
     const pwdHash = await hashPassword('AdminPass2026!Strong');
-    const existingPlat = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    const existingPlat = await db.select().from(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal')).limit(1);
     
     if (existingPlat.length > 0) {
       platformAdminUser = {
         ...existingPlat[0],
         organizationId: null,
         passwordHash: pwdHash,
-        role: 'PLATFORM_ADMIN' as const,
+        role: null,
+        scope: 'PLATFORM',
+        platformIdentityId: 'pid_test_01',
         isActive: true,
       };
       await db.update(users).set({
         organizationId: null,
-        role: 'PLATFORM_ADMIN',
+        role: null,
         passwordHash: pwdHash,
         isActive: true,
       }).where(eq(users.id, platformAdminUser.id));
@@ -44,9 +47,11 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         id: 'usr_plat_test_01',
         organizationId: null,
         institutionalId: 'PLATFORM-ADMIN-01',
-        email: 'michelguiveng@gmail.com',
+        email: 'admin-test@platform.schoolhait.internal',
         passwordHash: pwdHash,
-        role: 'PLATFORM_ADMIN' as const,
+        role: null,
+        scope: 'PLATFORM',
+        platformIdentityId: 'pid_test_01',
         fullName: 'Super Administrateur Plateforme',
         phone: '+50930000000',
         avatarUrl: '',
@@ -62,7 +67,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
           institutionalId: platformAdminUser.institutionalId,
           email: platformAdminUser.email,
           passwordHash: platformAdminUser.passwordHash,
-          role: platformAdminUser.role,
+          role: null,
           fullName: platformAdminUser.fullName,
           phone: platformAdminUser.phone,
           isActive: true,
@@ -104,13 +109,17 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         .insert(platformPermissions)
         .values({
           id: 'perm_test_' + perm,
+          platformIdentityId: 'pid_test_01',
           userId: platformAdminUser.id,
           permission: perm,
         })
         .onConflictDoNothing();
     }
 
-    platformAdminSessionToken = await createSession(platformAdminUser);
+    platformAdminSessionToken = await createSession(platformAdminUser, undefined, {
+      scope: 'PLATFORM',
+      platformIdentityId: 'pid_test_01',
+    });
 
     // Seed dummy direction user for permission rejection test
     await db

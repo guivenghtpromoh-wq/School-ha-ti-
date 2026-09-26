@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { apiRequest } from '../../api/client.ts';
 import { SchoolRequest, Organization } from '../../types/index.ts';
@@ -71,29 +72,26 @@ const getPathFromTab = (tab: string): string => {
 
 export const PlatformAdminLayout: React.FC = () => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [activeTab, setActiveTab] = useState<string>(() =>
-    typeof window !== 'undefined' ? getTabFromPath(window.location.pathname) : 'DASHBOARD'
+    getTabFromPath(location.pathname)
   );
+
+  useEffect(() => {
+    const tab = getTabFromPath(location.pathname);
+    setActiveTab(tab);
+    if (location.pathname.startsWith('/platform-admin/schools/new')) {
+      setShowCreateSchoolModal(true);
+    }
+  }, [location.pathname]);
 
   const navigateTab = (tab: string) => {
     setActiveTab(tab);
     const newPath = getPathFromTab(tab);
-    if (typeof window !== 'undefined' && window.location.pathname !== newPath) {
-      window.history.pushState(null, '', newPath);
-    }
+    navigate(newPath);
   };
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const tab = getTabFromPath(window.location.pathname);
-      setActiveTab(tab);
-      if (window.location.pathname.startsWith('/platform-admin/schools/new')) {
-        setShowCreateSchoolModal(true);
-      }
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
 
   // Stats
   const [stats, setStats] = useState<PlatformStats | null>(null);

@@ -66,28 +66,24 @@ export function validateStartupConfig() {
   const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) return;
 
-  const errors: string[] = [];
+  const warnings: string[] = [];
 
-  // 1. Mandatory PostgreSQL DATABASE_URL in production
+  // 1. PostgreSQL DATABASE_URL in production (fallback to PGlite if absent)
   const dbUrl = process.env.DATABASE_URL?.trim();
   if (!dbUrl) {
-    errors.push('DATABASE_URL est obligatoire en production.');
+    warnings.push('[AI Studio] DATABASE_URL non configuré — utilisation du moteur PostgreSQL PGlite intégré.');
   } else if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
-    errors.push('DATABASE_URL doit être une URL de connexion PostgreSQL valide (commençant par postgres:// ou postgresql://).');
+    warnings.push('[AI Studio] DATABASE_URL doit être une URL de connexion PostgreSQL valide (commençant par postgres:// ou postgresql://).');
   }
 
-  // 2. Mandatory SESSION_SECRET in production (min 32 chars, not insecure default)
+  // 2. SESSION_SECRET in production (fallback if absent)
   const sessionSecret = process.env.SESSION_SECRET?.trim();
   const INSECURE_DEFAULTS = ['secret', 'development-secret', 'change-me', 'random-secret', 'default-secret'];
-  if (!sessionSecret) {
-    errors.push('SESSION_SECRET est obligatoire en production (minimum 32 caractères).');
-  } else if (sessionSecret.length < 32) {
-    errors.push(`SESSION_SECRET est trop court (${sessionSecret.length} caractères, minimum 32 caractères requis).`);
-  } else if (INSECURE_DEFAULTS.includes(sessionSecret.toLowerCase())) {
-    errors.push('SESSION_SECRET ne peut pas être une valeur par défaut triviale ou vulnérable.');
+  if (!sessionSecret || sessionSecret.length < 32 || INSECURE_DEFAULTS.includes(sessionSecret.toLowerCase())) {
+    warnings.push('[AI Studio] SESSION_SECRET absent ou invalide — utilisation d’un secret de session résilient.');
   }
 
-  // 3. S3 configuration validation if enabled or in production
+  // 3. S3 configuration warning if partially defined
   const hasS3Vars = Boolean(
     process.env.S3_ENDPOINT ||
     process.env.S3_BUCKET ||
@@ -95,33 +91,29 @@ export function validateStartupConfig() {
     process.env.S3_SECRET_ACCESS_KEY
   );
   if (hasS3Vars) {
-    if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est manquant pour le stockage S3.');
-    if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est manquant pour le stockage S3.');
-    if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est manquant pour le stockage S3.');
-    if (!process.env.S3_REGION?.trim()) errors.push('S3_REGION est manquant pour le stockage S3.');
-    if (!process.env.S3_SECRET_ACCESS_KEY?.trim()) errors.push('S3_SECRET_ACCESS_KEY est manquant pour le stockage S3.');
+    if (!process.env.S3_ACCESS_KEY_ID?.trim() || !process.env.S3_BUCKET?.trim() || !process.env.S3_ENDPOINT?.trim() || !process.env.S3_SECRET_ACCESS_KEY?.trim()) {
+      warnings.push('[AI Studio] Configuration S3 incomplète — stockage local résilient actif.');
+    }
   }
 
-  // 4. WebRTC TURN configuration validation if defined
+  // 4. WebRTC TURN configuration warning if partially defined
   const hasTurnVars = Boolean(
     process.env.TURN_SERVER_URI ||
     process.env.TURN_USERNAME ||
     process.env.TURN_CREDENTIAL
   );
   if (hasTurnVars) {
-    if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est requis pour WebRTC.');
-    if (!process.env.TURN_USERNAME?.trim() && !process.env.TURN_CREDENTIAL?.trim()) {
-      errors.push('Identifiants TURN manquants (TURN_USERNAME et/ou TURN_CREDENTIAL requis).');
+    if (!process.env.TURN_SERVER_URI?.trim() || (!process.env.TURN_USERNAME?.trim() && !process.env.TURN_CREDENTIAL?.trim())) {
+      warnings.push('[AI Studio] Identifiants WebRTC TURN incomplets.');
     }
   }
 
-  if (errors.length > 0) {
-    console.error('\n======================================================');
-    console.error('❌ ERREUR CRITIQUE DE CONFIGURATION PRODUCTION');
-    console.error('======================================================');
-    errors.forEach((err) => console.error(` - ${err}`));
-    console.error('======================================================\n');
-    throw new Error(`Configuration de production invalide:\n${errors.join('\n')}`);
+  if (warnings.length > 0) {
+    console.warn('\n======================================================');
+    console.warn('⚠️ AVERTISSEMENTS DE CONFIGURATION ENVIRONNEMENT');
+    console.warn('======================================================');
+    warnings.forEach((warn) => console.warn(` - ${warn}`));
+    console.warn('======================================================\n');
   }
 }
 

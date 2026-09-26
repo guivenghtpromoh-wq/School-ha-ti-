@@ -139,24 +139,27 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     };
 
     // 4. Platform Admin
-    const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    process.env.PLATFORM_ADMIN_EMAIL = 'admin-test@platform.schoolhait.internal';
+    const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal')).limit(1);
     if (existingPlatformAdmin.length > 0) {
       platformAdminUser = {
         id: existingPlatformAdmin[0].id,
         organizationId: null,
         institutionalId: existingPlatformAdmin[0].institutionalId,
         email: existingPlatformAdmin[0].email,
-        role: 'PLATFORM_ADMIN',
+        role: null,
+        scope: 'PLATFORM',
+        platformIdentityId: 'pid_mand_' + existingPlatformAdmin[0].id,
         fullName: existingPlatformAdmin[0].fullName,
         phone: existingPlatformAdmin[0].phone || '',
         avatarUrl: existingPlatformAdmin[0].avatarUrl || '',
         isActive: existingPlatformAdmin[0].isActive,
         createdAt: new Date().toISOString(),
       };
-      // Ensure MFA secret and PLATFORM_ADMIN role are set
+      // Ensure MFA secret and platform identity are set
       await db.update(users).set({
         organizationId: null,
-        role: 'PLATFORM_ADMIN',
+        role: null,
         mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
         mfaEnabled: true,
       }).where(eq(users.id, platformAdminUser.id));
@@ -166,8 +169,10 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         id: platId,
         organizationId: null,
         institutionalId: 'PLAT-ADMIN-01',
-        email: 'michelguiveng@gmail.com',
-        role: 'PLATFORM_ADMIN',
+        email: 'admin-test@platform.schoolhait.internal',
+        role: null,
+        scope: 'PLATFORM',
+        platformIdentityId: 'pid_mand_' + platId,
         fullName: 'Super Platform Admin',
         phone: '',
         avatarUrl: '',
@@ -180,7 +185,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         institutionalId: platformAdminUser.institutionalId,
         email: platformAdminUser.email,
         passwordHash: pwdHash,
-        role: platformAdminUser.role,
+        role: null,
         fullName: platformAdminUser.fullName,
         phone: platformAdminUser.phone,
         mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
@@ -189,10 +194,11 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       });
     }
 
+    const platIdentityId = 'pid_mand_' + platformAdminUser.id;
     await db
       .insert(platformIdentities)
       .values({
-        id: 'pid_mand_' + platformAdminUser.id,
+        id: platIdentityId,
         userId: platformAdminUser.id,
         status: 'ACTIVE',
         mfaEnabled: true,
@@ -222,6 +228,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         .insert(platformPermissions)
         .values({
           id: 'perm_mand_' + perm + '_' + platformAdminUser.id,
+          platformIdentityId: platIdentityId,
           userId: platformAdminUser.id,
           permission: perm,
         })
@@ -616,7 +623,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     expect(adminRows.length).toBeGreaterThanOrEqual(1);
     const admin = adminRows[0];
-    expect(admin.role).toBe('PLATFORM_ADMIN');
+    expect(admin.role).toBeNull();
     expect(admin.mfaEnabled).toBe(true);
     expect(admin.mfaSecret).toBeDefined();
     expect(admin.mfaSecret!.length).toBeGreaterThan(10);
