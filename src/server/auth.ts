@@ -2,19 +2,27 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { db } from '../db/index.ts';
-import { users, sessions, platformIdentities } from '../db/schema.ts';
+import { users, sessions, platformIdentities, platformPermissions } from '../db/schema.ts';
 import { eq, and } from 'drizzle-orm';
-import { User, Role, AuthScope } from '../types/index.ts';
+import { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
-// Get and enforce session secret with resilient fallback
+// Get and enforce session secret (Directive 36)
 function getSessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
+  const INSECURE_DEFAULTS = ['secret', 'development-secret', 'change-me', 'random-secret', 'default-secret'];
+  if (secret && INSECURE_DEFAULTS.includes(secret.trim().toLowerCase())) {
+    throw new Error('FATAL: SESSION_SECRET ne peut pas être une valeur par défaut non sécurisée (secret, development-secret, change-me, random-secret).');
+  }
   if (secret && secret.length >= 32) {
     return secret;
   }
   if (process.env.NODE_ENV === 'production') {
-    console.warn('[AI Studio] SESSION_SECRET is missing or too short — using fallback session key.');
+    throw new Error('FATAL: SESSION_SECRET est obligatoire en production (minimum 32 caractères). Impossible de démarrer le serveur.');
   }
+  if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
+    return secret || 'test_session_secret_for_vitest_isolated_runs_32_chars';
+  }
+  // For development fallback: generate or return key
   return secret || 'ephemeral_dev_secret_school_hait_secure_key_minimum_32_chars_ok';
 }
 
@@ -238,7 +246,6 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   // Exempt unauthenticated onboarding / auth entry points
   if (
     req.path.includes('/platform-bootstrap') ||
-    req.path.includes('/admin/institutional-init') ||
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
     req.path.includes('/auth/mfa-verify') ||
@@ -246,7 +253,8 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     req.path.includes('/auth/forgot-password') ||
     req.path.includes('/auth/reset-password') ||
     req.path.includes('/auth/verify') ||
-    req.path.includes('/school-requests')
+    req.path.includes('/school-requests') ||
+    req.path.includes('/admin/institutional-init')
   ) {
     return next();
   }
@@ -402,6 +410,9 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
   }
 }
 
+// Directive 16: Explicit guards
+export const requireAuthenticatedUser = requireAuth;
+
 // Middleware: Require School User scope
 export function requireSchoolUser(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (!req.user) {
@@ -418,7 +429,7 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
   if (!req.user) {
     return res.status(401).json({ error: 'Non authentifié.' });
   }
-  if (req.user.scope !== 'PLATFORM') {
+  if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null) {
     return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
   }
   try {
@@ -436,6 +447,72 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
     console.error('requirePlatformAdmin error', err);
     return res.status(500).json({ error: 'Erreur lors de la vérification des droits plateforme.' });
   }
+}
+
+// Middleware: Require Platform Permission
+export function requirePlatformPermission(permission: PlatformPermission | string) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Non authentifié.' });
+    }
+    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+    }
+    try {
+      const platformIdentity = await db
+        .select()
+        .from(platformIdentities)
+        .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .limit(1);
+
+      if (platformIdentity.length === 0) {
+        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+      }
+
+      const permRecord = await db
+        .select()
+        .from(platformPermissions)
+        .where(and(eq(platformPermissions.userId, req.user.id), eq(platformPermissions.permission, permission)))
+        .limit(1);
+
+      if (permRecord.length === 0) {
+        return res.status(403).json({
+          error: `Permission insuffisante : l’action requiert le privilège '${permission}'.`,
+        });
+      }
+      next();
+    } catch (err) {
+      console.error('requirePlatformPermission error', err);
+      return res.status(500).json({ error: 'Erreur lors de la vérification des permissions plateforme.' });
+    }
+  };
+}
+
+// Middleware: Require School Permission
+export function requireSchoolPermission(allowedRoles: Role[]) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Non authentifié.' });
+    }
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
+    if (!allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'Accès refusé. Droits scolaires insuffisants.' });
+    }
+    next();
+  };
+}
+
+// Middleware: Require MFA
+export function requireMFA(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Non authentifié.' });
+  }
+  if (!req.user.mfaEnabled) {
+    return res.status(403).json({ error: 'Authentification multifacteur (MFA) requise pour cette action.' });
+  }
+  next();
 }
 
 // Middleware: Require Specific Role(s)
@@ -569,3 +646,5 @@ export async function requireReauth(req: AuthenticatedRequest, res: Response, ne
     code: 'REAUTH_REQUIRED',
   });
 }
+
+export const requireReauthentication = requireReauth;

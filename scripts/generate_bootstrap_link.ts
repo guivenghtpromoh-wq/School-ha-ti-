@@ -16,6 +16,14 @@ export async function generateBootstrapLink(): Promise<string> {
   console.log('   « Tout l’établissement. Un seul système. »         ');
   console.log('======================================================\n');
 
+  // 0. Verify PLATFORM_ADMIN_EMAIL is defined (Directive 9)
+  const adminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
+  if (!adminEmail) {
+    console.error('❌ ERREUR FATALE : PLATFORM_ADMIN_EMAIL est obligatoire et absent de l’environnement.');
+    console.error('   Définissez PLATFORM_ADMIN_EMAIL dans votre fichier .env avant de générer le lien.\n');
+    process.exit(1);
+  }
+
   // 1. Verify if bootstrap is already completed in system settings
   const settingsRecord = await db
     .select()

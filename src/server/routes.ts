@@ -3500,6 +3500,7 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
 });
 
 // User Search (within organization only - strict tenant isolation)
+// Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone)
 apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
@@ -3507,10 +3508,8 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
       .select({
         id: users.id,
         institutionalId: users.institutionalId,
-        email: users.email,
         role: users.role,
         fullName: users.fullName,
-        phone: users.phone,
         avatarUrl: users.avatarUrl,
         publicKeyE2ee: users.publicKeyE2ee,
       })
@@ -3518,7 +3517,7 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
       .where(and(
         eq(users.organizationId, req.user!.organizationId),
         eq(users.isActive, true),
-        q ? sql`(lower(${users.fullName}) LIKE ${'%' + q + '%'} OR lower(${users.institutionalId}) LIKE ${'%' + q + '%'} OR lower(${users.email}) LIKE ${'%' + q + '%'})` : sql`1=1`
+        q ? sql`(lower(${users.fullName}) LIKE ${'%' + q + '%'} OR lower(${users.institutionalId}) LIKE ${'%' + q + '%'})` : sql`1=1`
       ))
       .limit(30);
 
@@ -3557,7 +3556,6 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
             id: users.id,
             fullName: users.fullName,
             role: users.role,
-            email: users.email,
             avatarUrl: users.avatarUrl,
             publicKeyE2ee: users.publicKeyE2ee,
           })
@@ -4086,10 +4084,10 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
     const turnServerUri = process.env.TURN_SERVER_URI;
     const turnCredential = process.env.TURN_CREDENTIAL || process.env.TURN_USERNAME;
 
-    if (turnServerUri) {
+    if (turnServerUri && (turnServerUri.startsWith('http://') || turnServerUri.startsWith('https://'))) {
       try {
         const fetchUrl = turnCredential
-          ? `${turnServerUri}?apiKey=${encodeURIComponent(turnCredential)}`
+          ? `${turnServerUri}${turnServerUri.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(turnCredential)}`
           : turnServerUri;
         const response = await fetch(fetchUrl);
         if (response.ok) {
@@ -4105,10 +4103,19 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
       }
     }
 
-    // Static fallback ICE servers with credentials
+    // Static ICE servers with credentials
     const staticIceServers = [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun.relay.metered.ca:80' },
+      ...(turnServerUri && (turnServerUri.startsWith('turn:') || turnServerUri.startsWith('turns:'))
+        ? [
+            {
+              urls: turnServerUri,
+              ...(process.env.TURN_USERNAME ? { username: process.env.TURN_USERNAME } : {}),
+              ...(process.env.TURN_CREDENTIAL ? { credential: process.env.TURN_CREDENTIAL } : {}),
+            },
+          ]
+        : []),
       ...(process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL
         ? [
             {

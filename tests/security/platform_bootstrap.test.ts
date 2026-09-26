@@ -168,12 +168,12 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   it('6. second use of the same link → strictly rejected (One-Time Token invariant)', async () => {
     const token = await generateTestToken();
 
-    // First use: success
+    // First use: success with authorized PLATFORM_ADMIN_EMAIL
     const firstSubmit = await request(app)
       .post(`/api/platform-bootstrap/submit/${token}`)
       .send({
         fullName: 'First Platform Admin',
-        email: 'admin1@schoolhait.com',
+        email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
       });
@@ -184,7 +184,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/platform-bootstrap/submit/${token}`)
       .send({
         fullName: 'Attacker Impersonator',
-        email: 'admin2@schoolhait.com',
+        email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
       });
@@ -194,13 +194,13 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   it('7. two simultaneous requests → atomic lock permits only ONE success, rejects second', async () => {
     const token = await generateTestToken();
 
-    // Launch 2 parallel requests simultaneously
+    // Launch 2 parallel requests simultaneously with the authorized email
     const [res1, res2] = await Promise.all([
       request(app)
         .post(`/api/platform-bootstrap/submit/${token}`)
         .send({
           fullName: 'Race Admin A',
-          email: 'admin_a@schoolhait.com',
+          email: 'michelguiveng@gmail.com',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
         }),
@@ -208,7 +208,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         .post(`/api/platform-bootstrap/submit/${token}`)
         .send({
           fullName: 'Race Admin B',
-          email: 'admin_b@schoolhait.com',
+          email: 'michelguiveng@gmail.com',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
         }),
@@ -221,6 +221,23 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Exactly one platform admin exists in database
     const totalAdmins = await db.select().from(platformIdentities);
     expect(totalAdmins.length).toBe(1);
+  });
+
+  it('7b. mauvais email → refus strict (Directive 10 & 47)', async () => {
+    const token = await generateTestToken();
+
+    // Try submitting with an unauthorized email address
+    const res = await request(app)
+      .post(`/api/platform-bootstrap/submit/${token}`)
+      .send({
+        fullName: 'Unauthorized Admin',
+        email: 'attacker@evilcorp.com',
+        password: 'ValidPlatformPassword2026!#',
+        confirmPassword: 'ValidPlatformPassword2026!#',
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toContain('non autorisée');
   });
 
   it('8. bootstrap already completed → rejected even with fresh token', async () => {

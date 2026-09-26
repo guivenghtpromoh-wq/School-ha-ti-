@@ -5,7 +5,15 @@ import { organizations, users, platformPermissions, platformIdentities, platform
 import { hashPassword } from '../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 
-const AUTHORIZED_EMAIL = process.env.PLATFORM_ADMIN_EMAIL || 'michelguiveng@gmail.com';
+const rawAuthorizedEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
+
+if (!rawAuthorizedEmail) {
+  console.error('❌ ERREUR FATALE : La variable d’environnement PLATFORM_ADMIN_EMAIL est obligatoire et absente.');
+  console.error('   Définissez PLATFORM_ADMIN_EMAIL dans l’environnement avant d’exécuter le bootstrap.');
+  process.exit(1);
+}
+
+const AUTHORIZED_EMAIL: string = rawAuthorizedEmail;
 
 const ALL_PLATFORM_PERMISSIONS = [
   'platform.schools.read',
@@ -100,6 +108,20 @@ export async function bootstrapPlatformAdmin() {
   console.log('======================================================\n');
 
   await initDatabase();
+
+  // 0. Directive 13 & 14: Verify if bootstrap is already sealed
+  const settingsRecord = await db
+    .select()
+    .from(platformSystemSettings)
+    .where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'))
+    .limit(1);
+
+  if (settingsRecord.length > 0 && settingsRecord[0].value === 'true') {
+    console.error('❌ ERREUR DE SÉCURITÉ : Le bootstrap de la plateforme est définitivement clos.');
+    console.error('   L’administrateur principal de SCHOOL HAÏT a déjà été initialisé.');
+    console.error('   Aucune nouvelle création de Platform Admin n’est autorisée.\n');
+    process.exit(1);
+  }
 
   // 1. Confirmation de l'adresse autorisée
   console.log(`[Étape 1/5] Identité autorisée de la plateforme : ${AUTHORIZED_EMAIL}`);
