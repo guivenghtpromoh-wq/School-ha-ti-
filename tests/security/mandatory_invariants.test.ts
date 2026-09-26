@@ -67,10 +67,9 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     // 1. Create School A and School B
     await db.insert(organizations).values([
-      { id: schoolAId, name: 'Institution Mixte A', code: 'SCH-A-' + Math.floor(Math.random() * 1000), status: 'ACTIVE' },
-      { id: schoolBId, name: 'Lycée National B', code: 'SCH-B-' + Math.floor(Math.random() * 1000), status: 'ACTIVE' },
-      { id: 'org_platform_root', name: 'SCHOOL HAÏT Platform Root', code: 'PLATFORM', status: 'ACTIVE' },
-    ]).onConflictDoNothing();
+      { id: schoolAId, name: 'Institution Mixte A', code: 'SCH-A-' + crypto.randomUUID().slice(0, 8), status: 'ACTIVE' },
+      { id: schoolBId, name: 'Lycée National B', code: 'SCH-B-' + crypto.randomUUID().slice(0, 8), status: 'ACTIVE' },
+    ]);
 
     // 2. Users in School A
     dirUserA = {
@@ -144,25 +143,28 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     if (existingPlatformAdmin.length > 0) {
       platformAdminUser = {
         id: existingPlatformAdmin[0].id,
-        organizationId: existingPlatformAdmin[0].organizationId,
+        organizationId: null,
         institutionalId: existingPlatformAdmin[0].institutionalId,
         email: existingPlatformAdmin[0].email,
-        role: existingPlatformAdmin[0].role as any,
+        role: 'PLATFORM_ADMIN',
         fullName: existingPlatformAdmin[0].fullName,
         phone: existingPlatformAdmin[0].phone || '',
         avatarUrl: existingPlatformAdmin[0].avatarUrl || '',
         isActive: existingPlatformAdmin[0].isActive,
         createdAt: new Date().toISOString(),
       };
-      // Ensure MFA secret is set
+      // Ensure MFA secret and PLATFORM_ADMIN role are set
       await db.update(users).set({
+        organizationId: null,
+        role: 'PLATFORM_ADMIN',
         mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
         mfaEnabled: true,
       }).where(eq(users.id, platformAdminUser.id));
     } else {
+      const platId = 'usr_plat_mand_' + crypto.randomUUID().slice(0, 8);
       platformAdminUser = {
-        id: 'usr_plat_mand_01',
-        organizationId: 'org_platform_root',
+        id: platId,
+        organizationId: null,
         institutionalId: 'PLAT-ADMIN-01',
         email: 'michelguiveng@gmail.com',
         role: 'PLATFORM_ADMIN',
@@ -174,7 +176,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       };
       await db.insert(users).values({
         id: platformAdminUser.id,
-        organizationId: platformAdminUser.organizationId,
+        organizationId: null,
         institutionalId: platformAdminUser.institutionalId,
         email: platformAdminUser.email,
         passwordHash: pwdHash,
@@ -184,7 +186,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
         mfaEnabled: true,
         isActive: true,
-      }).onConflictDoNothing();
+      });
     }
 
     await db

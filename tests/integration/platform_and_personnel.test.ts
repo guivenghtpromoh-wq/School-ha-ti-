@@ -21,23 +21,11 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     await initDatabase();
     app = await createExpressApp();
 
-    // 1. Seed root platform organization
-    await db
-      .insert(organizations)
-      .values({
-        id: 'org_platform_root',
-        name: 'SCHOOL HAÏT Platform Root',
-        code: 'PLATFORM',
-        status: 'ACTIVE',
-        currency: 'HTG',
-      })
-      .onConflictDoNothing();
-
-    // 2. Provision test Platform Admin
+    // 1. Provision test Platform Admin (Global Platform Identity with organizationId: null)
     const pwdHash = await hashPassword('AdminPass2026!Strong');
     platformAdminUser = {
       id: 'usr_plat_test_01',
-      organizationId: 'org_platform_root',
+      organizationId: null,
       institutionalId: 'PLATFORM-ADMIN-01',
       email: 'michelguiveng@gmail.com',
       passwordHash: pwdHash,
@@ -53,7 +41,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .insert(users)
       .values({
         id: platformAdminUser.id,
-        organizationId: platformAdminUser.organizationId,
+        organizationId: null,
         institutionalId: platformAdminUser.institutionalId,
         email: platformAdminUser.email,
         passwordHash: platformAdminUser.passwordHash,

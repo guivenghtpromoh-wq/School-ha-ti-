@@ -273,7 +273,55 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
+    // 1. Verify token exists, is not expired, not used, not revoked
+    const existingTokens = await db
+      .select()
+      .from(platformBootstrapTokens)
+      .where(eq(platformBootstrapTokens.tokenHash, tokenHash))
+      .limit(1);
+
+    if (existingTokens.length === 0) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    const tokenRecord = existingTokens[0];
+    if (tokenRecord.usedAt || tokenRecord.revokedAt || new Date(tokenRecord.expiresAt) <= new Date()) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    // 2. Check if platform bootstrap is already marked completed
+    const completedSettings = await db
+      .select()
+      .from(platformSystemSettings)
+      .where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'))
+      .limit(1);
+
+    if (completedSettings.length > 0 && completedSettings[0].value === 'true') {
+      return res.status(400).json({ error: 'Le bootstrap de la plateforme a déjà été effectué.' });
+    }
+
+    // 3. Check if platform identities already exist
+    const existingAdminsCount = await db.select({ count: count() }).from(platformIdentities);
+    if (Number(existingAdminsCount[0]?.count || 0) > 0) {
+      return res.status(400).json({ error: 'Un compte Platform Admin existe déjà.' });
+    }
+
     const cleanEmail = email.toLowerCase().trim();
+
+    // Directive 9 & 10: Strict server validation of PLATFORM_ADMIN_EMAIL
+    const configuredAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
+    if (!configuredAdminEmail) {
+      return res.status(500).json({
+        error: 'Configuration serveur incomplète : PLATFORM_ADMIN_EMAIL est manquant sur le serveur.',
+      });
+    }
+
+    if (cleanEmail !== configuredAdminEmail) {
+      return res.status(403).json({
+        error: `Adresse email non autorisée pour le Platform Admin initial. Seule l’adresse configurée (${configuredAdminEmail}) est habilitée lors du bootstrap.`,
+      });
+    }
+
     const userId = 'usr_plat_' + crypto.randomUUID();
     const platformId = 'pid_' + crypto.randomUUID();
     const pwdHash = await hashPassword(password);

@@ -10,14 +10,13 @@ import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
   let app: any;
-  const platformOrgId = 'org_platform_root';
   const platformAdminEmail = 'michelguiveng@gmail.com';
   const platformPassword = 'PlatformSecretPassword2026!';
   const mfaSecretHex = '***REMOVED FROM GIT HISTORY***';
   let platformUserId: string;
 
   const testSchoolId = 'org_sec_test_' + crypto.randomUUID().slice(0, 8);
-  const testSchoolCode = 'SEC-' + Math.floor(1000 + Math.random() * 9000);
+  const testSchoolCode = 'SEC-' + crypto.randomInt(1000, 9999);
   const directionPassword = 'DirPassword2026!';
   let directionUserId: string;
   let directionSessionToken: string;
@@ -26,19 +25,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     await initDatabase();
     app = await createExpressApp();
 
-    // 1. Seed root platform organization
-    await db
-      .insert(organizations)
-      .values({
-        id: platformOrgId,
-        name: 'SCHOOL HAÏT Platform Root',
-        code: 'PLATFORM',
-        status: 'ACTIVE',
-        currency: 'HTG',
-      })
-      .onConflictDoNothing();
-
-    // 2. Seed test school
+    // 1. Seed test school
     await db
       .insert(organizations)
       .values({
@@ -50,13 +37,14 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       })
       .onConflictDoNothing();
 
-    // 3. Seed Platform Admin
+    // 2. Seed Platform Admin (organizationId: null)
     const platPwdHash = await hashPassword(platformPassword);
     const existingPlat = await db.select().from(users).where(eq(users.email, platformAdminEmail)).limit(1);
 
     if (existingPlat.length > 0) {
       platformUserId = existingPlat[0].id;
       await db.update(users).set({
+        organizationId: null,
         passwordHash: platPwdHash,
         mfaSecret: mfaSecretHex,
         mfaEnabled: true,
@@ -66,7 +54,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       platformUserId = 'usr_plat_mfa_test_' + crypto.randomUUID().slice(0, 8);
       await db.insert(users).values({
         id: platformUserId,
-        organizationId: platformOrgId,
+        organizationId: null,
         institutionalId: 'PLATFORM-ADMIN-MFA',
         email: platformAdminEmail,
         passwordHash: platPwdHash,
@@ -213,7 +201,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     beforeAll(async () => {
       platformSessionToken = await createSession({
         id: platformUserId,
-        organizationId: platformOrgId,
+        organizationId: null,
         institutionalId: 'PLATFORM-ADMIN-MFA',
         email: platformAdminEmail,
         role: 'PLATFORM_ADMIN',

@@ -12,7 +12,7 @@ const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 
 if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
-  console.warn('[AI Studio] S3 credentials not fully configured — falling back to local file storage.');
+  console.error('[STORAGE_ERROR] En production, les variables S3 (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY) sont obligatoires.');
 }
 
 let s3Client: S3Client | null = null;
@@ -29,12 +29,12 @@ if (endpoint && accessKeyId && secretAccessKey) {
       forcePathStyle: true,
     });
   } catch (err) {
-    console.warn('Failed to initialize S3Client:', err);
+    console.error('Failed to initialize S3Client:', err);
   }
 }
 
 const LOCAL_STORAGE_DIR = path.resolve(process.cwd(), 'data/uploads');
-if (!fs.existsSync(LOCAL_STORAGE_DIR)) {
+if (!isProduction && !fs.existsSync(LOCAL_STORAGE_DIR)) {
   fs.mkdirSync(LOCAL_STORAGE_DIR, { recursive: true });
 }
 
@@ -53,7 +53,8 @@ export interface UploadResult {
 }
 
 /**
- * Upload a document or asset to S3 (Supabase Storage) with resilient local fallback.
+ * Upload a document or asset to S3 (Supabase Storage) with resilient local fallback for dev/test.
+ * In production, S3 is mandatory: any missing configuration or S3 error fails explicitly.
  */
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
   const fileExt = path.extname(options.fileName) || '';
@@ -81,11 +82,20 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         storageType: 'S3',
       };
     } catch (s3Err: any) {
+      if (isProduction) {
+        console.error('S3 upload error in production:', s3Err);
+        throw new Error(`Échec du stockage S3 en production : ${s3Err?.message || 'Erreur d’envoi'}. Le stockage local est interdit en production.`);
+      }
       console.warn('S3 upload unavailable, falling back to secure local storage:', s3Err?.message || s3Err);
     }
   }
 
-  // Resilient Local Storage Fallback
+  // In production, local storage fallback is strictly forbidden
+  if (isProduction) {
+    throw new Error('Stockage S3 non configuré en production (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY requis). Le stockage local est interdit en production.');
+  }
+
+  // Resilient Local Storage Fallback for dev and test
   const localFileName = `${options.organizationId}_${sanitizedBaseName}-${uniqueSuffix}${fileExt}`;
   const localFilePath = path.join(LOCAL_STORAGE_DIR, localFileName);
   await fs.promises.writeFile(localFilePath, options.buffer);
@@ -96,6 +106,51 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
     storageKey: localFileName,
     storageType: 'LOCAL',
   };
+}
+
+/**
+ * Delete a file from S3 or local storage
+ */
+export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
+  if (s3Client && bucket) {
+    let key = storageKeyOrUrl;
+    if (storageKeyOrUrl.startsWith('http')) {
+      try {
+        const parsed = new URL(storageKeyOrUrl);
+        const pathParts = parsed.pathname.split('/').filter(Boolean);
+        if (pathParts[0] === bucket) {
+          key = pathParts.slice(1).join('/');
+        } else {
+          key = pathParts.join('/');
+        }
+      } catch {}
+    }
+
+    try {
+      await s3Client.send(
+        new DeleteObjectCommand({
+          Bucket: bucket,
+          Key: key,
+        })
+      );
+      return;
+    } catch (err: any) {
+      if (isProduction) {
+        throw new Error(`Échec de la suppression S3 : ${err?.message || 'Erreur S3'}`);
+      }
+      console.warn('Failed to delete from S3, trying local:', err);
+    }
+  }
+
+  if (isProduction) {
+    throw new Error('Stockage S3 obligatoire pour la suppression de fichier en production.');
+  }
+
+  const fileName = path.basename(storageKeyOrUrl);
+  const localPath = getLocalFilePath(fileName);
+  if (localPath && fs.existsSync(localPath)) {
+    await fs.promises.unlink(localPath);
+  }
 }
 
 /**
@@ -132,7 +187,11 @@ export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type:
     }
   }
 
-  // Check local file
+  if (isProduction) {
+    throw new Error('Fichier introuvable sur le stockage S3.');
+  }
+
+  // Check local file (dev/test only)
   const fileName = path.basename(fileUrlOrKey);
   const localPath = getLocalFilePath(fileName);
   if (localPath) {
@@ -297,6 +356,10 @@ export async function getPresignedUploadUrl(options: {
     const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
     const fileUrl = `${endpoint?.replace(/\/$/, '')}/${bucket}/${storageKey}`;
     return { uploadUrl, storageKey, fileUrl, method: 'PUT', storageType: 'S3' };
+  }
+
+  if (isProduction) {
+    throw new Error('Stockage S3 non configuré en production (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY requis).');
   }
 
   // Local streaming fallback for dev/test

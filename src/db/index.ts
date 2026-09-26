@@ -12,8 +12,10 @@ import path from 'path';
 const isProduction = process.env.NODE_ENV === 'production';
 const databaseUrl = process.env.DATABASE_URL;
 
-if (isProduction && !databaseUrl) {
-  console.warn('[AI Studio] DATABASE_URL not configured — falling back to embedded PGlite storage.');
+if (isProduction && (!databaseUrl || databaseUrl.trim() === '')) {
+  console.error('FATAL: En production, DATABASE_URL est obligatoire et doit être configuré avec une URL PostgreSQL valide.');
+  console.error('Refus catégorique de démarrer ou de basculer silencieusement vers une base PGlite locale.');
+  throw new Error('FATAL: DATABASE_URL est obligatoire en production. Démarrage refusé.');
 }
 
 let clientInstance: any;
@@ -33,6 +35,10 @@ if (databaseUrl) {
   };
   dbInstance = drizzlePg(pool, { schema });
 } else {
+  if (isProduction) {
+    console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
+    throw new Error('FATAL: Base de données de production invalide ou absente.');
+  }
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   let pglite: PGlite;
   if (isTest) {
