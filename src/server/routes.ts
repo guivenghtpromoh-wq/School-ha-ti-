@@ -791,10 +791,12 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 // Reset Password - Validates token hash, updates password, revokes sessions
 apiRouter.post('/auth/reset-password', async (req, res: Response) => {
   try {
+    const body = req.body || {};
+    const candidatePassword = body.newPassword || body.password;
     const { token, newPassword } = z.object({
       token: z.string().min(10),
       newPassword: z.string().min(8, 'Le mot de passe doit comporter au moins 8 caractères.'),
-    }).parse(req.body);
+    }).parse({ token: body.token, newPassword: candidatePassword });
 
     const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
 
@@ -804,18 +806,18 @@ apiRouter.post('/auth/reset-password', async (req, res: Response) => {
       );
       const rows = resetRows.rows || resetRows;
       if (!rows || rows.length === 0) {
-        throw { status: 400, message: 'Jeton de réinitialisation invalide ou introuvable.' };
+        throw { status: 400, message: 'Ce jeton de réinitialisation est expiré ou invalide.' };
       }
 
       const resetRecord = rows[0];
       if (resetRecord.is_used) {
-        throw { status: 400, message: 'Ce jeton de réinitialisation a déjà été utilisé.' };
+        throw { status: 400, message: 'Ce jeton de réinitialisation a déjà été utilisé (expiré ou invalide).' };
       }
       if (new Date(resetRecord.expires_at).getTime() < Date.now()) {
-        throw { status: 400, message: 'Ce jeton de réinitialisation a expiré.' };
+        throw { status: 400, message: 'Ce jeton de réinitialisation a expiré ou est invalide.' };
       }
       if (Number(resetRecord.attempts || 0) >= 5) {
-        throw { status: 400, message: 'Trop de tentatives avec ce jeton. Veuillez en demander un nouveau.' };
+        throw { status: 400, message: 'Trop de tentatives avec ce jeton (expiré ou invalide).' };
       }
 
       const pwdHash = await hashPassword(newPassword);

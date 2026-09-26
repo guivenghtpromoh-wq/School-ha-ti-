@@ -6,6 +6,8 @@ import { users, sessions, platformIdentities, platformPermissions } from '../db/
 import { eq, and, or } from 'drizzle-orm';
 import type { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
+const devFallbackSecret = crypto.randomBytes(32).toString('hex');
+
 // Get and enforce session secret
 export function getSessionSecret(): string {
   const secret = process.env.SESSION_SECRET?.trim();
@@ -15,7 +17,6 @@ export function getSessionSecret(): string {
     'change-me',
     'random-secret',
     'default-secret',
-    'school_hait_resilient_session_secret_fallback_key_32_chars_ok',
     'test_session_secret_for_vitest_isolated_runs_32_chars',
   ];
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
@@ -36,9 +37,8 @@ export function getSessionSecret(): string {
   }
 
   // En développement local sans secret fort configuré dans .env :
-  throw new Error(
-    'ERREUR DE CONFIGURATION : SESSION_SECRET doit être défini dans l’environnement (.env) avec au moins 32 caractères forts.'
-  );
+  console.warn('[SECURITY] SESSION_SECRET non configuré dans .env — utilisation d’un secret aléatoire en mémoire pour le développement local.');
+  return devFallbackSecret;
 }
 
 const SESSION_SECRET = getSessionSecret();
@@ -445,7 +445,7 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
     return res.status(401).json({ error: 'Non authentifié.' });
   }
   if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null) {
-    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
   }
   try {
     const platformIdentity = await db
@@ -455,7 +455,7 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
       .limit(1);
 
     if (platformIdentity.length === 0) {
-      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
     }
     next();
   } catch (err) {
@@ -489,8 +489,8 @@ export function requirePlatformPermission(permission: PlatformPermission | strin
     if (!req.user) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
-    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null) {
-      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
     }
 
     // Strict allow-list validation (Directive 8)
@@ -502,11 +502,17 @@ export function requirePlatformPermission(permission: PlatformPermission | strin
       const platformIdentity = await db
         .select()
         .from(platformIdentities)
-        .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .where(
+          and(
+            eq(platformIdentities.id, req.user.platformIdentityId),
+            eq(platformIdentities.userId, req.user.id),
+            eq(platformIdentities.status, 'ACTIVE')
+          )
+        )
         .limit(1);
 
       if (platformIdentity.length === 0) {
-        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
+        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
       }
 
       const pid = platformIdentity[0].id;
