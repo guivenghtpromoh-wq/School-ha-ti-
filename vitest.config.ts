@@ -6,6 +6,7 @@ export default defineConfig({
     environment: 'node',
     pool: 'forks',
     fileParallelism: false,
+    maxWorkers: 1,
     testTimeout: 30000,
     hookTimeout: 30000,
     env: {

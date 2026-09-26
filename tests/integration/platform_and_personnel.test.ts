@@ -23,34 +23,52 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     // 1. Provision test Platform Admin (Global Platform Identity with organizationId: null)
     const pwdHash = await hashPassword('AdminPass2026!Strong');
-    platformAdminUser = {
-      id: 'usr_plat_test_01',
-      organizationId: null,
-      institutionalId: 'PLATFORM-ADMIN-01',
-      email: 'michelguiveng@gmail.com',
-      passwordHash: pwdHash,
-      role: 'PLATFORM_ADMIN' as const,
-      fullName: 'Super Administrateur Plateforme',
-      phone: '+50930000000',
-      avatarUrl: '',
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    await db
-      .insert(users)
-      .values({
-        id: platformAdminUser.id,
+    const existingPlat = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    
+    if (existingPlat.length > 0) {
+      platformAdminUser = {
+        ...existingPlat[0],
         organizationId: null,
-        institutionalId: platformAdminUser.institutionalId,
-        email: platformAdminUser.email,
-        passwordHash: platformAdminUser.passwordHash,
-        role: platformAdminUser.role,
-        fullName: platformAdminUser.fullName,
-        phone: platformAdminUser.phone,
+        passwordHash: pwdHash,
+        role: 'PLATFORM_ADMIN' as const,
         isActive: true,
-      })
-      .onConflictDoNothing();
+      };
+      await db.update(users).set({
+        organizationId: null,
+        role: 'PLATFORM_ADMIN',
+        passwordHash: pwdHash,
+        isActive: true,
+      }).where(eq(users.id, platformAdminUser.id));
+    } else {
+      platformAdminUser = {
+        id: 'usr_plat_test_01',
+        organizationId: null,
+        institutionalId: 'PLATFORM-ADMIN-01',
+        email: 'michelguiveng@gmail.com',
+        passwordHash: pwdHash,
+        role: 'PLATFORM_ADMIN' as const,
+        fullName: 'Super Administrateur Plateforme',
+        phone: '+50930000000',
+        avatarUrl: '',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      await db
+        .insert(users)
+        .values({
+          id: platformAdminUser.id,
+          organizationId: null,
+          institutionalId: platformAdminUser.institutionalId,
+          email: platformAdminUser.email,
+          passwordHash: platformAdminUser.passwordHash,
+          role: platformAdminUser.role,
+          fullName: platformAdminUser.fullName,
+          phone: platformAdminUser.phone,
+          isActive: true,
+        })
+        .onConflictDoNothing();
+    }
 
     await db
       .insert(platformIdentities)
