@@ -111,9 +111,69 @@ export const DashboardLayout: React.FC = () => {
     }
   };
 
+  const getTabFromPath = (path: string): string => {
+    const p = path.toLowerCase();
+    if (p.includes('/students')) return 'STUDENTS';
+    if (p.includes('/guardians')) return 'GUARDIANS';
+    if (p.includes('/teachers')) return 'TEACHERS';
+    if (p.includes('/personnel')) return 'PERSONNEL';
+    if (p.includes('/classes') || p.includes('/subjects')) return 'CLASSES_SUBJECTS';
+    if (p.includes('/timetable')) return 'TIMETABLE';
+    if (p.includes('/attendance')) return 'ATTENDANCE';
+    if (p.includes('/grades')) return 'GRADES';
+    if (p.includes('/bulletins') || p.includes('/report-cards')) return 'BULLETINS';
+    if (p.includes('/courses')) return 'COURSES';
+    if (p.includes('/finance')) return 'FINANCE';
+    if (p.includes('/messages')) return 'MESSAGES';
+    if (p.includes('/social')) return 'SOCIAL';
+    if (p.includes('/audit')) return 'AUDIT';
+    return 'OVERVIEW';
+  };
+
+  const getPathForTab = (tabId: string): string => {
+    const prefix = role === 'DIRECTION' ? '/direction' : '';
+    switch (tabId) {
+      case 'STUDENTS': return `${prefix}/students`;
+      case 'GUARDIANS': return `${prefix}/guardians`;
+      case 'TEACHERS': return `${prefix}/teachers`;
+      case 'PERSONNEL': return `${prefix}/personnel`;
+      case 'CLASSES_SUBJECTS': return `${prefix}/classes`;
+      case 'TIMETABLE': return `${prefix}/timetable`;
+      case 'ATTENDANCE': return `${prefix}/attendance`;
+      case 'GRADES': return `${prefix}/grades`;
+      case 'BULLETINS': return `${prefix}/bulletins`;
+      case 'COURSES': return `${prefix}/courses`;
+      case 'FINANCE': return `${prefix}/finance`;
+      case 'MESSAGES': return `/messages`;
+      case 'SOCIAL': return `/social`;
+      case 'AUDIT': return `${prefix}/audit`;
+      default: return `${prefix}/dashboard`;
+    }
+  };
+
   const navItems = getNavItems();
-  const [activeTab, setActiveTab] = useState<string>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    typeof window !== 'undefined' ? getTabFromPath(window.location.pathname) : 'OVERVIEW'
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+
+  const navigateTab = (tabId: string) => {
+    setActiveTab(tabId);
+    setMobileMenuOpen(false);
+    const newPath = getPathForTab(tabId);
+    if (typeof window !== 'undefined' && window.location.pathname !== newPath) {
+      window.history.pushState(null, '', newPath);
+    }
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const tab = getTabFromPath(window.location.pathname);
+      setActiveTab(tab);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     if (role === 'DIRECTION') {
@@ -214,10 +274,7 @@ export const DashboardLayout: React.FC = () => {
               return (
                 <button
                   key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileMenuOpen(false);
-                  }}
+                  onClick={() => navigateTab(item.id)}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                     isActive
                       ? 'bg-[#0B3D2E] text-white shadow-xs'

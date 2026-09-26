@@ -186,7 +186,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
 
   // Exempt unauthenticated onboarding / auth entry points
   if (
-    req.path.includes('/admin/institutional-init') ||
+    req.path.includes('/platform-bootstrap') ||
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
     req.path.includes('/auth/mfa-verify') ||

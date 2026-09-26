@@ -65,44 +65,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (credentials: { schoolCode?: string; identifier: string; password: string; role?: string; category?: string }) => {
-    setIsLoading(true);
-    try {
-      const data = await apiRequest<{ user?: User; organization?: Organization; mfaRequired?: boolean; mfaChallengeToken?: string; message?: string }>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(credentials),
-      });
+    const data = await apiRequest<{ user?: User; organization?: Organization; mfaRequired?: boolean; mfaChallengeToken?: string; message?: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    });
 
-      if (data.mfaRequired && data.mfaChallengeToken) {
-        return {
-          mfaRequired: true,
-          mfaChallengeToken: data.mfaChallengeToken,
-          message: data.message,
-        };
-      }
+    if (data.mfaRequired && data.mfaChallengeToken) {
+      return {
+        mfaRequired: true,
+        mfaChallengeToken: data.mfaChallengeToken,
+        message: data.message,
+      };
+    }
 
-      if (data.user && data.organization) {
-        setUser(data.user);
-        setOrganization(data.organization);
-        await ensureE2EEKeys(data.user);
-      }
-    } finally {
-      setIsLoading(false);
+    if (data.user && data.organization) {
+      setUser(data.user);
+      setOrganization(data.organization);
+      await ensureE2EEKeys(data.user);
     }
   };
 
   const verifyMfa = async (payload: { mfaChallengeToken: string; mfaCode: string }) => {
-    setIsLoading(true);
-    try {
-      const data = await apiRequest<{ user: User; organization: Organization }>('/auth/mfa-verify', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      setUser(data.user);
-      setOrganization(data.organization);
-      await ensureE2EEKeys(data.user);
-    } finally {
-      setIsLoading(false);
-    }
+    const data = await apiRequest<{ user: User; organization: Organization }>('/auth/mfa-verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    setUser(data.user);
+    setOrganization(data.organization);
+    await ensureE2EEKeys(data.user);
   };
 
   const reauthenticate = async (password: string): Promise<string> => {
@@ -114,18 +104,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const activate = async (data: { code: string; password: string; email?: string; phone?: string }) => {
-    setIsLoading(true);
-    try {
-      const res = await apiRequest<{ user: User; organization: Organization }>('/auth/activate', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-      setUser(res.user);
-      setOrganization(res.organization);
-      await ensureE2EEKeys(res.user);
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await apiRequest<{ user: User; organization: Organization }>('/auth/activate', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    setUser(res.user);
+    setOrganization(res.organization);
+    await ensureE2EEKeys(res.user);
   };
 
   const logout = async () => {

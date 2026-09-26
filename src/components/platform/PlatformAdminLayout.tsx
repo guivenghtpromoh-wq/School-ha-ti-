@@ -38,9 +38,61 @@ interface PlatformStats {
   recentAuditLogs: any[];
 }
 
+const getTabFromPath = (path: string): string => {
+  const p = path.toLowerCase();
+  if (p.startsWith('/platform-admin/schools/new')) return 'SCHOOLS';
+  if (p.startsWith('/platform-admin/schools')) return 'SCHOOLS';
+  if (p.startsWith('/platform-admin/school-requests')) return 'REQUESTS';
+  if (p.startsWith('/platform-admin/users')) return 'USERS';
+  if (p.startsWith('/platform-admin/personnel')) return 'PERSONNEL';
+  if (p.startsWith('/platform-admin/support')) return 'SUPPORT';
+  if (p.startsWith('/platform-admin/reports')) return 'REPORTS';
+  if (p.startsWith('/platform-admin/audit')) return 'AUDIT';
+  if (p.startsWith('/platform-admin/security')) return 'SECURITY';
+  if (p.startsWith('/platform-admin/settings')) return 'SETTINGS';
+  return 'DASHBOARD';
+};
+
+const getPathFromTab = (tab: string): string => {
+  switch (tab) {
+    case 'SCHOOLS': return '/platform-admin/schools';
+    case 'REQUESTS': return '/platform-admin/school-requests';
+    case 'USERS': return '/platform-admin/users';
+    case 'PERSONNEL': return '/platform-admin/personnel';
+    case 'SUPPORT': return '/platform-admin/support';
+    case 'REPORTS': return '/platform-admin/reports';
+    case 'AUDIT': return '/platform-admin/audit';
+    case 'SECURITY': return '/platform-admin/security';
+    case 'SETTINGS': return '/platform-admin/settings';
+    default: return '/platform-admin/dashboard';
+  }
+};
+
 export const PlatformAdminLayout: React.FC = () => {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<string>('DASHBOARD');
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    typeof window !== 'undefined' ? getTabFromPath(window.location.pathname) : 'DASHBOARD'
+  );
+
+  const navigateTab = (tab: string) => {
+    setActiveTab(tab);
+    const newPath = getPathFromTab(tab);
+    if (typeof window !== 'undefined' && window.location.pathname !== newPath) {
+      window.history.pushState(null, '', newPath);
+    }
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const tab = getTabFromPath(window.location.pathname);
+      setActiveTab(tab);
+      if (window.location.pathname.startsWith('/platform-admin/schools/new')) {
+        setShowCreateSchoolModal(true);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Stats
   const [stats, setStats] = useState<PlatformStats | null>(null);
@@ -306,7 +358,7 @@ export const PlatformAdminLayout: React.FC = () => {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => navigateTab(tab.id)}
                   className={`px-3 py-2 rounded-md text-xs font-medium flex items-center gap-2 whitespace-nowrap transition cursor-pointer ${
                     isActive
                       ? 'bg-[#0B3D2E] text-white font-semibold'

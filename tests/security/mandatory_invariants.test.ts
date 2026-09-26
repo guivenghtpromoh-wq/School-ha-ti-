@@ -24,6 +24,7 @@ import {
   activationCodes,
   sessions,
   passwordResets,
+  platformIdentities,
   platformPermissions,
   schoolRequests,
 } from '../../src/db/schema.ts';
@@ -184,6 +185,45 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         mfaEnabled: true,
         isActive: true,
       }).onConflictDoNothing();
+    }
+
+    await db
+      .insert(platformIdentities)
+      .values({
+        id: 'pid_mand_' + platformAdminUser.id,
+        userId: platformAdminUser.id,
+        status: 'ACTIVE',
+        mfaEnabled: true,
+      })
+      .onConflictDoNothing();
+
+    const ALL_PERMISSIONS = [
+      'platform.schools.read',
+      'platform.schools.create',
+      'platform.schools.update',
+      'platform.schools.suspend',
+      'platform.schools.archive',
+      'platform.requests.read',
+      'platform.requests.review',
+      'platform.requests.approve',
+      'platform.requests.reject',
+      'platform.users.read',
+      'platform.personnel.read',
+      'platform.personnel.manage',
+      'platform.support.manage',
+      'platform.reports.read',
+      'platform.audit.read',
+      'platform.security.manage',
+    ];
+    for (const perm of ALL_PERMISSIONS) {
+      await db
+        .insert(platformPermissions)
+        .values({
+          id: 'perm_mand_' + perm + '_' + platformAdminUser.id,
+          userId: platformAdminUser.id,
+          permission: perm,
+        })
+        .onConflictDoNothing();
     }
 
     // Insert tenant users in DB
@@ -570,7 +610,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const adminRows = await db
       .select()
       .from(users)
-      .where(eq(users.email, 'michelguiveng@gmail.com'));
+      .where(and(eq(users.email, 'michelguiveng@gmail.com'), eq(users.role, 'PLATFORM_ADMIN')));
 
     expect(adminRows.length).toBeGreaterThanOrEqual(1);
     const admin = adminRows[0];

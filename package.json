@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "tsx server.ts",
+    "platform-admin:bootstrap-link": "tsx scripts/generate_bootstrap_link.ts",
     "platform-admin:bootstrap": "tsx scripts/bootstrap_platform_admin.ts",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",

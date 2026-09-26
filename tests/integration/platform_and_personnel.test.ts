@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformPermissions, schoolRequests, personnel, activationCodes } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, activationCodes } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -63,6 +63,46 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         isActive: true,
       })
       .onConflictDoNothing();
+
+    await db
+      .insert(platformIdentities)
+      .values({
+        id: 'pid_test_01',
+        userId: platformAdminUser.id,
+        status: 'ACTIVE',
+        mfaEnabled: true,
+      })
+      .onConflictDoNothing();
+
+    const ALL_PERMISSIONS = [
+      'platform.schools.read',
+      'platform.schools.create',
+      'platform.schools.update',
+      'platform.schools.suspend',
+      'platform.schools.archive',
+      'platform.requests.read',
+      'platform.requests.review',
+      'platform.requests.approve',
+      'platform.requests.reject',
+      'platform.users.read',
+      'platform.personnel.read',
+      'platform.personnel.manage',
+      'platform.support.manage',
+      'platform.reports.read',
+      'platform.audit.read',
+      'platform.security.manage',
+    ];
+
+    for (const perm of ALL_PERMISSIONS) {
+      await db
+        .insert(platformPermissions)
+        .values({
+          id: 'perm_test_' + perm,
+          userId: platformAdminUser.id,
+          permission: perm,
+        })
+        .onConflictDoNothing();
+    }
 
     platformAdminSessionToken = await createSession(platformAdminUser);
 

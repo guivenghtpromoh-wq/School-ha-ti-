@@ -11,6 +11,9 @@ import {
   activationCodes,
   schoolRequests,
   platformPermissions,
+  platformIdentities,
+  platformBootstrapTokens,
+  platformSystemSettings,
   personnel,
   personnelFunctions,
   personnelDepartments,
@@ -34,55 +37,320 @@ import { z } from 'zod';
 
 export const platformRouter = Router();
 
-// Root Platform Admin authorized identity
-const AUTHORIZED_PLATFORM_EMAIL = 'michelguiveng@gmail.com';
-
 /**
- * Middleware: Require PLATFORM_ADMIN role & strict root platform tenant isolation
+ * Middleware: Require active Platform Identity from platform_identities table
+ * Server is the final authority: does not trust client claim or single email string.
  */
-export function requirePlatformAdmin(req: AuthenticatedRequest, res: Response, next: any) {
+export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Response, next: any) {
   if (!req.user) {
     return res.status(401).json({ error: 'Non authentifié.' });
   }
-  if (req.user.role !== 'PLATFORM_ADMIN' || req.user.organizationId !== 'org_platform_root') {
-    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+
+  try {
+    const platformIdentity = await db
+      .select()
+      .from(platformIdentities)
+      .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+      .limit(1);
+
+    if (platformIdentity.length === 0) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+    }
+
+    next();
+  } catch (err) {
+    console.error('requirePlatformAdmin error', err);
+    return res.status(500).json({ error: 'Erreur lors de la vérification d’identité plateforme.' });
   }
-  next();
 }
 
 /**
- * Middleware: Require specific Platform Permission
+ * Middleware: Require specific Platform Permission from database platformPermissions
+ * Directive 8: Never authorize solely by email. Authorization comes from Platform Identity and database permissions.
  */
 export function requirePlatformPerm(permission: string) {
   return async (req: AuthenticatedRequest, res: Response, next: any) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
-    if (req.user.role !== 'PLATFORM_ADMIN') {
-      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+
+    try {
+      const platformIdentity = await db
+        .select()
+        .from(platformIdentities)
+        .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .limit(1);
+
+      if (platformIdentity.length === 0) {
+        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+      }
+
+      // Verify stored permission in platformPermissions
+      const permRecord = await db
+        .select()
+        .from(platformPermissions)
+        .where(and(eq(platformPermissions.userId, req.user.id), eq(platformPermissions.permission, permission)))
+        .limit(1);
+
+      if (permRecord.length === 0) {
+        return res.status(403).json({
+          error: `Permission insuffisante : l’action requiert le privilège '${permission}'.`,
+        });
+      }
+
+      next();
+    } catch (err) {
+      console.error('requirePlatformPerm error', err);
+      return res.status(500).json({ error: 'Erreur lors de la vérification des permissions plateforme.' });
     }
-
-    // Root authorized email has full access to all platform permissions
-    if (req.user.email.toLowerCase() === AUTHORIZED_PLATFORM_EMAIL) {
-      return next();
-    }
-
-    // Verify stored permission in platformPermissions
-    const permRecord = await db
-      .select()
-      .from(platformPermissions)
-      .where(and(eq(platformPermissions.userId, req.user.id), eq(platformPermissions.permission, permission)))
-      .limit(1);
-
-    if (permRecord.length === 0) {
-      return res.status(403).json({
-        error: `Permission insuffisante : l’action requiert le privilège '${permission}'.`,
-      });
-    }
-
-    next();
   };
 }
+
+// ============================================================
+// BOOTSTRAP INITIAL DU PLATFORM ADMIN (Directives 9-20)
+// ============================================================
+const bootstrapLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: true,
+  validate: { xForwardedForHeader: false, forwardedHeader: false },
+  message: { error: 'Trop de tentatives. Veuillez patienter avant de réessayer.' },
+});
+
+// Verify bootstrap token before displaying form
+platformRouter.get('/platform-bootstrap/verify/:token', bootstrapLimiter, async (req, res: Response) => {
+  try {
+    const rawToken = req.params.token;
+    if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    // Check if bootstrap completed in platformSystemSettings
+    const completedSetting = await db
+      .select()
+      .from(platformSystemSettings)
+      .where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'))
+      .limit(1);
+
+    if (completedSetting.length > 0 && completedSetting[0].value === 'true') {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    // Check if any platform identity already exists
+    const existingAdmins = await db.select({ count: count() }).from(platformIdentities);
+    if (Number(existingAdmins[0]?.count || 0) > 0) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const tokenRecordList = await db
+      .select()
+      .from(platformBootstrapTokens)
+      .where(eq(platformBootstrapTokens.tokenHash, tokenHash))
+      .limit(1);
+
+    const tokenRecord = tokenRecordList[0];
+    if (!tokenRecord) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    if (tokenRecord.usedAt || tokenRecord.revokedAt || new Date(tokenRecord.expiresAt).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    return res.json({
+      valid: true,
+      expiresAt: tokenRecord.expiresAt,
+    });
+  } catch {
+    return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+  }
+});
+
+const bootstrapSubmitSchema = z.object({
+  fullName: z.string().min(3, 'Le nom complet est requis (minimum 3 caractères).'),
+  email: z.string().email('Adresse email invalide.'),
+  phone: z.string().optional().default(''),
+  password: z
+    .string()
+    .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
+    .regex(/[A-Z]/, 'Le mot de passe doit contenir au moins une lettre majuscule.')
+    .regex(/[a-z]/, 'Le mot de passe doit contenir au moins une lettre minuscule.')
+    .regex(/[0-9]/, 'Le mot de passe doit contenir au moins un chiffre.')
+    .regex(/[^A-Za-z0-9]/, 'Le mot de passe doit contenir au moins un caractère spécial.'),
+  confirmPassword: z.string(),
+  mfaSecret: z.string().optional().default(''),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: 'Les mots de passe ne correspondent pas.',
+  path: ['confirmPassword'],
+});
+
+// Atomic transactional creation of Platform Admin (Directives 18 & 19)
+platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async (req, res: Response) => {
+  try {
+    const rawToken = req.params.token;
+    if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    const { fullName, email, phone, password, mfaSecret } = bootstrapSubmitSchema.parse(req.body);
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    const cleanEmail = email.toLowerCase().trim();
+    const userId = 'usr_plat_' + crypto.randomUUID();
+    const platformId = 'pid_' + crypto.randomUUID();
+    const pwdHash = await hashPassword(password);
+
+    const ALL_PERMISSIONS = [
+      'platform.schools.read',
+      'platform.schools.create',
+      'platform.schools.update',
+      'platform.schools.suspend',
+      'platform.schools.archive',
+      'platform.requests.read',
+      'platform.requests.review',
+      'platform.requests.approve',
+      'platform.requests.reject',
+      'platform.users.read',
+      'platform.personnel.read',
+      'platform.personnel.manage',
+      'platform.support.manage',
+      'platform.reports.read',
+      'platform.audit.read',
+      'platform.security.manage',
+    ];
+
+    // Transaction with atomic lock to prevent race conditions (Directives 18 & 19)
+    await db.transaction(async (tx: any) => {
+      // 1. Atomically consume the token (only 1 concurrent worker can succeed)
+      const updateRes = await tx.execute(
+        sql`UPDATE platform_bootstrap_tokens SET used_at = NOW(), attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW() RETURNING id`
+      );
+      const updatedRows = updateRes.rows || updateRes;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('TOKEN_EXPIRED_OR_USED');
+      }
+
+      // 2. Check if platform bootstrap is already marked completed
+      const completedRows = await tx.execute(
+        sql`SELECT value FROM platform_system_settings WHERE key = 'platform_bootstrap_completed' LIMIT 1`
+      );
+      const comp = (completedRows.rows || completedRows)[0];
+      if (comp && comp.value === 'true') {
+        throw new Error('BOOTSTRAP_ALREADY_COMPLETED');
+      }
+
+      // 3. Check if platform identities already exist
+      const existingAdmins = await tx.select({ count: count() }).from(platformIdentities);
+      if (Number(existingAdmins[0]?.count || 0) > 0) {
+        throw new Error('PLATFORM_ADMIN_ALREADY_EXISTS');
+      }
+
+      // 4. Ensure email is not already taken
+      const existingUser = await tx
+        .select()
+        .from(users)
+        .where(sql`lower(${users.email}) = ${cleanEmail}`)
+        .limit(1);
+
+      if (existingUser.length > 0) {
+        throw new Error('EMAIL_ALREADY_EXISTS');
+      }
+
+      // 5. Create Root Platform Organization if not present
+      await tx
+        .insert(organizations)
+        .values({
+          id: 'org_platform_root',
+          name: 'Administration Centrale SCHOOL HAÏT',
+          code: 'ROOT-PLATFORM',
+          address: 'Port-au-Prince, Haïti',
+          phone: '+509 3000-0000',
+          email: 'platform-root@schoolhait.com',
+          currency: 'HTG',
+          status: 'ACTIVE',
+        })
+        .onConflictDoNothing();
+
+      // 6. Create User record
+      await tx.insert(users).values({
+        id: userId,
+        organizationId: 'org_platform_root',
+        institutionalId: 'ADM-ROOT',
+        email: cleanEmail,
+        passwordHash: pwdHash,
+        role: 'PLATFORM_ADMIN',
+        fullName: fullName.trim(),
+        phone: phone?.trim() || '',
+        mfaSecret: mfaSecret || '',
+        mfaEnabled: true,
+        isActive: true,
+      });
+
+      // 7. Create Dedicated Platform Identity
+      await tx.insert(platformIdentities).values({
+        id: platformId,
+        userId: userId,
+        status: 'ACTIVE',
+        mfaEnabled: true,
+      });
+
+      // 8. Grant all platform permissions in platformPermissions
+      for (const perm of ALL_PERMISSIONS) {
+        await tx.insert(platformPermissions).values({
+          id: 'perm_' + crypto.randomUUID(),
+          userId: userId,
+          permission: perm,
+        });
+      }
+
+      // 9. Seal bootstrap permanently in platform_system_settings
+      await tx
+        .insert(platformSystemSettings)
+        .values({
+          key: 'platform_bootstrap_completed',
+          value: 'true',
+        })
+        .onConflictDoUpdate({
+          target: platformSystemSettings.key,
+          set: { value: 'true', updatedAt: new Date() },
+        });
+
+      // 11. Create audit log for this momentous initialization
+      await tx.insert(auditLogs).values({
+        id: 'aud_' + crypto.randomUUID(),
+        organizationId: 'org_platform_root',
+        userId: userId,
+        action: 'PLATFORM_ADMIN_BOOTSTRAP_COMPLETED',
+        entity: 'PLATFORM_IDENTITY',
+        entityId: platformId,
+        details: `Administrateur principal (${cleanEmail}) créé avec succès via token d'initialisation unique. Bootstrap définitivement clos.`,
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+      });
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Compte administrateur principal créé avec succès. Le bootstrap est maintenant définitivement clos.',
+    });
+  } catch (err: any) {
+    if (err.message === 'BOOTSTRAP_ALREADY_COMPLETED' || err.message === 'PLATFORM_ADMIN_ALREADY_EXISTS') {
+      return res.status(400).json({ error: 'Le bootstrap de la plateforme a déjà été effectué.' });
+    }
+    if (err.message === 'TOKEN_INVALID' || err.message === 'TOKEN_EXPIRED_OR_USED') {
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+    if (err.message === 'EMAIL_ALREADY_EXISTS') {
+      return res.status(400).json({ error: 'Un compte avec cette adresse email existe déjà.' });
+    }
+    if (err?.name === 'ZodError') {
+      return res.status(400).json({ error: err.issues?.[0]?.message || 'Données invalides.' });
+    }
+    console.error('Bootstrap error', err);
+    return res.status(500).json({ error: 'Une erreur est survenue lors de l’initialisation.' });
+  }
+});
 
 // ============================================================
 // PUBLIC ROUTE: Demande d’ouverture d’un établissement
@@ -1172,7 +1440,7 @@ platformRouter.get('/platform-admin/settings', requireAuth, requirePlatformAdmin
   res.json({
     platformName: 'SCHOOL HAÏT',
     version: '1.0.0',
-    authorizedPlatformAdmin: AUTHORIZED_PLATFORM_EMAIL,
+    authorizedPlatformAdmin: req.user?.email || 'Administrateur Plateforme',
     allowPublicSchoolRequests: true,
     allowPublicSelfRegistration: false,
     mfaEnforcedForPlatformAdmin: true,

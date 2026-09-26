@@ -1,0 +1,104 @@
+import crypto from 'crypto';
+import { db, initDatabase } from '../src/db/index.ts';
+import {
+  platformIdentities,
+  platformBootstrapTokens,
+  platformSystemSettings,
+  users,
+} from '../src/db/schema.ts';
+import { eq, count } from 'drizzle-orm';
+
+export async function generateBootstrapLink(): Promise<string> {
+  await initDatabase();
+
+  console.log('\n======================================================');
+  console.log('   SCHOOL HAÏT — GÉNÉRATEUR DU LIEN DE BOOTSTRAP      ');
+  console.log('   « Tout l’établissement. Un seul système. »         ');
+  console.log('======================================================\n');
+
+  // 1. Verify if bootstrap is already completed in system settings
+  const settingsRecord = await db
+    .select()
+    .from(platformSystemSettings)
+    .where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'))
+    .limit(1);
+
+  if (settingsRecord.length > 0 && settingsRecord[0].value === 'true') {
+    console.error('❌ ERREUR DE SÉCURITÉ : Le bootstrap de la plateforme est déjà terminé.');
+    console.error('   L’administrateur principal de SCHOOL HAÏT a déjà été initialisé.');
+    console.error('   Aucun nouveau lien d’initialisation ne peut être généré.\n');
+    process.exit(1);
+  }
+
+  // 2. Verify if any Platform Admin identity exists
+  const existingIdentities = await db.select({ count: count() }).from(platformIdentities);
+  if (Number(existingIdentities[0]?.count || 0) > 0) {
+    console.error('❌ ERREUR DE SÉCURITÉ : Un administrateur principal existe déjà dans platform_identities.');
+    console.error('   Génération du lien refusée pour préserver l’intégrité de la plateforme.\n');
+    process.exit(1);
+  }
+
+  // 3. Verify if any user with role PLATFORM_ADMIN already exists in users table
+  const existingAdminUsers = await db
+    .select({ count: count() })
+    .from(users)
+    .where(eq(users.role, 'PLATFORM_ADMIN'));
+
+  if (Number(existingAdminUsers[0]?.count || 0) > 0) {
+    console.error('❌ ERREUR DE SÉCURITÉ : Un utilisateur administrateur de plateforme existe déjà.');
+    console.error('   Génération du lien refusée.\n');
+    process.exit(1);
+  }
+
+  // 4. Revoke previous unused bootstrap tokens to maintain single active link
+  await db
+    .update(platformBootstrapTokens)
+    .set({ revokedAt: new Date() })
+    .where(eq(platformBootstrapTokens.attemptCount, 0));
+
+  // 5. Generate cryptographically secure random token (32 bytes = 256 bits of entropy)
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const tokenId = 'pbt_' + crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours validity
+
+  // 6. Store ONLY the token hash (never plaintext token)
+  await db.insert(platformBootstrapTokens).values({
+    id: tokenId,
+    tokenHash,
+    expiresAt,
+    attemptCount: 0,
+  });
+
+  // 7. Resolve base URL
+  const baseUrl =
+    process.env.APP_URL ||
+    process.env.AIS_APP_URL ||
+    'https://schoolhait.com';
+
+  const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/secure-bootstrap/${rawToken}`;
+
+  console.log('✅ LIEN SECRET D’INITIALISATION GÉNÉRÉ AVEC SUCCÈS :');
+  console.log('------------------------------------------------------');
+  console.log(`🔗  ${bootstrapUrl}`);
+  console.log('------------------------------------------------------');
+  console.log(`⏳  Expiration : 24 heures (${expiresAt.toISOString()})`);
+  console.log('⚠️   IMPORTANT :');
+  console.log('   • Ce lien est strictement à USAGE UNIQUE (One-Time Token).');
+  console.log('   • Il est uniquement destiné au propriétaire de la plateforme.');
+  console.log('   • Le token n’est pas stocké en clair (seul son hash SHA-256 est persisté).');
+  console.log('   • Dès la création du compte, le bootstrap sera définitivement clos.\n');
+
+  return bootstrapUrl;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  generateBootstrapLink()
+    .then(() => {
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Erreur inattendue lors de la génération du lien :', err);
+      process.exit(1);
+    });
+}

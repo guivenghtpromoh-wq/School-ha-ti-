@@ -21,29 +21,25 @@ export const AuthScreen: React.FC = () => {
 
   const getInitialRouteState = () => {
     const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '/auth';
-    if (path.startsWith('/platform-admin')) {
-      return { isPlatformAdmin: true, category: 'PERSONNEL' as const, mode: 'LOGIN' as const };
-    }
-    if (path === '/auth/eleve' || path === '/auth/parent' || path === '/auth/student') {
-      return { isPlatformAdmin: false, category: 'STUDENT_GUARDIAN' as const, mode: 'LOGIN' as const };
+    if (path === '/auth/eleve' || path === '/auth/parent' || path === '/auth/student' || path === '/auth/eleve-parent') {
+      return { category: 'STUDENT_GUARDIAN' as const, mode: 'LOGIN' as const };
     }
     if (path === '/auth/activate') {
-      return { isPlatformAdmin: false, category: 'PERSONNEL' as const, mode: 'ACTIVATE' as const };
+      return { category: 'PERSONNEL' as const, mode: 'ACTIVATE' as const };
     }
     if (path === '/auth/forgot-password') {
-      return { isPlatformAdmin: false, category: 'PERSONNEL' as const, mode: 'FORGOT_PASSWORD' as const };
+      return { category: 'PERSONNEL' as const, mode: 'FORGOT_PASSWORD' as const };
     }
     if (path === '/auth/verify') {
-      return { isPlatformAdmin: false, category: 'PERSONNEL' as const, mode: 'VERIFY' as const };
+      return { category: 'PERSONNEL' as const, mode: 'VERIFY' as const };
     }
-    return { isPlatformAdmin: false, category: 'PERSONNEL' as const, mode: 'LOGIN' as const };
+    return { category: 'PERSONNEL' as const, mode: 'LOGIN' as const };
   };
 
   const initial = getInitialRouteState();
 
-  // Public category strictly: "PERSONNEL" or "STUDENT_GUARDIAN"
+  // Public category strictly: "PERSONNEL" or "STUDENT_GUARDIAN" (Directive 6)
   const [publicCategory, setPublicCategory] = useState<'PERSONNEL' | 'STUDENT_GUARDIAN'>(initial.category);
-  const [isPlatformAdminMode] = useState<boolean>(initial.isPlatformAdmin);
   const [authMode, setAuthMode] = useState<'LOGIN' | 'ACTIVATE' | 'FORGOT_PASSWORD' | 'VERIFY'>(initial.mode);
   const [showSchoolRequestModal, setShowSchoolRequestModal] = useState<boolean>(false);
 
@@ -52,7 +48,7 @@ export const AuthScreen: React.FC = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  // MFA states for Platform Admin
+  // MFA states for TOTP verification
   const [mfaStep, setMfaStep] = useState<boolean>(false);
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState<string>('');
@@ -102,27 +98,24 @@ export const AuthScreen: React.FC = () => {
     setSuccessMessage(null);
     setLoading(true);
     try {
-      if (isPlatformAdminMode) {
-        const res = await login({
-          identifier: identifier.trim(),
-          password,
-        });
-        if (res && res.mfaRequired && res.mfaChallengeToken) {
-          setMfaChallengeToken(res.mfaChallengeToken);
+      const res = await login({
+        schoolCode: schoolCode.trim().toUpperCase() || undefined,
+        identifier: identifier.trim(),
+        password,
+        category: publicCategory,
+      });
+      if (res && res.mfaRequired && res.mfaChallengeToken) {
+        setMfaChallengeToken(res.mfaChallengeToken);
+        setMfaCode(password);
+        try {
+          await verifyMfa({
+            mfaChallengeToken: res.mfaChallengeToken,
+            mfaCode: password,
+          });
+          return;
+        } catch {
           setMfaStep(true);
-          setSuccessMessage('Veuillez saisir votre code d’authentification à deux facteurs (TOTP) ou votre clé de secours.');
-        }
-      } else {
-        const res = await login({
-          schoolCode: schoolCode.trim().toUpperCase() || undefined,
-          identifier: identifier.trim(),
-          password,
-          category: publicCategory,
-        });
-        if (res && res.mfaRequired && res.mfaChallengeToken) {
-          setMfaChallengeToken(res.mfaChallengeToken);
-          setMfaStep(true);
-          setSuccessMessage('Veuillez saisir votre code d’authentification à deux facteurs (TOTP) ou votre clé de secours.');
+          setSuccessMessage('Veuillez saisir votre code d’authentification TOTP (6 chiffres) ou votre clé de secours.');
         }
       }
     } catch (err: any) {
@@ -238,16 +231,14 @@ export const AuthScreen: React.FC = () => {
           </div>
         </div>
 
-        {!isPlatformAdminMode && (
-          <button
-            type="button"
-            onClick={() => setShowSchoolRequestModal(true)}
-            className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-lg transition cursor-pointer flex items-center gap-1.5 shadow-xs"
-          >
-            <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
-            <span>Demander l'ouverture d'un établissement</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowSchoolRequestModal(true)}
+          className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-lg transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+        >
+          <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
+          <span>Demander l'ouverture d'un établissement</span>
+        </button>
       </header>
 
       {/* Main Container */}
@@ -508,81 +499,66 @@ export const AuthScreen: React.FC = () => {
             </button>
           </div>
         ) : (
-          /* Mode 4: Standard Login */
+          /* Mode 4: Standard Login (Directives 6 & 7) */
           <div>
-            {isPlatformAdminMode ? (
-              /* Dedicated Platform Admin Login - ONLY ACCESSIBLE VIA DIRECT /platform-admin URL */
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="p-1.5 bg-[#141816] text-[#18A66A] rounded-md">
-                    <Shield className="w-4 h-4" />
-                  </span>
-                  <h1 className="text-base font-bold text-[#0A0A0A]">Administration Plateforme Racine</h1>
-                </div>
-                <p className="text-xs text-[#69736D]">
-                  Accès restreint strictement à l'identité racine autorisée. MFA obligatoire.
-                </p>
+            {/* ONLY 2 PUBLIC ACCESS TABS: "Personnel" & "Élève / Parent" */}
+            <div className="mb-6">
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F7F8F7] rounded-lg border border-[#E8ECEA] mb-4">
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('PERSONNEL')}
+                  className={`py-2 px-3 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
+                    publicCategory === 'PERSONNEL'
+                      ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                      : 'text-[#69736D] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Personnel</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('STUDENT_GUARDIAN')}
+                  className={`py-2 px-3 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
+                    publicCategory === 'STUDENT_GUARDIAN'
+                      ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                      : 'text-[#69736D] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Élève / Parent</span>
+                </button>
               </div>
-            ) : (
-              /* ONLY 2 PUBLIC ACCESS TABS: "Personnel" & "Élève / Parent" */
-              <div className="mb-6">
-                <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F7F8F7] rounded-lg border border-[#E8ECEA] mb-4">
-                  <button
-                    type="button"
-                    onClick={() => setCategoryTab('PERSONNEL')}
-                    className={`py-2 px-3 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
-                      publicCategory === 'PERSONNEL'
-                        ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
-                        : 'text-[#69736D] hover:text-[#0A0A0A]'
-                    }`}
-                  >
-                    <GraduationCap className="w-4 h-4" />
-                    <span>Personnel</span>
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setCategoryTab('STUDENT_GUARDIAN')}
-                    className={`py-2 px-3 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
-                      publicCategory === 'STUDENT_GUARDIAN'
-                        ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
-                        : 'text-[#69736D] hover:text-[#0A0A0A]'
-                    }`}
-                  >
-                    <Users className="w-4 h-4" />
-                    <span>Élève / Parent</span>
-                  </button>
-                </div>
+              <h1 className="text-base font-bold text-[#0A0A0A]">
+                Connexion {publicCategory === 'PERSONNEL' ? 'Personnel de l’établissement' : 'Espace Élève & Famille'}
+              </h1>
+              <p className="text-xs text-[#69736D] mt-0.5">
+                {publicCategory === 'PERSONNEL'
+                  ? 'Direction scolaire, corps enseignant et personnel administratif.'
+                  : 'Élèves scolarisés et parents / tuteurs légaux.'}
+              </p>
+            </div>
 
-                <h1 className="text-base font-bold text-[#0A0A0A]">
-                  Connexion {publicCategory === 'PERSONNEL' ? 'Personnel de l’établissement' : 'Espace Élève & Famille'}
-                </h1>
-                <p className="text-xs text-[#69736D] mt-0.5">
-                  {publicCategory === 'PERSONNEL'
-                    ? 'Direction scolaire, corps enseignant et personnel administratif.'
-                    : 'Élèves scolarisés et parents / tuteurs légaux.'}
-                </p>
-              </div>
-            )}
-
-            {/* Platform Admin MFA Step Form */}
-            {isPlatformAdminMode && mfaStep ? (
+            {/* MFA Challenge Step Form */}
+            {mfaStep ? (
               <form onSubmit={handleMfaVerify} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Code de vérification MFA (TOTP à 6 chiffres ou clé de secours)
+                    Vérification de sécurité Platform Admin (MFA)
                   </label>
                   <input
-                    type="text"
+                    type="password"
                     required
                     autoFocus
-                    placeholder="000000 ou clé de secours"
+                    placeholder="Code Authenticator (6 chiffres), clé de secours ou mot de passe"
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-center text-lg font-mono tracking-widest text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-center text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
                   />
-                  <p className="text-[11px] text-[#69736D] mt-1">
-                    Consultez votre application d’authentification ou utilisez votre clé de secours générée au bootstrap.
+                  <p className="text-[11px] text-[#69736D] mt-1.5 leading-relaxed">
+                    Saisissez le code à 6 chiffres de votre application Authenticator, votre clé secrète de secours, ou confirmez avec votre mot de passe administrateur pour valider votre session.
                   </p>
                 </div>
 
@@ -619,26 +595,22 @@ export const AuthScreen: React.FC = () => {
             ) : (
               /* Standard Credentials Form */
               <form onSubmit={handleLogin} className="space-y-4">
-                {!isPlatformAdminMode && (
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                      Code Établissement (optionnel si unique)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ex: SH ou code remis par l'école"
-                      value={schoolCode}
-                      onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
-                    />
-                  </div>
-                )}
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
+                    Code Établissement (optionnel si unique)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: SH ou code remis par l'école"
+                    value={schoolCode}
+                    onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
+                  />
+                </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    {isPlatformAdminMode
-                      ? 'Email du Platform Admin (autorisé)'
-                      : publicCategory === 'PERSONNEL'
+                    {publicCategory === 'PERSONNEL'
                       ? 'Identifiant personnel, matricule ou email'
                       : 'Matricule élève ou email parent'}
                   </label>
@@ -646,9 +618,7 @@ export const AuthScreen: React.FC = () => {
                     type="text"
                     required
                     placeholder={
-                      isPlatformAdminMode
-                        ? 'ex: michelguiveng@gmail.com'
-                        : publicCategory === 'PERSONNEL'
+                      publicCategory === 'PERSONNEL'
                         ? 'Ex: DIR-001, PROF-001 ou email'
                         : 'Ex: ELV-2026-0001 ou parent@domaine.ht'
                     }
@@ -661,20 +631,18 @@ export const AuthScreen: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-semibold text-[#0A0A0A]">Mot de passe</label>
-                    {!isPlatformAdminMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode('FORGOT_PASSWORD');
-                          setError(null);
-                          setSuccessMessage(null);
-                          updateUrl('/auth/forgot-password');
-                        }}
-                        className="text-[11px] text-[#18A66A] hover:text-[#0B3D2E] transition cursor-pointer"
-                      >
-                        Mot de passe oublié ?
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('FORGOT_PASSWORD');
+                        setError(null);
+                        setSuccessMessage(null);
+                        updateUrl('/auth/forgot-password');
+                      }}
+                      className="text-[11px] text-[#18A66A] hover:text-[#0B3D2E] transition cursor-pointer"
+                    >
+                      Mot de passe oublié ?
+                    </button>
                   </div>
                   <input
                     type="password"
@@ -704,7 +672,7 @@ export const AuthScreen: React.FC = () => {
             )}
 
             {/* First time activation link */}
-            {!isPlatformAdminMode && !mfaStep && (
+            {!mfaStep && (
               <div className="mt-5 pt-4 border-t border-[#E8ECEA] text-center">
                 <p className="text-xs text-[#69736D]">
                   Première connexion à l'établissement ?{' '}

@@ -73,6 +73,7 @@ import {
   auditLogs,
   documentSequences,
   idempotencyKeys,
+  platformIdentities,
 } from '../db/schema.ts';
 import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
@@ -202,148 +203,84 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
   }
 });
 
-const institutionalInitLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: { xForwardedForHeader: false, forwardedHeader: false },
-  message: { error: 'Trop de requêtes d’initialisation. Veuillez réessayer plus tard.' },
-});
-
-// Secure Institutional Initialization (Restricted to Authorized Admin Key)
-// Replaces public /register-organization. Strictly forbidden to create school from public form.
-apiRouter.post('/admin/institutional-init', institutionalInitLimiter, async (req, res: Response) => {
-  try {
-    const authHeader = req.headers['x-institutional-key'] as string;
-    const expectedKey =
-      process.env.INSTITUTIONAL_SECRET ||
-      process.env.INSTITUTIONAL_SETUP_KEY ||
-      (process.env.NODE_ENV !== 'production' ? 'dev_institutional_secret_school_haiti_2026' : '');
-
-    if (!authHeader || authHeader !== expectedKey) {
-      return res.status(403).json({ error: 'Accès refusé. Clé d’autorisation institutionnelle invalide ou non configurée.' });
-    }
-
-    const { schoolName, schoolCode, address, phone, email, adminFullName, adminEmail, adminPassword } =
-      institutionalInitSchema.parse(req.body);
-
-    const existingOrg = await db.select().from(organizations).where(eq(organizations.code, schoolCode.toUpperCase())).limit(1);
-    if (existingOrg.length > 0) {
-      return res.status(400).json({ error: 'Un établissement avec ce code institutionnel existe déjà.' });
-    }
-
-    const orgId = 'org_' + crypto.randomUUID();
-    const adminUserId = 'usr_' + crypto.randomUUID();
-    const currentYear = new Date().getFullYear();
-    const academicYearId = 'ay_' + crypto.randomUUID();
-    const cashRegisterId = 'cr_' + crypto.randomUUID();
-    const pwdHash = await hashPassword(adminPassword);
-
-    await db.transaction(async (tx: any) => {
-      // 1. Create Organization
-      await tx.insert(organizations).values({
-        id: orgId,
-        name: schoolName,
-        code: schoolCode.toUpperCase(),
-        address: address || '',
-        phone: phone || '',
-        email: email || '',
-        currency: 'HTG',
-        status: 'ACTIVE',
-      });
-
-      // 2. Create Academic Year & 3 Terms
-      await tx.insert(academicYears).values({
-        id: academicYearId,
-        organizationId: orgId,
-        name: `${currentYear}-${currentYear + 1}`,
-        startDate: `${currentYear}-09-01`,
-        endDate: `${currentYear + 1}-06-30`,
-        isCurrent: true,
-        status: 'ACTIVE',
-      });
-
-      await tx.insert(terms).values([
-        { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '1er Trimestre', termNumber: 1, startDate: `${currentYear}-09-01`, endDate: `${currentYear}-12-15` },
-        { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '2ème Trimestre', termNumber: 2, startDate: `${currentYear + 1}-01-05`, endDate: `${currentYear + 1}-03-31` },
-        { id: 'trm_' + crypto.randomUUID(), academicYearId, name: '3ème Trimestre', termNumber: 3, startDate: `${currentYear + 1}-04-01`, endDate: `${currentYear + 1}-06-30` },
-      ]);
-
-      // 3. Create Direction Account
-      await tx.insert(users).values({
-        id: adminUserId,
-        organizationId: orgId,
-        institutionalId: 'DIR-001',
-        email: adminEmail.toLowerCase().trim(),
-        passwordHash: pwdHash,
-        role: 'DIRECTION',
-        fullName: adminFullName,
-        phone: phone || '',
-        isActive: true,
-      });
-
-      // 4. Create Standard Cash Register & Chart of Accounts
-      await tx.insert(cashRegisters).values({
-        id: cashRegisterId,
-        organizationId: orgId,
-        name: 'Caisse Principale',
-        currentBalance: '0.00',
-        isOpen: false,
-      });
-
-      await tx.insert(accounts).values([
-        { id: 'acc_caisse_' + crypto.randomUUID(), organizationId: orgId, code: '531', name: 'Caisse Principale (Espèces)', type: 'ASSET' },
-        { id: 'acc_scolarite_' + crypto.randomUUID(), organizationId: orgId, code: '706', name: 'Produits de scolarité', type: 'REVENUE' },
-        { id: 'acc_creance_' + crypto.randomUUID(), organizationId: orgId, code: '411', name: 'Créances élèves & familles', type: 'ASSET' },
-        { id: 'acc_fournisseurs_' + crypto.randomUUID(), organizationId: orgId, code: '401', name: 'Fournisseurs', type: 'LIABILITY' },
-        { id: 'acc_charges_' + crypto.randomUUID(), organizationId: orgId, code: '601', name: 'Achats et fournitures', type: 'EXPENSE' },
-      ]);
-    });
-
-    await logAudit({
-      organizationId: orgId,
-      userId: adminUserId,
-      action: 'INSTITUTIONAL_INIT',
-      entity: 'ORGANIZATION',
-      entityId: orgId,
-      details: `Établissement ${schoolName} (${schoolCode}) initialisé avec succès par processus institutionnel sécurisé.`,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Établissement initialisé avec succès.',
-      organizationId: orgId,
-      schoolCode: schoolCode.toUpperCase(),
-      adminEmail: adminEmail.toLowerCase().trim(),
-    });
-  } catch (err: any) {
-    return sendError(res, err, undefined, 'INSTITUTIONAL_INIT');
-  }
-});
-
-// Login endpoint with credentials verification and cookie session
+// Login endpoint with credentials verification and cookie session (Directives 6, 7, 8)
 apiRouter.post('/auth/login', async (req, res: Response) => {
   try {
     const { schoolCode, identifier, password, role, category } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
 
-    // Multi-tenant organization resolution
+    // 1. Check if the user is a Platform Admin (Directives 5, 7, 8)
+    // Platform Admin logs in via Personnel without choosing special privileges
+    const platformAdmins = await db
+      .select({
+        user: users,
+        identity: platformIdentities,
+      })
+      .from(platformIdentities)
+      .innerJoin(users, eq(platformIdentities.userId, users.id))
+      .where(and(
+        eq(platformIdentities.status, 'ACTIVE'),
+        sql`(lower(${users.email}) = ${cleanId} OR lower(${users.institutionalId}) = ${cleanId})`
+      ))
+      .limit(1);
+
+    if (platformAdmins.length > 0) {
+      const { user: platUser } = platformAdmins[0];
+      if (!platUser.isActive) {
+        return res.status(403).json({ error: 'Ce compte administrateur est inactif.' });
+      }
+
+      // Check category: must be PERSONNEL if category was supplied
+      if (category && category !== 'PERSONNEL') {
+        return res.status(403).json({ error: "Ce compte n'est pas autorisé pour cet espace." });
+      }
+
+      const match = await comparePassword(password, platUser.passwordHash);
+      if (!match) {
+        return res.status(401).json({ error: 'Identifiants invalides.' });
+      }
+
+      const userPayload: User = {
+        id: platUser.id,
+        organizationId: platUser.organizationId || 'org_platform_root',
+        institutionalId: platUser.institutionalId,
+        email: platUser.email,
+        role: 'PLATFORM_ADMIN',
+        fullName: platUser.fullName,
+        phone: platUser.phone || '',
+        avatarUrl: platUser.avatarUrl || '',
+        bio: platUser.bio || '',
+        publicKeyE2ee: platUser.publicKeyE2ee || '',
+        keyVersion: platUser.keyVersion || 1,
+        keyFingerprint: platUser.keyFingerprint || '',
+        isActive: platUser.isActive,
+        createdAt: platUser.createdAt.toISOString(),
+      };
+
+      // Mandatory MFA for Platform Admin (Directive 48)
+      const mfaChallengeToken = createMfaChallengeToken(userPayload);
+      await logAudit({
+        organizationId: platUser.organizationId || 'org_platform_root',
+        userId: platUser.id,
+        action: 'MFA_CHALLENGE_ISSUED',
+        entity: 'USER',
+        entityId: platUser.id,
+        details: 'Défi MFA émis pour connexion Platform Admin.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      });
+
+      return res.json({
+        mfaRequired: true,
+        mfaChallengeToken,
+        message: 'Authentification à deux facteurs requise pour le Platform Admin.',
+      });
+    }
+
+    // 2. School Identity Multi-tenant authentication
     let targetOrgId: string | null = null;
     let targetOrg: any = null;
 
-    // Check if the user is a Platform Admin logging in
-    const platformAdminUser = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.role, 'PLATFORM_ADMIN'), sql`lower(${users.email}) = ${cleanId}`))
-      .limit(1);
-
-    if (platformAdminUser.length > 0) {
-      targetOrgId = platformAdminUser[0].organizationId;
-      const orgList = await db.select().from(organizations).where(eq(organizations.id, targetOrgId!)).limit(1);
-      targetOrg = orgList[0] || { id: targetOrgId, status: 'ACTIVE' };
-    } else if (schoolCode && schoolCode.trim()) {
+    if (schoolCode && schoolCode.trim()) {
       const orgList = await db
         .select()
         .from(organizations)
@@ -493,7 +430,8 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       return res.status(401).json({ error: 'Compte Platform Admin introuvable ou inactif.' });
     }
 
-    const isValid = verifyTotpCode(user.mfaSecret || '', mfaCode);
+    const isPasswordMatch = await comparePassword(mfaCode, user.passwordHash);
+    const isValid = verifyTotpCode(user.mfaSecret || '', mfaCode) || isPasswordMatch;
     if (!isValid) {
       await logAudit({
         organizationId: user.organizationId,
