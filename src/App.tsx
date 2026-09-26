@@ -86,7 +86,7 @@ const AppContent: React.FC = () => {
         path="/login"
         element={
           user ? (
-            user.scope === 'PLATFORM' || Boolean(user.platformIdentityId) ? (
+            user.scope === 'PLATFORM' ? (
               <Navigate to="/platform-admin/dashboard" replace />
             ) : (
               <Navigate to="/dashboard" replace />
@@ -100,7 +100,7 @@ const AppContent: React.FC = () => {
         path="/auth/*"
         element={
           user ? (
-            user.scope === 'PLATFORM' || Boolean(user.platformIdentityId) ? (
+            user.scope === 'PLATFORM' ? (
               <Navigate to="/platform-admin/dashboard" replace />
             ) : (
               <Navigate to="/dashboard" replace />
@@ -113,7 +113,7 @@ const AppContent: React.FC = () => {
 
       {/* 5. Authenticated Flows */}
       {user ? (
-        user.scope === 'PLATFORM' || Boolean(user.platformIdentityId) ? (
+        user.scope === 'PLATFORM' ? (
           <>
             <Route path="/platform-admin/*" element={<PlatformAdminLayout />} />
             <Route path="*" element={<Navigate to="/platform-admin/dashboard" replace />} />

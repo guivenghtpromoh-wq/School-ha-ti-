@@ -6,19 +6,39 @@ import { users, sessions, platformIdentities, platformPermissions } from '../db/
 import { eq, and, or } from 'drizzle-orm';
 import type { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
-// Get and enforce session secret (Directive 36)
-function getSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  const INSECURE_DEFAULTS = ['secret', 'development-secret', 'change-me', 'random-secret', 'default-secret'];
-  if (secret && !INSECURE_DEFAULTS.includes(secret.trim().toLowerCase()) && secret.length >= 32) {
+// Get and enforce session secret
+export function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET?.trim();
+  const INSECURE_DEFAULTS = [
+    'secret',
+    'development-secret',
+    'change-me',
+    'random-secret',
+    'default-secret',
+    'school_hait_resilient_session_secret_fallback_key_32_chars_ok',
+    'test_session_secret_for_vitest_isolated_runs_32_chars',
+  ];
+  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+
+  if (secret && !INSECURE_DEFAULTS.includes(secret.toLowerCase()) && secret.length >= 32) {
     return secret;
   }
-  if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
+
+  if (isTest) {
     return secret || 'test_session_secret_for_vitest_isolated_runs_32_chars';
   }
-  // Safe resilient fallback for dev and preview environments
-  console.warn('[AI Studio] SESSION_SECRET non défini ou non sécurisé — utilisation d’un secret de secours résilient.');
-  return 'school_hait_resilient_session_secret_fallback_key_32_chars_ok';
+
+  // En production : REFUS TOTAL DE DÉMARRER. Zéro secret par défaut, zéro fallback.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'FATAL: SESSION_SECRET est obligatoire en production, doit comporter au moins 32 caractères et ne peut utiliser de valeur par défaut. Le serveur refuse de démarrer.'
+    );
+  }
+
+  // En développement local sans secret fort configuré dans .env :
+  throw new Error(
+    'ERREUR DE CONFIGURATION : SESSION_SECRET doit être défini dans l’environnement (.env) avec au moins 32 caractères forts.'
+  );
 }
 
 const SESSION_SECRET = getSessionSecret();
@@ -35,7 +55,7 @@ export interface SessionTokenData {
   organizationId: string | null;
   platformIdentityId: string | null;
   role: Role | null;
-  institutionalId: string;
+  institutionalId: string | null;
   exp: number;
 }
 
@@ -84,7 +104,7 @@ export async function createSession(
     organizationId: orgId,
     platformIdentityId: platId,
     role: isPlatformScope ? null : user.role,
-    institutionalId: user.institutionalId,
+    institutionalId: user.institutionalId || null,
     exp: expiresAt.getTime(),
   };
 
@@ -126,7 +146,7 @@ export function createSessionToken(user: User): string {
     organizationId: isPlatformScope ? null : user.organizationId,
     platformIdentityId: isPlatformScope ? (user.platformIdentityId || null) : null,
     role: user.role,
-    institutionalId: user.institutionalId,
+    institutionalId: user.institutionalId || null,
     exp: expiresAt.getTime(),
   };
   const payload = JSON.stringify(payloadData);
@@ -491,16 +511,13 @@ export function requirePlatformPermission(permission: PlatformPermission | strin
 
       const pid = platformIdentity[0].id;
 
-      // Verify stored permission in platformPermissions by platformIdentityId
+      // Verify stored permission in platformPermissions strictly by platformIdentityId
       const permRecord = await db
         .select()
         .from(platformPermissions)
         .where(
           and(
-            or(
-              eq(platformPermissions.platformIdentityId, pid),
-              eq(platformPermissions.userId, req.user.id)
-            ),
+            eq(platformPermissions.platformIdentityId, pid),
             eq(platformPermissions.permission, permission)
           )
         )

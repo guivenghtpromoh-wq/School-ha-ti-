@@ -114,16 +114,13 @@ export function requirePlatformPerm(permission: string) {
 
       const pid = platformIdentity[0].id;
 
-      // Verify stored permission in platformPermissions by platformIdentityId or userId
+      // Verify stored permission in platformPermissions strictly by platformIdentityId
       const permRecord = await db
         .select()
         .from(platformPermissions)
         .where(
           and(
-            or(
-              eq(platformPermissions.platformIdentityId, pid),
-              eq(platformPermissions.userId, req.user.id)
-            ),
+            eq(platformPermissions.platformIdentityId, pid),
             eq(platformPermissions.permission, permission)
           )
         )
@@ -401,7 +398,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
       await tx.insert(users).values({
         id: userId,
         organizationId: null,
-        institutionalId: 'ADM-ROOT',
+        institutionalId: null,
         email: cleanEmail,
         passwordHash: pwdHash,
         role: null,
@@ -418,14 +415,14 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         userId: userId,
         status: 'ACTIVE',
         mfaEnabled: true,
+        mfaSecret: mfaSecret || '',
       });
 
-      // 7. Grant all platform permissions bound to platformIdentityId
+      // 7. Grant all platform permissions bound strictly to platformIdentityId
       for (const perm of ALL_PERMISSIONS) {
         await tx.insert(platformPermissions).values({
           id: 'perm_' + crypto.randomUUID(),
           platformIdentityId: platformId,
-          userId: userId,
           permission: perm,
         });
       }

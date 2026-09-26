@@ -424,8 +424,18 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     }
     const platIdentity = platIdentityList[0];
 
-    // Strict TOTP verification (Directive 14 & 48)
-    const isValid = verifyTotpCode(user.mfaSecret || '', mfaCode);
+    // Strict TOTP verification with replay protection
+    const totpSecret = platIdentity.mfaSecret || user.mfaSecret || '';
+
+    // Replay protection: prevent reusing the same TOTP code within a 60-second window
+    if (platIdentity.lastMfaCode && platIdentity.lastMfaCode === mfaCode) {
+      const lastVerified = platIdentity.lastMfaVerifiedAt ? new Date(platIdentity.lastMfaVerifiedAt).getTime() : 0;
+      if (Date.now() - lastVerified < 60 * 1000) {
+        return res.status(401).json({ error: 'Ce code MFA a déjà été utilisé. Veuillez patienter pour le prochain code.' });
+      }
+    }
+
+    const isValid = verifyTotpCode(totpSecret, mfaCode);
     if (!isValid) {
       await logAudit({
         organizationId: null,
@@ -439,12 +449,20 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
     }
 
+    // Update replay tracking and last login on platformIdentity
+    await db.update(platformIdentities).set({
+      lastMfaCode: mfaCode,
+      lastMfaVerifiedAt: new Date(),
+      lastLoginAt: new Date(),
+      updatedAt: new Date(),
+    }).where(eq(platformIdentities.id, platIdentity.id));
+
     const userPayload: User = {
       id: user.id,
       organizationId: null,
       scope: 'PLATFORM',
       platformIdentityId: platIdentity.id,
-      institutionalId: user.institutionalId,
+      institutionalId: user.institutionalId || null,
       email: user.email,
       role: null,
       fullName: user.fullName,
@@ -751,8 +769,8 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // Directive 6: Explicit EXPOSE_TEST_RESET_TOKEN variable only (default false)
-      const exposeTestToken = process.env.EXPOSE_TEST_RESET_TOKEN === 'true';
+      // Directive 6: Explicit EXPOSE_TEST_RESET_TOKEN variable only in non-production
+      const exposeTestToken = process.env.EXPOSE_TEST_RESET_TOKEN === 'true' && process.env.NODE_ENV !== 'production';
       return res.json({
         success: true,
         message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
