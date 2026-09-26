@@ -1,7 +1,7 @@
 import readline from 'readline';
 import crypto from 'crypto';
 import { db, initDatabase } from '../src/db/index.ts';
-import { organizations, users, platformPermissions, auditLogs } from '../src/db/schema.ts';
+import { organizations, users, platformPermissions, platformIdentities, platformSystemSettings, auditLogs } from '../src/db/schema.ts';
 import { hashPassword } from '../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 
@@ -196,6 +196,23 @@ export async function bootstrapPlatformAdmin() {
         permission: perm,
       });
     }
+
+    // Créer l'identité dédiée Platform Identity (Directives 4 & 5)
+    await tx.insert(platformIdentities).values({
+      id: 'pid_' + crypto.randomUUID(),
+      userId,
+      status: 'ACTIVE',
+      mfaEnabled: true,
+    });
+
+    // Enregistrer la finalisation du bootstrap (Directive 14)
+    await tx.insert(platformSystemSettings).values({
+      key: 'platform_bootstrap_completed',
+      value: 'true',
+    }).onConflictDoUpdate({
+      target: platformSystemSettings.key,
+      set: { value: 'true', updatedAt: new Date() },
+    });
 
     // Journal d'audit d'initialisation
     await tx.insert(auditLogs).values({

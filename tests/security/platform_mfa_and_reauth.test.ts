@@ -3,7 +3,7 @@ import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, sessions, platformPermissions } from '../../src/db/schema.ts';
+import { organizations, users, sessions, platformPermissions, platformIdentities } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { generateTotpForCounter, secretToBuffer } from '../../src/utils/totp.ts';
 import { eq } from 'drizzle-orm';
@@ -85,6 +85,14 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       userId: platformUserId,
       permission: 'platform.schools.suspend',
     });
+
+    // Seed dedicated Platform Identity
+    await db.insert(platformIdentities).values({
+      id: 'pid_test_' + crypto.randomUUID(),
+      userId: platformUserId,
+      status: 'ACTIVE',
+      mfaEnabled: true,
+    }).onConflictDoNothing();
 
     // 4. Seed Direction user in test school
     directionUserId = 'usr_dir_sec_' + crypto.randomUUID().slice(0, 8);

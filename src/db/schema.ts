@@ -46,11 +46,11 @@ export const terms = pgTable('terms', {
 // 5. USERS (Authentication & Profile Identity)
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
-  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
   institutionalId: text('institutional_id').notNull(), // Unique per tenant
   email: text('email').notNull(),
   passwordHash: text('password_hash').notNull(),
-  role: text('role').notNull(), // 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'
+  role: text('role').notNull(), // 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' | 'PLATFORM_ADMIN'
   fullName: text('full_name').notNull(),
   phone: text('phone').default(''),
   avatarUrl: text('avatar_url').default(''),
@@ -68,7 +68,7 @@ export const users = pgTable('users', {
 // 6. SESSIONS (Server-authoritative session tracking, rotation & revocation)
 export const sessions = pgTable('sessions', {
   id: text('id').primaryKey(),
-  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
   userId: text('user_id').references(() => users.id).notNull(),
   tokenHash: text('token_hash').notNull().unique(),
   userAgent: text('user_agent').default(''),
@@ -936,6 +936,35 @@ export const personnelHistory = pgTable('personnel_history', {
   performedByUserId: text('performed_by_user_id').notNull(),
   details: text('details').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 48. PLATFORM IDENTITIES (Dedicated Global Platform Administration Identity)
+export const platformIdentities = pgTable('platform_identities', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').references(() => users.id).notNull().unique(),
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED'
+  mfaEnabled: boolean('mfa_enabled').default(true).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  lastLoginAt: timestamp('last_login_at'),
+});
+
+// 49. PLATFORM BOOTSTRAP TOKENS (Cryptographically secure one-time initial platform owner tokens)
+export const platformBootstrapTokens = pgTable('platform_bootstrap_tokens', {
+  id: text('id').primaryKey(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  revokedAt: timestamp('revoked_at'),
+  attemptCount: integer('attempt_count').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 50. PLATFORM SYSTEM SETTINGS (Server-authoritative platform state & configuration)
+export const platformSystemSettings = pgTable('platform_system_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
 

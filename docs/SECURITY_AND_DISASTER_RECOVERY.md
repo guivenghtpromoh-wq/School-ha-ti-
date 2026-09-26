@@ -69,7 +69,7 @@ En cas de corruption logique ou de fausse manipulation :
 - **Absence de secrets dans le code** : Aucun mot de passe, token, secret JWT ou clé privée n'est commité dans le dépôt Git.
 - **Variables d'environnement** :
   - `SESSION_SECRET` : Clé cryptographique minimale de 32 caractères.
-  - `INSTITUTIONAL_SECRET` / `INSTITUTIONAL_SETUP_KEY` : Clé de provisionnement d'établissement réservée aux administrateurs.
+  - `DATABASE_URL` : Chaîne de connexion PostgreSQL sécurisée (TLS/SSL vérifié).
 - **Platform Admin & Séparation des Rôles** :
   - L'accès à la plateforme racine est protégé par authentification multifacteur (MFA - TOTP RFC 6238 ou clé de secours).
   - Réauthentification obligatoire par mot de passe avant toute action critique (suspension d'établissement, archivage, révocation de permissions).

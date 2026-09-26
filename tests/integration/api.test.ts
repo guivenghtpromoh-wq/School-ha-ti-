@@ -34,19 +34,37 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(res.body).toHaveProperty('hasOrganization');
   });
 
-  it('should reject unauthorized institutional establishment creation without the setup key', async () => {
+  it('should confirm /api/admin/institutional-init is permanently removed (404)', async () => {
     const res = await request(app)
       .post('/api/admin/institutional-init')
       .send({
         schoolName: 'Lycée National Test',
         schoolCode: 'LNT',
-        adminFullName: 'Directeur Test',
-        adminEmail: 'dir@test.ht',
-        adminPassword: 'Password123!',
       });
 
-    expect(res.status).toBe(403);
-    expect(res.body.error).toContain('Accès refusé');
+    expect(res.status).toBe(404);
+  });
+
+  it('should accept legitimate public school request through the standard workflow', async () => {
+    const res = await request(app)
+      .post('/api/school-requests')
+      .send({
+        institutionName: 'Collège de la Trinité',
+        institutionType: 'SECONDAIRE',
+        address: '12 Rue Capois',
+        city: 'Port-au-Prince',
+        department: 'Ouest',
+        phone: '+509 3700-1122',
+        email: 'direction@trinite.edu.ht',
+        responsibleName: 'Jean-Baptiste Duval',
+        responsibleFunction: 'Directeur Général',
+        estimatedStudentCount: 450,
+        message: 'Demande d’ouverture de compte institutionnel.',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body).toHaveProperty('requestId');
   });
 
   it('should require schoolCode when multiple establishments exist on login', async () => {

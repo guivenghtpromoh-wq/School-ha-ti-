@@ -960,12 +960,40 @@ export async function initDatabase() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS platform_identities (
+      id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE NOT NULL UNIQUE,
+      status TEXT DEFAULT 'ACTIVE' NOT NULL,
+      mfa_enabled BOOLEAN DEFAULT TRUE NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      last_login_at TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_bootstrap_tokens (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TIMESTAMP NOT NULL,
+      used_at TIMESTAMP,
+      revoked_at TIMESTAMP,
+      attempt_count INTEGER DEFAULT 0 NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_system_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    );
+
     -- Schema migrations for existing databases
     ALTER TABLE users ADD COLUMN IF NOT EXISTS key_version INTEGER DEFAULT 1 NOT NULL;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS key_fingerprint TEXT DEFAULT '';
     ALTER TABLE users ADD COLUMN IF NOT EXISTS key_updated_at TIMESTAMP;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT DEFAULT '';
     ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL;
+    ALTER TABLE users ALTER COLUMN organization_id DROP NOT NULL;
+    ALTER TABLE sessions ALTER COLUMN organization_id DROP NOT NULL;
     ALTER TABLE teachers ADD COLUMN IF NOT EXISTS personnel_id TEXT;
     ALTER TABLE teachers ALTER COLUMN user_id DROP NOT NULL;
     ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS code_hash TEXT;
