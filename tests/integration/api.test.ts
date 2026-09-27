@@ -37,6 +37,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should confirm /api/admin/institutional-init is permanently removed (404)', async () => {
     const res = await request(app)
       .post('/api/admin/institutional-init')
+      .set('Authorization', 'Bearer dummy_token_for_route_check')
       .send({
         schoolName: 'Lycée National Test',
         schoolCode: 'LNT',

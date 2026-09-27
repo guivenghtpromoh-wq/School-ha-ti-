@@ -10,14 +10,12 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions, platformIdentities, bootstrapState, platformSystemSettings } from './src/db/schema.ts';
+import { users, sessions, platformIdentities, platformSystemSettings } from './src/db/schema.ts';
 import { eq, count } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
-import { generateSecureBase32Secret } from './src/utils/totp.ts';
-import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 
 dotenv.config();
 
@@ -151,7 +149,7 @@ async function startServer() {
     // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
 
-    // 3. Auto-generate Platform Admin bootstrap link on first startup (Directive 13)
+    // 3. Platform Admin bootstrap status notice (Single official mechanism: npm run platform-admin:bootstrap-link)
     const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
     if (!isTest) {
       try {
@@ -166,40 +164,10 @@ async function startServer() {
         const hasAdmins = Number(existingAdmins[0]?.count || 0) > 0;
 
         if (!isCompleted && !hasAdmins) {
-          const rawToken = crypto.randomBytes(32).toString('hex');
-          const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-          const tokenId = 'pbt_' + crypto.randomUUID();
-          const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-          // Revoke any previous unused tokens in bootstrap_state
-          await db
-            .update(bootstrapState)
-            .set({ revokedAt: new Date() })
-            .where(eq(bootstrapState.attemptCount, 0));
-
-          const mfaSecret = generateSecureBase32Secret(20);
-          const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
-
-          await db.insert(bootstrapState).values({
-            id: tokenId,
-            tokenHash,
-            mfaSecretEncrypted: encryptedMfaSecret,
-            expiresAt,
-            attemptCount: 0,
-          });
-
-          const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
-          const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
-
-          console.log('\n======================================================');
-          console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
-          console.log(`🔗  ${bootstrapUrl}`);
-          console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
-          console.log(`👤  Email autorisé : ${process.env.PLATFORM_ADMIN_EMAIL || 'michelguiveng@gmail.com'}`);
-          console.log('======================================================\n');
+          console.log('[SECURITY NOTICE] Aucun Platform Admin initialisé. Exécutez "npm run platform-admin:bootstrap-link" pour générer le lien privé unique d’initialisation.');
         }
       } catch (bootErr) {
-        console.warn('Bootstrap startup check warning:', bootErr);
+        console.warn('Bootstrap startup check notice:', bootErr);
       }
     }
   } catch (err) {

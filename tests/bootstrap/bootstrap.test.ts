@@ -12,6 +12,7 @@ import {
 } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { generateTotpCode } from '../../src/utils/totp.ts';
+import { decryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
 
 describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)', () => {
   let app: any;
@@ -128,7 +129,8 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     const adminIdentity = await db.select().from(platformIdentities);
     expect(adminIdentity.length).toBe(1);
     expect(adminIdentity[0].mfaEnabled).toBe(true);
-    expect(adminIdentity[0].mfaSecret).toBe(mfaSecret);
+    expect(adminIdentity[0].mfaSecret).toMatch(/^enc:v1:/);
+    expect(decryptBootstrapMfaSecret(adminIdentity[0].mfaSecret)).toBe(mfaSecret);
 
     // Second use of the same token must fail
     const replayRes = await request(app).get(`/api/platform-bootstrap/verify/${rawToken}`);

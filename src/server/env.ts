@@ -80,13 +80,28 @@ export function validateEnvironment(): ValidatedEnv {
     }
   }
 
-  // 3. PLATFORM_ADMIN_EMAIL Validation
-  let platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
-  if (!platformAdminEmail) {
-    platformAdminEmail = 'michelguiveng@gmail.com';
-    process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
-    errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
+  // 3. PLATFORM_ADMIN_EMAIL Validation (Fail-closed in production, zero hardcoded fallback)
+  const platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
+  if (isProduction && !isTest) {
+    if (!platformAdminEmail) {
+      errors.push('PLATFORM_ADMIN_EMAIL est obligatoire en production (aucun fallback autorisé).');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
+      errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
+    }
+  } else {
+    if (platformAdminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
+      errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
+    }
+  }
+
+  // 3b. BOOTSTRAP_ENCRYPTION_KEY Validation (Fail-closed in production, AES-256-GCM secret)
+  const bootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() || '';
+  if (isProduction && !isTest) {
+    if (!bootstrapEncryptionKey) {
+      errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production.');
+    } else if (bootstrapEncryptionKey.length < 32) {
+      errors.push('BOOTSTRAP_ENCRYPTION_KEY doit contenir au minimum 32 caractères (256 bits).');
+    }
   }
 
   // 4. Directive 11: Production Mandatory Variables (Startup Failure)

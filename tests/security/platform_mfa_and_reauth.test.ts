@@ -17,7 +17,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
   let platformIdentityId: string;
 
   const testSchoolId = 'org_sec_test_' + crypto.randomUUID().slice(0, 8);
-  const testSchoolCode = 'SEC-' + crypto.randomInt(1000, 9999);
+  const testSchoolCode = ('SEC-' + crypto.randomUUID().slice(0, 8)).toUpperCase();
   const directionPassword = 'DirPassword2026!';
   let directionUserId: string;
   let directionSessionToken: string;
@@ -36,8 +36,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         code: testSchoolCode,
         status: 'ACTIVE',
         currency: 'HTG',
-      })
-      .onConflictDoNothing();
+      });
 
     // 2. Seed Platform Admin (organizationId: null)
     const platPwdHash = await hashPassword(platformPassword);

@@ -52,6 +52,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   let studentTokenB: string;
 
   let platformAdminUser: User;
+  let platIdentityId: string;
   let platformAdminToken: string;
 
   let studentAId: string;
@@ -141,7 +142,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // 4. Platform Admin
     process.env.PLATFORM_ADMIN_EMAIL = 'admin-test@platform.schoolhait.internal';
     const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal')).limit(1);
-    let platIdentityId = '';
+    platIdentityId = '';
     if (existingPlatformAdmin.length > 0) {
       const existingPlatId = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, existingPlatformAdmin[0].id)).limit(1);
       platIdentityId = existingPlatId[0]?.id || ('pid_mand_' + existingPlatformAdmin[0].id);
