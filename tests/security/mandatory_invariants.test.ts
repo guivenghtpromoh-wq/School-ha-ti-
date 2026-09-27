@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -662,5 +662,11 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     expect([400, 401, 429]).toContain(res.status);
     expect(res.headers['ratelimit-limit'] || res.headers['x-ratelimit-limit']).toBeDefined();
+  });
+
+  afterAll(async () => {
+    await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, platIdentityId));
+    await db.delete(platformIdentities).where(eq(platformIdentities.id, platIdentityId));
+    await db.delete(users).where(eq(users.id, platformAdminUser.id));
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -317,5 +317,12 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       expect(res.status).toBe(200);
       expect(res.body.user.role).toBe('DIRECTION');
     });
+  });
+
+  afterAll(async () => {
+    await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, platformIdentityId));
+    await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
+    await db.delete(users).where(eq(users.id, platformUserId));
+    await db.delete(organizations).where(eq(organizations.id, testSchoolId));
   });
 });

@@ -24,6 +24,8 @@ export interface ValidatedEnv {
   TURN_CREDENTIAL?: string;
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
+  ALLOWED_WS_ORIGINS?: string;
+  BOOTSTRAP_ENCRYPTION_KEY?: string;
 }
 
 import crypto from 'crypto';
@@ -145,5 +147,7 @@ export function validateEnvironment(): ValidatedEnv {
     TURN_CREDENTIAL: process.env.TURN_CREDENTIAL?.trim(),
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL?.trim(),
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+    ALLOWED_WS_ORIGINS: process.env.ALLOWED_WS_ORIGINS?.trim(),
+    BOOTSTRAP_ENCRYPTION_KEY: process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim(),
   };
 }

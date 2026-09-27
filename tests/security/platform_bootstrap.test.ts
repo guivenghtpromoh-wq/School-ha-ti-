@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -7,24 +7,38 @@ import {
   organizations,
   users,
   platformIdentities,
-  platformBootstrapTokens,
+  bootstrapState,
   platformSystemSettings,
   platformPermissions,
 } from '../../src/db/schema.ts';
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../src/server/auth.ts';
+import { generateTotpCode } from '../../src/utils/totp.ts';
 
 describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   let app: any;
+  const testMfaSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
   beforeAll(async () => {
+    process.env.PLATFORM_ADMIN_EMAIL = 'michelguiveng@gmail.com';
     await initDatabase();
     app = await createExpressApp();
   });
 
+  afterAll(async () => {
+    // Clean up test data
+    await db.delete(bootstrapState);
+    await db.delete(platformIdentities);
+    await db.delete(platformSystemSettings);
+    await db.delete(platformPermissions);
+    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
+    await db.delete(organizations).where(eq(organizations.id, 'org_normal_school_1'));
+  });
+
   beforeEach(async () => {
     // Clean platform bootstrap state for isolated test execution
-    await db.delete(platformBootstrapTokens);
+    await db.delete(bootstrapState);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
     await db.delete(platformPermissions);
@@ -40,9 +54,10 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       ? new Date(Date.now() - 1000 * 60) // 1 minute ago
       : new Date(Date.now() + 1000 * 60 * 60 * 24); // 24 hours in future
 
-    await db.insert(platformBootstrapTokens).values({
+    await db.insert(bootstrapState).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
+      mfaSecretEncrypted: testMfaSecret,
       expiresAt,
       usedAt: opts?.used ? new Date() : null,
       revokedAt: opts?.revoked ? new Date() : null,
@@ -52,13 +67,15 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     return rawToken;
   };
 
-  it('1. valid token → should verify successfully and accept bootstrap creation', async () => {
+  it('1. valid token → should verify successfully and accept bootstrap creation with valid TOTP', async () => {
     const token = await generateTestToken();
 
     // Verify token GET
     const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${token}`);
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.valid).toBe(true);
+
+    const validTotp = generateTotpCode(testMfaSecret);
 
     // Submit bootstrap POST
     const submitRes = await request(app)
@@ -69,7 +86,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         phone: '+509 3700-0000',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
-        mfaSecret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        mfaSecret: testMfaSecret,
+        totpCode: validTotp,
       });
 
     expect(submitRes.status).toBe(201);
@@ -84,16 +102,52 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const adminIdentity = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, adminUser[0].id)).limit(1);
     expect(adminIdentity.length).toBe(1);
     expect(adminIdentity[0].status).toBe('ACTIVE');
+    expect(adminIdentity[0].mfaEnabled).toBe(true);
+    expect(adminIdentity[0].mfaSecret).toBe(testMfaSecret);
 
     // Verify token is now marked used
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const tokenDb = await db.select().from(platformBootstrapTokens).where(eq(platformBootstrapTokens.tokenHash, tokenHash)).limit(1);
+    const tokenDb = await db.select().from(bootstrapState).where(eq(bootstrapState.tokenHash, tokenHash)).limit(1);
     expect(tokenDb[0].usedAt).not.toBeNull();
 
     // Verify platform_bootstrap_completed is sealed in platform_system_settings
     const settingDb = await db.select().from(platformSystemSettings).where(eq(platformSystemSettings.key, 'platform_bootstrap_completed')).limit(1);
     expect(settingDb.length).toBe(1);
     expect(settingDb[0].value).toBe('true');
+  });
+
+  it('1b. mandatory MFA invariant: missing or invalid TOTP code → strictly rejected', async () => {
+    const token = await generateTestToken();
+
+    // Missing totpCode
+    const missingMfaRes = await request(app)
+      .post(`/api/platform-bootstrap/submit/${token}`)
+      .send({
+        fullName: 'Michel Guiveng Owner',
+        email: 'michelguiveng@gmail.com',
+        password: 'ValidPlatformPassword2026!#',
+        confirmPassword: 'ValidPlatformPassword2026!#',
+        mfaSecret: testMfaSecret,
+      });
+    expect(missingMfaRes.status).toBe(400);
+
+    // Invalid totpCode
+    const invalidMfaRes = await request(app)
+      .post(`/api/platform-bootstrap/submit/${token}`)
+      .send({
+        fullName: 'Michel Guiveng Owner',
+        email: 'michelguiveng@gmail.com',
+        password: 'ValidPlatformPassword2026!#',
+        confirmPassword: 'ValidPlatformPassword2026!#',
+        mfaSecret: testMfaSecret,
+        totpCode: '000000',
+      });
+    expect(invalidMfaRes.status).toBe(400);
+    expect(invalidMfaRes.body.error).toContain('TOTP invalide');
+
+    // Verify NO platform identity was created
+    const adminIdentity = await db.select().from(platformIdentities);
+    expect(adminIdentity.length).toBe(0);
   });
 
   it('2. expired token → rejected', async () => {
@@ -168,8 +222,9 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
   it('6. second use of the same link → strictly rejected (One-Time Token invariant)', async () => {
     const token = await generateTestToken();
+    const validTotp = generateTotpCode(testMfaSecret);
 
-    // First use: success with authorized PLATFORM_ADMIN_EMAIL
+    // First use: success with authorized PLATFORM_ADMIN_EMAIL and valid TOTP
     const firstSubmit = await request(app)
       .post(`/api/platform-bootstrap/submit/${token}`)
       .send({
@@ -177,6 +232,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
+        mfaSecret: testMfaSecret,
+        totpCode: validTotp,
       });
     expect(firstSubmit.status).toBe(201);
 
@@ -188,14 +245,17 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
+        mfaSecret: testMfaSecret,
+        totpCode: validTotp,
       });
     expect(secondSubmit.status).toBe(400);
   });
 
   it('7. two simultaneous requests → atomic lock permits only ONE success, rejects second', async () => {
     const token = await generateTestToken();
+    const validTotp = generateTotpCode(testMfaSecret);
 
-    // Launch 2 parallel requests simultaneously with the authorized email
+    // Launch 2 parallel requests simultaneously with the authorized email and valid TOTP
     const [res1, res2] = await Promise.all([
       request(app)
         .post(`/api/platform-bootstrap/submit/${token}`)
@@ -204,6 +264,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
           email: 'michelguiveng@gmail.com',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
+          mfaSecret: testMfaSecret,
+          totpCode: validTotp,
         }),
       request(app)
         .post(`/api/platform-bootstrap/submit/${token}`)
@@ -212,6 +274,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
           email: 'michelguiveng@gmail.com',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
+          mfaSecret: testMfaSecret,
+          totpCode: validTotp,
         }),
     ]);
 

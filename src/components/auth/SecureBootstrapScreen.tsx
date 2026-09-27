@@ -55,13 +55,16 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
     const verifyToken = async () => {
       try {
         setChecking(true);
-        const res = await apiRequest<{ valid: boolean; expiresAt?: string }>(
+        const res = await apiRequest<{ valid: boolean; expiresAt?: string; authorizedEmail?: string }>(
           `/platform-bootstrap/verify/${encodeURIComponent(token)}`
         );
         if (isMounted) {
           if (res.valid) {
             setIsValid(true);
             setExpiresAt(res.expiresAt || null);
+            if (res.authorizedEmail) {
+              setEmail(res.authorizedEmail);
+            }
 
             // Fetch cryptographically secure server-generated Base32 TOTP secret (Directive 14)
             try {
