@@ -154,9 +154,10 @@ export function requirePlatformPerm(permission: string) {
 // ============================================================
 // BOOTSTRAP INITIAL DU PLATFORM ADMIN (Directives 9-20)
 // ============================================================
+const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
 const bootstrapLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: isTestEnv ? 5000 : 20,
   standardHeaders: true,
   legacyHeaders: true,
   validate: { xForwardedForHeader: false, forwardedHeader: false },

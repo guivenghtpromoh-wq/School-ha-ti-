@@ -666,6 +666,21 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   });
 
   afterAll(async () => {
+    for (const orgId of [schoolAId, schoolBId]) {
+      await db.delete(receipts).where(eq(receipts.organizationId, orgId));
+      await db.delete(payments).where(eq(payments.organizationId, orgId));
+      await db.delete(invoices).where(eq(invoices.organizationId, orgId));
+      await db.delete(documents).where(eq(documents.organizationId, orgId));
+      await db.delete(studentGuardians).where(eq(studentGuardians.organizationId, orgId));
+      await db.delete(guardians).where(eq(guardians.organizationId, orgId));
+      await db.delete(students).where(eq(students.organizationId, orgId));
+      await db.delete(teachers).where(eq(teachers.organizationId, orgId));
+      await db.delete(classes).where(eq(classes.organizationId, orgId));
+      await db.delete(subjects).where(eq(subjects.organizationId, orgId));
+      await db.delete(academicYears).where(eq(academicYears.organizationId, orgId));
+      await db.delete(users).where(eq(users.organizationId, orgId));
+      await db.delete(organizations).where(eq(organizations.id, orgId));
+    }
     await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, platIdentityId));
     await db.delete(platformIdentities).where(eq(platformIdentities.id, platIdentityId));
     await db.delete(users).where(eq(users.id, platformAdminUser.id));

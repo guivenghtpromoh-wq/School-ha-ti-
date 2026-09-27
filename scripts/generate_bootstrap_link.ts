@@ -72,11 +72,13 @@ export async function generateBootstrapLink(): Promise<string> {
     attemptCount: 0,
   });
 
-  // 7. Resolve base URL
-  const baseUrl =
-    process.env.APP_URL ||
-    process.env.AIS_APP_URL ||
-    'https://schoolhait.com';
+  // 7. Resolve base URL (Fail-closed: NO hardcoded domain fallback)
+  const baseUrl = process.env.APP_URL?.trim() || process.env.AIS_APP_URL?.trim();
+  if (!baseUrl) {
+    console.error('❌ ERREUR FATALE : APP_URL est obligatoire pour générer le lien de bootstrap.');
+    console.error('   Définissez la variable APP_URL dans votre environnement (ex: APP_URL=https://app.schoolhait.ht).\n');
+    process.exit(1);
+  }
 
   const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
 

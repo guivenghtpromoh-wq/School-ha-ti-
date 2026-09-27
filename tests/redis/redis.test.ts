@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import crypto from 'crypto';
 import { redisClient, redis } from '../../src/server/redis.ts';
 import { SignalingBroker, AuthenticatedSocket } from '../../src/server/signaling.ts';
 import { WebSocket } from 'ws';
 
 describe('Redis & Multi-Server PubSub Infrastructure (Point 1 & 2)', () => {
   it('1. should store and retrieve distributed key-value data with TTL', async () => {
-    const testKey = 'test:cache:item_' + Math.random().toString(36).substring(7);
+    const testKey = 'test:cache:item_' + crypto.randomBytes(8).toString('hex');
     const testData = { foo: 'bar', timestamp: Date.now() };
 
     await redisClient.set(testKey, testData, { ex: 60 });
@@ -167,5 +168,112 @@ describe('Redis & Multi-Server PubSub Infrastructure (Point 1 & 2)', () => {
     // Clean up brokers
     brokerA.destroy();
     brokerB.destroy();
+  });
+
+  it('7. disconnected instance does not block other instances', async () => {
+    const brokerA = new SignalingBroker();
+    const brokerB = new SignalingBroker();
+    const brokerC = new SignalingBroker();
+
+    const clientCMessages: any[] = [];
+    const mockWsA = {
+      readyState: WebSocket.OPEN,
+      organizationId: 'org_cluster',
+      userId: 'usr_node_a',
+      send: () => {},
+    } as unknown as AuthenticatedSocket;
+
+    const mockWsB = {
+      readyState: WebSocket.OPEN,
+      organizationId: 'org_cluster',
+      userId: 'usr_node_b',
+      send: () => {},
+    } as unknown as AuthenticatedSocket;
+
+    const mockWsC = {
+      readyState: WebSocket.OPEN,
+      organizationId: 'org_cluster',
+      userId: 'usr_node_c',
+      send: (data: string) => {
+        clientCMessages.push(JSON.parse(data));
+      },
+    } as unknown as AuthenticatedSocket;
+
+    brokerA.registerSocket('usr_node_a', mockWsA);
+    brokerB.registerSocket('usr_node_b', mockWsB);
+    brokerC.registerSocket('usr_node_c', mockWsC);
+
+    // Instance A abruptly disconnects / shuts down
+    brokerA.unregisterSocket('usr_node_a');
+    brokerA.destroy();
+
+    // Instance B communicates with Instance C without issue
+    await brokerB.handleMessage('usr_node_b', 'org_cluster', {
+      type: 'NEW_MESSAGE',
+      recipientId: 'usr_node_c',
+      content: 'Message after instance A shutdown',
+    });
+
+    expect(clientCMessages.length).toBe(1);
+    expect(clientCMessages[0].content).toBe('Message after instance A shutdown');
+
+    brokerB.destroy();
+    brokerC.destroy();
+  });
+
+  it('8. Redis error is handled gracefully without crashing the broker', async () => {
+    const broker = new SignalingBroker();
+    const mockWs = {
+      readyState: WebSocket.OPEN,
+      organizationId: 'org_error_test',
+      userId: 'usr_err_1',
+      send: () => {},
+    } as unknown as AuthenticatedSocket;
+
+    broker.registerSocket('usr_err_1', mockWs);
+
+    // Malformed or erroneous message handling should not throw unhandled exception
+    await expect(
+      broker.handleMessage('usr_err_1', 'org_error_test', {
+        type: 'CALL_ANSWER',
+        callId: 'non_existent_call_id',
+      })
+    ).resolves.not.toThrow();
+
+    broker.destroy();
+  });
+
+  it('9. no silent memory fallback in production: strict fail-closed invariant', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+
+      // In production without valid Redis credentials, all operations must FAIL CLOSED
+      await expect(redisClient.publish('test:channel', { foo: 'bar' })).rejects.toThrow(
+        /Redis est obligatoire en production|Service Redis indisponible/
+      );
+
+      expect(() => redisClient.subscribe('test:channel', () => {})).toThrow(
+        /Redis est obligatoire en production|Service Redis indisponible/
+      );
+
+      await expect(redisClient.get('test:key')).rejects.toThrow(
+        /Redis est obligatoire en production|Service Redis indisponible/
+      );
+
+      await expect(redisClient.set('test:key', 'val')).rejects.toThrow(
+        /Redis est obligatoire en production|Service Redis indisponible/
+      );
+
+      await expect(redisClient.del('test:key')).rejects.toThrow(
+        /Redis est obligatoire en production|Service Redis indisponible/
+      );
+
+      await expect(redisClient.acquireLock('test:lock')).rejects.toThrow(
+        /Redis est obligatoire en production|Service Redis indisponible/
+      );
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
   });
 });

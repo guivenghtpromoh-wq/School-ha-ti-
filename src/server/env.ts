@@ -106,6 +106,8 @@ export function validateEnvironment(): ValidatedEnv {
 
   // 4. Directive 11: Production Mandatory Variables (Startup Failure)
   if (isProduction && !isTest) {
+    if (!process.env.APP_URL?.trim() && !process.env.AIS_APP_URL?.trim()) errors.push('APP_URL est obligatoire en production.');
+    if (!process.env.ALLOWED_WS_ORIGINS?.trim()) errors.push('ALLOWED_WS_ORIGINS est obligatoire en production.');
     if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est obligatoire en production.');
     if (!process.env.TURN_USERNAME?.trim()) errors.push('TURN_USERNAME est obligatoire en production.');
     if (!process.env.TURN_CREDENTIAL?.trim()) errors.push('TURN_CREDENTIAL est obligatoire en production.');

@@ -365,6 +365,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, platformIdentityId));
     await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
     await db.delete(users).where(eq(users.id, platformUserId));
+    await db.delete(users).where(eq(users.id, directionUserId));
     await db.delete(organizations).where(eq(organizations.id, testSchoolId));
   });
 });

@@ -601,11 +601,14 @@ export const AuthScreen: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="Ex: SH ou code remis par l'école"
+                    placeholder="Ex: SH ou code remis par l'école (laisser vide pour l'Admin Plateforme)"
                     value={schoolCode}
                     onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
                   />
+                  <p className="text-[11px] text-[#69736D] mt-1">
+                    💡 <strong>Admin Plateforme :</strong> laissez ce champ vide (aucun code requis).
+                  </p>
                 </div>
 
                 <div>

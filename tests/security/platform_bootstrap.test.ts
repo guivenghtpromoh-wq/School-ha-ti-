@@ -19,12 +19,27 @@ import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from '../../src/
 describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   let app: any;
   const testMfaSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+  let realAdminUser: any = null;
+  let realIdentity: any = null;
+  let realPermissions: any[] = [];
+  let realSettings: any[] = [];
 
   beforeAll(async () => {
     process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
     process.env.PLATFORM_ADMIN_EMAIL = 'michelguiveng@gmail.com';
     await initDatabase();
     app = await createExpressApp();
+
+    const u = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    if (u.length > 0) {
+      realAdminUser = u[0];
+      const pi = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, u[0].id));
+      if (pi.length > 0) {
+        realIdentity = pi[0];
+        realPermissions = await db.select().from(platformPermissions).where(eq(platformPermissions.platformIdentityId, pi[0].id));
+      }
+    }
+    realSettings = await db.select().from(platformSystemSettings);
   });
 
   afterAll(async () => {
@@ -36,6 +51,17 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(organizations).where(eq(organizations.id, 'org_normal_school_1'));
+
+    if (realAdminUser && realIdentity) {
+      await db.insert(users).values(realAdminUser);
+      await db.insert(platformIdentities).values(realIdentity);
+      if (realPermissions.length > 0) {
+        await db.insert(platformPermissions).values(realPermissions);
+      }
+      if (realSettings.length > 0) {
+        await db.insert(platformSystemSettings).values(realSettings);
+      }
+    }
   });
 
   beforeEach(async () => {
@@ -79,7 +105,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     const validTotp = generateTotpCode(testMfaSecret);
 
-    // Submit bootstrap POST
+    // Submit bootstrap POST (client sends totpCode only, no mfaSecret)
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
@@ -88,12 +114,13 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         phone: '+509 3700-0000',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
-        mfaSecret: testMfaSecret,
         totpCode: validTotp,
       });
 
     expect(submitRes.status).toBe(201);
     expect(submitRes.body.success).toBe(true);
+    expect(submitRes.body.recoveryCodes).toBeDefined();
+    expect(submitRes.body.recoveryCodes.length).toBe(8);
 
     // Verify user and platform identity were created in DB
     const adminUser = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
@@ -130,7 +157,6 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
-        mfaSecret: testMfaSecret,
       });
     expect(missingMfaRes.status).toBe(400);
 
@@ -142,7 +168,6 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
-        mfaSecret: testMfaSecret,
         totpCode: '000000',
       });
     expect(invalidMfaRes.status).toBe(400);
@@ -151,6 +176,51 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Verify NO platform identity was created
     const adminIdentity = await db.select().from(platformIdentities);
     expect(adminIdentity.length).toBe(0);
+  });
+
+  it('1c. client mfaSecret cannot override server secret: only server MFA secret is authoritative', async () => {
+    const token = await generateTestToken();
+    const attackerSecret = 'ATTACKERCHOSENMFASECRET234567';
+    const attackerTotp = generateTotpCode(attackerSecret);
+
+    // 1. Client attempts to provide their own chosen mfaSecret and corresponding TOTP
+    const attackRes = await request(app)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .send({
+        fullName: 'Michel Guiveng Owner',
+        email: 'michelguiveng@gmail.com',
+        password: 'ValidPlatformPassword2026!#',
+        confirmPassword: 'ValidPlatformPassword2026!#',
+        mfaSecret: attackerSecret,
+        totpCode: attackerTotp, // code matches attacker's secret, NOT server secret
+      });
+
+    // Must be REJECTED because the server validates exclusively against the server-generated secret!
+    expect(attackRes.status).toBe(400);
+    expect(attackRes.body.error).toContain('TOTP invalide');
+
+    // 2. Submit with valid TOTP generated strictly from the server's secret
+    const validServerTotp = generateTotpCode(testMfaSecret);
+    const legitimateRes = await request(app)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .send({
+        fullName: 'Michel Guiveng Owner',
+        email: 'michelguiveng@gmail.com',
+        password: 'ValidPlatformPassword2026!#',
+        confirmPassword: 'ValidPlatformPassword2026!#',
+        mfaSecret: attackerSecret, // even if attacker sends a secret in body, it is IGNORED
+        totpCode: validServerTotp,
+      });
+
+    expect(legitimateRes.status).toBe(201);
+    expect(legitimateRes.body.success).toBe(true);
+
+    // Verify the stored MFA secret in DB matches the server secret, NOT the attacker secret
+    const adminUser = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    const adminIdentity = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, adminUser[0].id)).limit(1);
+    expect(adminIdentity.length).toBe(1);
+    expect(decryptBootstrapMfaSecret(adminIdentity[0].mfaSecret)).toBe(testMfaSecret);
+    expect(decryptBootstrapMfaSecret(adminIdentity[0].mfaSecret)).not.toBe(attackerSecret);
   });
 
   it('2. expired token → rejected', async () => {
@@ -235,7 +305,6 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
-        mfaSecret: testMfaSecret,
         totpCode: validTotp,
       });
     expect(firstSubmit.status).toBe(201);
@@ -248,7 +317,6 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         email: 'michelguiveng@gmail.com',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
-        mfaSecret: testMfaSecret,
         totpCode: validTotp,
       });
     expect(secondSubmit.status).toBe(400);
@@ -267,7 +335,6 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
           email: 'michelguiveng@gmail.com',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
-          mfaSecret: testMfaSecret,
           totpCode: validTotp,
         }),
       request(app)
@@ -277,7 +344,6 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
           email: 'michelguiveng@gmail.com',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
-          mfaSecret: testMfaSecret,
           totpCode: validTotp,
         }),
     ]);

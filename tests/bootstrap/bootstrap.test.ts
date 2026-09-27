@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -16,11 +16,45 @@ import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from '../../src/
 
 describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)', () => {
   let app: any;
+  let realAdminUser: any = null;
+  let realIdentity: any = null;
+  let realPermissions: any[] = [];
+  let realSettings: any[] = [];
 
   beforeAll(async () => {
     process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
     await initDatabase();
     app = await createExpressApp();
+
+    const u = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    if (u.length > 0) {
+      realAdminUser = u[0];
+      const pi = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, u[0].id));
+      if (pi.length > 0) {
+        realIdentity = pi[0];
+        realPermissions = await db.select().from(platformPermissions).where(eq(platformPermissions.platformIdentityId, pi[0].id));
+      }
+    }
+    realSettings = await db.select().from(platformSystemSettings);
+  });
+
+  afterAll(async () => {
+    await db.delete(platformBootstrapTokens);
+    await db.delete(platformIdentities);
+    await db.delete(platformSystemSettings);
+    await db.delete(platformPermissions);
+    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+
+    if (realAdminUser && realIdentity) {
+      await db.insert(users).values(realAdminUser);
+      await db.insert(platformIdentities).values(realIdentity);
+      if (realPermissions.length > 0) {
+        await db.insert(platformPermissions).values(realPermissions);
+      }
+      if (realSettings.length > 0) {
+        await db.insert(platformSystemSettings).values(realSettings);
+      }
+    }
   });
 
   beforeEach(async () => {
