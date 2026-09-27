@@ -80,20 +80,27 @@ export function validateEnvironment(): ValidatedEnv {
 
   // 3. PLATFORM_ADMIN_EMAIL Validation
   let platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
-  if (!platformAdminEmail) {
-    platformAdminEmail = 'michelguiveng@gmail.com';
-    process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
+  if (isProduction && !platformAdminEmail) {
+    errors.push('PLATFORM_ADMIN_EMAIL est obligatoire en production.');
+  } else if (!platformAdminEmail) {
+    platformAdminEmail = 'admin@schoolhait.local';
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
     errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
   }
 
   // 4. Directive 11: Production Mandatory Variables (Startup Failure)
   if (isProduction && !isTest) {
+    if (!process.env.APP_URL?.trim()) errors.push('APP_URL est obligatoire en production.');
+    if (!process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim()) errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production.');
     if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est obligatoire en production.');
     if (!process.env.TURN_USERNAME?.trim()) errors.push('TURN_USERNAME est obligatoire en production.');
     if (!process.env.TURN_CREDENTIAL?.trim()) errors.push('TURN_CREDENTIAL est obligatoire en production.');
-    if (!process.env.UPSTASH_REDIS_REST_URL?.trim()) errors.push('UPSTASH_REDIS_REST_URL est obligatoire en production.');
-    if (!process.env.UPSTASH_REDIS_REST_TOKEN?.trim()) errors.push('UPSTASH_REDIS_REST_TOKEN est obligatoire en production.');
+    if (!process.env.UPSTASH_REDIS_REST_URL?.trim() && !process.env.REDIS_URL?.trim()) {
+      errors.push('REDIS_URL ou UPSTASH_REDIS_REST_URL est obligatoire en production.');
+    }
+    if (process.env.UPSTASH_REDIS_REST_URL && !process.env.UPSTASH_REDIS_REST_TOKEN?.trim()) {
+      errors.push('UPSTASH_REDIS_REST_TOKEN est obligatoire lorsque UPSTASH_REDIS_REST_URL est configuré.');
+    }
     if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est obligatoire en production.');
     if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est obligatoire en production.');
     if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est obligatoire en production.');

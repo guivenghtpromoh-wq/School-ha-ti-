@@ -919,7 +919,7 @@ export const PlatformAdminLayout: React.FC = () => {
             <div className="space-y-3 text-xs">
               <div className="p-3 bg-[#F7F8F7] rounded-lg border border-[#E8ECEA]">
                 <span className="font-semibold text-[#0A0A0A] block">Identité autorisée du Platform Admin</span>
-                <span className="font-mono text-[#0B3D2E]">michelguiveng@gmail.com</span>
+                <span className="font-mono text-[#0B3D2E]">{user?.email || 'Non renseigné'}</span>
               </div>
               <div className="p-3 bg-[#F7F8F7] rounded-lg border border-[#E8ECEA]">
                 <span className="font-semibold text-[#0A0A0A] block">Création publique d'écoles</span>

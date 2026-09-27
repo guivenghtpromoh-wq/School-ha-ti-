@@ -6,9 +6,15 @@ import crypto from 'crypto';
  * Zero fallback to SESSION_SECRET. Zero hardcoded secrets.
  */
 function getEncryptionKey(): Buffer {
-  const secret = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim();
+  let secret = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim();
   if (!secret) {
-    throw new Error('BOOTSTRAP_ENCRYPTION_KEY est obligatoire pour le chiffrement des secrets MFA.');
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('BOOTSTRAP_ENCRYPTION_KEY est obligatoire pour le chiffrement des secrets MFA en production.');
+    }
+    if (!process.env.DEV_BOOTSTRAP_KEY) {
+      process.env.DEV_BOOTSTRAP_KEY = crypto.randomBytes(32).toString('hex');
+    }
+    secret = process.env.DEV_BOOTSTRAP_KEY;
   }
   return crypto.createHash('sha256').update(secret).digest();
 }

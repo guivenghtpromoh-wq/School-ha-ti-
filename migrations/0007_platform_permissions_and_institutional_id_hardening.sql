@@ -1,4 +1,7 @@
 -- Migration 0007: Drop platform_permissions.user_id, decouple institutional_id from Platform Admin, unify MFA on platform_identities
+-- 0. Ensure user_id column exists before querying to guarantee idempotency
+ALTER TABLE platform_permissions ADD COLUMN IF NOT EXISTS user_id TEXT;
+
 -- 1. Ensure platform_identity_id is populated from user_id if any rows exist without platform_identity_id
 UPDATE platform_permissions pp
 SET platform_identity_id = pi.id

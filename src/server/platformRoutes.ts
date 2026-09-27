@@ -319,15 +319,14 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
     const cleanEmail = email.toLowerCase().trim();
 
     // Directive 9 & 10: Strict server validation of PLATFORM_ADMIN_EMAIL
-    const configuredAdminEmail = (process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || 'michelguiveng@gmail.com');
+    const configuredAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || '';
     if (!configuredAdminEmail) {
       return res.status(500).json({
         error: 'Configuration serveur incomplète : PLATFORM_ADMIN_EMAIL est manquant sur le serveur.',
       });
     }
 
-    const normalizedConfigured = configuredAdminEmail.replace(/@gamil\.com$/i, '@gmail.com');
-    if (cleanEmail !== configuredAdminEmail && cleanEmail !== normalizedConfigured) {
+    if (cleanEmail !== configuredAdminEmail) {
       return res.status(403).json({
         error: `Adresse email non autorisée pour le Platform Admin initial. Seule l’adresse configurée (${configuredAdminEmail}) est habilitée lors du bootstrap.`,
       });

@@ -75,6 +75,7 @@ const AppRoutes: React.FC = () => {
       {/* 1. One-time Secret Platform Bootstrap Routes */}
       <Route path="/secure-bootstrap/:token" element={<BootstrapWrapper />} />
       <Route path="/bootstrap-platform-admin/:token" element={<BootstrapWrapper />} />
+      <Route path="/bootstrap/platform-admin/:token" element={<BootstrapWrapper />} />
 
       {/* 2. Public Account Activation */}
       <Route path="/auth/activate" element={<ActivateWrapper />} />

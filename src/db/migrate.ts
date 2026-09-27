@@ -39,8 +39,8 @@ export async function runMigrations(
 
   // 4. Apply pending migrations sequentially
   for (const file of files) {
-    const version = file.split('_')[0];
-    if (appliedVersions.has(version)) {
+    const version = file.replace(/\.sql$/, '');
+    if (appliedVersions.has(version) || appliedVersions.has(file)) {
       continue;
     }
 

@@ -17,6 +17,7 @@ import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
+import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 
 dotenv.config();
 
@@ -274,23 +275,29 @@ async function startServer() {
             .where(eq(platformBootstrapTokens.attemptCount, 0));
 
           const mfaSecret = generateSecureBase32Secret(20);
+          const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
 
           await db.insert(platformBootstrapTokens).values({
             id: tokenId,
             tokenHash,
-            mfaSecretEncrypted: mfaSecret,
+            mfaSecretEncrypted: encryptedMfaSecret,
             expiresAt,
             attemptCount: 0,
           });
 
           const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
           const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
+          const authorizedEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
 
           console.log('\n======================================================');
           console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
           console.log(`🔗  ${bootstrapUrl}`);
           console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
-          console.log(`👤  Email autorisé : ${process.env.PLATFORM_ADMIN_EMAIL || 'michelguiveng@gmail.com'}`);
+          if (authorizedEmail) {
+            console.log(`👤  Email autorisé : ${authorizedEmail}`);
+          } else {
+            console.log('👤  Email autorisé : (défini par PLATFORM_ADMIN_EMAIL)');
+          }
           console.log('======================================================\n');
         }
       } catch (bootErr) {
@@ -439,7 +446,7 @@ async function startServer() {
     });
   }
 
-  const PORT = process.env.PORT && process.env.PORT !== '8080' ? Number(process.env.PORT) : 3000;
+  const PORT = 3000;
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SCHOOL HAÏT en ligne sur http://0.0.0.0:${PORT}`);
   });
