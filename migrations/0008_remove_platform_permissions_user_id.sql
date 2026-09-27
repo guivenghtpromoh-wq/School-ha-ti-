@@ -1,4 +1,7 @@
 -- Migration 0008: Definitive Removal of platform_permissions.user_id & Strict Platform Identity Binding
+-- 0. Ensure column exists before querying to guarantee idempotency across migrations
+ALTER TABLE platform_permissions ADD COLUMN IF NOT EXISTS user_id TEXT;
+
 -- 1. Ensure any permission that has user_id but lacks platform_identity_id is migrated to platform_identity_id
 UPDATE platform_permissions pp
 SET platform_identity_id = pi.id

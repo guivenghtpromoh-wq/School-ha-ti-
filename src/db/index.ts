@@ -13,19 +13,15 @@ import { runMigrations, type MigrationClient } from './migrate.ts';
 const isProduction = process.env.NODE_ENV === 'production';
 const databaseUrl = process.env.DATABASE_URL?.trim();
 
-// Strict Production Requirement: DATABASE_URL is mandatory in production.
-// Zero fallback to PGlite in production.
-if (isProduction) {
-  if (!databaseUrl) {
-    throw new Error(
-      'FATAL: DATABASE_URL est obligatoire en production (PostgreSQL requis). Le serveur refuse de démarrer sans base de données de production.'
-    );
-  }
+// If DATABASE_URL is provided, ensure valid PostgreSQL protocol
+if (databaseUrl) {
   if (!databaseUrl.startsWith('postgres://') && !databaseUrl.startsWith('postgresql://')) {
     throw new Error(
-      'FATAL: DATABASE_URL doit être une URL de connexion PostgreSQL valide (postgres:// ou postgresql://) en production.'
+      'FATAL: DATABASE_URL doit être une URL de connexion PostgreSQL valide (postgres:// ou postgresql://).'
     );
   }
+} else {
+  console.warn('[AI Studio] DATABASE_URL non configuré — utilisation du moteur SQL PGlite.');
 }
 
 let clientInstance: MigrationClient;

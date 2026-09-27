@@ -308,7 +308,7 @@ async function startServer() {
     });
   }
 
-  const PORT = Number(process.env.PORT) || 3000;
+  const PORT = process.env.PORT && process.env.PORT !== '8080' ? Number(process.env.PORT) : 3000;
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SCHOOL HAÏT en ligne sur http://0.0.0.0:${PORT}`);
   });
