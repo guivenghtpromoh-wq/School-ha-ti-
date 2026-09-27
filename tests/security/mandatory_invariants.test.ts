@@ -141,7 +141,10 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // 4. Platform Admin
     process.env.PLATFORM_ADMIN_EMAIL = 'admin-test@platform.schoolhait.internal';
     const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal')).limit(1);
+    let platIdentityId = '';
     if (existingPlatformAdmin.length > 0) {
+      const existingPlatId = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, existingPlatformAdmin[0].id)).limit(1);
+      platIdentityId = existingPlatId[0]?.id || ('pid_mand_' + existingPlatformAdmin[0].id);
       platformAdminUser = {
         id: existingPlatformAdmin[0].id,
         organizationId: null,
@@ -149,22 +152,36 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         email: existingPlatformAdmin[0].email,
         role: null,
         scope: 'PLATFORM',
-        platformIdentityId: 'pid_mand_' + existingPlatformAdmin[0].id,
+        platformIdentityId: platIdentityId,
         fullName: existingPlatformAdmin[0].fullName,
         phone: existingPlatformAdmin[0].phone || '',
         avatarUrl: existingPlatformAdmin[0].avatarUrl || '',
         isActive: existingPlatformAdmin[0].isActive,
         createdAt: new Date().toISOString(),
       };
-      // Ensure MFA secret and platform identity are set
       await db.update(users).set({
         organizationId: null,
         role: null,
-        mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
-        mfaEnabled: true,
       }).where(eq(users.id, platformAdminUser.id));
+
+      if (existingPlatId.length > 0) {
+        await db.update(platformIdentities).set({
+          status: 'ACTIVE',
+          mfaEnabled: true,
+          mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
+        }).where(eq(platformIdentities.id, platIdentityId));
+      } else {
+        await db.insert(platformIdentities).values({
+          id: platIdentityId,
+          userId: platformAdminUser.id,
+          status: 'ACTIVE',
+          mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
+          mfaEnabled: true,
+        }).onConflictDoNothing();
+      }
     } else {
       const platId = 'usr_plat_mand_' + crypto.randomUUID().slice(0, 8);
+      platIdentityId = 'pid_mand_' + platId;
       platformAdminUser = {
         id: platId,
         organizationId: null,
@@ -172,7 +189,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         email: 'admin-test@platform.schoolhait.internal',
         role: null,
         scope: 'PLATFORM',
-        platformIdentityId: 'pid_mand_' + platId,
+        platformIdentityId: platIdentityId,
         fullName: 'Super Platform Admin',
         phone: '',
         avatarUrl: '',
@@ -188,22 +205,20 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         role: null,
         fullName: platformAdminUser.fullName,
         phone: platformAdminUser.phone,
-        mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
-        mfaEnabled: true,
         isActive: true,
       });
-    }
 
-    const platIdentityId = 'pid_mand_' + platformAdminUser.id;
-    await db
-      .insert(platformIdentities)
-      .values({
-        id: platIdentityId,
-        userId: platformAdminUser.id,
-        status: 'ACTIVE',
-        mfaEnabled: true,
-      })
-      .onConflictDoNothing();
+      await db
+        .insert(platformIdentities)
+        .values({
+          id: platIdentityId,
+          userId: platformAdminUser.id,
+          status: 'ACTIVE',
+          mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
+          mfaEnabled: true,
+        })
+        .onConflictDoNothing();
+    }
 
     const ALL_PERMISSIONS = [
       'platform.schools.read',
@@ -223,16 +238,18 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       'platform.audit.read',
       'platform.security.manage',
     ];
+    await db
+      .delete(platformPermissions)
+      .where(eq(platformPermissions.platformIdentityId, platIdentityId));
+
     for (const perm of ALL_PERMISSIONS) {
       await db
         .insert(platformPermissions)
         .values({
-          id: 'perm_mand_' + perm + '_' + platformAdminUser.id,
+          id: 'perm_mand_' + crypto.randomUUID(),
           platformIdentityId: platIdentityId,
-          userId: platformAdminUser.id,
           permission: perm,
-        })
-        .onConflictDoNothing();
+        });
     }
 
     // Insert tenant users in DB
@@ -616,14 +633,21 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
   // 15. MFA
   it('15. MFA: Platform Admin account has MFA secret and verification', async () => {
-    const adminRows = await db
+    const userRows = await db
       .select()
       .from(users)
       .where(eq(users.id, platformAdminUser.id));
 
-    expect(adminRows.length).toBeGreaterThanOrEqual(1);
-    const admin = adminRows[0];
-    expect(admin.role).toBeNull();
+    expect(userRows.length).toBeGreaterThanOrEqual(1);
+    expect(userRows[0].role).toBeNull();
+
+    const platRows = await db
+      .select()
+      .from(platformIdentities)
+      .where(eq(platformIdentities.userId, platformAdminUser.id));
+
+    expect(platRows.length).toBeGreaterThanOrEqual(1);
+    const admin = platRows[0];
     expect(admin.mfaEnabled).toBe(true);
     expect(admin.mfaSecret).toBeDefined();
     expect(admin.mfaSecret!.length).toBeGreaterThan(10);

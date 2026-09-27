@@ -59,8 +59,9 @@ export interface UploadResult {
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
   const fileExt = path.extname(options.fileName) || '';
   const sanitizedBaseName = path.basename(options.fileName, fileExt).replace(/[^a-zA-Z0-9_-]/g, '_');
-  const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-  const storageKey = `${options.organizationId}/${options.category || 'documents'}/${sanitizedBaseName}-${uniqueSuffix}${fileExt}`;
+  const uniqueId = crypto.randomUUID();
+  const randomSuffix = crypto.randomBytes(4).toString('hex');
+  const storageKey = `files/${uniqueId}/${sanitizedBaseName}-${randomSuffix}${fileExt}`;
 
   // Try S3 first if configured
   if (s3Client && bucket) {
@@ -90,7 +91,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
   if (!fs.existsSync(LOCAL_STORAGE_DIR)) {
     fs.mkdirSync(LOCAL_STORAGE_DIR, { recursive: true });
   }
-  const localFileName = `${options.organizationId}_${sanitizedBaseName}-${uniqueSuffix}${fileExt}`;
+  const localFileName = `${options.organizationId}_${sanitizedBaseName}-${uniqueId}${fileExt}`;
   const localFilePath = path.join(LOCAL_STORAGE_DIR, localFileName);
   await fs.promises.writeFile(localFilePath, options.buffer);
 
@@ -337,8 +338,9 @@ export async function getPresignedUploadUrl(options: {
 }): Promise<{ uploadUrl: string; storageKey: string; fileUrl: string; method: 'PUT'; storageType: 'S3' | 'LOCAL' }> {
   const fileExt = path.extname(options.fileName) || '';
   const sanitizedBase = path.basename(options.fileName, fileExt).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 60);
-  const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-  const storageKey = `${options.organizationId}/${options.category || 'documents'}/${sanitizedBase}-${uniqueSuffix}${fileExt}`;
+  const uniqueId = crypto.randomUUID();
+  const randomSuffix = crypto.randomBytes(4).toString('hex');
+  const storageKey = `files/${uniqueId}/${sanitizedBase}-${randomSuffix}${fileExt}`;
 
   if (s3Client && bucket) {
     const command = new PutObjectCommand({
@@ -357,7 +359,7 @@ export async function getPresignedUploadUrl(options: {
   }
 
   // Local streaming fallback for dev/test
-  const localFileName = `${options.organizationId}_${sanitizedBase}-${uniqueSuffix}${fileExt}`;
+  const localFileName = `${options.organizationId}_${sanitizedBase}-${uniqueId}${fileExt}`;
   return {
     uploadUrl: `/api/documents/stream-upload?key=${encodeURIComponent(localFileName)}`,
     storageKey: localFileName,

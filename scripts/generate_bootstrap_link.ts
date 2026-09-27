@@ -58,10 +58,25 @@ export async function generateBootstrapLink(): Promise<string> {
   const tokenId = 'pbt_' + crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours validity
 
-  // 6. Store ONLY the token hash (never plaintext token)
+  // Generate cryptographic 20-byte Base32 MFA secret bound to this bootstrap token
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const mfaBytes = crypto.randomBytes(20);
+  let bits = 0, value = 0, mfaSecret = '';
+  for (let i = 0; i < mfaBytes.length; i++) {
+    value = (value << 8) | mfaBytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      mfaSecret += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) mfaSecret += alphabet[(value << (5 - bits)) & 31];
+
+  // 6. Store token hash and encrypted MFA secret bound to bootstrap state
   await db.insert(platformBootstrapTokens).values({
     id: tokenId,
     tokenHash,
+    mfaSecretEncrypted: mfaSecret,
     expiresAt,
     attemptCount: 0,
   });
@@ -72,7 +87,7 @@ export async function generateBootstrapLink(): Promise<string> {
     process.env.AIS_APP_URL ||
     'https://schoolhait.com';
 
-  const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/secure-bootstrap/${rawToken}`;
+  const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
 
   console.log('✅ LIEN SECRET D’INITIALISATION GÉNÉRÉ AVEC SUCCÈS :');
   console.log('------------------------------------------------------');

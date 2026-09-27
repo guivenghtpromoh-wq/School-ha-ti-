@@ -425,7 +425,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     const platIdentity = platIdentityList[0];
 
     // Strict TOTP verification with replay protection
-    const totpSecret = platIdentity.mfaSecret || user.mfaSecret || '';
+    const totpSecret = platIdentity.mfaSecret || '';
 
     // Replay protection: prevent reusing the same TOTP code within a 60-second window
     if (platIdentity.lastMfaCode && platIdentity.lastMfaCode === mfaCode) {
