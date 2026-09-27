@@ -141,7 +141,101 @@ export async function createExpressApp() {
   return app;
 }
 
-async function startServer() {
+/**
+ * Strict RFC 6454 WebSocket Origin Verification
+ * - In development: localhost and 127.0.0.1 are permitted.
+ * - In production: strictly enforce ALLOWED_WS_ORIGINS (or APP_URL).
+ *   Never automatically permit localhost or 127.0.0.1.
+ * - Strict origin format: no path (e.g., /login is forbidden), no query, no hash.
+ */
+export function verifyWebSocketOrigin(
+  rawOrigin: string | undefined,
+  host: string,
+  options?: {
+    isProd?: boolean;
+    allowedOrigins?: string;
+    appUrl?: string;
+  }
+): { allowed: boolean; reason?: string } {
+  if (!rawOrigin) {
+    const isProd = options?.isProd ?? process.env.NODE_ENV === 'production';
+    if (isProd) {
+      return { allowed: false, reason: 'Origin header is required in production' };
+    }
+    return { allowed: true };
+  }
+
+  const trimmedOrigin = rawOrigin.trim();
+  // RFC 6454: An Origin header must NOT contain any path (e.g. /login), query, or hash.
+  const schemeEnd = trimmedOrigin.indexOf('://');
+  if (schemeEnd === -1) {
+    return { allowed: false, reason: 'Invalid origin format (missing scheme)' };
+  }
+
+  const afterScheme = trimmedOrigin.slice(schemeEnd + 3);
+  if (afterScheme.includes('/') || afterScheme.includes('?') || afterScheme.includes('#')) {
+    return { allowed: false, reason: 'Origin must not contain path, query, or hash' };
+  }
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(trimmedOrigin);
+  } catch {
+    return { allowed: false, reason: 'Malformed origin URL' };
+  }
+
+  const originNormalized = parsedOrigin.origin.toLowerCase();
+  const originHost = parsedOrigin.hostname.toLowerCase();
+
+  const isProd = options?.isProd ?? process.env.NODE_ENV === 'production';
+  const rawAllowed = options?.allowedOrigins ?? process.env.ALLOWED_WS_ORIGINS;
+  const rawAllowedOrigins = rawAllowed?.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) || [];
+  const allowedOriginsSet = new Set(
+    rawAllowedOrigins.map((o) => {
+      try {
+        return new URL(o).origin.toLowerCase();
+      } catch {
+        return o.toLowerCase();
+      }
+    })
+  );
+
+  if (isProd) {
+    // In production: Strictly enforce ALLOWED_WS_ORIGINS or APP_URL.
+    // NEVER automatically permit localhost or 127.0.0.1.
+    const appUrl = options?.appUrl ?? process.env.APP_URL;
+    let appUrlOrigin: string | null = null;
+    if (appUrl) {
+      try {
+        appUrlOrigin = new URL(appUrl).origin.toLowerCase();
+      } catch {}
+    }
+
+    const isAllowed =
+      allowedOriginsSet.has(originNormalized) ||
+      (appUrlOrigin !== null && originNormalized === appUrlOrigin);
+
+    if (!isAllowed) {
+      return { allowed: false, reason: 'Origin not permitted in production' };
+    }
+    return { allowed: true };
+  }
+
+  // In development / test: permit localhost, 127.0.0.1, matching host, or allowed origins
+  const [expectedHost] = host.split(':');
+  const isAllowedDev =
+    originHost === 'localhost' ||
+    originHost === '127.0.0.1' ||
+    originHost === expectedHost.toLowerCase() ||
+    allowedOriginsSet.has(originNormalized);
+
+  if (!isAllowedDev) {
+    return { allowed: false, reason: 'Origin not permitted in development' };
+  }
+  return { allowed: true };
+}
+
+export async function startServer() {
   try {
     // 1. Strict Environment Validation (startup failure on missing production variables)
     validateEnvironment();
@@ -192,49 +286,12 @@ async function startServer() {
       return;
     }
 
-    // Origin verification during WebSocket handshake (Directive 8: APP_URL exclusively)
-    const origin = request.headers.origin;
-    if (origin) {
-      try {
-        const parsedOrigin = new URL(origin);
-        const [expectedHost] = host.split(':');
-        const originHost = parsedOrigin.hostname.toLowerCase();
-        let appUrlHost: string | null = null;
-        if (process.env.APP_URL) {
-          try {
-            appUrlHost = new URL(process.env.APP_URL).hostname.toLowerCase();
-          } catch {
-            // ignore
-          }
-        }
-        const rawAllowedOrigins = process.env.ALLOWED_WS_ORIGINS?.split(',').map((s) => s.trim().toLowerCase()) || [];
-        const allowedOriginHosts = new Set(
-          rawAllowedOrigins.map((o) => {
-            try {
-              return new URL(o).hostname.toLowerCase();
-            } catch {
-              return o;
-            }
-          })
-        );
-
-        const isAllowedOrigin =
-          originHost === expectedHost.toLowerCase() ||
-          originHost === 'localhost' ||
-          originHost === '127.0.0.1' ||
-          (appUrlHost !== null && originHost === appUrlHost) ||
-          allowedOriginHosts.has(originHost);
-
-        if (!isAllowedOrigin) {
-          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-          socket.destroy();
-          return;
-        }
-      } catch {
-        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-        socket.destroy();
-        return;
-      }
+    // Origin verification during WebSocket handshake (Directive 8: ALLOWED_WS_ORIGINS / APP_URL exclusively)
+    const originCheck = verifyWebSocketOrigin(request.headers.origin, host);
+    if (!originCheck.allowed) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
     }
 
     // Authenticate exclusively via secure HttpOnly session cookie (Directive 7: Interdire ws?token=xxx)

@@ -35,6 +35,7 @@ import {
 } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
+import { generateRecoveryCodes } from '../utils/recoveryCodes.ts';
 import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from './crypto.ts';
 import { z } from 'zod';
 
@@ -387,6 +388,7 @@ platformRouter.post('/bootstrap/platform-admin/submit/:token', bootstrapLimiter,
     const userId = 'usr_plat_' + crypto.randomUUID();
     const platformId = 'pid_' + crypto.randomUUID();
     const pwdHash = await hashPassword(password);
+    const recoveryData = generateRecoveryCodes(8);
 
     const ALL_PERMISSIONS = [
       'platform.schools.read',
@@ -458,13 +460,14 @@ platformRouter.post('/bootstrap/platform-admin/submit/:token', bootstrapLimiter,
         isActive: true,
       });
 
-      // 6. Create Dedicated Platform Identity in platform_identities with activated MFA and encrypted secret (AES-256-GCM)
+      // 6. Create Dedicated Platform Identity in platform_identities with activated MFA, encrypted secret (AES-256-GCM) and hashed recovery codes
       await tx.insert(platformIdentities).values({
         id: platformId,
         userId: userId,
         status: 'ACTIVE',
         mfaEnabled: true,
         mfaSecret: encryptBootstrapMfaSecret(effectiveMfaSecret),
+        recoveryCodesHash: recoveryData.hashesJson,
         lastMfaVerifiedAt: new Date(),
       });
 
@@ -505,6 +508,7 @@ platformRouter.post('/bootstrap/platform-admin/submit/:token', bootstrapLimiter,
     return res.status(201).json({
       success: true,
       message: 'Compte administrateur principal créé avec succès. Le bootstrap est maintenant définitivement clos.',
+      recoveryCodes: recoveryData.codes,
     });
   } catch (err: any) {
     if (err.message === 'BOOTSTRAP_ALREADY_COMPLETED' || err.message === 'PLATFORM_ADMIN_ALREADY_EXISTS') {

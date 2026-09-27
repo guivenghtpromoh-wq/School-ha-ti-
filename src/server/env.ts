@@ -94,18 +94,13 @@ export function validateEnvironment(): ValidatedEnv {
     }
   }
 
-  // 3b. BOOTSTRAP_ENCRYPTION_KEY Validation (Fail-closed in production, AES-256-GCM secret)
-  let bootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() || '';
+  // 3b. BOOTSTRAP_ENCRYPTION_KEY Validation (Fail-closed in production, zero hardcoded fallback)
+  const bootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() || '';
   if (isProduction) {
     if (!bootstrapEncryptionKey) {
       errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production (fail-closed).');
     } else if (bootstrapEncryptionKey.length < 32) {
       errors.push('BOOTSTRAP_ENCRYPTION_KEY doit contenir au minimum 32 caractères (256 bits).');
-    }
-  } else {
-    if (!bootstrapEncryptionKey) {
-      bootstrapEncryptionKey = 'dev_bootstrap_key_32_characters_minimum_entropy_1234!';
-      process.env.BOOTSTRAP_ENCRYPTION_KEY = bootstrapEncryptionKey;
     }
   }
 

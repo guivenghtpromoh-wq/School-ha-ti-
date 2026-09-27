@@ -129,6 +129,7 @@ import {
 } from './validation.ts';
 import { platformRouter } from './platformRoutes.ts';
 import { decryptBootstrapMfaSecret } from './crypto.ts';
+import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { redisClient } from './redis.ts';
 import { personnelRouter } from './personnelRoutes.ts';
 import {
@@ -438,20 +439,44 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       return res.status(500).json({ error: 'Erreur lors du déchiffrement du secret MFA.' });
     }
 
-    // Replay protection: Keyed by identity ID and SHA-256 hash of OTP code with 90s TTL
-    const codeHash = crypto.createHash('sha256').update(`${platIdentity.id}:${mfaCode.trim()}`).digest('hex');
-    const replayKey = `totp:replay:${platIdentity.id}:${codeHash}`;
+    const cleanInput = mfaCode.trim();
+    const isTotp = /^\d{6}$/.test(cleanInput.replace(/[\s-]/g, ''));
+    let isValid = false;
+    let isRecoveryCode = false;
+    let updatedRecoveryHashesJson: string | null = null;
 
-    try {
-      const alreadyUsed = await redisClient.get(replayKey);
-      if (alreadyUsed) {
-        return res.status(401).json({ error: 'Ce code MFA a déjà été utilisé. Veuillez patienter pour le prochain code.' });
+    if (isTotp) {
+      // Replay protection: Keyed by identity ID and SHA-256 hash of OTP code with 90s TTL
+      const codeHash = crypto.createHash('sha256').update(`${platIdentity.id}:${cleanInput}`).digest('hex');
+      const replayKey = `totp:replay:${platIdentity.id}:${codeHash}`;
+
+      try {
+        const alreadyUsed = await redisClient.get(replayKey);
+        if (alreadyUsed) {
+          return res.status(401).json({ error: 'Ce code MFA a déjà été utilisé. Veuillez patienter pour le prochain code.' });
+        }
+      } catch {
+        // Proceed if Redis is unavailable in non-production
       }
-    } catch {
-      // Proceed if Redis is unavailable in non-production
+
+      isValid = verifyTotpCode(totpSecret, cleanInput);
+      if (isValid) {
+        try {
+          await redisClient.set(replayKey, 'used', { ex: 90 });
+        } catch {
+          // ignored
+        }
+      }
+    } else {
+      // Emergency one-time recovery code verification (independent of totpSecret)
+      const recoveryResult = verifyAndConsumeRecoveryCode(cleanInput, platIdentity.recoveryCodesHash || '[]');
+      if (recoveryResult.valid) {
+        isValid = true;
+        isRecoveryCode = true;
+        updatedRecoveryHashesJson = recoveryResult.remainingHashesJson;
+      }
     }
 
-    const isValid = verifyTotpCode(totpSecret, mfaCode);
     if (!isValid) {
       await logAudit({
         organizationId: null,
@@ -459,25 +484,35 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
         action: 'MFA_VERIFICATION_FAILED',
         entity: 'USER',
         entityId: user.id,
-        details: 'Échec de saisie du code MFA Platform Admin.',
+        details: 'Échec de saisie du code MFA ou code de secours Platform Admin.',
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
       });
-      return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
+      return res.status(401).json({ error: 'Code MFA ou code de secours incorrect. Veuillez vérifier votre application d’authentification.' });
     }
 
-    // Set anti-replay TTL in Redis (90 seconds to cover the +-1 timestep drift)
-    try {
-      await redisClient.set(replayKey, 'used', { ex: 90 });
-    } catch {
-      // ignored
-    }
-
-    // Update replay tracking and last login on platformIdentity without storing raw OTP in database
-    await db.update(platformIdentities).set({
+    // Update lastLogin, lastMfaVerifiedAt and invalidate used recovery code if applicable
+    const updatePayload: any = {
       lastMfaVerifiedAt: new Date(),
       lastLoginAt: new Date(),
       updatedAt: new Date(),
-    }).where(eq(platformIdentities.id, platIdentity.id));
+    };
+    if (isRecoveryCode && updatedRecoveryHashesJson !== null) {
+      updatePayload.recoveryCodesHash = updatedRecoveryHashesJson;
+    }
+
+    await db.update(platformIdentities).set(updatePayload).where(eq(platformIdentities.id, platIdentity.id));
+
+    if (isRecoveryCode) {
+      await logAudit({
+        organizationId: null,
+        userId: user.id,
+        action: 'MFA_RECOVERY_CODE_CONSUMED',
+        entity: 'PLATFORM_IDENTITY',
+        entityId: platIdentity.id,
+        details: 'Code de secours MFA à usage unique validé et consommé avec succès.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      });
+    }
 
     const userPayload: User = {
       id: user.id,

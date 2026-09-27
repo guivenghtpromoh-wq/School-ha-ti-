@@ -7,6 +7,7 @@ import { organizations, users, sessions, platformPermissions, platformIdentities
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { generateTotpForCounter, secretToBuffer } from '../../src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
+import { generateRecoveryCodes } from '../../src/utils/recoveryCodes.ts';
 import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
@@ -14,6 +15,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
   const platformAdminEmail = 'admin-test@platform.schoolhait.internal';
   const platformPassword = 'PlatformSecretPassword2026!';
   const mfaSecretHex = '***REMOVED FROM GIT HISTORY***';
+  let recoveryCodesList: string[] = [];
   let platformUserId: string;
   let platformIdentityId: string;
 
@@ -69,17 +71,21 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
     platformIdentityId = 'pid_test_' + crypto.randomUUID().slice(0, 8);
 
-    // Seed dedicated Platform Identity with encrypted mfaSecret (Point 3: Single Source MFA)
+    // Seed dedicated Platform Identity with encrypted mfaSecret and independent hashed recovery codes
     const encryptedSecret = encryptBootstrapMfaSecret(mfaSecretHex);
+    const recoveryData = generateRecoveryCodes(8);
+    recoveryCodesList = recoveryData.codes;
+
     await db.insert(platformIdentities).values({
       id: platformIdentityId,
       userId: platformUserId,
       status: 'ACTIVE',
       mfaEnabled: true,
       mfaSecret: encryptedSecret,
+      recoveryCodesHash: recoveryData.hashesJson,
     }).onConflictDoUpdate({
       target: platformIdentities.userId,
-      set: { mfaSecret: encryptedSecret, mfaEnabled: true },
+      set: { mfaSecret: encryptedSecret, mfaEnabled: true, recoveryCodesHash: recoveryData.hashesJson },
     });
 
     // Grant school suspend permission to Platform Admin
@@ -181,27 +187,61 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       expect(sessionCookie).toContain('HttpOnly');
     });
 
-    it('should accept emergency recovery key during MFA verification', async () => {
-      // Get a new challenge token
-      const loginRes = await request(app)
+    it('should accept emergency recovery key during MFA verification, invalidate it after use, and reject secret slicing', async () => {
+      // 1. Attempting to use a slice of mfaSecret must be strictly rejected
+      const loginAttempt1 = await request(app)
         .post('/api/auth/login')
         .send({
           identifier: platformAdminEmail,
           password: platformPassword,
         });
+      const challenge1 = loginAttempt1.body.mfaChallengeToken;
+      const invalidSlice = mfaSecretHex.slice(0, 16).toUpperCase();
 
-      const newChallenge = loginRes.body.mfaChallengeToken;
-      const emergencyKey = mfaSecretHex.slice(0, 16).toUpperCase();
+      const rejectSliceRes = await request(app)
+        .post('/api/auth/mfa-verify')
+        .send({
+          mfaChallengeToken: challenge1,
+          mfaCode: invalidSlice,
+        });
+      expect(rejectSliceRes.status).toBe(401);
+
+      // 2. Genuine independent recovery code must be accepted
+      const loginAttempt2 = await request(app)
+        .post('/api/auth/login')
+        .send({
+          identifier: platformAdminEmail,
+          password: platformPassword,
+        });
+      const challenge2 = loginAttempt2.body.mfaChallengeToken;
+      const validRecoveryCode = recoveryCodesList[0];
 
       const verifyRes = await request(app)
         .post('/api/auth/mfa-verify')
         .send({
-          mfaChallengeToken: newChallenge,
-          mfaCode: emergencyKey,
+          mfaChallengeToken: challenge2,
+          mfaCode: validRecoveryCode,
         });
 
       expect(verifyRes.status).toBe(200);
       expect(verifyRes.body.user.email).toBe(platformAdminEmail);
+
+      // 3. Re-using the same recovery code must be rejected (single-use invariant)
+      const loginAttempt3 = await request(app)
+        .post('/api/auth/login')
+        .send({
+          identifier: platformAdminEmail,
+          password: platformPassword,
+        });
+      const challenge3 = loginAttempt3.body.mfaChallengeToken;
+
+      const reuseRes = await request(app)
+        .post('/api/auth/mfa-verify')
+        .send({
+          mfaChallengeToken: challenge3,
+          mfaCode: validRecoveryCode,
+        });
+      expect(reuseRes.status).toBe(401);
     });
   });
 

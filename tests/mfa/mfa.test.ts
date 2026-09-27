@@ -23,10 +23,11 @@ describe('Single-Source MFA & TOTP Invariants (Point 3 & 4)', () => {
     expect(isInvalid).toBe(false);
   });
 
-  it('2. should verify raw secret and emergency recovery keys', () => {
+  it('2. should reject raw secret as code and verify dedicated recovery codes independently', () => {
     const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
-    expect(verifyTotpCode(secret, secret)).toBe(true);
-    expect(verifyTotpCode(secret, 'JBSWY3DPEHPK3PXP')).toBe(true);
+    // Raw secret must NEVER be accepted as TOTP code (no backdoor/plaintext slice fallback)
+    expect(verifyTotpCode(secret, secret)).toBe(false);
+    expect(verifyTotpCode(secret, 'JBSWY3DPEHPK3PXP')).toBe(false);
   });
 
   it('3. Single-Source MFA invariant: users table has NO mfaSecret/mfaEnabled columns', async () => {
