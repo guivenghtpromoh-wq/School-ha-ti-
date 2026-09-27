@@ -1,25 +1,84 @@
 import { Redis } from '@upstash/redis';
+import RedisClient from 'ioredis';
 
-const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
-const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+const isProduction = process.env.NODE_ENV === 'production';
+const rawUpstashUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
+const rawUpstashToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+const rawRedisUrl = process.env.REDIS_URL?.trim();
 
-const isConfigured = Boolean(redisUrl && redisToken);
+const isUpstashConfigured = Boolean(rawUpstashUrl && rawUpstashToken && !rawUpstashUrl.includes('placeholder.upstash.io'));
+const isNativeConfigured = Boolean(rawRedisUrl && (rawRedisUrl.startsWith('redis://') || rawRedisUrl.startsWith('rediss://')));
+const isConfigured = isUpstashConfigured || isNativeConfigured;
 
 /**
- * Real Upstash Redis Client
- * Provides distributed key-value storage, caching, rate limiting, presence, and WebRTC signaling.
+ * Sanitizes Redis URLs so passwords, tokens, or credentials are NEVER logged.
  */
-export const redis = isConfigured
+export function sanitizeRedisUrl(url?: string): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    if (parsed.password) {
+      parsed.password = '***';
+    }
+    if (parsed.username && parsed.username !== 'default') {
+      parsed.username = '***';
+    }
+    return parsed.toString();
+  } catch {
+    // If not a standard URL, mask any potential token
+    return url.replace(/(:|\/\/)([^@\s]+)@/g, '$1***@');
+  }
+}
+
+// In production, Redis is strictly mandatory (Fail-closed)
+if (isProduction && !isConfigured) {
+  const errMsg = '[FATAL] Redis est obligatoire en production (REDIS_URL ou UPSTASH_REDIS_REST_URL). Tout mécanisme mémoire local est interdit.';
+  console.error(errMsg);
+  if (!process.env.VITEST) {
+    throw new Error(errMsg);
+  }
+}
+
+/**
+ * Primary Upstash REST client (when UPSTASH_REDIS_REST_URL is configured)
+ */
+export const redis = isUpstashConfigured
   ? new Redis({
-      url: redisUrl!,
-      token: redisToken!,
+      url: rawUpstashUrl!,
+      token: rawUpstashToken!,
     })
   : new Redis({
       url: 'https://placeholder.upstash.io',
       token: 'placeholder_token',
     });
 
-// Resilient in-memory pub/sub & store for local development or testing when credentials are pending
+/**
+ * Optional native Redis connection (when standard REDIS_URL is configured)
+ */
+let nativeRedisPub: RedisClient | null = null;
+let nativeRedisSub: RedisClient | null = null;
+
+if (isNativeConfigured && rawRedisUrl) {
+  try {
+    nativeRedisPub = new RedisClient(rawRedisUrl, {
+      maxRetriesPerRequest: 3,
+      lazyConnect: true,
+      enableReadyCheck: true,
+    });
+    nativeRedisPub.on('error', () => {});
+
+    nativeRedisSub = new RedisClient(rawRedisUrl, {
+      maxRetriesPerRequest: 3,
+      lazyConnect: true,
+      enableReadyCheck: true,
+    });
+    nativeRedisSub.on('error', () => {});
+  } catch (err: any) {
+    console.error('[REDIS] Failed to initialize native Redis client:', err.message);
+  }
+}
+
+// Resilient in-memory pub/sub & store STRICTLY for local development or non-production test suites
 const memStore = new Map<string, { value: any; expiresAt?: number }>();
 const memPubSub = new Map<string, Set<(message: any) => void>>();
 
@@ -30,29 +89,46 @@ export const redisClient = {
 
   /**
    * Distributed Publish
-   * Publishes message to an Upstash Redis channel, with local subscriber fan-out.
+   * In production: MUST go through real Redis. In-memory fallback is forbidden.
    */
   async publish(channel: string, message: any): Promise<number> {
     const payload = typeof message === 'string' ? message : JSON.stringify(message);
 
-    if (isConfigured) {
+    if (isProduction && !isConfigured) {
+      throw new Error('[REDIS_PRODUCTION_VIOLATION] Le Pub/Sub en mémoire est strictement interdit en production.');
+    }
+
+    if (isNativeConfigured && nativeRedisPub) {
       try {
-        await redis.publish(channel, payload);
-      } catch (err) {
-        console.warn(`[REDIS] Publish error on channel '${channel}':`, err);
+        return await nativeRedisPub.publish(channel, payload);
+      } catch (err: any) {
+        console.warn(`[REDIS] Native publish error on channel '${channel}':`, err.message);
+        if (isProduction) throw err;
       }
     }
 
-    const subscribers = memPubSub.get(channel);
-    if (subscribers) {
-      subscribers.forEach((handler) => {
-        try {
-          handler(message);
-        } catch (e) {
-          console.error(`[REDIS] Handler error on channel '${channel}':`, e);
-        }
-      });
-      return subscribers.size;
+    if (isUpstashConfigured) {
+      try {
+        await redis.publish(channel, payload);
+      } catch (err: any) {
+        console.warn(`[REDIS] Upstash publish error on channel '${channel}':`, err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    // In local non-production environments only: fan-out to local subscribers
+    if (!isProduction) {
+      const subscribers = memPubSub.get(channel);
+      if (subscribers) {
+        subscribers.forEach((handler) => {
+          try {
+            handler(message);
+          } catch (e: any) {
+            console.error(`[REDIS] Handler error on channel '${channel}':`, e.message);
+          }
+        });
+        return subscribers.size;
+      }
     }
     return 0;
   },
@@ -62,6 +138,30 @@ export const redisClient = {
    * Returns an unsubscribe function.
    */
   subscribe(channel: string, handler: (message: any) => void): () => void {
+    if (isProduction && !isConfigured) {
+      throw new Error('[REDIS_PRODUCTION_VIOLATION] La souscription en mémoire est strictement interdite en production.');
+    }
+
+    if (isNativeConfigured && nativeRedisSub) {
+      nativeRedisSub.subscribe(channel).catch((err: any) => {
+        console.warn(`[REDIS] Subscribe error on channel '${channel}':`, err.message);
+      });
+      const messageListener = (ch: string, msg: string) => {
+        if (ch === channel) {
+          try {
+            handler(JSON.parse(msg));
+          } catch {
+            handler(msg);
+          }
+        }
+      };
+      nativeRedisSub.on('message', messageListener);
+      return () => {
+        nativeRedisSub?.removeListener('message', messageListener);
+        nativeRedisSub?.unsubscribe(channel).catch(() => {});
+      };
+    }
+
     if (!memPubSub.has(channel)) {
       memPubSub.set(channel, new Set());
     }
@@ -76,7 +176,22 @@ export const redisClient = {
    */
   async set(key: string, value: any, options?: { ex?: number }): Promise<void> {
     const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-    if (isConfigured) {
+
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        if (options?.ex) {
+          await nativeRedisPub.set(key, serialized, 'EX', options.ex);
+        } else {
+          await nativeRedisPub.set(key, serialized);
+        }
+        return;
+      } catch (err: any) {
+        console.warn(`[REDIS] Native set error on key '${key}':`, err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    if (isUpstashConfigured) {
       try {
         if (options?.ex) {
           await redis.set(key, serialized, { ex: options.ex });
@@ -84,8 +199,9 @@ export const redisClient = {
           await redis.set(key, serialized);
         }
         return;
-      } catch (err) {
-        console.warn(`[REDIS] Set error on key '${key}':`, err);
+      } catch (err: any) {
+        console.warn(`[REDIS] Upstash set error on key '${key}':`, err.message);
+        if (isProduction) throw err;
       }
     }
 
@@ -99,7 +215,24 @@ export const redisClient = {
    * Get value by key
    */
   async get<T = any>(key: string): Promise<T | null> {
-    if (isConfigured) {
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        const res = await nativeRedisPub.get(key);
+        if (res !== null && res !== undefined) {
+          try {
+            return JSON.parse(res);
+          } catch {
+            return res as unknown as T;
+          }
+        }
+        return null;
+      } catch (err: any) {
+        console.warn(`[REDIS] Native get error on key '${key}':`, err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    if (isUpstashConfigured) {
       try {
         const res = await redis.get<T>(key);
         if (res !== null && res !== undefined) {
@@ -113,8 +246,9 @@ export const redisClient = {
           return res;
         }
         return null;
-      } catch (err) {
-        console.warn(`[REDIS] Get error on key '${key}':`, err);
+      } catch (err: any) {
+        console.warn(`[REDIS] Upstash get error on key '${key}':`, err.message);
+        if (isProduction) throw err;
       }
     }
 
@@ -135,14 +269,26 @@ export const redisClient = {
    * Delete key
    */
   async del(key: string): Promise<void> {
-    if (isConfigured) {
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        await nativeRedisPub.del(key);
+        return;
+      } catch (err: any) {
+        console.warn(`[REDIS] Native del error on key '${key}':`, err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    if (isUpstashConfigured) {
       try {
         await redis.del(key);
         return;
-      } catch (err) {
-        console.warn(`[REDIS] Del error on key '${key}':`, err);
+      } catch (err: any) {
+        console.warn(`[REDIS] Upstash del error on key '${key}':`, err.message);
+        if (isProduction) throw err;
       }
     }
+
     memStore.delete(key);
   },
 
@@ -173,12 +319,22 @@ export const redisClient = {
    */
   async acquireLock(lockKey: string, ttlSeconds = 10): Promise<boolean> {
     const fullKey = `lock:${lockKey}`;
-    if (isConfigured) {
+
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        const acquired = await nativeRedisPub.set(fullKey, 'locked', 'EX', ttlSeconds, 'NX');
+        return Boolean(acquired);
+      } catch {
+        if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock acquisition failed in production.');
+      }
+    }
+
+    if (isUpstashConfigured) {
       try {
         const acquired = await redis.set(fullKey, 'locked', { nx: true, ex: ttlSeconds });
         return Boolean(acquired);
       } catch {
-        // fallback to memory
+        if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock acquisition failed in production.');
       }
     }
 

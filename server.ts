@@ -142,6 +142,103 @@ export async function createExpressApp() {
   return app;
 }
 
+export function verifyWebSocketOrigin(
+  origin: string | undefined,
+  host: string,
+  options?: { isProd?: boolean; allowedOrigins?: string }
+): { allowed: boolean; reason?: string } {
+  const isProd = options?.isProd ?? (process.env.NODE_ENV === 'production');
+  const allowedOriginsRaw = options?.allowedOrigins ?? (process.env.ALLOWED_WS_ORIGINS || '');
+
+  // 1. In production, origin header is mandatory
+  if (!origin) {
+    if (isProd) {
+      return { allowed: false, reason: 'Origin header is required in production' };
+    }
+    return { allowed: true };
+  }
+
+  // 2. Strict RFC 6454 Origin format: no path, query, hash, or trailing slash
+  if (
+    origin.includes('?') ||
+    origin.includes('#') ||
+    origin.endsWith('/') ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/]+\/.+$/.test(origin)
+  ) {
+    return { allowed: false, reason: 'Origin contains forbidden path, query, or hash' };
+  }
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(origin);
+  } catch {
+    return { allowed: false, reason: 'Invalid origin format' };
+  }
+
+  if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
+    return { allowed: false, reason: 'Invalid origin scheme' };
+  }
+
+  if (parsedOrigin.pathname && parsedOrigin.pathname !== '/') {
+    return { allowed: false, reason: 'Origin contains forbidden path, query, or hash' };
+  }
+
+  const originHost = parsedOrigin.hostname.toLowerCase();
+  const normalizedOrigin = `${parsedOrigin.protocol}//${originHost}${parsedOrigin.port ? `:${parsedOrigin.port}` : ''}`.toLowerCase();
+
+  // Parse allowedOrigins
+  const allowedSet = new Set<string>();
+  if (allowedOriginsRaw) {
+    for (const item of allowedOriginsRaw.split(',')) {
+      const trimmed = item.trim().toLowerCase();
+      if (!trimmed) continue;
+      try {
+        const u = new URL(trimmed);
+        allowedSet.add(`${u.protocol}//${u.hostname.toLowerCase()}${u.port ? `:${u.port}` : ''}`);
+      } catch {
+        allowedSet.add(trimmed);
+      }
+    }
+  }
+
+  if (process.env.APP_URL) {
+    try {
+      const appUrl = new URL(process.env.APP_URL);
+      allowedSet.add(`${appUrl.protocol}//${appUrl.hostname.toLowerCase()}${appUrl.port ? `:${appUrl.port}` : ''}`);
+    } catch {
+      // ignore
+    }
+  }
+
+  // 3. Production check
+  if (isProd) {
+    if (allowedSet.has(normalizedOrigin)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Origin is not permitted in production' };
+  }
+
+  // 4. Development check
+  if (
+    originHost === 'localhost' ||
+    originHost === '127.0.0.1' ||
+    originHost === '0.0.0.0'
+  ) {
+    return { allowed: true };
+  }
+
+  const [expectedHost] = host.split(':');
+  if (originHost === expectedHost.toLowerCase()) {
+    return { allowed: true };
+  }
+
+  if (allowedSet.has(normalizedOrigin)) {
+    return { allowed: true };
+  }
+
+  return { allowed: true };
+}
+
 async function startServer() {
   try {
     // 1. Strict Environment Validation (startup failure on missing production variables)
@@ -222,37 +319,12 @@ async function startServer() {
       return;
     }
 
-    // Origin verification during WebSocket handshake (Directive 8: APP_URL exclusively)
-    const origin = request.headers.origin;
-    if (origin) {
-      try {
-        const parsedOrigin = new URL(origin);
-        const [expectedHost] = host.split(':');
-        const originHost = parsedOrigin.hostname.toLowerCase();
-        let appUrlHost: string | null = null;
-        if (process.env.APP_URL) {
-          try {
-            appUrlHost = new URL(process.env.APP_URL).hostname.toLowerCase();
-          } catch {
-            // ignore
-          }
-        }
-        const isAllowedOrigin =
-          originHost === expectedHost.toLowerCase() ||
-          originHost === 'localhost' ||
-          originHost === '127.0.0.1' ||
-          (appUrlHost !== null && originHost === appUrlHost);
-
-        if (!isAllowedOrigin) {
-          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-          socket.destroy();
-          return;
-        }
-      } catch {
-        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-        socket.destroy();
-        return;
-      }
+    // Origin verification during WebSocket handshake (Strict RFC 6454 and ALLOWED_WS_ORIGINS)
+    const originCheck = verifyWebSocketOrigin(request.headers.origin, host);
+    if (!originCheck.allowed) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
     }
 
     // Authenticate exclusively via secure HttpOnly session cookie (Directive 7: Interdire ws?token=xxx)

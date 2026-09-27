@@ -59,8 +59,6 @@ export const users = pgTable('users', {
   keyVersion: integer('key_version').default(1).notNull(),
   keyFingerprint: text('key_fingerprint').default(''),
   keyUpdatedAt: timestamp('key_updated_at'),
-  mfaSecret: text('mfa_secret').default(''),
-  mfaEnabled: boolean('mfa_enabled').default(false).notNull(),
   isActive: boolean('is_active').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -862,6 +860,7 @@ export const platformIdentities = pgTable('platform_identities', {
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED'
   mfaEnabled: boolean('mfa_enabled').default(true).notNull(),
   mfaSecret: text('mfa_secret').default(''), // Sole authoritative source for Platform MFA secret
+  recoveryCodesHash: text('recovery_codes_hash').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
   lastLoginAt: timestamp('last_login_at'),
@@ -952,17 +951,19 @@ export const personnelHistory = pgTable('personnel_history', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// 48. PLATFORM BOOTSTRAP TOKENS (Cryptographically secure one-time initial platform owner tokens)
-export const platformBootstrapTokens = pgTable('platform_bootstrap_tokens', {
+// 48. BOOTSTRAP STATE & PLATFORM BOOTSTRAP TOKENS (Cryptographically secure one-time initial platform owner tokens)
+export const bootstrapState = pgTable('bootstrap_state', {
   id: text('id').primaryKey(),
   tokenHash: text('token_hash').notNull().unique(),
-  mfaSecret: text('mfa_secret').default(''), // Server-generated CSPRNG TOTP secret
+  mfaSecretEncrypted: text('mfa_secret_encrypted').default(''),
   expiresAt: timestamp('expires_at').notNull(),
   usedAt: timestamp('used_at'),
   revokedAt: timestamp('revoked_at'),
   attemptCount: integer('attempt_count').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const platformBootstrapTokens = bootstrapState;
 
 // 49. PLATFORM SYSTEM SETTINGS (Server-authoritative platform state & configuration)
 export const platformSystemSettings = pgTable('platform_system_settings', {

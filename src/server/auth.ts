@@ -246,6 +246,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   // Exempt unauthenticated onboarding / auth entry points
   if (
     req.path.includes('/platform-bootstrap') ||
+    req.path.includes('/bootstrap/platform-admin') ||
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
     req.path.includes('/auth/mfa-verify') ||
@@ -397,7 +398,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         publicKeyE2ee: user.publicKeyE2ee || '',
         keyVersion: user.keyVersion || 1,
         keyFingerprint: user.keyFingerprint || '',
-        mfaEnabled: user.mfaEnabled,
+        mfaEnabled: false,
         isActive: user.isActive,
         createdAt: user.createdAt.toISOString(),
       };

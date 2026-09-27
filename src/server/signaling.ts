@@ -126,13 +126,7 @@ export class SignalingBroker {
         fromUserId: senderId,
       };
 
-      // Deliver locally if socket present
-      const targetWs = this.localSockets.get(message.targetUserId);
-      if (targetWs && targetWs.organizationId === senderOrgId && targetWs.readyState === WebSocket.OPEN) {
-        targetWs.send(JSON.stringify(outboundMessage));
-      }
-
-      // Multi-server broadcast via Redis
+      // Multi-server broadcast via Redis - guarantees exactly-once delivery via subscriber
       await redisClient.sendSignaling(message.targetUserId, outboundMessage);
       return;
     }
@@ -156,11 +150,6 @@ export class SignalingBroker {
         ...message,
         fromUserId: senderId,
       };
-
-      const callerWs = this.localSockets.get(session.callerId);
-      if (callerWs && callerWs.readyState === WebSocket.OPEN) {
-        callerWs.send(JSON.stringify(outboundMessage));
-      }
 
       await redisClient.sendSignaling(session.callerId, outboundMessage);
       return;
@@ -186,11 +175,6 @@ export class SignalingBroker {
         fromUserId: senderId,
       };
 
-      const targetWs = this.localSockets.get(message.targetUserId);
-      if (targetWs && targetWs.organizationId === senderOrgId && targetWs.readyState === WebSocket.OPEN) {
-        targetWs.send(JSON.stringify(outboundMessage));
-      }
-
       await redisClient.sendSignaling(message.targetUserId, outboundMessage);
       return;
     }
@@ -213,11 +197,6 @@ export class SignalingBroker {
           fromUserId: senderId,
         };
 
-        const peerWs = this.localSockets.get(peerId);
-        if (peerWs && peerWs.readyState === WebSocket.OPEN) {
-          peerWs.send(JSON.stringify(outboundMessage));
-        }
-
         await redisClient.sendSignaling(peerId, outboundMessage);
       }
       return;
@@ -229,11 +208,6 @@ export class SignalingBroker {
         ...message,
         senderId,
       };
-
-      const recipientWs = this.localSockets.get(message.recipientId);
-      if (recipientWs && recipientWs.organizationId === senderOrgId && recipientWs.readyState === WebSocket.OPEN) {
-        recipientWs.send(JSON.stringify(outboundMessage));
-      }
 
       await redisClient.sendSignaling(message.recipientId, outboundMessage);
       return;

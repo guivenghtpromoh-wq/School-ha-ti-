@@ -73,10 +73,10 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
                 setOtpAuthUri(mfaRes.otpAuthUri || '');
                 if (mfaRes.otpAuthUri) {
                   QRCode.toDataURL(mfaRes.otpAuthUri, { width: 180, margin: 1 })
-                    .then((url) => {
+                    .then((url: string) => {
                       if (isMounted) setQrCodeDataUrl(url);
                     })
-                    .catch((err) => console.warn('QR Code generation error:', err));
+                    .catch((err: unknown) => console.warn('QR Code generation error:', err));
                 }
               }
             } catch (mfaErr) {
