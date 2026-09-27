@@ -947,7 +947,6 @@ export const platformIdentities = pgTable('platform_identities', {
   mfaEnabled: boolean('mfa_enabled').default(true).notNull(),
   mfaSecret: text('mfa_secret').default(''),
   recoveryCodesHash: text('recovery_codes_hash').default(''),
-  lastMfaCode: text('last_mfa_code').default(''),
   lastMfaVerifiedAt: timestamp('last_mfa_verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),

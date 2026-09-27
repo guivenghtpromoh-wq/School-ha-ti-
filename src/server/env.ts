@@ -82,7 +82,7 @@ export function validateEnvironment(): ValidatedEnv {
 
   // 3. PLATFORM_ADMIN_EMAIL Validation (Fail-closed in production, zero hardcoded fallback)
   const platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
-  if (isProduction && !isTest) {
+  if (isProduction) {
     if (!platformAdminEmail) {
       errors.push('PLATFORM_ADMIN_EMAIL est obligatoire en production (aucun fallback autorisé).');
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
@@ -95,12 +95,17 @@ export function validateEnvironment(): ValidatedEnv {
   }
 
   // 3b. BOOTSTRAP_ENCRYPTION_KEY Validation (Fail-closed in production, AES-256-GCM secret)
-  const bootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() || '';
-  if (isProduction && !isTest) {
+  let bootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() || '';
+  if (isProduction) {
     if (!bootstrapEncryptionKey) {
-      errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production.');
+      errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production (fail-closed).');
     } else if (bootstrapEncryptionKey.length < 32) {
       errors.push('BOOTSTRAP_ENCRYPTION_KEY doit contenir au minimum 32 caractères (256 bits).');
+    }
+  } else {
+    if (!bootstrapEncryptionKey) {
+      bootstrapEncryptionKey = 'dev_bootstrap_key_32_characters_minimum_entropy_1234!';
+      process.env.BOOTSTRAP_ENCRYPTION_KEY = bootstrapEncryptionKey;
     }
   }
 

@@ -312,7 +312,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     });
 
     const dummyToken = crypto.randomBytes(32).toString('hex');
-    const res = await request(app).get(`/api/platform-bootstrap/verify/${dummyToken}`);
+    const res = await request(app).get(`/api/bootstrap/platform-admin/verify/${dummyToken}`);
     expect([400, 403]).toContain(res.status);
   });
 
@@ -330,7 +330,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
       attemptCount: 1,
     });
 
-    const res = await request(app).get(`/api/platform-bootstrap/verify/${rawToken}`);
+    const res = await request(app).get(`/api/bootstrap/platform-admin/verify/${rawToken}`);
     expect([400, 403]).toContain(res.status);
   });
 
@@ -348,7 +348,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
       attemptCount: 0,
     });
 
-    const res = await request(app).get(`/api/platform-bootstrap/verify/${rawToken}`);
+    const res = await request(app).get(`/api/bootstrap/platform-admin/verify/${rawToken}`);
     expect([400, 403]).toContain(res.status);
   });
 

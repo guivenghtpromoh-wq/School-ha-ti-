@@ -56,7 +56,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
       try {
         setChecking(true);
         const res = await apiRequest<{ valid: boolean; expiresAt?: string; authorizedEmail?: string }>(
-          `/platform-bootstrap/verify/${encodeURIComponent(token)}`
+          `/bootstrap/platform-admin/verify/${encodeURIComponent(token)}`
         );
         if (isMounted) {
           if (res.valid) {
@@ -69,7 +69,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
             // Fetch cryptographically secure server-generated Base32 TOTP secret (Directive 14)
             try {
               const mfaRes = await apiRequest<{ secret: string; otpAuthUri: string }>(
-                `/platform-bootstrap/mfa-setup/${encodeURIComponent(token)}`
+                `/bootstrap/platform-admin/mfa-setup/${encodeURIComponent(token)}`
               );
               if (isMounted && mfaRes?.secret) {
                 setMfaSecret(mfaRes.secret);
@@ -153,7 +153,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
 
     setSubmitting(true);
     try {
-      await apiRequest(`/platform-bootstrap/submit/${encodeURIComponent(token)}`, {
+      await apiRequest(`/bootstrap/platform-admin/submit/${encodeURIComponent(token)}`, {
         method: 'POST',
         body: JSON.stringify({
           fullName: fullName.trim(),
@@ -161,7 +161,6 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
           phone: phone.trim() || undefined,
           password,
           confirmPassword,
-          mfaSecret,
           totpCode: totpCode.trim(),
         }),
       });

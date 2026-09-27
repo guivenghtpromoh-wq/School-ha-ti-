@@ -6,6 +6,7 @@ import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, users, sessions, platformPermissions, platformIdentities } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { generateTotpForCounter, secretToBuffer } from '../../src/utils/totp.ts';
+import { encryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
 import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
@@ -23,6 +24,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
   let directionSessionToken: string;
 
   beforeAll(async () => {
+    process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
     process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
     await initDatabase();
     app = await createExpressApp();
@@ -67,16 +69,17 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
     platformIdentityId = 'pid_test_' + crypto.randomUUID().slice(0, 8);
 
-    // Seed dedicated Platform Identity with mfaSecret (Point 3: Single Source MFA)
+    // Seed dedicated Platform Identity with encrypted mfaSecret (Point 3: Single Source MFA)
+    const encryptedSecret = encryptBootstrapMfaSecret(mfaSecretHex);
     await db.insert(platformIdentities).values({
       id: platformIdentityId,
       userId: platformUserId,
       status: 'ACTIVE',
       mfaEnabled: true,
-      mfaSecret: mfaSecretHex,
+      mfaSecret: encryptedSecret,
     }).onConflictDoUpdate({
       target: platformIdentities.userId,
-      set: { mfaSecret: mfaSecretHex, mfaEnabled: true },
+      set: { mfaSecret: encryptedSecret, mfaEnabled: true },
     });
 
     // Grant school suspend permission to Platform Admin

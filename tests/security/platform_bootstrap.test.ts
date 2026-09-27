@@ -14,13 +14,14 @@ import {
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../src/server/auth.ts';
 import { generateTotpCode } from '../../src/utils/totp.ts';
-import { decryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
+import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
 
 describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   let app: any;
   const testMfaSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
   beforeAll(async () => {
+    process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
     process.env.PLATFORM_ADMIN_EMAIL = 'michelguiveng@gmail.com';
     await initDatabase();
     app = await createExpressApp();
@@ -58,7 +59,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     await db.insert(bootstrapState).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
-      mfaSecretEncrypted: testMfaSecret,
+      mfaSecretEncrypted: encryptBootstrapMfaSecret(testMfaSecret),
       expiresAt,
       usedAt: opts?.used ? new Date() : null,
       revokedAt: opts?.revoked ? new Date() : null,
@@ -72,7 +73,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const token = await generateTestToken();
 
     // Verify token GET
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${token}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${token}`);
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.valid).toBe(true);
 
@@ -80,7 +81,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     // Submit bootstrap POST
     const submitRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${token}`)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
         email: 'michelguiveng@gmail.com',
@@ -123,7 +124,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     // Missing totpCode
     const missingMfaRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${token}`)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
         email: 'michelguiveng@gmail.com',
@@ -135,7 +136,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     // Invalid totpCode
     const invalidMfaRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${token}`)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
         email: 'michelguiveng@gmail.com',
@@ -156,13 +157,13 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const expiredToken = await generateTestToken({ expired: true });
 
     // Verify should fail
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${expiredToken}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${expiredToken}`);
     expect(verifyRes.status).toBe(400);
     expect(verifyRes.body.error).toContain('Lien invalide ou expiré');
 
     // Submit should fail
     const submitRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${expiredToken}`)
+      .post(`/api/bootstrap/platform-admin/submit/${expiredToken}`)
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -177,12 +178,12 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   it('3. invalid token → rejected without leaking details', async () => {
     const invalidToken = '0000000000000000000000000000000000000000000000000000000000000000';
 
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${invalidToken}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${invalidToken}`);
     expect(verifyRes.status).toBe(400);
     expect(verifyRes.body.error).toBe('Lien invalide ou expiré.');
 
     const submitRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${invalidToken}`)
+      .post(`/api/bootstrap/platform-admin/submit/${invalidToken}`)
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -197,12 +198,12 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   it('4. used token → rejected', async () => {
     const usedToken = await generateTestToken({ used: true });
 
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${usedToken}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${usedToken}`);
     expect(verifyRes.status).toBe(400);
     expect(verifyRes.body.error).toContain('Lien invalide ou expiré');
 
     const submitRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${usedToken}`)
+      .post(`/api/bootstrap/platform-admin/submit/${usedToken}`)
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -217,7 +218,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   it('5. revoked token → rejected', async () => {
     const revokedToken = await generateTestToken({ revoked: true });
 
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${revokedToken}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${revokedToken}`);
     expect(verifyRes.status).toBe(400);
     expect(verifyRes.body.error).toContain('Lien invalide ou expiré');
   });
@@ -228,7 +229,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     // First use: success with authorized PLATFORM_ADMIN_EMAIL and valid TOTP
     const firstSubmit = await request(app)
-      .post(`/api/platform-bootstrap/submit/${token}`)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'First Platform Admin',
         email: 'michelguiveng@gmail.com',
@@ -241,7 +242,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     // Second use with the same token: MUST be rejected
     const secondSubmit = await request(app)
-      .post(`/api/platform-bootstrap/submit/${token}`)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Attacker Impersonator',
         email: 'michelguiveng@gmail.com',
@@ -260,7 +261,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Launch 2 parallel requests simultaneously with the authorized email and valid TOTP
     const [res1, res2] = await Promise.all([
       request(app)
-        .post(`/api/platform-bootstrap/submit/${token}`)
+        .post(`/api/bootstrap/platform-admin/submit/${token}`)
         .send({
           fullName: 'Race Admin A',
           email: 'michelguiveng@gmail.com',
@@ -270,7 +271,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
           totpCode: validTotp,
         }),
       request(app)
-        .post(`/api/platform-bootstrap/submit/${token}`)
+        .post(`/api/bootstrap/platform-admin/submit/${token}`)
         .send({
           fullName: 'Race Admin B',
           email: 'michelguiveng@gmail.com',
@@ -295,7 +296,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     // Try submitting with an unauthorized email address
     const res = await request(app)
-      .post(`/api/platform-bootstrap/submit/${token}`)
+      .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Unauthorized Admin',
         email: 'attacker@evilcorp.com',
@@ -316,11 +317,11 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     const freshToken = await generateTestToken();
 
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${freshToken}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${freshToken}`);
     expect(verifyRes.status).toBe(400);
 
     const submitRes = await request(app)
-      .post(`/api/platform-bootstrap/submit/${freshToken}`)
+      .post(`/api/bootstrap/platform-admin/submit/${freshToken}`)
       .send({
         fullName: 'Latecomer Admin',
         email: 'late@schoolhait.com',
@@ -351,7 +352,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     });
 
     const token = await generateTestToken();
-    const verifyRes = await request(app).get(`/api/platform-bootstrap/verify/${token}`);
+    const verifyRes = await request(app).get(`/api/bootstrap/platform-admin/verify/${token}`);
     expect(verifyRes.status).toBe(400);
   });
 

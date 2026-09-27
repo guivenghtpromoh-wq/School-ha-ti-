@@ -1,9 +1,10 @@
 import { Redis } from '@upstash/redis';
 
-const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
-const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+const rawRedisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
+const rawRedisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
 
-const isConfigured = Boolean(redisUrl && redisToken);
+const isValidHttpUrl = (str?: string) => Boolean(str && (str.startsWith('https://') || str.startsWith('http://')));
+const isConfigured = Boolean(isValidHttpUrl(rawRedisUrl) && rawRedisToken);
 const isProduction = process.env.NODE_ENV === 'production';
 
 export class RedisUnavailableError extends Error {
@@ -20,22 +21,30 @@ export class RedisUnavailableError extends Error {
 /**
  * Real Upstash Redis Client
  * Provides distributed key-value storage, caching, rate limiting, presence, and WebRTC signaling.
- * Zero placeholder endpoints: if unconfigured, client is null.
+ * Zero placeholder endpoints: if unconfigured or invalid URL, client is null.
  */
-export const redis: Redis | null = isConfigured
-  ? new Redis({
-      url: redisUrl!,
-      token: redisToken!,
-    })
-  : null;
+let redisInstance: Redis | null = null;
+if (isConfigured && rawRedisUrl && rawRedisToken) {
+  try {
+    redisInstance = new Redis({
+      url: rawRedisUrl,
+      token: rawRedisToken,
+    });
+  } catch (err) {
+    console.warn('[REDIS] Initialisation du client Upstash Redis échouée :', err);
+    redisInstance = null;
+  }
+}
 
-// In-memory fallback ONLY for local development or automated testing
+export const redis: Redis | null = redisInstance;
+
+// In-memory fallback ONLY for local development or automated testing (Strictly prohibited in production)
 const memStore = new Map<string, { value: any; expiresAt?: number }>();
 const memPubSub = new Map<string, Set<(message: any) => void>>();
 
 export const redisClient = {
   isConfigured(): boolean {
-    return isConfigured;
+    return isConfigured && Boolean(redis);
   },
 
   /**
@@ -56,12 +65,17 @@ export const redisClient = {
     if (isConfigured && redis) {
       try {
         await redis.publish(channel, payload);
+        return 1;
       } catch (err: any) {
         if (isProduction) {
           throw new RedisUnavailableError('publish', err?.message);
         }
         console.warn(`[REDIS] Publish error on channel '${channel}':`, err);
       }
+    }
+
+    if (isProduction) {
+      throw new RedisUnavailableError('publish', 'Structures mémoire interdites en production.');
     }
 
     const subscribers = memPubSub.get(channel);
@@ -118,6 +132,10 @@ export const redisClient = {
       }
     }
 
+    if (isProduction) {
+      throw new RedisUnavailableError('set', 'Structures mémoire interdites en production.');
+    }
+
     memStore.set(key, {
       value: serialized,
       expiresAt: options?.ex ? Date.now() + options.ex * 1000 : undefined,
@@ -154,6 +172,10 @@ export const redisClient = {
       }
     }
 
+    if (isProduction) {
+      throw new RedisUnavailableError('get', 'Structures mémoire interdites en production.');
+    }
+
     const item = memStore.get(key);
     if (!item) return null;
     if (item.expiresAt && Date.now() > item.expiresAt) {
@@ -186,6 +208,11 @@ export const redisClient = {
         console.warn(`[REDIS] Del error on key '${key}':`, err);
       }
     }
+
+    if (isProduction) {
+      throw new RedisUnavailableError('del', 'Structures mémoire interdites en production.');
+    }
+
     memStore.delete(key);
   },
 
@@ -234,6 +261,10 @@ export const redisClient = {
           throw new RedisUnavailableError('acquireLock', err?.message);
         }
       }
+    }
+
+    if (isProduction) {
+      throw new RedisUnavailableError('acquireLock', 'Structures mémoire interdites en production.');
     }
 
     const existing = memStore.get(fullKey);

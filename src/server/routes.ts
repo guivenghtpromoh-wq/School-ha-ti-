@@ -428,11 +428,14 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
 
     // Strict TOTP verification with replay protection
     const rawSecret = platIdentity.mfaSecret || '';
+    if (!rawSecret) {
+      return res.status(401).json({ error: 'Secret MFA manquant pour ce compte.' });
+    }
     let totpSecret = '';
     try {
       totpSecret = decryptBootstrapMfaSecret(rawSecret);
     } catch {
-      totpSecret = rawSecret;
+      return res.status(500).json({ error: 'Erreur lors du déchiffrement du secret MFA.' });
     }
 
     // Replay protection: Keyed by identity ID and SHA-256 hash of OTP code with 90s TTL
