@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
@@ -206,5 +206,11 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/invalide ou introuvable/i);
+  });
+
+  afterAll(async () => {
+    await db.delete(activationCodes).where(eq(activationCodes.organizationId, testOrgId));
+    await db.delete(users).where(eq(users.organizationId, testOrgId));
+    await db.delete(organizations).where(eq(organizations.id, testOrgId));
   });
 });

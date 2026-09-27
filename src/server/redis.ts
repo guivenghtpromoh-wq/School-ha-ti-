@@ -5,7 +5,7 @@ const rawRedisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
 
 const isValidHttpUrl = (str?: string) => Boolean(str && (str.startsWith('https://') || str.startsWith('http://')));
 const isConfigured = Boolean(isValidHttpUrl(rawRedisUrl) && rawRedisToken);
-const isProduction = process.env.NODE_ENV === 'production';
+const checkIsProduction = () => process.env.NODE_ENV === 'production';
 
 export class RedisUnavailableError extends Error {
   constructor(operation: string, details?: string) {
@@ -49,13 +49,14 @@ export const redisClient = {
 
   /**
    * Distributed Publish
-   * Publishes message to an Upstash Redis channel, with local subscriber fan-out.
+   * Publishes message to an Upstash Redis channel, with subscriber propagation.
    * In production, fails closed if Redis is unconfigured or unreachable.
    */
   async publish(channel: string, message: any): Promise<number> {
+    const isProd = checkIsProduction();
     const payload = typeof message === 'string' ? message : JSON.stringify(message);
 
-    if (isProduction && (!isConfigured || !redis)) {
+    if (isProd && (!isConfigured || !redis)) {
       throw new RedisUnavailableError(
         'publish',
         'Redis est obligatoire en production mais non configuré.'
@@ -67,14 +68,14 @@ export const redisClient = {
         await redis.publish(channel, payload);
         return 1;
       } catch (err: any) {
-        if (isProduction) {
+        if (isProd) {
           throw new RedisUnavailableError('publish', err?.message);
         }
         console.warn(`[REDIS] Publish error on channel '${channel}':`, err);
       }
     }
 
-    if (isProduction) {
+    if (isProd) {
       throw new RedisUnavailableError('publish', 'Structures mémoire interdites en production.');
     }
 
@@ -93,10 +94,61 @@ export const redisClient = {
   },
 
   /**
-   * Subscribe to messages on a specific channel.
-   * Returns an unsubscribe function.
+   * Distributed Subscribe
+   * Subscribes to an Upstash Redis channel using a real Subscriber in production.
+   * In production, fails closed if Redis is unconfigured or unreachable.
+   * In test/dev, uses Redis if available, or isolated in-memory pubsub.
    */
   subscribe(channel: string, handler: (message: any) => void): () => void {
+    const isProd = checkIsProduction();
+
+    if (isProd && (!isConfigured || !redis)) {
+      throw new RedisUnavailableError(
+        'subscribe',
+        'Redis est obligatoire en production pour les abonnements Pub/Sub distribués.'
+      );
+    }
+
+    if (isConfigured && redis) {
+      try {
+        const sub = redis.subscribe(channel);
+        sub.on('message', ({ channel: ch, message: msg }: { channel: string; message: any }) => {
+          try {
+            const parsed = typeof msg === 'string' ? JSON.parse(msg) : msg;
+            handler(parsed);
+          } catch {
+            handler(msg);
+          }
+        });
+        sub.on('error', (err: any) => {
+          console.error(`[REDIS] Subscription error on channel '${channel}':`, err);
+        });
+
+        // Also register in local dispatch map for intra-node listeners
+        if (!memPubSub.has(channel)) {
+          memPubSub.set(channel, new Set());
+        }
+        memPubSub.get(channel)!.add(handler);
+
+        return () => {
+          memPubSub.get(channel)?.delete(handler);
+          try {
+            sub.unsubscribe([channel]).catch(() => {});
+          } catch {}
+        };
+      } catch (err: any) {
+        if (isProd) {
+          throw new RedisUnavailableError('subscribe', err?.message);
+        }
+        console.warn(`[REDIS] Subscribe error on channel '${channel}':`, err);
+      }
+    }
+
+    if (isProd) {
+      throw new RedisUnavailableError('subscribe', 'Structures mémoire interdites en production.');
+    }
+
+    // In-memory fallback ONLY for tests or local dev
     if (!memPubSub.has(channel)) {
       memPubSub.set(channel, new Set());
     }
@@ -110,9 +162,10 @@ export const redisClient = {
    * Set key-value with optional expiration (seconds)
    */
   async set(key: string, value: any, options?: { ex?: number }): Promise<void> {
+    const isProd = checkIsProduction();
     const serialized = typeof value === 'string' ? value : JSON.stringify(value);
 
-    if (isProduction && (!isConfigured || !redis)) {
+    if (isProd && (!isConfigured || !redis)) {
       throw new RedisUnavailableError('set', 'Redis est obligatoire en production.');
     }
 
@@ -125,14 +178,14 @@ export const redisClient = {
         }
         return;
       } catch (err: any) {
-        if (isProduction) {
+        if (isProd) {
           throw new RedisUnavailableError('set', err?.message);
         }
         console.warn(`[REDIS] Set error on key '${key}':`, err);
       }
     }
 
-    if (isProduction) {
+    if (isProd) {
       throw new RedisUnavailableError('set', 'Structures mémoire interdites en production.');
     }
 
@@ -146,7 +199,8 @@ export const redisClient = {
    * Get value by key
    */
   async get<T = any>(key: string): Promise<T | null> {
-    if (isProduction && (!isConfigured || !redis)) {
+    const isProd = checkIsProduction();
+    if (isProd && (!isConfigured || !redis)) {
       throw new RedisUnavailableError('get', 'Redis est obligatoire en production.');
     }
 
@@ -165,14 +219,14 @@ export const redisClient = {
         }
         return null;
       } catch (err: any) {
-        if (isProduction) {
+        if (isProd) {
           throw new RedisUnavailableError('get', err?.message);
         }
         console.warn(`[REDIS] Get error on key '${key}':`, err);
       }
     }
 
-    if (isProduction) {
+    if (isProd) {
       throw new RedisUnavailableError('get', 'Structures mémoire interdites en production.');
     }
 
@@ -193,7 +247,8 @@ export const redisClient = {
    * Delete key
    */
   async del(key: string): Promise<void> {
-    if (isProduction && (!isConfigured || !redis)) {
+    const isProd = checkIsProduction();
+    if (isProd && (!isConfigured || !redis)) {
       throw new RedisUnavailableError('del', 'Redis est obligatoire en production.');
     }
 
@@ -202,14 +257,14 @@ export const redisClient = {
         await redis.del(key);
         return;
       } catch (err: any) {
-        if (isProduction) {
+        if (isProd) {
           throw new RedisUnavailableError('del', err?.message);
         }
         console.warn(`[REDIS] Del error on key '${key}':`, err);
       }
     }
 
-    if (isProduction) {
+    if (isProd) {
       throw new RedisUnavailableError('del', 'Structures mémoire interdites en production.');
     }
 
@@ -246,9 +301,10 @@ export const redisClient = {
    * Temporary Lock (Distributed Atomic NX)
    */
   async acquireLock(lockKey: string, ttlSeconds = 10): Promise<boolean> {
+    const isProd = checkIsProduction();
     const fullKey = `lock:${lockKey}`;
 
-    if (isProduction && (!isConfigured || !redis)) {
+    if (isProd && (!isConfigured || !redis)) {
       throw new RedisUnavailableError('acquireLock', 'Redis est obligatoire en production.');
     }
 
@@ -257,13 +313,13 @@ export const redisClient = {
         const acquired = await redis.set(fullKey, 'locked', { nx: true, ex: ttlSeconds });
         return Boolean(acquired);
       } catch (err: any) {
-        if (isProduction) {
+        if (isProd) {
           throw new RedisUnavailableError('acquireLock', err?.message);
         }
       }
     }
 
-    if (isProduction) {
+    if (isProd) {
       throw new RedisUnavailableError('acquireLock', 'Structures mémoire interdites en production.');
     }
 

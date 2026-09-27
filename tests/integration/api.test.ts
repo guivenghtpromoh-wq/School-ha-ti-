@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations } from '../../src/db/schema.ts';
+import { organizations, schoolRequests } from '../../src/db/schema.ts';
+import { eq } from 'drizzle-orm';
 
 describe('Institutional Setup & API Flow Integration', () => {
   let app: any;
@@ -102,5 +103,11 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should reject unauthenticated access to documents endpoint', async () => {
     const res = await request(app).get('/api/documents');
     expect(res.status).toBe(401);
+  });
+
+  afterAll(async () => {
+    await db.delete(organizations).where(eq(organizations.id, 'org_test_1'));
+    await db.delete(organizations).where(eq(organizations.id, 'org_test_2'));
+    await db.delete(schoolRequests).where(eq(schoolRequests.email, 'direction@trinite.edu.ht'));
   });
 });

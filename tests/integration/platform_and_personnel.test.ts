@@ -347,6 +347,15 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
   });
 
   afterAll(async () => {
+    if (approvedOrgId) {
+      await db.delete(personnel).where(eq(personnel.organizationId, approvedOrgId));
+      await db.delete(activationCodes).where(eq(activationCodes.organizationId, approvedOrgId));
+      await db.delete(users).where(eq(users.organizationId, approvedOrgId));
+      await db.delete(organizations).where(eq(organizations.id, approvedOrgId));
+    }
+    if (createdSchoolRequestId) {
+      await db.delete(schoolRequests).where(eq(schoolRequests.id, createdSchoolRequestId));
+    }
     await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, 'pid_test_01'));
     await db.delete(platformIdentities).where(eq(platformIdentities.id, 'pid_test_01'));
     await db.delete(users).where(eq(users.id, 'usr_plat_test_01'));

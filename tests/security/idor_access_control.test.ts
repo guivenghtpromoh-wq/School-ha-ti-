@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
   requireStudentAccess,
   requireParentChildAccess,
@@ -402,5 +402,24 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       const allowed = await requireConversationMembership(studentUserA2, 'conv_1');
       expect(allowed).toBe(false);
     });
+  });
+
+  afterAll(async () => {
+    for (const orgId of [orgA, orgB]) {
+      await db.delete(conversationMembers);
+      await db.delete(conversations).where(eq(conversations.organizationId, orgId));
+      await db.delete(assessments).where(eq(assessments.organizationId, orgId));
+      await db.delete(teacherAssignments).where(eq(teacherAssignments.organizationId, orgId));
+      await db.delete(studentGuardians).where(eq(studentGuardians.organizationId, orgId));
+      await db.delete(guardians).where(eq(guardians.organizationId, orgId));
+      await db.delete(students).where(eq(students.organizationId, orgId));
+      await db.delete(teachers).where(eq(teachers.organizationId, orgId));
+      await db.delete(classes).where(eq(classes.organizationId, orgId));
+      await db.delete(subjects).where(eq(subjects.organizationId, orgId));
+      await db.delete(terms).where(eq(terms.academicYearId, 'ay_idor_1'));
+      await db.delete(academicYears).where(eq(academicYears.organizationId, orgId));
+      await db.delete(users).where(eq(users.organizationId, orgId));
+      await db.delete(organizations).where(eq(organizations.id, orgId));
+    }
   });
 });

@@ -34,10 +34,12 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
   let platformAdminToken: string;
 
   let docSchoolAId: string;
+  let savedSettings: any[] = [];
 
   beforeAll(async () => {
     await initDatabase();
     app = await createExpressApp();
+    savedSettings = await db.select().from(platformSystemSettings);
 
     const pwdHash = await hashPassword('Zip15SecurePass2026!');
 
@@ -426,9 +428,21 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
   });
 
   afterAll(async () => {
-    await db.delete(platformSystemSettings).where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'));
-    await db.delete(bootstrapState);
-    await db.delete(users).where(eq(users.email, 'plat.admin@zip15.test'));
+    await db.delete(documents).where(eq(documents.id, docSchoolAId));
+    await db.delete(passwordResets).where(eq(passwordResets.email, 'reset.user@zip15.test'));
+    await db.delete(users).where(eq(users.id, dirUserA.id));
+    await db.delete(users).where(eq(users.id, dirUserB.id));
+    await db.delete(organizations).where(eq(organizations.id, schoolAId));
+    await db.delete(organizations).where(eq(organizations.id, schoolBId));
+    await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, platformIdentityId));
     await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
+    await db.delete(users).where(eq(users.email, 'plat.admin@zip15.test'));
+    await db.delete(bootstrapState);
+
+    // Restore original system settings
+    await db.delete(platformSystemSettings);
+    if (savedSettings.length > 0) {
+      await db.insert(platformSystemSettings).values(savedSettings);
+    }
   });
 });

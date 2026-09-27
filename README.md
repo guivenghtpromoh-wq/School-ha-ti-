@@ -46,21 +46,24 @@ Configurez un fichier `.env` à la racine du projet (voir `.env.example`) :
 
 | Variable | Description | Requis en Production |
 |---|---|---|
-| `NODE_ENV` | Environnement (`production`, `development`, `test`) | Oui |
-| `PORT` | Pò kote sèvè a ap kouri (défaut : 3000) | Optionnel |
+| `NODE_ENV` | Environnement (`production`, `development`, `test`) | **Oui** |
+| `PORT` | Port d’écoute du serveur HTTP (défaut : 3000) | Optionnel |
 | `DATABASE_URL` | URL de connexion PostgreSQL (`postgres://...` ou `postgresql://...`) | **Oui** |
-| `SESSION_SECRET` | Clé secrète de session (minimum 32 caractères aléatoires) | **Oui** |
-| `PLATFORM_ADMIN_EMAIL` | Adresse email autorisée pour le bootstrap Platform Admin initial | **Oui** |
-| `APP_URL` | URL publique de l'application | Optionnel |
-| `S3_ENDPOINT` | Point de terminaison S3/R2 pour le stockage d'objets | Requis si S3 |
+| `SESSION_SECRET` | Clé secrète de signature des sessions (minimum 32 caractères aléatoires) | **Oui** |
+| `BOOTSTRAP_ENCRYPTION_KEY` | Clé secrète AES-256-GCM pour le chiffrement des secrets MFA (minimum 32 caractères) | **Oui** |
+| `PLATFORM_ADMIN_EMAIL` | Adresse email unique autorisée pour le bootstrap Platform Admin | **Oui** |
+| `APP_URL` | URL publique canonique de l’application | **Oui** |
+| `ALLOWED_WS_ORIGINS` | Origines autorisées pour les connexions WebSocket (ex: `https://app.schoolhait.ht,https://admin.schoolhait.ht`) | **Oui** |
+| `UPSTASH_REDIS_REST_URL` | URL de l’instance Upstash Redis REST pour le pub/sub cluster, présence et verrous distribués | **Oui** |
+| `UPSTASH_REDIS_REST_TOKEN` | Token d’authentification Upstash Redis REST | **Oui** |
+| `S3_ENDPOINT` | Point de terminaison S3/R2 pour le stockage sécurisé des documents scolaires | Requis si S3 |
 | `S3_BUCKET` | Nom du compartiment S3/R2 | Requis si S3 |
 | `S3_ACCESS_KEY_ID` | Identifiant d'accès S3/R2 | Requis si S3 |
 | `S3_SECRET_ACCESS_KEY` | Clé secrète S3/R2 | Requis si S3 |
-| `S3_REGION` | Région S3 (défaut : `auto` ou `us-west-2`) | Requis si S3 |
-| `TURN_SERVER_URI` | URI du serveur STUN/TURN pour WebRTC | Optionnel |
+| `S3_REGION` | Région S3 (défaut : `auto` ou `us-east-1`) | Requis si S3 |
+| `TURN_SERVER_URI` | URI du serveur STUN/TURN pour WebRTC (ex: `turn:turn.schoolhait.ht:3478`) | Optionnel |
 | `TURN_USERNAME` | Nom d'utilisateur TURN | Optionnel |
 | `TURN_CREDENTIAL` | Mot de passe TURN | Optionnel |
-| `REDIS_URL` | URL Redis pour le pub/sub de signalisation multi-instance | Optionnel |
 
 ---
 
@@ -100,7 +103,10 @@ Les migrations sont stockées dans le dossier `/migrations` et exécutées de fa
 - `0005_school_code_unique_and_personnel.sql` : Contraintes d'unicité et index d'isolation tenant.
 - `0006_platform_admin_hardening_and_resets.sql` : Renforcement des identités plateforme et réinitialisations de mot de passe.
 - `0007_platform_permissions_and_institutional_id_hardening.sql` : Découplage d'identifiant institutionnel et MFA unifiée.
-- `0008_remove_platform_permissions_user_id.sql` : Suppression définitive de `user_id` sur les permissions plateforme.
+- `0008_remove_platform_permissions_user_id.sql` : Suppression de `user_id` sur les permissions plateforme.
+- `0009_bootstrap_state_and_mfa_unique.sql` : Table dédiée `bootstrap_state` et secret MFA chiffré.
+- `0010_bootstrap_state_columns_fix.sql` : Colonnes de suivi d'invalidation et tentatives atomiques.
+- `0011_drop_platform_permissions_user_id.sql` : Nettoyage définitif de l'ancienne colonne `user_id` sur `platform_permissions`.
 
 L'historique des migrations est consigné dans la table `schema_migrations`.
 
@@ -114,7 +120,10 @@ Pour initialiser le tout premier compte administrateur global de la plateforme d
 npm run platform-admin:bootstrap-link
 ```
 
-Cette commande génère un lien sécurisé one-time (durée de validité : 2 heures). Une fois le premier administrateur configuré avec son mot de passe et son secret TOTP (MFA), le bootstrap est scellé de façon irréversible (`platform_bootstrap_completed = true`) et aucun autre compte administrateur plateforme ne peut être créé par cette voie.
+Cette commande génère un lien sécurisé unique (durée de validité : 24 heures). 
+- Le secret MFA TOTP est généré côté serveur et chiffré au repos via AES-256-GCM.
+- 8 codes de secours cryptographiques indépendants sont générés et stockés exclusivement sous forme de hachages SHA-256 (invalidation atomique à l'usage).
+- Une fois le premier administrateur configuré, le bootstrap est scellé de façon irréversible (`platform_bootstrap_completed = true`) et tout lien ultérieur est formellement rejeté.
 
 ---
 
@@ -124,29 +133,43 @@ Cette commande génère un lien sécurisé one-time (durée de validité : 2 heu
    Chaque requête scolaire déduit le tenant (`organizationId`) directement depuis la session authentifiée serveur (`req.user.organizationId`). Le paramètre `organizationId` transmis dans le corps ou l'URL par le client n'est jamais utilisé comme autorité.
 2. **Autorisation Plateforme** :
    Les permissions globales d'administration (`platform.schools.suspend`, `platform.requests.approve`, etc.) sont exclusivement associées à `platform_identity_id` dans `platform_permissions` et requièrent `scope: 'PLATFORM'` avec MFA obligatoire.
-3. **MFA Obligatoire** :
+3. **MFA Obligatoire & Codes de Secours Indépendants** :
    L'authentification du Platform Admin suit une machine à états stricte :
    `PASSWORD_AUTHENTICATED` ➔ `MFA_REQUIRED` ➔ `MFA_VERIFIED` ➔ `SESSION_CREATED`.
+   Les codes d'urgence sont à usage unique et dissociés du secret TOTP.
 4. **Comptabilité en Espèces** :
    Enregistrement rigoureux en partie double avec contrainte de vérification `CHECK (debit >= 0 AND credit >= 0)`, numérotation séquentielle des reçus (`REC-YYYY-XXXXXX`) et protection d'idempotence contre les doubles paiements.
 
 ---
 
-## 7. Tests Automatisés
+## 7. Tests Automatisés et Validation
 
 ```bash
-# Exécuter l'ensemble des suites de tests
+# Exécuter l'ensemble des suites de tests automatisés
 npm test
+
+# Tests Redis et Signaling multi-instance
+npm run test:redis
+
+# Tests MFA et codes de secours indépendants
+npm run test:mfa
+
+# Tests du cycle de vie du bootstrap sécurisé
+npm run test:bootstrap
+
+# Tests de sécurité (MFA, reauth, IDOR, origines WebSocket)
+npm run test:security
+
+# Tests des invariants financiers et idempotence
+npm run test:finance
+
+# Tests d'intégration API et activation
+npm run test:integration
 
 # Tests unitaires
 npm run test:unit
 
-# Tests des invariants financiers
-npm run test:finance
-
-# Tests de sécurité & IDOR
-npm run test:security
-
-# Tests d'intégration API
-npm run test:integration
+# Validation TypeScript et linting
+npm run typecheck
+npm run lint
 ```

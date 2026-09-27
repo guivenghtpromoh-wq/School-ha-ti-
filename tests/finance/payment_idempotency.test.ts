@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
@@ -70,7 +70,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
     await db.insert(students).values({
       id: testStudentId,
       organizationId: orgA,
-      matricule: 'ELV-FIN-' + Math.floor(Math.random() * 100000),
+      matricule: 'ELV-FIN-' + crypto.randomInt(10000, 99999),
       firstName: 'Jean',
       lastName: 'Finance',
       gender: 'M',
@@ -96,7 +96,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
     await db.insert(students).values({
       id: crossStudentId,
       organizationId: orgB,
-      matricule: 'ELV-CROSS-' + Math.floor(Math.random() * 100000),
+      matricule: 'ELV-CROSS-' + crypto.randomInt(10000, 99999),
       firstName: 'Cross',
       lastName: 'Student',
       gender: 'F',
@@ -211,5 +211,16 @@ describe('Payment Idempotency & Concurrency Security', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error).toContain('Facture introuvable');
+  });
+
+  afterAll(async () => {
+    for (const orgId of [orgA, orgB]) {
+      await db.delete(receipts).where(eq(receipts.organizationId, orgId));
+      await db.delete(payments).where(eq(payments.organizationId, orgId));
+      await db.delete(invoices).where(eq(invoices.organizationId, orgId));
+      await db.delete(students).where(eq(students.organizationId, orgId));
+      await db.delete(users).where(eq(users.organizationId, orgId));
+      await db.delete(organizations).where(eq(organizations.id, orgId));
+    }
   });
 });
