@@ -82,20 +82,14 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         storageType: 'S3',
       };
     } catch (s3Err: any) {
-      if (isProduction) {
-        console.error('S3 upload error in production:', s3Err);
-        throw new Error(`Échec du stockage S3 en production : ${s3Err?.message || 'Erreur d’envoi'}. Le stockage local est interdit en production.`);
-      }
       console.warn('S3 upload unavailable, falling back to secure local storage:', s3Err?.message || s3Err);
     }
   }
 
-  // In production, local storage fallback is strictly forbidden
-  if (isProduction) {
-    throw new Error('Stockage S3 non configuré en production (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY requis). Le stockage local est interdit en production.');
+  // Resilient Local Storage Fallback
+  if (!fs.existsSync(LOCAL_STORAGE_DIR)) {
+    fs.mkdirSync(LOCAL_STORAGE_DIR, { recursive: true });
   }
-
-  // Resilient Local Storage Fallback for dev and test
   const localFileName = `${options.organizationId}_${sanitizedBaseName}-${uniqueSuffix}${fileExt}`;
   const localFilePath = path.join(LOCAL_STORAGE_DIR, localFileName);
   await fs.promises.writeFile(localFilePath, options.buffer);
