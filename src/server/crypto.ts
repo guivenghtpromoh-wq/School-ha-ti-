@@ -1,14 +1,14 @@
 import crypto from 'crypto';
 
 /**
- * Derives a 256-bit key from environment secret for AES-256-GCM authenticated encryption.
+ * Derives a 256-bit key from BOOTSTRAP_ENCRYPTION_KEY for AES-256-GCM authenticated encryption.
+ * Strict invariant: Uses exclusively BOOTSTRAP_ENCRYPTION_KEY.
+ * Zero fallback to SESSION_SECRET. Zero hardcoded secrets.
  */
 function getEncryptionKey(): Buffer {
-  const secret =
-    process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() ||
-    process.env.SESSION_SECRET?.trim();
+  const secret = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim();
   if (!secret) {
-    throw new Error('BOOTSTRAP_ENCRYPTION_KEY ou SESSION_SECRET est obligatoire pour le chiffrement des secrets MFA.');
+    throw new Error('BOOTSTRAP_ENCRYPTION_KEY est obligatoire pour le chiffrement des secrets MFA.');
   }
   return crypto.createHash('sha256').update(secret).digest();
 }
@@ -30,16 +30,20 @@ export function encryptBootstrapMfaSecret(plaintext: string): string {
 
 /**
  * Decrypts a string encrypted with AES-256-GCM.
- * Handles encrypted format (enc:v1:...) or legacy raw string for testing compatibility.
+ * STRICT INVARIANT:
+ * - Must strictly match format enc:v1:<iv_hex>:<tag_hex>:<ciphertext_hex>.
+ * - Zero plaintext fallback. If format is invalid or missing, throws an Error immediately.
  */
 export function decryptBootstrapMfaSecret(payload: string): string {
-  if (!payload) return '';
+  if (!payload || typeof payload !== 'string') {
+    throw new Error('Secret MFA chiffré manquant ou invalide.');
+  }
   if (!payload.startsWith('enc:v1:')) {
-    return payload;
+    throw new Error('Format de secret MFA invalide : le secret doit obligatoirement être chiffré (enc:v1:...).');
   }
   const parts = payload.split(':');
   if (parts.length !== 5) {
-    throw new Error('Format de secret chiffré invalide.');
+    throw new Error('Format de secret chiffré invalide (structure attendue : enc:v1:iv:tag:ciphertext).');
   }
   const iv = Buffer.from(parts[2], 'hex');
   const tag = Buffer.from(parts[3], 'hex');

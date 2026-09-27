@@ -162,8 +162,9 @@ const bootstrapLimiter = rateLimit({
   message: { error: 'Trop de tentatives. Veuillez patienter avant de réessayer.' },
 });
 
-// Verify bootstrap token before displaying form (supported on both /platform-bootstrap and official /bootstrap/platform-admin)
-platformRouter.get(['/platform-bootstrap/verify/:token', '/bootstrap/platform-admin/verify/:token'], bootstrapLimiter, async (req, res: Response) => {
+// Official Platform Admin Bootstrap Routes (/bootstrap/platform-admin)
+// Verify bootstrap token before displaying form
+platformRouter.get('/bootstrap/platform-admin/verify/:token', bootstrapLimiter, async (req, res: Response) => {
   try {
     const rawToken = req.params.token;
     if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
@@ -214,7 +215,7 @@ platformRouter.get(['/platform-bootstrap/verify/:token', '/bootstrap/platform-ad
 });
 
 // Server-authoritative MFA Secret Generation for Platform Admin Bootstrap
-platformRouter.get(['/platform-bootstrap/mfa-setup/:token', '/bootstrap/platform-admin/mfa-setup/:token'], bootstrapLimiter, async (req, res: Response) => {
+platformRouter.get('/bootstrap/platform-admin/mfa-setup/:token', bootstrapLimiter, async (req, res: Response) => {
   try {
     const rawToken = req.params.token;
     if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
@@ -285,7 +286,6 @@ const bootstrapSubmitSchema = z.object({
     .regex(/[0-9]/, 'Le mot de passe doit contenir au moins un chiffre.')
     .regex(/[^A-Za-z0-9]/, 'Le mot de passe doit contenir au moins un caractère spécial.'),
   confirmPassword: z.string(),
-  mfaSecret: z.string().optional().default(''),
   totpCode: z.string().optional().default(''),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'Les mots de passe ne correspondent pas.',
@@ -293,14 +293,12 @@ const bootstrapSubmitSchema = z.object({
 });
 
 // Atomic transactional creation of Platform Admin (Directives 18 & 19, Points 3, 4, 5, 6, 7)
-platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-admin/submit/:token'], bootstrapLimiter, async (req, res: Response) => {
+platformRouter.post('/bootstrap/platform-admin/submit/:token', bootstrapLimiter, async (req, res: Response) => {
   try {
     const rawToken = req.params.token;
     if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
       return res.status(400).json({ error: 'Lien invalide ou expiré.' });
     }
-
-    const { fullName, email, phone, password, mfaSecret, totpCode } = bootstrapSubmitSchema.parse(req.body);
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
@@ -337,9 +335,15 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
       return res.status(400).json({ error: 'Un compte Platform Admin existe déjà.' });
     }
 
+    const parsedBody = bootstrapSubmitSchema.safeParse(req.body);
+    if (!parsedBody.success) {
+      return res.status(400).json({ error: parsedBody.error.issues[0]?.message || 'Données invalides.' });
+    }
+    const { fullName, email, phone, password, totpCode } = parsedBody.data;
+
     const cleanEmail = email.toLowerCase().trim();
 
-    // Strict server validation of PLATFORM_ADMIN_EMAIL (Fail-closed: zero hardcoded fallback email)
+    // Strict server validation of PLATFORM_ADMIN_EMAIL (Fail-closed: zero hardcoded fallback email, zero typo-fallback)
     const configuredAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
     if (!configuredAdminEmail) {
       return res.status(500).json({
@@ -347,28 +351,30 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
       });
     }
 
-    const normalizedConfigured = configuredAdminEmail.replace(/@gamil\.com$/i, '@gmail.com');
-    if (cleanEmail !== configuredAdminEmail && cleanEmail !== normalizedConfigured) {
+    if (cleanEmail !== configuredAdminEmail) {
       return res.status(403).json({
         error: `Adresse email non autorisée pour le Platform Admin initial. Seule l’adresse configurée (${configuredAdminEmail}) est habilitée lors du bootstrap.`,
       });
     }
 
-    // Resolve effective MFA secret bound to bootstrap state
-    let effectiveMfaSecret = mfaSecret?.trim();
-    if (!effectiveMfaSecret && tokenRecord.mfaSecretEncrypted?.trim()) {
-      try {
-        effectiveMfaSecret = decryptBootstrapMfaSecret(tokenRecord.mfaSecretEncrypted.trim());
-      } catch {
-        effectiveMfaSecret = tokenRecord.mfaSecretEncrypted.trim();
-      }
+    // MFA Bootstrap Security: The MFA secret MUST originate exclusively from the server-generated bootstrap state.
+    // Client cannot supply, choose or alter the MFA secret.
+    if (!tokenRecord.mfaSecretEncrypted?.trim()) {
+      return res.status(400).json({ error: 'Secret MFA manquant dans l’état d’initialisation du serveur.' });
+    }
+
+    let effectiveMfaSecret = '';
+    try {
+      effectiveMfaSecret = decryptBootstrapMfaSecret(tokenRecord.mfaSecretEncrypted.trim());
+    } catch {
+      return res.status(500).json({ error: 'Erreur lors du déchiffrement du secret MFA du serveur.' });
     }
 
     if (!effectiveMfaSecret) {
-      return res.status(400).json({ error: 'Secret MFA manquant ou invalide.' });
+      return res.status(400).json({ error: 'Secret MFA invalide dans l’état d’initialisation.' });
     }
 
-    // Point 5: Mandatory TOTP validation - reject if missing or invalid before anything is created
+    // Mandatory TOTP validation with the server-authoritative secret
     if (!totpCode || totpCode.trim().length < 6) {
       return res.status(400).json({ error: 'Code TOTP obligatoire pour valider la configuration MFA du Platform Admin.' });
     }

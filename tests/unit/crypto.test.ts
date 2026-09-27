@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { generateE2EEKeyPair, encryptMessage, decryptMessage } from '../../src/utils/crypto.ts';
+import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
 
 describe('E2EE Cryptography Module', () => {
   it('should generate valid ECDH P-256 keypairs', async () => {
@@ -41,5 +42,34 @@ describe('E2EE Cryptography Module', () => {
     const result = await decryptMessage(tampered, encrypted.iv, bob.privateKey, alice.publicKeyJwk);
 
     expect(result).toBe('[Message chiffré illisible]');
+  });
+});
+
+describe('MFA AES-256-GCM Cryptography & Zero-Plaintext Invariants (P0)', () => {
+  beforeAll(() => {
+    process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
+  });
+
+  it('1. should encrypt MFA secret with AES-256-GCM format enc:v1:iv:tag:ciphertext', () => {
+    const rawSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    const encrypted = encryptBootstrapMfaSecret(rawSecret);
+
+    expect(encrypted).toMatch(/^enc:v1:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);
+    const decrypted = decryptBootstrapMfaSecret(encrypted);
+    expect(decrypted).toBe(rawSecret);
+  });
+
+  it('2. should strictly reject unencrypted plaintext secret (Zero plaintext fallback)', () => {
+    const rawSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    expect(() => decryptBootstrapMfaSecret(rawSecret)).toThrow(/Format de secret MFA invalide/);
+  });
+
+  it('3. should reject malformed or tampered encrypted payloads', () => {
+    expect(() => decryptBootstrapMfaSecret('')).toThrow(/manquant ou invalide/);
+    expect(() => decryptBootstrapMfaSecret('enc:v1:corrupt')).toThrow(/Format de secret chiffré invalide/);
+
+    const valid = encryptBootstrapMfaSecret('JBSWY3DPEHPK3PXP');
+    const tampered = valid.slice(0, -4) + 'ffff';
+    expect(() => decryptBootstrapMfaSecret(tampered)).toThrow();
   });
 });

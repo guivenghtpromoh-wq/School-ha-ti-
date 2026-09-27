@@ -35,16 +35,14 @@ export interface SignalingMessage {
  * Cluster-Ready Multi-Server Signaling Broker backed by Redis
  * Guarantees that WebRTC video/audio signaling, presence, notifications, and messaging
  * function across multiple distributed server instances.
+ * Eliminates unshared in-memory state: call sessions are stored exclusively in Redis with TTL.
  */
 export class SignalingBroker {
   private localSockets: Map<string, AuthenticatedSocket> = new Map();
   private redisUnsubscribers: Map<string, () => void> = new Map();
-  private callSessions: Map<string, ServerCallSession> = new Map();
-  private cleanupTimer: NodeJS.Timeout;
+  private instanceId: string = 'inst_' + crypto.randomUUID();
 
-  constructor() {
-    this.cleanupTimer = setInterval(() => this.sweepStaleSessions(), 60 * 1000);
-  }
+  constructor() {}
 
   public registerSocket(userId: string, ws: AuthenticatedSocket) {
     this.localSockets.set(userId, ws);
@@ -59,6 +57,11 @@ export class SignalingBroker {
     // Subscribe to Redis cluster channel for this user
     if (!this.redisUnsubscribers.has(userId)) {
       const unsub = redisClient.subscribe(`signaling:${userId}`, (message: any) => {
+        // Prevent duplicate delivery: ignore messages already dispatched locally by this instance
+        if (message && typeof message === 'object' && message._originNode === this.instanceId) {
+          return;
+        }
+
         const targetWs = this.localSockets.get(userId);
         if (targetWs && targetWs.readyState === WebSocket.OPEN) {
           try {
@@ -116,17 +119,17 @@ export class SignalingBroker {
         lastActivityAt: Date.now(),
       };
 
-      this.callSessions.set(serverCallId, sessionData);
-      // Persist distributed session in Redis
+      // Persist distributed session in Redis (Single source of truth, 2 hours TTL)
       await redisClient.set(`call:${serverCallId}`, sessionData, { ex: 7200 });
 
       const outboundMessage = {
         ...message,
         callId: serverCallId,
         fromUserId: senderId,
+        _originNode: this.instanceId,
       };
 
-      // Deliver locally if socket present
+      // Deliver locally if socket present on this node
       const targetWs = this.localSockets.get(message.targetUserId);
       if (targetWs && targetWs.organizationId === senderOrgId && targetWs.readyState === WebSocket.OPEN) {
         targetWs.send(JSON.stringify(outboundMessage));
@@ -139,22 +142,19 @@ export class SignalingBroker {
 
     // 2. Call Answer
     if (type === 'CALL_ANSWER' && message.callId) {
-      let session = this.callSessions.get(message.callId);
-      if (!session) {
-        session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
-      }
+      const session = await redisClient.get<ServerCallSession>(`call:${message.callId}`);
 
       if (!session || session.receiverId !== senderId || session.organizationId !== senderOrgId) {
         return;
       }
       session.status = 'ACCEPTED';
       session.lastActivityAt = Date.now();
-      this.callSessions.set(message.callId, session);
       await redisClient.set(`call:${message.callId}`, session, { ex: 7200 });
 
       const outboundMessage = {
         ...message,
         fromUserId: senderId,
+        _originNode: this.instanceId,
       };
 
       const callerWs = this.localSockets.get(session.callerId);
@@ -169,21 +169,18 @@ export class SignalingBroker {
     // 3. ICE Candidate
     if (type === 'ICE_CANDIDATE' && message.targetUserId) {
       if (message.callId) {
-        let session = this.callSessions.get(message.callId);
-        if (!session) {
-          session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
-        }
+        const session = await redisClient.get<ServerCallSession>(`call:${message.callId}`);
         if (!session || (session.callerId !== senderId && session.receiverId !== senderId)) {
           return;
         }
         session.lastActivityAt = Date.now();
-        this.callSessions.set(message.callId, session);
         await redisClient.set(`call:${message.callId}`, session, { ex: 7200 });
       }
 
       const outboundMessage = {
         ...message,
         fromUserId: senderId,
+        _originNode: this.instanceId,
       };
 
       const targetWs = this.localSockets.get(message.targetUserId);
@@ -197,13 +194,9 @@ export class SignalingBroker {
 
     // 4. Call Hangup
     if (type === 'CALL_HANGUP' && message.callId) {
-      let session = this.callSessions.get(message.callId);
-      if (!session) {
-        session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
-      }
+      const session = await redisClient.get<ServerCallSession>(`call:${message.callId}`);
 
       if (session && (session.callerId === senderId || session.receiverId === senderId)) {
-        this.callSessions.delete(message.callId);
         await redisClient.del(`call:${message.callId}`);
 
         const peerId = session.callerId === senderId ? session.receiverId : session.callerId;
@@ -211,6 +204,7 @@ export class SignalingBroker {
           type: 'CALL_HANGUP',
           callId: message.callId,
           fromUserId: senderId,
+          _originNode: this.instanceId,
         };
 
         const peerWs = this.localSockets.get(peerId);
@@ -228,6 +222,7 @@ export class SignalingBroker {
       const outboundMessage = {
         ...message,
         senderId,
+        _originNode: this.instanceId,
       };
 
       const recipientWs = this.localSockets.get(message.recipientId);
@@ -240,23 +235,11 @@ export class SignalingBroker {
     }
   }
 
-  private sweepStaleSessions() {
-    const now = Date.now();
-    const MAX_CALL_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
-    for (const [id, session] of this.callSessions.entries()) {
-      if (now - session.lastActivityAt > MAX_CALL_AGE_MS) {
-        this.callSessions.delete(id);
-      }
-    }
-  }
-
   public destroy() {
-    clearInterval(this.cleanupTimer);
     for (const unsub of this.redisUnsubscribers.values()) {
       unsub();
     }
     this.redisUnsubscribers.clear();
     this.localSockets.clear();
-    this.callSessions.clear();
   }
 }
