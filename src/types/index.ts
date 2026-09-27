@@ -19,19 +19,7 @@ export type PlatformPermission =
   | 'platform.audit.read'
   | 'platform.security.manage';
 
-export type PersonnelPermissionKey =
-  | 'personnel.read'
-  | 'personnel.create'
-  | 'personnel.update'
-  | 'personnel.archive'
-  | 'personnel.permissions.read'
-  | 'personnel.permissions.manage'
-  | 'personnel.documents.read'
-  | 'personnel.documents.manage'
-  | 'personnel.history.read'
-  | 'personnel.invitations.manage';
-
-// Role type represents school roles only; Platform Admin is identified strictly by platform_identities
+// School Role only - Platform Admin is an AuthScope & PlatformIdentity, never a school role
 export type Role = SchoolRole;
 
 export interface PlatformIdentity {
@@ -40,8 +28,6 @@ export interface PlatformIdentity {
   status: 'ACTIVE' | 'SUSPENDED';
   mfaEnabled: boolean;
   mfaSecret?: string;
-  recoveryCodesHash?: string;
-  lastMfaVerifiedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
@@ -49,12 +35,12 @@ export interface PlatformIdentity {
 
 export interface User {
   id: string;
-  organizationId: string | null; // NULL for Platform Admin, required for School users
-  institutionalId: string | null; // NULL for Platform Admin; required unique per school for School users
+  organizationId: string | null; // NULL for global Platform Admin
+  institutionalId?: string | null; // NULL for global Platform Admin
   email: string;
-  role: Role | null; // NULL for Platform Admin; SchoolRole for School users
+  role?: SchoolRole | null; // NULL for global Platform Admin
   scope?: AuthScope;
-  platformIdentityId?: string | null; // Mandatory for Platform Admin
+  platformIdentityId?: string | null;
   fullName: string;
   phone: string;
   avatarUrl: string;

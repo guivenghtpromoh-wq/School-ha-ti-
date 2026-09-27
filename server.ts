@@ -10,12 +10,13 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions, platformIdentities, platformSystemSettings } from './src/db/schema.ts';
+import { users, sessions, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
 import { eq, count } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
+import { generateSecureBase32Secret } from './src/utils/totp.ts';
 
 dotenv.config();
 
@@ -141,101 +142,7 @@ export async function createExpressApp() {
   return app;
 }
 
-/**
- * Strict RFC 6454 WebSocket Origin Verification
- * - In development: localhost and 127.0.0.1 are permitted.
- * - In production: strictly enforce ALLOWED_WS_ORIGINS (or APP_URL).
- *   Never automatically permit localhost or 127.0.0.1.
- * - Strict origin format: no path (e.g., /login is forbidden), no query, no hash.
- */
-export function verifyWebSocketOrigin(
-  rawOrigin: string | undefined,
-  host: string,
-  options?: {
-    isProd?: boolean;
-    allowedOrigins?: string;
-    appUrl?: string;
-  }
-): { allowed: boolean; reason?: string } {
-  if (!rawOrigin) {
-    const isProd = options?.isProd ?? process.env.NODE_ENV === 'production';
-    if (isProd) {
-      return { allowed: false, reason: 'Origin header is required in production' };
-    }
-    return { allowed: true };
-  }
-
-  const trimmedOrigin = rawOrigin.trim();
-  // RFC 6454: An Origin header must NOT contain any path (e.g. /login), query, or hash.
-  const schemeEnd = trimmedOrigin.indexOf('://');
-  if (schemeEnd === -1) {
-    return { allowed: false, reason: 'Invalid origin format (missing scheme)' };
-  }
-
-  const afterScheme = trimmedOrigin.slice(schemeEnd + 3);
-  if (afterScheme.includes('/') || afterScheme.includes('?') || afterScheme.includes('#')) {
-    return { allowed: false, reason: 'Origin must not contain path, query, or hash' };
-  }
-
-  let parsedOrigin: URL;
-  try {
-    parsedOrigin = new URL(trimmedOrigin);
-  } catch {
-    return { allowed: false, reason: 'Malformed origin URL' };
-  }
-
-  const originNormalized = parsedOrigin.origin.toLowerCase();
-  const originHost = parsedOrigin.hostname.toLowerCase();
-
-  const isProd = options?.isProd ?? process.env.NODE_ENV === 'production';
-  const rawAllowed = options?.allowedOrigins ?? process.env.ALLOWED_WS_ORIGINS;
-  const rawAllowedOrigins = rawAllowed?.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) || [];
-  const allowedOriginsSet = new Set(
-    rawAllowedOrigins.map((o) => {
-      try {
-        return new URL(o).origin.toLowerCase();
-      } catch {
-        return o.toLowerCase();
-      }
-    })
-  );
-
-  if (isProd) {
-    // In production: Strictly enforce ALLOWED_WS_ORIGINS or APP_URL.
-    // NEVER automatically permit localhost or 127.0.0.1.
-    const appUrl = options?.appUrl ?? process.env.APP_URL;
-    let appUrlOrigin: string | null = null;
-    if (appUrl) {
-      try {
-        appUrlOrigin = new URL(appUrl).origin.toLowerCase();
-      } catch {}
-    }
-
-    const isAllowed =
-      allowedOriginsSet.has(originNormalized) ||
-      (appUrlOrigin !== null && originNormalized === appUrlOrigin);
-
-    if (!isAllowed) {
-      return { allowed: false, reason: 'Origin not permitted in production' };
-    }
-    return { allowed: true };
-  }
-
-  // In development / test: permit localhost, 127.0.0.1, matching host, or allowed origins
-  const [expectedHost] = host.split(':');
-  const isAllowedDev =
-    originHost === 'localhost' ||
-    originHost === '127.0.0.1' ||
-    originHost === expectedHost.toLowerCase() ||
-    allowedOriginsSet.has(originNormalized);
-
-  if (!isAllowedDev) {
-    return { allowed: false, reason: 'Origin not permitted in development' };
-  }
-  return { allowed: true };
-}
-
-export async function startServer() {
+async function startServer() {
   try {
     // 1. Strict Environment Validation (startup failure on missing production variables)
     validateEnvironment();
@@ -243,7 +150,7 @@ export async function startServer() {
     // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
 
-    // 3. Platform Admin bootstrap status notice (Single official mechanism: npm run platform-admin:bootstrap-link)
+    // 3. Auto-generate Platform Admin bootstrap link on first startup (Directive 13)
     const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
     if (!isTest) {
       try {
@@ -258,10 +165,39 @@ export async function startServer() {
         const hasAdmins = Number(existingAdmins[0]?.count || 0) > 0;
 
         if (!isCompleted && !hasAdmins) {
-          console.log('[SECURITY NOTICE] Aucun Platform Admin initialisé. Exécutez "npm run platform-admin:bootstrap-link" pour générer le lien privé unique d’initialisation.');
+          const rawToken = crypto.randomBytes(32).toString('hex');
+          const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+          const tokenId = 'pbt_' + crypto.randomUUID();
+          const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+          // Revoke any previous unused tokens
+          await db
+            .update(platformBootstrapTokens)
+            .set({ revokedAt: new Date() })
+            .where(eq(platformBootstrapTokens.attemptCount, 0));
+
+          const mfaSecret = generateSecureBase32Secret(20);
+
+          await db.insert(platformBootstrapTokens).values({
+            id: tokenId,
+            tokenHash,
+            mfaSecretEncrypted: mfaSecret,
+            expiresAt,
+            attemptCount: 0,
+          });
+
+          const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
+          const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
+
+          console.log('\n======================================================');
+          console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
+          console.log(`🔗  ${bootstrapUrl}`);
+          console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
+          console.log(`👤  Email autorisé : ${process.env.PLATFORM_ADMIN_EMAIL || 'michelguiveng@gmail.com'}`);
+          console.log('======================================================\n');
         }
       } catch (bootErr) {
-        console.warn('Bootstrap startup check notice:', bootErr);
+        console.warn('Bootstrap startup check warning:', bootErr);
       }
     }
   } catch (err) {
@@ -286,12 +222,37 @@ export async function startServer() {
       return;
     }
 
-    // Origin verification during WebSocket handshake (Directive 8: ALLOWED_WS_ORIGINS / APP_URL exclusively)
-    const originCheck = verifyWebSocketOrigin(request.headers.origin, host);
-    if (!originCheck.allowed) {
-      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-      socket.destroy();
-      return;
+    // Origin verification during WebSocket handshake (Directive 8: APP_URL exclusively)
+    const origin = request.headers.origin;
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        const [expectedHost] = host.split(':');
+        const originHost = parsedOrigin.hostname.toLowerCase();
+        let appUrlHost: string | null = null;
+        if (process.env.APP_URL) {
+          try {
+            appUrlHost = new URL(process.env.APP_URL).hostname.toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
+        const isAllowedOrigin =
+          originHost === expectedHost.toLowerCase() ||
+          originHost === 'localhost' ||
+          originHost === '127.0.0.1' ||
+          (appUrlHost !== null && originHost === appUrlHost);
+
+        if (!isAllowedOrigin) {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+      } catch {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
     }
 
     // Authenticate exclusively via secure HttpOnly session cookie (Directive 7: Interdire ws?token=xxx)

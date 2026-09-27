@@ -1,28 +1,18 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-export interface MigrationClient {
-  query: (sql: string, params?: any[]) => Promise<any>;
-  exec: (sql: string) => Promise<any>;
+export interface MigrationResult {
+  appliedCount: number;
+  totalMigrations: number;
+  appliedFiles: string[];
 }
 
-/**
- * Deterministic Versioned Migration Runner for PostgreSQL / PGlite
- * Strictly executes migrations/*.sql in chronological order and records them in schema_migrations.
- */
-export async function runMigrations(client: MigrationClient, migrationsDir?: string): Promise<{ applied: string[]; total: number }> {
-  const dir = migrationsDir || path.resolve(process.cwd(), 'migrations');
-
-  if (!fs.existsSync(dir)) {
-    throw new Error(`Dossier de migrations introuvable : ${dir}`);
-  }
-
-  // 1. Ensure tracking table exists
-  await client.exec(`
+export async function runMigrations(
+  executeSql: (sql: string) => Promise<any>,
+  queryApplied: () => Promise<string[]>
+): Promise<MigrationResult> {
+  // 1. Ensure schema_migrations table exists
+  await executeSql(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -30,42 +20,53 @@ export async function runMigrations(client: MigrationClient, migrationsDir?: str
     );
   `);
 
-  // 2. Fetch already applied versions
-  const appliedResult = await client.query('SELECT version FROM schema_migrations;');
-  const appliedRows = appliedResult.rows || appliedResult;
-  const appliedSet = new Set<string>(appliedRows.map((r: any) => String(r.version)));
+  // 2. Query applied versions
+  const appliedVersions = new Set(await queryApplied());
 
-  // 3. Scan and sort all SQL files
+  // 3. Locate migration files
+  const migrationsDir = path.resolve(process.cwd(), 'migrations');
+  if (!fs.existsSync(migrationsDir)) {
+    console.warn(`[MIGRATION] Directory ${migrationsDir} not found.`);
+    return { appliedCount: 0, totalMigrations: 0, appliedFiles: [] };
+  }
+
   const files = fs
-    .readdirSync(dir)
+    .readdirSync(migrationsDir)
     .filter((f) => f.endsWith('.sql'))
     .sort();
 
-  const newlyApplied: string[] = [];
+  const appliedFiles: string[] = [];
 
+  // 4. Apply pending migrations sequentially
   for (const file of files) {
-    const parts = file.split('_');
-    const version = parts[0];
-    const name = parts.slice(1).join('_').replace(/\.sql$/, '');
-
-    if (!appliedSet.has(version)) {
-      const filePath = path.join(dir, file);
-      const sqlContent = fs.readFileSync(filePath, 'utf-8');
-
-      // Execute migration
-      await client.exec(sqlContent);
-
-      // Record migration
-      await client.query(
-        'INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT (version) DO NOTHING;',
-        [version, name]
-      );
-
-      appliedSet.add(version);
-      newlyApplied.push(file);
-      console.log(`[DB_MIGRATION] Migration appliquée avec succès : ${file}`);
+    const version = file.split('_')[0];
+    if (appliedVersions.has(version)) {
+      continue;
     }
+
+    const filePath = path.join(migrationsDir, file);
+    const sqlContent = fs.readFileSync(filePath, 'utf8');
+
+    console.log(`[MIGRATION] Applying ${file}...`);
+    await executeSql(sqlContent);
+
+    // Record migration as applied
+    const safeVersion = version.replace(/'/g, "''");
+    const safeName = file.replace(/'/g, "''");
+    await executeSql(`
+      INSERT INTO schema_migrations (version, name, applied_at)
+      VALUES ('${safeVersion}', '${safeName}', CURRENT_TIMESTAMP)
+      ON CONFLICT (version) DO NOTHING;
+    `);
+
+    appliedFiles.push(file);
+    appliedVersions.add(version);
+    console.log(`[MIGRATION] Successfully applied: ${file}`);
   }
 
-  return { applied: newlyApplied, total: appliedSet.size };
+  return {
+    appliedCount: appliedFiles.length,
+    totalMigrations: files.length,
+    appliedFiles,
+  };
 }

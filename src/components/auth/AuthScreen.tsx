@@ -106,17 +106,10 @@ export const AuthScreen: React.FC = () => {
       });
       if (res && res.mfaRequired && res.mfaChallengeToken) {
         setMfaChallengeToken(res.mfaChallengeToken);
-        setMfaCode(password);
-        try {
-          await verifyMfa({
-            mfaChallengeToken: res.mfaChallengeToken,
-            mfaCode: password,
-          });
-          return;
-        } catch {
-          setMfaStep(true);
-          setSuccessMessage('Veuillez saisir votre code d’authentification TOTP (6 chiffres) ou votre clé de secours.');
-        }
+        setMfaStep(true);
+        setMfaCode('');
+        setSuccessMessage('Veuillez saisir votre code d’authentification TOTP (6 chiffres) ou votre clé de secours.');
+        return;
       }
     } catch (err: any) {
       setError(err.message || 'Identifiants invalides ou compte inactif.');

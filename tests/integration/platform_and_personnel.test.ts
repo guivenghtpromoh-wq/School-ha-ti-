@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
@@ -18,18 +18,18 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
   let approvedOrgId: string;
 
   beforeAll(async () => {
-    process.env.PLATFORM_ADMIN_EMAIL = 'admin-test@platform.schoolhait.internal';
     await initDatabase();
     app = await createExpressApp();
 
     // 1. Provision test Platform Admin (Global Platform Identity with organizationId: null)
     const pwdHash = await hashPassword('AdminPass2026!Strong');
-    const existingPlat = await db.select().from(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal')).limit(1);
+    const existingPlat = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
     
     if (existingPlat.length > 0) {
       platformAdminUser = {
         ...existingPlat[0],
         organizationId: null,
+        institutionalId: null,
         passwordHash: pwdHash,
         role: null,
         scope: 'PLATFORM',
@@ -38,6 +38,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       };
       await db.update(users).set({
         organizationId: null,
+        institutionalId: null,
         role: null,
         passwordHash: pwdHash,
         isActive: true,
@@ -46,8 +47,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       platformAdminUser = {
         id: 'usr_plat_test_01',
         organizationId: null,
-        institutionalId: 'PLATFORM-ADMIN-01',
-        email: 'admin-test@platform.schoolhait.internal',
+        institutionalId: null,
+        email: 'michelguiveng@gmail.com',
         passwordHash: pwdHash,
         role: null,
         scope: 'PLATFORM',
@@ -64,7 +65,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         .values({
           id: platformAdminUser.id,
           organizationId: null,
-          institutionalId: platformAdminUser.institutionalId,
+          institutionalId: null,
           email: platformAdminUser.email,
           passwordHash: platformAdminUser.passwordHash,
           role: null,
@@ -75,15 +76,32 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         .onConflictDoNothing();
     }
 
-    await db
-      .insert(platformIdentities)
-      .values({
-        id: 'pid_test_01',
-        userId: platformAdminUser.id,
-        status: 'ACTIVE',
-        mfaEnabled: true,
-      })
-      .onConflictDoNothing();
+    const platIdentityDb = await db
+      .select()
+      .from(platformIdentities)
+      .where(eq(platformIdentities.userId, platformAdminUser.id))
+      .limit(1);
+
+    let realPlatformIdentityId = 'pid_test_01';
+    if (platIdentityDb.length > 0) {
+      realPlatformIdentityId = platIdentityDb[0].id;
+      await db
+        .update(platformIdentities)
+        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: 'TEST_MFA_SECRET_BASE32' })
+        .where(eq(platformIdentities.id, realPlatformIdentityId));
+    } else {
+      await db
+        .insert(platformIdentities)
+        .values({
+          id: realPlatformIdentityId,
+          userId: platformAdminUser.id,
+          status: 'ACTIVE',
+          mfaEnabled: true,
+          mfaSecret: 'TEST_MFA_SECRET_BASE32',
+        })
+        .onConflictDoNothing();
+    }
+    platformAdminUser.platformIdentityId = realPlatformIdentityId;
 
     const ALL_PERMISSIONS = [
       'platform.schools.read',
@@ -108,18 +126,14 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       await db
         .insert(platformPermissions)
         .values({
-          id: 'perm_test_' + perm,
-          platformIdentityId: 'pid_test_01',
-          userId: platformAdminUser.id,
+          id: 'perm_test_' + perm + '_' + realPlatformIdentityId,
+          platformIdentityId: realPlatformIdentityId,
           permission: perm,
         })
         .onConflictDoNothing();
     }
 
-    platformAdminSessionToken = await createSession(platformAdminUser, undefined, {
-      scope: 'PLATFORM',
-      platformIdentityId: 'pid_test_01',
-    });
+    platformAdminSessionToken = await createSession(platformAdminUser);
 
     // Seed dummy direction user for permission rejection test
     await db
@@ -344,21 +358,5 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
     expect(suspendedDetail[0].status).toBe('SUSPENDED');
-  });
-
-  afterAll(async () => {
-    if (approvedOrgId) {
-      await db.delete(personnel).where(eq(personnel.organizationId, approvedOrgId));
-      await db.delete(activationCodes).where(eq(activationCodes.organizationId, approvedOrgId));
-      await db.delete(users).where(eq(users.organizationId, approvedOrgId));
-      await db.delete(organizations).where(eq(organizations.id, approvedOrgId));
-    }
-    if (createdSchoolRequestId) {
-      await db.delete(schoolRequests).where(eq(schoolRequests.id, createdSchoolRequestId));
-    }
-    await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, 'pid_test_01'));
-    await db.delete(platformIdentities).where(eq(platformIdentities.id, 'pid_test_01'));
-    await db.delete(users).where(eq(users.id, 'usr_plat_test_01'));
-    await db.delete(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal'));
   });
 });

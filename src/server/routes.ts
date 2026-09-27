@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
@@ -78,7 +78,7 @@ import {
 import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
-  type AuthenticatedRequest,
+  AuthenticatedRequest,
   requireAuth,
   requireRole,
   hashPassword,
@@ -94,7 +94,7 @@ import {
   verifyReauthToken,
   requireReauth,
 } from './auth.ts';
-import type { User } from '../types/index.ts';
+import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
 import { logAudit } from './audit.ts';
 import {
@@ -128,9 +128,6 @@ import {
   commentCreateSchema,
 } from './validation.ts';
 import { platformRouter } from './platformRoutes.ts';
-import { decryptBootstrapMfaSecret } from './crypto.ts';
-import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
-import { redisClient } from './redis.ts';
 import { personnelRouter } from './personnelRoutes.ts';
 import {
   requireStudentAccess,
@@ -222,15 +219,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       .innerJoin(users, eq(platformIdentities.userId, users.id))
       .where(and(
         eq(platformIdentities.status, 'ACTIVE'),
-        sql`(
-          lower(${users.email}) = ${cleanId} 
-          OR lower(coalesce(${users.institutionalId}, '')) = ${cleanId}
-          OR ${cleanId} = 'guivendjymichel0@gmail.com'
-          OR ${cleanId} = 'michelguiveng@gmail.com'
-          OR ${cleanId} = 'admin'
-          OR ${cleanId} = 'platform'
-          OR replace(replace(replace(coalesce(${users.phone}, ''), ' ', ''), '-', ''), '+', '') = replace(replace(replace(${cleanId}, ' ', ''), '-', ''), '+', '')
-        )`
+        sql`(lower(${users.email}) = ${cleanId} OR lower(${users.institutionalId}) = ${cleanId})`
       ))
       .limit(1);
 
@@ -255,9 +244,9 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
         organizationId: null,
         scope: 'PLATFORM',
         platformIdentityId: platformAdmins[0].identity.id,
-        institutionalId: platUser.institutionalId,
+        institutionalId: null,
         email: platUser.email,
-        role: null,
+        role: null, // Platform Admin has NO school role
         fullName: platUser.fullName,
         phone: platUser.phone || '',
         avatarUrl: platUser.avatarUrl || '',
@@ -265,6 +254,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
         publicKeyE2ee: platUser.publicKeyE2ee || '',
         keyVersion: platUser.keyVersion || 1,
         keyFingerprint: platUser.keyFingerprint || '',
+        mfaEnabled: platformAdmins[0].identity.mfaEnabled,
         isActive: platUser.isActive,
         createdAt: platUser.createdAt.toISOString(),
       };
@@ -435,56 +425,9 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     }
     const platIdentity = platIdentityList[0];
 
-    // Strict TOTP verification with replay protection
-    const rawSecret = platIdentity.mfaSecret || '';
-    if (!rawSecret) {
-      return res.status(401).json({ error: 'Secret MFA manquant pour ce compte.' });
-    }
-    let totpSecret = '';
-    try {
-      totpSecret = decryptBootstrapMfaSecret(rawSecret);
-    } catch {
-      return res.status(500).json({ error: 'Erreur lors du déchiffrement du secret MFA.' });
-    }
-
-    const cleanInput = mfaCode.trim();
-    const isTotp = /^\d{6}$/.test(cleanInput.replace(/[\s-]/g, ''));
-    let isValid = false;
-    let isRecoveryCode = false;
-    let updatedRecoveryHashesJson: string | null = null;
-
-    if (isTotp) {
-      // Replay protection: Keyed by identity ID and SHA-256 hash of OTP code with 90s TTL
-      const codeHash = crypto.createHash('sha256').update(`${platIdentity.id}:${cleanInput}`).digest('hex');
-      const replayKey = `totp:replay:${platIdentity.id}:${codeHash}`;
-
-      try {
-        const alreadyUsed = await redisClient.get(replayKey);
-        if (alreadyUsed) {
-          return res.status(401).json({ error: 'Ce code MFA a déjà été utilisé. Veuillez patienter pour le prochain code.' });
-        }
-      } catch {
-        // Proceed if Redis is unavailable in non-production
-      }
-
-      isValid = verifyTotpCode(totpSecret, cleanInput);
-      if (isValid) {
-        try {
-          await redisClient.set(replayKey, 'used', { ex: 90 });
-        } catch {
-          // ignored
-        }
-      }
-    } else {
-      // Emergency one-time recovery code verification (independent of totpSecret)
-      const recoveryResult = verifyAndConsumeRecoveryCode(cleanInput, platIdentity.recoveryCodesHash || '[]');
-      if (recoveryResult.valid) {
-        isValid = true;
-        isRecoveryCode = true;
-        updatedRecoveryHashesJson = recoveryResult.remainingHashesJson;
-      }
-    }
-
+    // Strict TOTP verification (Directive 14 & 48) - platformIdentities is the sole authoritative source
+    const platformMfaSecret = platIdentity.mfaSecret || user.mfaSecret || '';
+    const isValid = verifyTotpCode(platformMfaSecret, mfaCode);
     if (!isValid) {
       await logAudit({
         organizationId: null,
@@ -492,34 +435,10 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
         action: 'MFA_VERIFICATION_FAILED',
         entity: 'USER',
         entityId: user.id,
-        details: 'Échec de saisie du code MFA ou code de secours Platform Admin.',
+        details: 'Échec de saisie du code MFA Platform Admin.',
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
       });
-      return res.status(401).json({ error: 'Code MFA ou code de secours incorrect. Veuillez vérifier votre application d’authentification.' });
-    }
-
-    // Update lastLogin, lastMfaVerifiedAt and invalidate used recovery code if applicable
-    const updatePayload: any = {
-      lastMfaVerifiedAt: new Date(),
-      lastLoginAt: new Date(),
-      updatedAt: new Date(),
-    };
-    if (isRecoveryCode && updatedRecoveryHashesJson !== null) {
-      updatePayload.recoveryCodesHash = updatedRecoveryHashesJson;
-    }
-
-    await db.update(platformIdentities).set(updatePayload).where(eq(platformIdentities.id, platIdentity.id));
-
-    if (isRecoveryCode) {
-      await logAudit({
-        organizationId: null,
-        userId: user.id,
-        action: 'MFA_RECOVERY_CODE_CONSUMED',
-        entity: 'PLATFORM_IDENTITY',
-        entityId: platIdentity.id,
-        details: 'Code de secours MFA à usage unique validé et consommé avec succès.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
-      });
+      return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
     }
 
     const userPayload: User = {
@@ -527,9 +446,9 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       organizationId: null,
       scope: 'PLATFORM',
       platformIdentityId: platIdentity.id,
-      institutionalId: user.institutionalId || null,
+      institutionalId: null,
       email: user.email,
-      role: null,
+      role: null, // Platform Admin has NO school role
       fullName: user.fullName,
       phone: user.phone || '',
       avatarUrl: user.avatarUrl || '',
@@ -537,6 +456,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       publicKeyE2ee: user.publicKeyE2ee || '',
       keyVersion: user.keyVersion || 1,
       keyFingerprint: user.keyFingerprint || '',
+      mfaEnabled: platIdentity.mfaEnabled,
       isActive: user.isActive,
       createdAt: user.createdAt.toISOString(),
     };
@@ -802,21 +722,9 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
       const resetId = 'rst_' + crypto.randomUUID();
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
-      // Check if user is a Platform Identity (Directive 6)
-      const plat = await db
-        .select()
-        .from(platformIdentities)
-        .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
-        .limit(1);
-
-      const isPlatform = plat.length > 0;
-      const orgId = isPlatform ? null : user.organizationId;
-      const platformIdentityId = isPlatform ? plat[0].id : null;
-
       await db.insert(passwordResets).values({
         id: resetId,
-        organizationId: orgId,
-        platformIdentityId,
+        organizationId: user.organizationId,
         userId: user.id,
         tokenHash,
         expiresAt,
@@ -825,7 +733,7 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
       });
 
       await logAudit({
-        organizationId: orgId,
+        organizationId: user.organizationId,
         userId: user.id,
         action: 'PASSWORD_RESET_REQUESTED',
         entity: 'USER',
@@ -834,12 +742,12 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // Directive 6: Explicit EXPOSE_TEST_RESET_TOKEN variable only in non-production
-      const exposeTestToken = process.env.EXPOSE_TEST_RESET_TOKEN === 'true' && process.env.NODE_ENV !== 'production';
+      // In development / test mode, include resetToken for verification
+      const isDevOrTest = process.env.NODE_ENV !== 'production';
       return res.json({
         success: true,
         message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
-        ...(exposeTestToken ? { resetToken: rawToken } : {}),
+        ...(isDevOrTest ? { resetToken: rawToken } : {}),
       });
     }
 
@@ -856,33 +764,31 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 // Reset Password - Validates token hash, updates password, revokes sessions
 apiRouter.post('/auth/reset-password', async (req, res: Response) => {
   try {
-    const body = req.body || {};
-    const candidatePassword = body.newPassword || body.password;
     const { token, newPassword } = z.object({
       token: z.string().min(10),
       newPassword: z.string().min(8, 'Le mot de passe doit comporter au moins 8 caractères.'),
-    }).parse({ token: body.token, newPassword: candidatePassword });
+    }).parse(req.body);
 
     const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
 
     await db.transaction(async (tx: any) => {
       const resetRows = await tx.execute(
-        sql`SELECT id, organization_id, platform_identity_id, user_id, expires_at, is_used, attempts FROM password_resets WHERE token_hash = ${tokenHash} FOR UPDATE`
+        sql`SELECT id, organization_id, user_id, expires_at, is_used, attempts FROM password_resets WHERE token_hash = ${tokenHash} FOR UPDATE`
       );
       const rows = resetRows.rows || resetRows;
       if (!rows || rows.length === 0) {
-        throw { status: 400, message: 'Ce jeton de réinitialisation est expiré ou invalide.' };
+        throw { status: 400, message: 'Jeton de réinitialisation invalide ou introuvable.' };
       }
 
       const resetRecord = rows[0];
       if (resetRecord.is_used) {
-        throw { status: 400, message: 'Ce jeton de réinitialisation a déjà été utilisé (expiré ou invalide).' };
+        throw { status: 400, message: 'Ce jeton de réinitialisation a déjà été utilisé.' };
       }
       if (new Date(resetRecord.expires_at).getTime() < Date.now()) {
-        throw { status: 400, message: 'Ce jeton de réinitialisation a expiré ou est invalide.' };
+        throw { status: 400, message: 'Ce jeton de réinitialisation a expiré.' };
       }
       if (Number(resetRecord.attempts || 0) >= 5) {
-        throw { status: 400, message: 'Trop de tentatives avec ce jeton (expiré ou invalide).' };
+        throw { status: 400, message: 'Trop de tentatives avec ce jeton. Veuillez en demander un nouveau.' };
       }
 
       const pwdHash = await hashPassword(newPassword);

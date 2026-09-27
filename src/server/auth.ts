@@ -1,44 +1,29 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import type { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { db } from '../db/index.ts';
 import { users, sessions, platformIdentities, platformPermissions } from '../db/schema.ts';
-import { eq, and, or } from 'drizzle-orm';
-import type { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
+import { eq, and } from 'drizzle-orm';
+import { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
-const devFallbackSecret = crypto.randomBytes(32).toString('hex');
-
-// Get and enforce session secret
-export function getSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET?.trim();
-  const INSECURE_DEFAULTS = [
-    'secret',
-    'development-secret',
-    'change-me',
-    'random-secret',
-    'default-secret',
-    'test_session_secret_for_vitest_isolated_runs_32_chars',
-  ];
-  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
-
-  if (secret && !INSECURE_DEFAULTS.includes(secret.toLowerCase()) && secret.length >= 32) {
+// Get and enforce session secret (Directive 36)
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  const INSECURE_DEFAULTS = ['secret', 'development-secret', 'change-me', 'random-secret', 'default-secret'];
+  if (secret && INSECURE_DEFAULTS.includes(secret.trim().toLowerCase())) {
+    throw new Error('FATAL: SESSION_SECRET ne peut pas être une valeur par défaut non sécurisée (secret, development-secret, change-me, random-secret).');
+  }
+  if (secret && secret.length >= 32) {
     return secret;
   }
-
-  if (isTest) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('FATAL: SESSION_SECRET est obligatoire en production (minimum 32 caractères). Impossible de démarrer le serveur.');
+  }
+  if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
     return secret || 'test_session_secret_for_vitest_isolated_runs_32_chars';
   }
-
-  // En production : REFUS TOTAL DE DÉMARRER. Zéro secret par défaut, zéro fallback.
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error(
-      'FATAL: SESSION_SECRET est obligatoire en production, doit comporter au moins 32 caractères et ne peut utiliser de valeur par défaut. Le serveur refuse de démarrer.'
-    );
-  }
-
-  // En développement local sans secret fort configuré dans .env :
-  console.warn('[SECURITY] SESSION_SECRET non configuré dans .env — utilisation d’un secret aléatoire en mémoire pour le développement local.');
-  return devFallbackSecret;
+  // For development fallback: generate or return key
+  return secret || 'ephemeral_dev_secret_school_hait_secure_key_minimum_32_chars_ok';
 }
 
 const SESSION_SECRET = getSessionSecret();
@@ -54,8 +39,8 @@ export interface SessionTokenData {
   scope: AuthScope;
   organizationId: string | null;
   platformIdentityId: string | null;
-  role: Role | null;
-  institutionalId: string | null;
+  role?: Role | null;
+  institutionalId?: string | null;
   exp: number;
 }
 
@@ -103,8 +88,8 @@ export async function createSession(
     scope,
     organizationId: orgId,
     platformIdentityId: platId,
-    role: isPlatformScope ? null : user.role,
-    institutionalId: user.institutionalId || null,
+    role: isPlatformScope ? null : (user.role || null),
+    institutionalId: isPlatformScope ? null : (user.institutionalId || null),
     exp: expiresAt.getTime(),
   };
 
@@ -146,7 +131,7 @@ export function createSessionToken(user: User): string {
     organizationId: isPlatformScope ? null : user.organizationId,
     platformIdentityId: isPlatformScope ? (user.platformIdentityId || null) : null,
     role: user.role,
-    institutionalId: user.institutionalId || null,
+    institutionalId: user.institutionalId,
     exp: expiresAt.getTime(),
   };
   const payload = JSON.stringify(payloadData);
@@ -260,7 +245,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
 
   // Exempt unauthenticated onboarding / auth entry points
   if (
-    req.path.includes('/bootstrap/platform-admin') ||
+    req.path.includes('/platform-bootstrap') ||
     req.path.includes('/auth/status') ||
     req.path.includes('/auth/login') ||
     req.path.includes('/auth/mfa-verify') ||
@@ -268,7 +253,8 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     req.path.includes('/auth/forgot-password') ||
     req.path.includes('/auth/reset-password') ||
     req.path.includes('/auth/verify') ||
-    req.path.includes('/school-requests')
+    req.path.includes('/school-requests') ||
+    req.path.includes('/admin/institutional-init')
   ) {
     return next();
   }
@@ -372,9 +358,9 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         organizationId: null,
         scope: 'PLATFORM',
         platformIdentityId: platIdentityList[0].id,
-        institutionalId: user.institutionalId,
+        institutionalId: null,
         email: user.email,
-        role: null,
+        role: null, // Platform Admin is an AuthScope, not a School Role
         fullName: user.fullName,
         phone: user.phone || '',
         avatarUrl: user.avatarUrl || '',
@@ -411,7 +397,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         publicKeyE2ee: user.publicKeyE2ee || '',
         keyVersion: user.keyVersion || 1,
         keyFingerprint: user.keyFingerprint || '',
-        mfaEnabled: false,
+        mfaEnabled: user.mfaEnabled,
         isActive: user.isActive,
         createdAt: user.createdAt.toISOString(),
       };
@@ -444,7 +430,7 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
     return res.status(401).json({ error: 'Non authentifié.' });
   }
   if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null) {
-    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
   }
   try {
     const platformIdentity = await db
@@ -454,7 +440,7 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
       .limit(1);
 
     if (platformIdentity.length === 0) {
-      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
     }
     next();
   } catch (err) {
@@ -463,66 +449,32 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
   }
 }
 
-export const ALLOWED_PLATFORM_PERMISSIONS: Set<string> = new Set([
-  'platform.schools.read',
-  'platform.schools.create',
-  'platform.schools.update',
-  'platform.schools.suspend',
-  'platform.schools.archive',
-  'platform.requests.read',
-  'platform.requests.review',
-  'platform.requests.approve',
-  'platform.requests.reject',
-  'platform.users.read',
-  'platform.personnel.read',
-  'platform.personnel.manage',
-  'platform.support.manage',
-  'platform.reports.read',
-  'platform.audit.read',
-  'platform.security.manage',
-]);
-
 // Middleware: Require Platform Permission
 export function requirePlatformPermission(permission: PlatformPermission | string) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
-    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
-      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null) {
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
     }
-
-    // Strict allow-list validation (Directive 8)
-    if (!ALLOWED_PLATFORM_PERMISSIONS.has(permission)) {
-      return res.status(403).json({ error: `Permission plateforme inconnue ou non autorisée : '${permission}'.` });
-    }
-
     try {
       const platformIdentity = await db
         .select()
         .from(platformIdentities)
-        .where(
-          and(
-            eq(platformIdentities.id, req.user.platformIdentityId),
-            eq(platformIdentities.userId, req.user.id),
-            eq(platformIdentities.status, 'ACTIVE')
-          )
-        )
+        .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
         .limit(1);
 
       if (platformIdentity.length === 0) {
-        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration globale de la plateforme.' });
       }
 
-      const pid = platformIdentity[0].id;
-
-      // Verify stored permission in platformPermissions strictly by platformIdentityId
       const permRecord = await db
         .select()
         .from(platformPermissions)
         .where(
           and(
-            eq(platformPermissions.platformIdentityId, pid),
+            eq(platformPermissions.platformIdentityId, platformIdentity[0].id),
             eq(platformPermissions.permission, permission)
           )
         )
@@ -547,7 +499,7 @@ export function requireSchoolPermission(allowedRoles: Role[]) {
     if (!req.user) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
-    if (!req.user.scope || req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
     if (!req.user.role || !allowedRoles.includes(req.user.role)) {
