@@ -128,6 +128,8 @@ import {
   commentCreateSchema,
 } from './validation.ts';
 import { platformRouter } from './platformRoutes.ts';
+import { decryptBootstrapMfaSecret } from './crypto.ts';
+import { redisClient } from './redis.ts';
 import { personnelRouter } from './personnelRoutes.ts';
 import {
   requireStudentAccess,
@@ -425,14 +427,25 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     const platIdentity = platIdentityList[0];
 
     // Strict TOTP verification with replay protection
-    const totpSecret = platIdentity.mfaSecret || '';
+    const rawSecret = platIdentity.mfaSecret || '';
+    let totpSecret = '';
+    try {
+      totpSecret = decryptBootstrapMfaSecret(rawSecret);
+    } catch {
+      totpSecret = rawSecret;
+    }
 
-    // Replay protection: prevent reusing the same TOTP code within a 60-second window
-    if (platIdentity.lastMfaCode && platIdentity.lastMfaCode === mfaCode) {
-      const lastVerified = platIdentity.lastMfaVerifiedAt ? new Date(platIdentity.lastMfaVerifiedAt).getTime() : 0;
-      if (Date.now() - lastVerified < 60 * 1000) {
+    // Replay protection: Keyed by identity ID and SHA-256 hash of OTP code with 90s TTL
+    const codeHash = crypto.createHash('sha256').update(`${platIdentity.id}:${mfaCode.trim()}`).digest('hex');
+    const replayKey = `totp:replay:${platIdentity.id}:${codeHash}`;
+
+    try {
+      const alreadyUsed = await redisClient.get(replayKey);
+      if (alreadyUsed) {
         return res.status(401).json({ error: 'Ce code MFA a déjà été utilisé. Veuillez patienter pour le prochain code.' });
       }
+    } catch {
+      // Proceed if Redis is unavailable in non-production
     }
 
     const isValid = verifyTotpCode(totpSecret, mfaCode);
@@ -449,9 +462,15 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
     }
 
-    // Update replay tracking and last login on platformIdentity
+    // Set anti-replay TTL in Redis (90 seconds to cover the +-1 timestep drift)
+    try {
+      await redisClient.set(replayKey, 'used', { ex: 90 });
+    } catch {
+      // ignored
+    }
+
+    // Update replay tracking and last login on platformIdentity without storing raw OTP in database
     await db.update(platformIdentities).set({
-      lastMfaCode: mfaCode,
       lastMfaVerifiedAt: new Date(),
       lastLoginAt: new Date(),
       updatedAt: new Date(),

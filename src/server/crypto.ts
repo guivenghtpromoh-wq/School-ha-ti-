@@ -6,8 +6,10 @@ import crypto from 'crypto';
 function getEncryptionKey(): Buffer {
   const secret =
     process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() ||
-    process.env.SESSION_SECRET?.trim() ||
-    'bootstrap_secure_key_fallback_for_testing_32b';
+    process.env.SESSION_SECRET?.trim();
+  if (!secret) {
+    throw new Error('BOOTSTRAP_ENCRYPTION_KEY ou SESSION_SECRET est obligatoire pour le chiffrement des secrets MFA.');
+  }
   return crypto.createHash('sha256').update(secret).digest();
 }
 

@@ -41,7 +41,6 @@ export interface PlatformIdentity {
   mfaEnabled: boolean;
   mfaSecret?: string;
   recoveryCodesHash?: string;
-  lastMfaCode?: string;
   lastMfaVerifiedAt?: string | null;
   createdAt: string;
   updatedAt: string;

@@ -14,6 +14,7 @@ import {
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../src/server/auth.ts';
 import { generateTotpCode } from '../../src/utils/totp.ts';
+import { decryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
 
 describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   let app: any;
@@ -103,7 +104,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     expect(adminIdentity.length).toBe(1);
     expect(adminIdentity[0].status).toBe('ACTIVE');
     expect(adminIdentity[0].mfaEnabled).toBe(true);
-    expect(adminIdentity[0].mfaSecret).toBe(testMfaSecret);
+    expect(adminIdentity[0].mfaSecret).toMatch(/^enc:v1:/);
+    expect(decryptBootstrapMfaSecret(adminIdentity[0].mfaSecret)).toBe(testMfaSecret);
 
     // Verify token is now marked used
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');

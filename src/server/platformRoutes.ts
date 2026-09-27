@@ -206,7 +206,7 @@ platformRouter.get(['/platform-bootstrap/verify/:token', '/bootstrap/platform-ad
     return res.json({
       valid: true,
       expiresAt: tokenRecord.expiresAt,
-      authorizedEmail: process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || 'michelguiveng@gmail.com',
+      authorizedEmail: process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || '',
     });
   } catch {
     return res.status(400).json({ error: 'Lien invalide ou expiré.' });
@@ -339,8 +339,8 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // Strict server validation of PLATFORM_ADMIN_EMAIL (Directives 10 & 47)
-    const configuredAdminEmail = (process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || 'michelguiveng@gmail.com');
+    // Strict server validation of PLATFORM_ADMIN_EMAIL (Fail-closed: zero hardcoded fallback email)
+    const configuredAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
     if (!configuredAdminEmail) {
       return res.status(500).json({
         error: 'Configuration serveur incomplète : PLATFORM_ADMIN_EMAIL est manquant sur le serveur.',
@@ -452,14 +452,13 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
         isActive: true,
       });
 
-      // 6. Create Dedicated Platform Identity in platform_identities with activated MFA (Points 5 & 6)
+      // 6. Create Dedicated Platform Identity in platform_identities with activated MFA and encrypted secret (AES-256-GCM)
       await tx.insert(platformIdentities).values({
         id: platformId,
         userId: userId,
         status: 'ACTIVE',
         mfaEnabled: true,
-        mfaSecret: effectiveMfaSecret,
-        lastMfaCode: totpCode.trim(),
+        mfaSecret: encryptBootstrapMfaSecret(effectiveMfaSecret),
         lastMfaVerifiedAt: new Date(),
       });
 
