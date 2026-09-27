@@ -318,7 +318,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="michelguiveng@gmail.com"
+                  placeholder="admin@votredomaine.com"
                   className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#E8ECEA] focus:outline-none focus:border-[#0B3D2E] focus:ring-1 focus:ring-[#0B3D2E] bg-white"
                 />
               </div>

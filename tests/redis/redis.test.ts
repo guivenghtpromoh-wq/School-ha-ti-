@@ -120,7 +120,7 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
           let buffer = '';
 
           socket.on('data', (chunk) => {
-            buffer += chunk.toString('binary');
+            buffer += chunk.toString('utf8');
 
             // Parse Redis RESP commands
             while (buffer.length > 0) {
@@ -188,8 +188,13 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
                 } else if (cmd === 'INFO') {
                   const infoResponse = '# Server\r\nredis_version:7.0.0\r\n';
                   socket.write(`$${infoResponse.length}\r\n${infoResponse}\r\n`);
+                } else if (cmd === 'HELLO') {
+                  socket.write("-ERR unknown command 'HELLO'\r\n");
                 } else if (cmd === 'COMMAND') {
                   socket.write('*0\r\n');
+                } else if (cmd === 'QUIT') {
+                  socket.write('+OK\r\n');
+                  socket.end();
                 } else {
                   socket.write('+OK\r\n');
                 }
@@ -201,6 +206,9 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
                 buffer = buffer.slice(newlineIdx + 2);
                 if (line.toUpperCase() === 'PING') {
                   socket.write('+PONG\r\n');
+                } else if (line.toUpperCase() === 'QUIT') {
+                  socket.write('+OK\r\n');
+                  socket.end();
                 } else {
                   socket.write('+OK\r\n');
                 }
@@ -225,7 +233,12 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
 
       // 2. Connect Instance A and Instance B clients via real TCP connection
       const redisUrl = `redis://${redisHost}:${redisPort}`;
-      const clientOpts = { lazyConnect: false, enableReadyCheck: false, maxRetriesPerRequest: 3 };
+      const clientOpts: any = {
+        lazyConnect: false,
+        enableReadyCheck: false,
+        maxRetriesPerRequest: 3,
+        protocol: 2,
+      };
       instanceA = new RedisClient(redisUrl, clientOpts);
       instanceB = new RedisClient(redisUrl, clientOpts);
       instanceASub = new RedisClient(redisUrl, clientOpts);
@@ -240,12 +253,12 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
     });
 
     afterAll(async () => {
-      await Promise.allSettled([
-        instanceA.quit(),
-        instanceB.quit(),
-        instanceASub.quit(),
-        instanceBSub.quit(),
-      ]);
+      try {
+        instanceA.disconnect();
+        instanceB.disconnect();
+        instanceASub.disconnect();
+        instanceBSub.disconnect();
+      } catch {}
       await new Promise<void>((resolve) => tcpRedisServer.close(() => resolve()));
     });
 
@@ -375,9 +388,19 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
 
     // 8. Graceful handling of Redis errors
     it('8. Redis errors are properly handled without uncaught exceptions or crashes', async () => {
-      // Connect client to a closed/invalid port
-      const brokenClient = new RedisClient('redis://127.0.0.1:1', {
+      // Find a guaranteed closed port on 127.0.0.1 by binding and closing an ephemeral server
+      const closedPort = await new Promise<number>((res) => {
+        const s = net.createServer();
+        s.listen(0, '127.0.0.1', () => {
+          const p = (s.address() as net.AddressInfo).port;
+          s.close(() => res(p));
+        });
+      });
+
+      // Connect client to the closed port
+      const brokenClient = new RedisClient(`redis://127.0.0.1:${closedPort}`, {
         maxRetriesPerRequest: 1,
+        connectTimeout: 500,
         retryStrategy: () => null, // Do not reconnect
         lazyConnect: true,
       });
