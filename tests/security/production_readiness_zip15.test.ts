@@ -247,6 +247,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res = await request(app)
       .post(`/api/platform/schools/${schoolAId}/suspend`)
       .set('Authorization', `Bearer ${platformAdminToken}`)
+      .set('X-Reauth-Password', 'Zip15SecurePass2026!')
       .send({ reason: 'Audit administratif' });
 
     expect(res.status).toBe(200);

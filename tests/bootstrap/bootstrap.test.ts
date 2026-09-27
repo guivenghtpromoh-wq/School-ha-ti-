@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -12,13 +12,23 @@ import {
 } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { generateTotpCode } from '../../src/utils/totp.ts';
+import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from '../../src/server/crypto.ts';
 
 describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)', () => {
   let app: any;
 
   beforeAll(async () => {
+    process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
     await initDatabase();
     app = await createExpressApp();
+  });
+
+  afterAll(async () => {
+    await db.delete(platformBootstrapTokens);
+    await db.delete(platformIdentities);
+    await db.delete(platformSystemSettings);
+    await db.delete(platformPermissions);
+    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
   });
 
   beforeEach(async () => {
@@ -38,7 +48,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     await db.insert(platformBootstrapTokens).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
-      mfaSecretEncrypted: mfaSecret,
+      mfaSecretEncrypted: encryptBootstrapMfaSecret(mfaSecret),
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       attemptCount: 0,
     });
@@ -93,7 +103,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     await db.insert(platformBootstrapTokens).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
-      mfaSecretEncrypted: mfaSecret,
+      mfaSecretEncrypted: encryptBootstrapMfaSecret(mfaSecret),
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       attemptCount: 0,
     });
@@ -128,7 +138,8 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     const adminIdentity = await db.select().from(platformIdentities);
     expect(adminIdentity.length).toBe(1);
     expect(adminIdentity[0].mfaEnabled).toBe(true);
-    expect(adminIdentity[0].mfaSecret).toBe(mfaSecret);
+    expect(adminIdentity[0].mfaSecret).toBeDefined();
+    expect(decryptBootstrapMfaSecret(adminIdentity[0].mfaSecret!)).toBe(mfaSecret);
 
     // Second use of the same token must fail
     const replayRes = await request(app).get(`/api/platform-bootstrap/verify/${rawToken}`);

@@ -7,6 +7,7 @@ import {
   users,
 } from '../src/db/schema.ts';
 import { eq, count } from 'drizzle-orm';
+import { encryptBootstrapMfaSecret } from '../src/server/crypto.ts';
 
 export async function generateBootstrapLink(): Promise<string> {
   await initDatabase();
@@ -21,6 +22,14 @@ export async function generateBootstrapLink(): Promise<string> {
   if (!adminEmail) {
     console.error('❌ ERREUR FATALE : PLATFORM_ADMIN_EMAIL est obligatoire et absent de l’environnement.');
     console.error('   Définissez PLATFORM_ADMIN_EMAIL dans votre fichier .env avant de générer le lien.\n');
+    process.exit(1);
+  }
+
+  // 0b. Strict APP_URL enforcement - FAIL CLOSED (Section 7)
+  const baseUrl = process.env.APP_URL?.trim();
+  if (!baseUrl) {
+    console.error('❌ ERREUR FATALE : APP_URL est obligatoire et absent de l’environnement.');
+    console.error('   Définissez APP_URL dans votre fichier .env avant de générer le lien (ex: https://app.votredomaine.com).\n');
     process.exit(1);
   }
 
@@ -72,20 +81,15 @@ export async function generateBootstrapLink(): Promise<string> {
   }
   if (bits > 0) mfaSecret += alphabet[(value << (5 - bits)) & 31];
 
-  // 6. Store token hash and encrypted MFA secret bound to bootstrap state
+  // 6. Store token hash and AES-256-GCM encrypted MFA secret bound to bootstrap state
+  const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
   await db.insert(platformBootstrapTokens).values({
     id: tokenId,
     tokenHash,
-    mfaSecretEncrypted: mfaSecret,
+    mfaSecretEncrypted: encryptedMfaSecret,
     expiresAt,
     attemptCount: 0,
   });
-
-  // 7. Resolve base URL
-  const baseUrl =
-    process.env.APP_URL ||
-    process.env.AIS_APP_URL ||
-    'https://schoolhait.com';
 
   const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
 
@@ -94,10 +98,12 @@ export async function generateBootstrapLink(): Promise<string> {
   console.log(`🔗  ${bootstrapUrl}`);
   console.log('------------------------------------------------------');
   console.log(`⏳  Expiration : 24 heures (${expiresAt.toISOString()})`);
+  console.log(`👤  Email autorisé : ${adminEmail}`);
   console.log('⚠️   IMPORTANT :');
   console.log('   • Ce lien est strictement à USAGE UNIQUE (One-Time Token).');
   console.log('   • Il est uniquement destiné au propriétaire de la plateforme.');
   console.log('   • Le token n’est pas stocké en clair (seul son hash SHA-256 est persisté).');
+  console.log('   • Le secret MFA est chiffré au repos (AES-256-GCM).');
   console.log('   • Dès la création du compte, le bootstrap sera définitivement clos.\n');
 
   return bootstrapUrl;

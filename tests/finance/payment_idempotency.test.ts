@@ -215,7 +215,10 @@ describe('Payment Idempotency & Concurrency Security', () => {
 
   afterAll(async () => {
     for (const orgId of [orgA, orgB]) {
-      await db.delete(receipts).where(eq(receipts.organizationId, orgId));
+      const orgPayments = await db.select({ id: payments.id }).from(payments).where(eq(payments.organizationId, orgId));
+      for (const p of orgPayments) {
+        await db.delete(receipts).where(eq(receipts.paymentId, p.id));
+      }
       await db.delete(payments).where(eq(payments.organizationId, orgId));
       await db.delete(invoices).where(eq(invoices.organizationId, orgId));
       await db.delete(students).where(eq(students.organizationId, orgId));
