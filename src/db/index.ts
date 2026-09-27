@@ -8,30 +8,25 @@ import pg from 'pg';
 import * as schema from './schema.ts';
 import fs from 'fs';
 import path from 'path';
-import { runMigrations, type MigrationClient } from './migrate.ts';
+import { runMigrations } from './migrate.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
-const databaseUrl = process.env.DATABASE_URL?.trim();
+const databaseUrl = process.env.DATABASE_URL;
 
-// If DATABASE_URL is provided, ensure valid PostgreSQL protocol
-if (databaseUrl) {
-  if (!databaseUrl.startsWith('postgres://') && !databaseUrl.startsWith('postgresql://')) {
-    throw new Error(
-      'FATAL: DATABASE_URL doit être une URL de connexion PostgreSQL valide (postgres:// ou postgresql://).'
-    );
-  }
-} else {
-  console.warn('[AI Studio] DATABASE_URL non configuré — utilisation du moteur SQL PGlite.');
+if (isProduction && (!databaseUrl || databaseUrl.trim() === '')) {
+  console.error('FATAL: En production, DATABASE_URL est obligatoire et doit être configuré avec une URL PostgreSQL valide.');
+  console.error('Refus catégorique de démarrer ou de basculer silencieusement vers une base PGlite locale.');
+  throw new Error('FATAL: DATABASE_URL est obligatoire en production. Démarrage refusé.');
 }
 
-let clientInstance: MigrationClient;
+let clientInstance: any;
 let dbInstance: any;
 
-if (databaseUrl && databaseUrl !== '') {
+if (databaseUrl) {
   const requiresSsl = isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech');
   const pool = new pg.Pool({
     connectionString: databaseUrl,
-    ssl: requiresSsl ? { rejectUnauthorized: true } : undefined,
+    ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
   });
   clientInstance = {
     query: (sql: string, params?: any[]) => pool.query(sql, params),
@@ -41,7 +36,10 @@ if (databaseUrl && databaseUrl !== '') {
   };
   dbInstance = drizzlePg(pool, { schema });
 } else {
-  // Test and local development: dedicated PGlite instance
+  if (isProduction) {
+    console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
+    throw new Error('FATAL: Base de données de production invalide ou absente.');
+  }
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   let pglite: PGlite;
   if (isTest) {
@@ -50,36 +48,31 @@ if (databaseUrl && databaseUrl !== '') {
     const dataDir = path.resolve(process.cwd(), 'data/pglite_db');
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
-    } else {
-      const pidFile = path.resolve(dataDir, 'postmaster.pid');
-      if (fs.existsSync(pidFile)) {
-        try {
-          fs.unlinkSync(pidFile);
-        } catch {
-          // ignore stale pid cleanup error
-        }
-      }
     }
     pglite = new PGlite(dataDir);
   }
-  clientInstance = {
-    query: (sql: string, params?: any[]) => pglite.query(sql, params),
-    exec: async (sql: string) => {
-      await pglite.exec(sql);
-    },
-  };
+  clientInstance = pglite;
   dbInstance = drizzlePglite(pglite, { schema });
 }
 
 export const client = clientInstance;
 export const db = dbInstance;
 
-/**
- * PostgreSQL Schema Migration & Initialization
- * Executes versioned migrations from migrations/*.sql deterministically.
- */
+// PostgreSQL Schema Migration & Initialization (Strictly versioned via migrations/*.sql)
 export async function initDatabase() {
-  const result = await runMigrations(clientInstance);
-  console.log(`Base de données PostgreSQL initialisée (${result.total} migrations vérifiées/appliquées).`);
-  return result;
+  await runMigrations(
+    async (sql: string) => {
+      await client.exec(sql);
+    },
+    async () => {
+      try {
+        const res = await client.query('SELECT version FROM schema_migrations;');
+        const rows = res.rows || res;
+        return (rows || []).map((r: any) => r.version);
+      } catch {
+        return [];
+      }
+    }
+  );
+  console.log('PostgreSQL database schema initialized successfully via versioned migrations.');
 }

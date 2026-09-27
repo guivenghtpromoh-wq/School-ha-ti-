@@ -47,10 +47,10 @@ export const terms = pgTable('terms', {
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
-  institutionalId: text('institutional_id'), // Nullable for Platform Admin; Unique per tenant for school users
+  institutionalId: text('institutional_id'), // Nullable for Platform Admin; Mandatory & Unique per tenant for school users
   email: text('email').notNull(),
   passwordHash: text('password_hash').notNull(),
-  role: text('role'), // 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' (NULL for Platform Admin)
+  role: text('role'), // Nullable for Platform Admin; 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' for school users
   fullName: text('full_name').notNull(),
   phone: text('phone').default(''),
   avatarUrl: text('avatar_url').default(''),
@@ -59,6 +59,8 @@ export const users = pgTable('users', {
   keyVersion: integer('key_version').default(1).notNull(),
   keyFingerprint: text('key_fingerprint').default(''),
   keyUpdatedAt: timestamp('key_updated_at'),
+  mfaSecret: text('mfa_secret').default(''),
+  mfaEnabled: boolean('mfa_enabled').default(false).notNull(),
   isActive: boolean('is_active').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -81,8 +83,7 @@ export const sessions = pgTable('sessions', {
 // 7. PASSWORD RESETS (Secure hashed tokens with expiration and attempt limits)
 export const passwordResets = pgTable('password_resets', {
   id: text('id').primaryKey(),
-  organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Identity
-  platformIdentityId: text('platform_identity_id').references(() => platformIdentities.id), // Mandatory for Platform Identity
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
   tokenHash: text('token_hash').notNull().unique(),
   expiresAt: timestamp('expires_at').notNull(),
@@ -854,7 +855,19 @@ export const schoolRequests = pgTable('school_requests', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// 41. PLATFORM PERMISSIONS (Capability Control bound exclusively to Platform Identity)
+// 41. PLATFORM IDENTITIES (Dedicated Global Platform Administration Identity - Sole Authority)
+export const platformIdentities = pgTable('platform_identities', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').references(() => users.id).notNull().unique(),
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED'
+  mfaEnabled: boolean('mfa_enabled').default(true).notNull(),
+  mfaSecret: text('mfa_secret').default(''), // Sole authoritative source for Platform MFA secret
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  lastLoginAt: timestamp('last_login_at'),
+});
+
+// 42. PLATFORM PERMISSIONS (Role & Capability Control linked to Platform Identity)
 export const platformPermissions = pgTable('platform_permissions', {
   id: text('id').primaryKey(),
   platformIdentityId: text('platform_identity_id').references(() => platformIdentities.id).notNull(),
@@ -862,7 +875,7 @@ export const platformPermissions = pgTable('platform_permissions', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// 42. PERSONNEL (Gestion générale de l'équipe et des employés de l'établissement)
+// 43. PERSONNEL (Gestion générale de l'équipe et des employés de l'établissement)
 export const personnel = pgTable('personnel', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
@@ -939,25 +952,11 @@ export const personnelHistory = pgTable('personnel_history', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// 48. PLATFORM IDENTITIES (Dedicated Global Platform Administration Identity)
-export const platformIdentities = pgTable('platform_identities', {
-  id: text('id').primaryKey(),
-  userId: text('user_id').references(() => users.id).notNull().unique(),
-  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED'
-  mfaEnabled: boolean('mfa_enabled').default(true).notNull(),
-  mfaSecret: text('mfa_secret').default(''),
-  recoveryCodesHash: text('recovery_codes_hash').default(''),
-  lastMfaVerifiedAt: timestamp('last_mfa_verified_at'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
-  lastLoginAt: timestamp('last_login_at'),
-});
-
-// 49. BOOTSTRAP STATE & PLATFORM BOOTSTRAP TOKENS (Cryptographically secure one-time initial platform owner tokens)
-export const bootstrapState = pgTable('bootstrap_state', {
+// 48. PLATFORM BOOTSTRAP TOKENS (Cryptographically secure one-time initial platform owner tokens)
+export const platformBootstrapTokens = pgTable('platform_bootstrap_tokens', {
   id: text('id').primaryKey(),
   tokenHash: text('token_hash').notNull().unique(),
-  mfaSecretEncrypted: text('mfa_secret_encrypted').default(''),
+  mfaSecret: text('mfa_secret').default(''), // Server-generated CSPRNG TOTP secret
   expiresAt: timestamp('expires_at').notNull(),
   usedAt: timestamp('used_at'),
   revokedAt: timestamp('revoked_at'),
@@ -965,9 +964,7 @@ export const bootstrapState = pgTable('bootstrap_state', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-export const platformBootstrapTokens = bootstrapState;
-
-// 50. PLATFORM SYSTEM SETTINGS (Server-authoritative platform state & configuration)
+// 49. PLATFORM SYSTEM SETTINGS (Server-authoritative platform state & configuration)
 export const platformSystemSettings = pgTable('platform_system_settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

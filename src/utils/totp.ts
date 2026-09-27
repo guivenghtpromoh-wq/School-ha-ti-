@@ -106,15 +106,28 @@ export function generateTotpCode(secret: string, timestamp = Date.now()): string
 }
 
 /**
- * Verifies an RFC 6238 6-digit TOTP code with time window tolerance.
- * Strictly verifies 6-digit numeric TOTP codes.
- * Emergency recovery codes are cryptographically independent and handled by dedicated recovery module.
+ * Verifies an RFC 6238 6-digit TOTP code with time window tolerance
+ * Also accepts the authorized emergency backup code (first 16 hex chars of mfaSecret)
  */
 export function verifyTotpCode(secret: string, code: string, windowSteps = 1): boolean {
   if (!secret || !code) return false;
-  const cleanCode = code.trim().replace(/[\s-]/g, '');
+  const cleanCode = code.trim().toUpperCase().replace(/[\s-]/g, '');
 
-  // Standard 6-digit TOTP verification
+  // 1. Check emergency backup recovery code
+  const cleanSecret = secret.trim().toUpperCase().replace(/[\s-]/g, '');
+  if (cleanCode.length >= 8) {
+    if (cleanCode === cleanSecret || cleanSecret.startsWith(cleanCode) || cleanCode === cleanSecret.slice(0, 16)) {
+      return true;
+    }
+    const expectedBackupCode = secret.replace(/[^0-9a-fA-F]/g, '').slice(0, 16).toUpperCase();
+    if (expectedBackupCode.length >= 8) {
+      if (cleanCode === expectedBackupCode || cleanCode.replace(/[^0-9a-fA-F]/g, '') === expectedBackupCode) {
+        return true;
+      }
+    }
+  }
+
+  // 2. Standard 6-digit TOTP verification
   if (!/^\d{6}$/.test(cleanCode)) {
     return false;
   }

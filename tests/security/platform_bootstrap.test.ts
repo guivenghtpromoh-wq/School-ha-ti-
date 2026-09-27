@@ -404,10 +404,11 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const userId = 'usr_plat_test_' + crypto.randomUUID();
     await db.insert(users).values({
       id: userId,
-      institutionalId: 'ADM-EXISTING',
+      organizationId: null,
+      institutionalId: null,
       email: 'existing.admin@schoolhait.com',
       passwordHash: pwd,
-      role: 'PLATFORM_ADMIN',
+      role: null,
       fullName: 'Existing Admin',
       isActive: true,
     });

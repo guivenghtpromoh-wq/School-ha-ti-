@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -8,7 +8,7 @@ import {
   users,
   platformIdentities,
   platformPermissions,
-  bootstrapState,
+  platformBootstrapTokens,
   platformSystemSettings,
   passwordResets,
   documents,
@@ -34,12 +34,10 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
   let platformAdminToken: string;
 
   let docSchoolAId: string;
-  let savedSettings: any[] = [];
 
   beforeAll(async () => {
     await initDatabase();
     app = await createExpressApp();
-    savedSettings = await db.select().from(platformSystemSettings);
 
     const pwdHash = await hashPassword('Zip15SecurePass2026!');
 
@@ -314,7 +312,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     });
 
     const dummyToken = crypto.randomBytes(32).toString('hex');
-    const res = await request(app).get(`/api/bootstrap/platform-admin/verify/${dummyToken}`);
+    const res = await request(app).get(`/api/platform-bootstrap/verify/${dummyToken}`);
     expect([400, 403]).toContain(res.status);
   });
 
@@ -323,7 +321,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    await db.insert(bootstrapState).values({
+    await db.insert(platformBootstrapTokens).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
@@ -332,7 +330,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
       attemptCount: 1,
     });
 
-    const res = await request(app).get(`/api/bootstrap/platform-admin/verify/${rawToken}`);
+    const res = await request(app).get(`/api/platform-bootstrap/verify/${rawToken}`);
     expect([400, 403]).toContain(res.status);
   });
 
@@ -341,7 +339,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    await db.insert(bootstrapState).values({
+    await db.insert(platformBootstrapTokens).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
       expiresAt: new Date(Date.now() - 1000 * 60), // Expired 1 min ago
@@ -350,7 +348,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
       attemptCount: 0,
     });
 
-    const res = await request(app).get(`/api/bootstrap/platform-admin/verify/${rawToken}`);
+    const res = await request(app).get(`/api/platform-bootstrap/verify/${rawToken}`);
     expect([400, 403]).toContain(res.status);
   });
 
@@ -425,24 +423,5 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     // Check users table has no fake 'ADM-ROOT'
     const fakeAdmin = await db.select().from(users).where(eq(users.institutionalId, 'ADM-ROOT'));
     expect(fakeAdmin.length).toBe(0);
-  });
-
-  afterAll(async () => {
-    await db.delete(documents).where(eq(documents.id, docSchoolAId));
-    await db.delete(passwordResets).where(eq(passwordResets.email, 'reset.user@zip15.test'));
-    await db.delete(users).where(eq(users.id, dirUserA.id));
-    await db.delete(users).where(eq(users.id, dirUserB.id));
-    await db.delete(organizations).where(eq(organizations.id, schoolAId));
-    await db.delete(organizations).where(eq(organizations.id, schoolBId));
-    await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, platformIdentityId));
-    await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
-    await db.delete(users).where(eq(users.email, 'plat.admin@zip15.test'));
-    await db.delete(bootstrapState);
-
-    // Restore original system settings
-    await db.delete(platformSystemSettings);
-    if (savedSettings.length > 0) {
-      await db.insert(platformSystemSettings).values(savedSettings);
-    }
   });
 });

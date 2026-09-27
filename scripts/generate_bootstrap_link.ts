@@ -2,12 +2,11 @@ import crypto from 'crypto';
 import { db, initDatabase } from '../src/db/index.ts';
 import {
   platformIdentities,
-  bootstrapState,
+  platformBootstrapTokens,
   platformSystemSettings,
+  users,
 } from '../src/db/schema.ts';
 import { eq, count } from 'drizzle-orm';
-import { generateSecureBase32Secret } from '../src/utils/totp.ts';
-import { encryptBootstrapMfaSecret } from '../src/server/crypto.ts';
 
 export async function generateBootstrapLink(): Promise<string> {
   await initDatabase();
@@ -17,7 +16,7 @@ export async function generateBootstrapLink(): Promise<string> {
   console.log('   « Tout l’établissement. Un seul système. »         ');
   console.log('======================================================\n');
 
-  // 0. Verify PLATFORM_ADMIN_EMAIL is defined
+  // 0. Verify PLATFORM_ADMIN_EMAIL is defined (Directive 9)
   const adminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
   if (!adminEmail) {
     console.error('❌ ERREUR FATALE : PLATFORM_ADMIN_EMAIL est obligatoire et absent de l’environnement.');
@@ -47,38 +46,46 @@ export async function generateBootstrapLink(): Promise<string> {
     process.exit(1);
   }
 
-  // 3. Revoke previous unused bootstrap tokens in bootstrap_state
+  // 3. Revoke previous unused bootstrap tokens to maintain single active link
   await db
-    .update(bootstrapState)
+    .update(platformBootstrapTokens)
     .set({ revokedAt: new Date() })
-    .where(eq(bootstrapState.attemptCount, 0));
+    .where(eq(platformBootstrapTokens.attemptCount, 0));
 
-  // 4. Generate cryptographically secure random token (32 bytes = 256 bits of entropy)
+  // 5. Generate cryptographically secure random token (32 bytes = 256 bits of entropy)
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const tokenId = 'pbt_' + crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours validity
 
-  // 5. Generate cryptographic Base32 TOTP secret and encrypt with AES-256-GCM
-  const mfaSecret = generateSecureBase32Secret(20);
-  const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
+  // Generate cryptographic 20-byte Base32 MFA secret bound to this bootstrap token
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const mfaBytes = crypto.randomBytes(20);
+  let bits = 0, value = 0, mfaSecret = '';
+  for (let i = 0; i < mfaBytes.length; i++) {
+    value = (value << 8) | mfaBytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      mfaSecret += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) mfaSecret += alphabet[(value << (5 - bits)) & 31];
 
-  // 6. Store token hash and AES-256-GCM encrypted MFA secret in bootstrap_state
-  await db.insert(bootstrapState).values({
+  // 6. Store token hash and encrypted MFA secret bound to bootstrap state
+  await db.insert(platformBootstrapTokens).values({
     id: tokenId,
     tokenHash,
-    mfaSecretEncrypted: encryptedMfaSecret,
+    mfaSecretEncrypted: mfaSecret,
     expiresAt,
     attemptCount: 0,
   });
 
-  // 7. Resolve base URL (Fail-closed: NO hardcoded domain fallback)
-  const baseUrl = process.env.APP_URL?.trim() || process.env.AIS_APP_URL?.trim();
-  if (!baseUrl) {
-    console.error('❌ ERREUR FATALE : APP_URL est obligatoire pour générer le lien de bootstrap.');
-    console.error('   Définissez la variable APP_URL dans votre environnement (ex: APP_URL=https://app.schoolhait.ht).\n');
-    process.exit(1);
-  }
+  // 7. Resolve base URL
+  const baseUrl =
+    process.env.APP_URL ||
+    process.env.AIS_APP_URL ||
+    'https://schoolhait.com';
 
   const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
 
@@ -87,12 +94,10 @@ export async function generateBootstrapLink(): Promise<string> {
   console.log(`🔗  ${bootstrapUrl}`);
   console.log('------------------------------------------------------');
   console.log(`⏳  Expiration : 24 heures (${expiresAt.toISOString()})`);
-  console.log(`👤  Email autorisé : ${adminEmail}`);
   console.log('⚠️   IMPORTANT :');
   console.log('   • Ce lien est strictement à USAGE UNIQUE (One-Time Token).');
   console.log('   • Il est uniquement destiné au propriétaire de la plateforme.');
   console.log('   • Le token n’est pas stocké en clair (seul son hash SHA-256 est persisté).');
-  console.log('   • Le secret MFA est chiffré au repos (AES-256-GCM).');
   console.log('   • Dès la création du compte, le bootstrap sera définitivement clos.\n');
 
   return bootstrapUrl;

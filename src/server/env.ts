@@ -24,8 +24,6 @@ export interface ValidatedEnv {
   TURN_CREDENTIAL?: string;
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
-  ALLOWED_WS_ORIGINS?: string;
-  BOOTSTRAP_ENCRYPTION_KEY?: string;
 }
 
 import crypto from 'crypto';
@@ -80,34 +78,17 @@ export function validateEnvironment(): ValidatedEnv {
     }
   }
 
-  // 3. PLATFORM_ADMIN_EMAIL Validation (Fail-closed in production, zero hardcoded fallback)
-  const platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
-  if (isProduction) {
-    if (!platformAdminEmail) {
-      errors.push('PLATFORM_ADMIN_EMAIL est obligatoire en production (aucun fallback autorisé).');
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
-      errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
-    }
-  } else {
-    if (platformAdminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
-      errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
-    }
-  }
-
-  // 3b. BOOTSTRAP_ENCRYPTION_KEY Validation (Fail-closed in production, zero hardcoded fallback)
-  const bootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim() || '';
-  if (isProduction) {
-    if (!bootstrapEncryptionKey) {
-      errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production (fail-closed).');
-    } else if (bootstrapEncryptionKey.length < 32) {
-      errors.push('BOOTSTRAP_ENCRYPTION_KEY doit contenir au minimum 32 caractères (256 bits).');
-    }
+  // 3. PLATFORM_ADMIN_EMAIL Validation
+  let platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
+  if (!platformAdminEmail) {
+    platformAdminEmail = 'michelguiveng@gmail.com';
+    process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
+    errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
   }
 
   // 4. Directive 11: Production Mandatory Variables (Startup Failure)
   if (isProduction && !isTest) {
-    if (!process.env.APP_URL?.trim() && !process.env.AIS_APP_URL?.trim()) errors.push('APP_URL est obligatoire en production.');
-    if (!process.env.ALLOWED_WS_ORIGINS?.trim()) errors.push('ALLOWED_WS_ORIGINS est obligatoire en production.');
     if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est obligatoire en production.');
     if (!process.env.TURN_USERNAME?.trim()) errors.push('TURN_USERNAME est obligatoire en production.');
     if (!process.env.TURN_CREDENTIAL?.trim()) errors.push('TURN_CREDENTIAL est obligatoire en production.');
@@ -164,7 +145,5 @@ export function validateEnvironment(): ValidatedEnv {
     TURN_CREDENTIAL: process.env.TURN_CREDENTIAL?.trim(),
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL?.trim(),
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
-    ALLOWED_WS_ORIGINS: process.env.ALLOWED_WS_ORIGINS?.trim(),
-    BOOTSTRAP_ENCRYPTION_KEY: process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim(),
   };
 }

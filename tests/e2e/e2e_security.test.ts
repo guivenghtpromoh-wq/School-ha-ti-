@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -106,7 +106,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: 'usr_dir_a_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
       institutionalId: 'DIR-E2E-A',
-      email: 'dir_a_' + crypto.randomUUID().slice(0, 8) + '@test.ht',
+      email: 'dir_a_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'DIRECTION',
       fullName: 'Directeur Org A',
       phone: '',
@@ -122,7 +122,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: 'usr_dir_b_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgB,
       institutionalId: 'DIR-E2E-B',
-      email: 'dir_b_' + crypto.randomUUID().slice(0, 8) + '@test.ht',
+      email: 'dir_b_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'DIRECTION',
       fullName: 'Directeur Org B',
       phone: '',
@@ -139,7 +139,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: 'usr_tch_a_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
       institutionalId: 'TCH-E2E-A',
-      email: 'tch_a_' + crypto.randomUUID().slice(0, 8) + '@test.ht',
+      email: 'tch_a_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'PROFESSEUR',
       fullName: 'Professeur Jean',
       phone: '',
@@ -182,7 +182,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: 'usr_std_1_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
       institutionalId: 'STD-E2E-1-' + crypto.randomUUID().slice(0, 6),
-      email: 'std_1_' + crypto.randomUUID().slice(0, 8) + '@test.ht',
+      email: 'std_1_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'ELEVE',
       fullName: 'Élève Un',
       phone: '',
@@ -213,7 +213,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: 'usr_std_2_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
       institutionalId: 'STD-E2E-2-' + crypto.randomUUID().slice(0, 6),
-      email: 'std_2_' + crypto.randomUUID().slice(0, 8) + '@test.ht',
+      email: 'std_2_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'ELEVE',
       fullName: 'Élève Deux',
       phone: '',
@@ -257,7 +257,7 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
       id: 'usr_par_a_' + crypto.randomUUID().slice(0, 8),
       organizationId: orgA,
       institutionalId: 'PAR-E2E-A',
-      email: 'par_a_' + crypto.randomUUID().slice(0, 8) + '@test.ht',
+      email: 'par_a_' + Math.random().toString(36).slice(2) + '@test.ht',
       role: 'PARENT',
       fullName: 'Parent Paul',
       phone: '',
@@ -550,25 +550,5 @@ describe('End-to-End (E2E) HTTP Security & Access Control Invariants', () => {
     // Verify the invoice balance was deducted only ONCE: 4000.00 - 1500.00 = 2500.00
     const inv = await db.select().from(invoices).where(eq(invoices.id, invoice1Id)).limit(1);
     expect(parseFloat(inv[0].balance)).toBe(2500.0);
-  });
-
-  afterAll(async () => {
-    // Clean up all data associated with orgA and orgB
-    for (const orgId of [orgA, orgB]) {
-      await db.delete(receipts).where(eq(receipts.organizationId, orgId));
-      await db.delete(payments).where(eq(payments.organizationId, orgId));
-      await db.delete(invoices).where(eq(invoices.organizationId, orgId));
-      await db.delete(documents).where(eq(documents.organizationId, orgId));
-      await db.delete(teacherAssignments).where(eq(teacherAssignments.organizationId, orgId));
-      await db.delete(studentGuardians).where(eq(studentGuardians.organizationId, orgId));
-      await db.delete(guardians).where(eq(guardians.organizationId, orgId));
-      await db.delete(students).where(eq(students.organizationId, orgId));
-      await db.delete(teachers).where(eq(teachers.organizationId, orgId));
-      await db.delete(classes).where(eq(classes.organizationId, orgId));
-      await db.delete(subjects).where(eq(subjects.organizationId, orgId));
-      await db.delete(academicYears).where(eq(academicYears.organizationId, orgId));
-      await db.delete(users).where(eq(users.organizationId, orgId));
-      await db.delete(organizations).where(eq(organizations.id, orgId));
-    }
   });
 });
