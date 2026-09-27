@@ -49,8 +49,6 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         organizationId: null,
         passwordHash: platPwdHash,
         role: null,
-        mfaSecret: mfaSecretHex,
-        mfaEnabled: true,
         isActive: true,
       }).where(eq(users.id, platformUserId));
     } else {
@@ -64,21 +62,23 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         role: null,
         fullName: 'Super Administrateur Plateforme',
         phone: '+509 3000-0000',
-        mfaSecret: mfaSecretHex,
-        mfaEnabled: true,
         isActive: true,
       });
     }
 
     platformIdentityId = 'pid_test_' + crypto.randomUUID().slice(0, 8);
 
-    // Seed dedicated Platform Identity
+    // Seed dedicated Platform Identity with mfaSecret (Point 3: Single Source MFA)
     await db.insert(platformIdentities).values({
       id: platformIdentityId,
       userId: platformUserId,
       status: 'ACTIVE',
       mfaEnabled: true,
-    }).onConflictDoNothing();
+      mfaSecret: mfaSecretHex,
+    }).onConflictDoUpdate({
+      target: platformIdentities.userId,
+      set: { mfaSecret: mfaSecretHex, mfaEnabled: true },
+    });
 
     // Grant school suspend permission to Platform Admin
     await db.insert(platformPermissions).values({

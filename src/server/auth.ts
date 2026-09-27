@@ -383,7 +383,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         publicKeyE2ee: user.publicKeyE2ee || '',
         keyVersion: user.keyVersion || 1,
         keyFingerprint: user.keyFingerprint || '',
-        mfaEnabled: user.mfaEnabled,
+        mfaEnabled: platIdentityList[0].mfaEnabled,
         isActive: user.isActive,
         createdAt: user.createdAt.toISOString(),
       };
@@ -412,7 +412,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         publicKeyE2ee: user.publicKeyE2ee || '',
         keyVersion: user.keyVersion || 1,
         keyFingerprint: user.keyFingerprint || '',
-        mfaEnabled: user.mfaEnabled,
+        mfaEnabled: false,
         isActive: user.isActive,
         createdAt: user.createdAt.toISOString(),
       };

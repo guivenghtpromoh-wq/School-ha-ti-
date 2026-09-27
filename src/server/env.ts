@@ -22,7 +22,8 @@ export interface ValidatedEnv {
   TURN_SERVER_URI?: string;
   TURN_USERNAME?: string;
   TURN_CREDENTIAL?: string;
-  REDIS_URL?: string;
+  UPSTASH_REDIS_REST_URL?: string;
+  UPSTASH_REDIS_REST_TOKEN?: string;
 }
 
 import crypto from 'crypto';
@@ -43,39 +44,70 @@ export function validateEnvironment(): ValidatedEnv {
 
   const errors: string[] = [];
 
-  // 1. SESSION_SECRET Validation
+  // 1. SESSION_SECRET Validation (Directive 6: SESSION_SECRET obligatoire en production, suppression crypto.randomBytes fallback)
   let sessionSecret = process.env.SESSION_SECRET?.trim() || '';
-  if (!sessionSecret || sessionSecret.length < 32 || INSECURE_SECRETS.includes(sessionSecret.toLowerCase())) {
-    sessionSecret = crypto.randomBytes(32).toString('hex');
-    process.env.SESSION_SECRET = sessionSecret;
-    console.warn('[SECURITY] SESSION_SECRET généré dynamiquement pour cette instance.');
+  if (isProduction) {
+    if (!sessionSecret) {
+      errors.push('SESSION_SECRET est obligatoire en production.');
+    } else if (sessionSecret.length < 32) {
+      errors.push('SESSION_SECRET est trop court (minimum 32 caractères requis).');
+    } else if (INSECURE_SECRETS.includes(sessionSecret.toLowerCase())) {
+      errors.push('SESSION_SECRET non sécurisé ou valeur par défaut détectée en production.');
+    }
+  } else {
+    if (!sessionSecret || sessionSecret.length < 32 || INSECURE_SECRETS.includes(sessionSecret.toLowerCase())) {
+      sessionSecret = crypto.randomBytes(32).toString('hex');
+      process.env.SESSION_SECRET = sessionSecret;
+      console.warn('[SECURITY] SESSION_SECRET généré dynamiquement pour cette instance.');
+    }
   }
 
   // 2. DATABASE_URL Validation
   const dbUrl = process.env.DATABASE_URL?.trim() || '';
-  if (!dbUrl) {
-    console.warn('[AI Studio] DATABASE_URL non configuré — utilisation du moteur de base de données embarqué PGlite.');
-  } else if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
-    errors.push('DATABASE_URL doit être une URL de connexion PostgreSQL valide (postgres:// ou postgresql://).');
+  if (isProduction) {
+    if (!dbUrl) {
+      errors.push('DATABASE_URL est obligatoire en production.');
+    } else if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
+      errors.push('DATABASE_URL doit être une URL de connexion PostgreSQL valide (postgres:// ou postgresql://).');
+    }
+  } else {
+    if (!dbUrl) {
+      console.warn('[AI Studio] DATABASE_URL non configuré — utilisation du moteur de base de données embarqué PGlite.');
+    } else if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
+      errors.push('DATABASE_URL doit être une URL de connexion PostgreSQL valide (postgres:// ou postgresql://).');
+    }
   }
 
   // 3. PLATFORM_ADMIN_EMAIL Validation
   let platformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim() || '';
   if (!platformAdminEmail) {
-    platformAdminEmail = 'admin@schoolhait.ht';
+    platformAdminEmail = 'michelguiveng@gmail.com';
     process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformAdminEmail)) {
     errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
   }
 
-  // 4. S3 Storage Configuration Validation
+  // 4. Directive 11: Production Mandatory Variables (Startup Failure)
+  if (isProduction && !isTest) {
+    if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est obligatoire en production.');
+    if (!process.env.TURN_USERNAME?.trim()) errors.push('TURN_USERNAME est obligatoire en production.');
+    if (!process.env.TURN_CREDENTIAL?.trim()) errors.push('TURN_CREDENTIAL est obligatoire en production.');
+    if (!process.env.UPSTASH_REDIS_REST_URL?.trim()) errors.push('UPSTASH_REDIS_REST_URL est obligatoire en production.');
+    if (!process.env.UPSTASH_REDIS_REST_TOKEN?.trim()) errors.push('UPSTASH_REDIS_REST_TOKEN est obligatoire en production.');
+    if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est obligatoire en production.');
+    if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est obligatoire en production.');
+    if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est obligatoire en production.');
+    if (!process.env.S3_SECRET_ACCESS_KEY?.trim()) errors.push('S3_SECRET_ACCESS_KEY est obligatoire en production.');
+  }
+
+  // 5. S3 Storage Configuration Validation
   const hasS3Config = Boolean(
     process.env.S3_ENDPOINT ||
     process.env.S3_BUCKET ||
     process.env.S3_ACCESS_KEY_ID ||
     process.env.S3_SECRET_ACCESS_KEY
   );
-  if (hasS3Config) {
+  if (hasS3Config && !isProduction) {
     if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est requis lorsque le stockage S3 est activé.');
     if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est requis lorsque le stockage S3 est activé.');
     if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est requis lorsque le stockage S3 est activé.');
@@ -111,6 +143,7 @@ export function validateEnvironment(): ValidatedEnv {
     TURN_SERVER_URI: process.env.TURN_SERVER_URI?.trim(),
     TURN_USERNAME: process.env.TURN_USERNAME?.trim(),
     TURN_CREDENTIAL: process.env.TURN_CREDENTIAL?.trim(),
-    REDIS_URL: process.env.REDIS_URL?.trim(),
+    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL?.trim(),
+    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
   };
 }

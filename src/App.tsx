@@ -68,8 +68,21 @@ const AppContent: React.FC = () => {
   return (
     <Routes>
       {/* 1. One-time Secret Platform Bootstrap Routes */}
+      <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapWrapper />} />
       <Route path="/secure-bootstrap/:token" element={<SecureBootstrapWrapper />} />
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapWrapper />} />
+
+      {/* 2. Platform Admin unauthenticated entry (redirects to AuthScreen with platform admin mode) */}
+      <Route
+        path="/platform-admin"
+        element={
+          user?.scope === 'PLATFORM' ? (
+            <PlatformAdminLayout />
+          ) : (
+            <AuthScreen />
+          )
+        }
+      />
 
       {/* 2. Public activation routes */}
       <Route path="/activate" element={<ActivateWrapper />} />

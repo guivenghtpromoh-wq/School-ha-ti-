@@ -47,6 +47,32 @@ export function secretToBuffer(secret: string): Buffer {
 }
 
 /**
+ * Generate RFC 4648 Base32 cryptographically secure secret
+ */
+export function generateSecureBase32Secret(byteLength = 20): string {
+  const bytes = crypto.randomBytes(byteLength);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  let output = '';
+
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+
+  if (bits > 0) {
+    output += alphabet[(value << (5 - bits)) & 31];
+  }
+
+  return output;
+}
+
+/**
  * Compute an RFC 6238 TOTP 6-digit code for a given counter
  */
 export function generateTotpForCounter(secretBuf: Buffer, counter: number): string {
@@ -68,6 +94,15 @@ export function generateTotpForCounter(secretBuf: Buffer, counter: number): stri
 
   const otp = binary % 1000000;
   return otp.toString().padStart(6, '0');
+}
+
+/**
+ * Generate standard RFC 6238 6-digit TOTP code from secret
+ */
+export function generateTotpCode(secret: string, timestamp = Date.now()): string {
+  const secretBuf = secretToBuffer(secret);
+  const counter = Math.floor(timestamp / 1000 / 30);
+  return generateTotpForCounter(secretBuf, counter);
 }
 
 /**

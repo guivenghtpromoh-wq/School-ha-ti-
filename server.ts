@@ -10,12 +10,13 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions } from './src/db/schema.ts';
-import { eq } from 'drizzle-orm';
+import { users, sessions, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
+import { eq, count } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
+import { generateSecureBase32Secret } from './src/utils/totp.ts';
 
 dotenv.config();
 
@@ -148,6 +149,57 @@ async function startServer() {
 
     // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
+
+    // 3. Auto-generate Platform Admin bootstrap link on first startup (Directive 13)
+    const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+    if (!isTest) {
+      try {
+        const existingAdmins = await db.select({ count: count() }).from(platformIdentities);
+        const settingsRecord = await db
+          .select()
+          .from(platformSystemSettings)
+          .where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'))
+          .limit(1);
+
+        const isCompleted = settingsRecord.length > 0 && settingsRecord[0].value === 'true';
+        const hasAdmins = Number(existingAdmins[0]?.count || 0) > 0;
+
+        if (!isCompleted && !hasAdmins) {
+          const rawToken = crypto.randomBytes(32).toString('hex');
+          const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+          const tokenId = 'pbt_' + crypto.randomUUID();
+          const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+          // Revoke any previous unused tokens
+          await db
+            .update(platformBootstrapTokens)
+            .set({ revokedAt: new Date() })
+            .where(eq(platformBootstrapTokens.attemptCount, 0));
+
+          const mfaSecret = generateSecureBase32Secret(20);
+
+          await db.insert(platformBootstrapTokens).values({
+            id: tokenId,
+            tokenHash,
+            mfaSecretEncrypted: mfaSecret,
+            expiresAt,
+            attemptCount: 0,
+          });
+
+          const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
+          const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
+
+          console.log('\n======================================================');
+          console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
+          console.log(`🔗  ${bootstrapUrl}`);
+          console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
+          console.log(`👤  Email autorisé : ${process.env.PLATFORM_ADMIN_EMAIL || 'michelguiveng@gmail.com'}`);
+          console.log('======================================================\n');
+        }
+      } catch (bootErr) {
+        console.warn('Bootstrap startup check warning:', bootErr);
+      }
+    }
   } catch (err) {
     console.error('FATAL: Échec lors de l’initialisation du serveur :', err);
     process.exit(1);
@@ -170,19 +222,26 @@ async function startServer() {
       return;
     }
 
-    // Origin verification during WebSocket handshake
+    // Origin verification during WebSocket handshake (Directive 8: APP_URL exclusively)
     const origin = request.headers.origin;
     if (origin) {
       try {
         const parsedOrigin = new URL(origin);
         const [expectedHost] = host.split(':');
         const originHost = parsedOrigin.hostname.toLowerCase();
+        let appUrlHost: string | null = null;
+        if (process.env.APP_URL) {
+          try {
+            appUrlHost = new URL(process.env.APP_URL).hostname.toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
         const isAllowedOrigin =
           originHost === expectedHost.toLowerCase() ||
           originHost === 'localhost' ||
           originHost === '127.0.0.1' ||
-          originHost.endsWith('.run.app') ||
-          originHost.endsWith('.google.com');
+          (appUrlHost !== null && originHost === appUrlHost);
 
         if (!isAllowedOrigin) {
           socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
@@ -196,9 +255,9 @@ async function startServer() {
       }
     }
 
-    // Authenticate via secure session cookie
+    // Authenticate exclusively via secure HttpOnly session cookie (Directive 7: Interdire ws?token=xxx)
     const cookies = parseCookies(request.headers.cookie);
-    const token = cookies.sh_session || url.searchParams.get('token');
+    const token = cookies.sh_session;
     if (!token) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();

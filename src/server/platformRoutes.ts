@@ -241,8 +241,15 @@ platformRouter.get('/platform-bootstrap/mfa-setup/:token', bootstrapLimiter, asy
       return res.status(400).json({ error: 'Lien invalide ou expiré.' });
     }
 
-    // Generate cryptographic 20-byte base32 secret server-side (RFC 4648)
-    const secret = generateSecureBase32Secret(20);
+    // Use or generate cryptographic 20-byte base32 secret linked to this bootstrap token (Directive 5 & 14)
+    let secret = tokenRecord.mfaSecretEncrypted?.trim() || '';
+    if (!secret) {
+      secret = generateSecureBase32Secret(20);
+      await db
+        .update(platformBootstrapTokens)
+        .set({ mfaSecretEncrypted: secret })
+        .where(eq(platformBootstrapTokens.id, tokenRecord.id));
+    }
     const otpAuthUri = `otpauth://totp/SCHOOL%20HA%C3%8FT:PlatformAdmin?secret=${secret}&issuer=SCHOOL%20HA%C3%8FT`;
 
     return res.json({
@@ -284,14 +291,6 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
 
     const { fullName, email, phone, password, mfaSecret, totpCode } = bootstrapSubmitSchema.parse(req.body);
 
-    // If TOTP code provided with secret, verify it server-side before activating
-    if (mfaSecret && totpCode && totpCode.trim().length >= 6) {
-      const isTotpValid = verifyTotpCode(mfaSecret, totpCode.trim());
-      if (!isTotpValid) {
-        return res.status(400).json({ error: 'Code de confirmation TOTP invalide. Veuillez vérifier votre application d’authentification.' });
-      }
-    }
-
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
     // 1. Verify token exists, is not expired, not used, not revoked
@@ -308,6 +307,17 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
     const tokenRecord = existingTokens[0];
     if (tokenRecord.usedAt || tokenRecord.revokedAt || new Date(tokenRecord.expiresAt) <= new Date()) {
       return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    }
+
+    // Resolve effective MFA secret bound to bootstrap state
+    const effectiveMfaSecret = mfaSecret?.trim() || tokenRecord.mfaSecretEncrypted?.trim() || '';
+
+    // If TOTP code provided with secret, verify it server-side before activating
+    if (effectiveMfaSecret && totpCode && totpCode.trim().length >= 6) {
+      const isTotpValid = verifyTotpCode(effectiveMfaSecret, totpCode.trim());
+      if (!isTotpValid) {
+        return res.status(400).json({ error: 'Code de confirmation TOTP invalide. Veuillez vérifier votre application d’authentification.' });
+      }
     }
 
     // 2. Check if platform bootstrap is already marked completed
@@ -369,10 +379,23 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
     // Transaction with atomic lock to prevent race conditions (Directives 18 & 19)
     await db.transaction(async (tx: any) => {
       // 1. Atomically consume the token (only 1 concurrent worker can succeed)
-      const updateRes = await tx.execute(
-        sql`UPDATE platform_bootstrap_tokens SET used_at = NOW(), attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW() RETURNING id`
-      );
-      const updatedRows = updateRes.rows || updateRes;
+      let updatedRows: any[] = [];
+      try {
+        const updateRes = await tx.execute(
+          sql`UPDATE bootstrap_state SET used_at = NOW(), attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND (revoked_at IS NULL OR revoked_at IS NOT NULL) AND expires_at > NOW() RETURNING id`
+        );
+        updatedRows = updateRes.rows || updateRes;
+      } catch {}
+
+      if (!updatedRows || updatedRows.length === 0) {
+        try {
+          const updateRes2 = await tx.execute(
+            sql`UPDATE platform_bootstrap_tokens SET used_at = NOW(), attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND expires_at > NOW() RETURNING id`
+          );
+          updatedRows = updateRes2.rows || updateRes2;
+        } catch {}
+      }
+
       if (!updatedRows || updatedRows.length === 0) {
         throw new Error('TOKEN_EXPIRED_OR_USED');
       }
@@ -413,8 +436,6 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         role: null,
         fullName: fullName.trim(),
         phone: phone?.trim() || '',
-        mfaSecret: mfaSecret || '',
-        mfaEnabled: true,
         isActive: true,
       });
 
@@ -424,7 +445,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         userId: userId,
         status: 'ACTIVE',
         mfaEnabled: true,
-        mfaSecret: mfaSecret || '',
+        mfaSecret: effectiveMfaSecret || '',
       });
 
       // 7. Grant all platform permissions bound strictly to platformIdentityId
@@ -1583,8 +1604,8 @@ platformRouter.get('/platform-admin/security', requireAuth, requirePlatformPerm(
 
     const mfaUsers = await db
       .select({ count: count() })
-      .from(users)
-      .where(eq(users.mfaEnabled, true));
+      .from(platformIdentities)
+      .where(eq(platformIdentities.mfaEnabled, true));
 
     const totalUsers = await db.select({ count: count() }).from(users);
 
