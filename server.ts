@@ -10,13 +10,14 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
+import { users, sessions, platformIdentities, bootstrapState, platformSystemSettings } from './src/db/schema.ts';
 import { eq, count } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
+import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 
 dotenv.config();
 
@@ -170,18 +171,19 @@ async function startServer() {
           const tokenId = 'pbt_' + crypto.randomUUID();
           const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-          // Revoke any previous unused tokens
+          // Revoke any previous unused tokens in bootstrap_state
           await db
-            .update(platformBootstrapTokens)
+            .update(bootstrapState)
             .set({ revokedAt: new Date() })
-            .where(eq(platformBootstrapTokens.attemptCount, 0));
+            .where(eq(bootstrapState.attemptCount, 0));
 
           const mfaSecret = generateSecureBase32Secret(20);
+          const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
 
-          await db.insert(platformBootstrapTokens).values({
+          await db.insert(bootstrapState).values({
             id: tokenId,
             tokenHash,
-            mfaSecretEncrypted: mfaSecret,
+            mfaSecretEncrypted: encryptedMfaSecret,
             expiresAt,
             attemptCount: 0,
           });
@@ -237,11 +239,23 @@ async function startServer() {
             // ignore
           }
         }
+        const rawAllowedOrigins = process.env.ALLOWED_WS_ORIGINS?.split(',').map((s) => s.trim().toLowerCase()) || [];
+        const allowedOriginHosts = new Set(
+          rawAllowedOrigins.map((o) => {
+            try {
+              return new URL(o).hostname.toLowerCase();
+            } catch {
+              return o;
+            }
+          })
+        );
+
         const isAllowedOrigin =
           originHost === expectedHost.toLowerCase() ||
           originHost === 'localhost' ||
           originHost === '127.0.0.1' ||
-          (appUrlHost !== null && originHost === appUrlHost);
+          (appUrlHost !== null && originHost === appUrlHost) ||
+          allowedOriginHosts.has(originHost);
 
         if (!isAllowedOrigin) {
           socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');

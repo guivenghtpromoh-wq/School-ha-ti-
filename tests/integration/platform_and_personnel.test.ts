@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
@@ -344,5 +344,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
     expect(suspendedDetail[0].status).toBe('SUSPENDED');
+  });
+
+  afterAll(async () => {
+    await db.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, 'pid_test_01'));
+    await db.delete(platformIdentities).where(eq(platformIdentities.id, 'pid_test_01'));
+    await db.delete(users).where(eq(users.id, 'usr_plat_test_01'));
+    await db.delete(users).where(eq(users.email, 'admin-test@platform.schoolhait.internal'));
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -8,7 +8,7 @@ import {
   users,
   platformIdentities,
   platformPermissions,
-  platformBootstrapTokens,
+  bootstrapState,
   platformSystemSettings,
   passwordResets,
   documents,
@@ -321,7 +321,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    await db.insert(platformBootstrapTokens).values({
+    await db.insert(bootstrapState).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
@@ -339,7 +339,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    await db.insert(platformBootstrapTokens).values({
+    await db.insert(bootstrapState).values({
       id: 'pbt_' + crypto.randomUUID(),
       tokenHash,
       expiresAt: new Date(Date.now() - 1000 * 60), // Expired 1 min ago
@@ -423,5 +423,12 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     // Check users table has no fake 'ADM-ROOT'
     const fakeAdmin = await db.select().from(users).where(eq(users.institutionalId, 'ADM-ROOT'));
     expect(fakeAdmin.length).toBe(0);
+  });
+
+  afterAll(async () => {
+    await db.delete(platformSystemSettings).where(eq(platformSystemSettings.key, 'platform_bootstrap_completed'));
+    await db.delete(bootstrapState);
+    await db.delete(users).where(eq(users.email, 'plat.admin@zip15.test'));
+    await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
   });
 });

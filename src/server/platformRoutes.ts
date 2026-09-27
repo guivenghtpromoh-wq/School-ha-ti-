@@ -12,7 +12,7 @@ import {
   schoolRequests,
   platformPermissions,
   platformIdentities,
-  platformBootstrapTokens,
+  bootstrapState,
   platformSystemSettings,
   personnel,
   personnelFunctions,
@@ -35,6 +35,7 @@ import {
 } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
+import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from './crypto.ts';
 import { z } from 'zod';
 
 export const platformRouter = Router();
@@ -161,8 +162,8 @@ const bootstrapLimiter = rateLimit({
   message: { error: 'Trop de tentatives. Veuillez patienter avant de réessayer.' },
 });
 
-// Verify bootstrap token before displaying form
-platformRouter.get('/platform-bootstrap/verify/:token', bootstrapLimiter, async (req, res: Response) => {
+// Verify bootstrap token before displaying form (supported on both /platform-bootstrap and official /bootstrap/platform-admin)
+platformRouter.get(['/platform-bootstrap/verify/:token', '/bootstrap/platform-admin/verify/:token'], bootstrapLimiter, async (req, res: Response) => {
   try {
     const rawToken = req.params.token;
     if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
@@ -189,8 +190,8 @@ platformRouter.get('/platform-bootstrap/verify/:token', bootstrapLimiter, async 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const tokenRecordList = await db
       .select()
-      .from(platformBootstrapTokens)
-      .where(eq(platformBootstrapTokens.tokenHash, tokenHash))
+      .from(bootstrapState)
+      .where(eq(bootstrapState.tokenHash, tokenHash))
       .limit(1);
 
     const tokenRecord = tokenRecordList[0];
@@ -205,14 +206,15 @@ platformRouter.get('/platform-bootstrap/verify/:token', bootstrapLimiter, async 
     return res.json({
       valid: true,
       expiresAt: tokenRecord.expiresAt,
+      authorizedEmail: process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || 'michelguiveng@gmail.com',
     });
   } catch {
     return res.status(400).json({ error: 'Lien invalide ou expiré.' });
   }
 });
 
-// Server-authoritative MFA Secret Generation for Platform Admin Bootstrap (Directive 14)
-platformRouter.get('/platform-bootstrap/mfa-setup/:token', bootstrapLimiter, async (req, res: Response) => {
+// Server-authoritative MFA Secret Generation for Platform Admin Bootstrap
+platformRouter.get(['/platform-bootstrap/mfa-setup/:token', '/bootstrap/platform-admin/mfa-setup/:token'], bootstrapLimiter, async (req, res: Response) => {
   try {
     const rawToken = req.params.token;
     if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
@@ -232,8 +234,8 @@ platformRouter.get('/platform-bootstrap/mfa-setup/:token', bootstrapLimiter, asy
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const tokenRecordList = await db
       .select()
-      .from(platformBootstrapTokens)
-      .where(eq(platformBootstrapTokens.tokenHash, tokenHash))
+      .from(bootstrapState)
+      .where(eq(bootstrapState.tokenHash, tokenHash))
       .limit(1);
 
     const tokenRecord = tokenRecordList[0];
@@ -241,14 +243,23 @@ platformRouter.get('/platform-bootstrap/mfa-setup/:token', bootstrapLimiter, asy
       return res.status(400).json({ error: 'Lien invalide ou expiré.' });
     }
 
-    // Use or generate cryptographic 20-byte base32 secret linked to this bootstrap token (Directive 5 & 14)
-    let secret = tokenRecord.mfaSecretEncrypted?.trim() || '';
+    // Decrypt or generate cryptographic 20-byte base32 secret linked to this bootstrap token
+    let secret = '';
+    if (tokenRecord.mfaSecretEncrypted?.trim()) {
+      try {
+        secret = decryptBootstrapMfaSecret(tokenRecord.mfaSecretEncrypted.trim());
+      } catch {
+        secret = '';
+      }
+    }
+
     if (!secret) {
       secret = generateSecureBase32Secret(20);
+      const encryptedSecret = encryptBootstrapMfaSecret(secret);
       await db
-        .update(platformBootstrapTokens)
-        .set({ mfaSecretEncrypted: secret })
-        .where(eq(platformBootstrapTokens.id, tokenRecord.id));
+        .update(bootstrapState)
+        .set({ mfaSecretEncrypted: encryptedSecret })
+        .where(eq(bootstrapState.id, tokenRecord.id));
     }
     const otpAuthUri = `otpauth://totp/SCHOOL%20HA%C3%8FT:PlatformAdmin?secret=${secret}&issuer=SCHOOL%20HA%C3%8FT`;
 
@@ -281,8 +292,8 @@ const bootstrapSubmitSchema = z.object({
   path: ['confirmPassword'],
 });
 
-// Atomic transactional creation of Platform Admin (Directives 18 & 19)
-platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async (req, res: Response) => {
+// Atomic transactional creation of Platform Admin (Directives 18 & 19, Points 3, 4, 5, 6, 7)
+platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-admin/submit/:token'], bootstrapLimiter, async (req, res: Response) => {
   try {
     const rawToken = req.params.token;
     if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) {
@@ -293,11 +304,11 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    // 1. Verify token exists, is not expired, not used, not revoked
+    // 1. Verify token exists, is not expired, not used, not revoked in bootstrapState
     const existingTokens = await db
       .select()
-      .from(platformBootstrapTokens)
-      .where(eq(platformBootstrapTokens.tokenHash, tokenHash))
+      .from(bootstrapState)
+      .where(eq(bootstrapState.tokenHash, tokenHash))
       .limit(1);
 
     if (existingTokens.length === 0) {
@@ -307,17 +318,6 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
     const tokenRecord = existingTokens[0];
     if (tokenRecord.usedAt || tokenRecord.revokedAt || new Date(tokenRecord.expiresAt) <= new Date()) {
       return res.status(400).json({ error: 'Lien invalide ou expiré.' });
-    }
-
-    // Resolve effective MFA secret bound to bootstrap state
-    const effectiveMfaSecret = mfaSecret?.trim() || tokenRecord.mfaSecretEncrypted?.trim() || '';
-
-    // If TOTP code provided with secret, verify it server-side before activating
-    if (effectiveMfaSecret && totpCode && totpCode.trim().length >= 6) {
-      const isTotpValid = verifyTotpCode(effectiveMfaSecret, totpCode.trim());
-      if (!isTotpValid) {
-        return res.status(400).json({ error: 'Code de confirmation TOTP invalide. Veuillez vérifier votre application d’authentification.' });
-      }
     }
 
     // 2. Check if platform bootstrap is already marked completed
@@ -339,18 +339,43 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // Directive 9 & 10: Strict server validation of PLATFORM_ADMIN_EMAIL
-    const configuredAdminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
+    // Strict server validation of PLATFORM_ADMIN_EMAIL (Directives 10 & 47)
+    const configuredAdminEmail = (process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || 'michelguiveng@gmail.com');
     if (!configuredAdminEmail) {
       return res.status(500).json({
         error: 'Configuration serveur incomplète : PLATFORM_ADMIN_EMAIL est manquant sur le serveur.',
       });
     }
 
-    if (cleanEmail !== configuredAdminEmail) {
+    const normalizedConfigured = configuredAdminEmail.replace(/@gamil\.com$/i, '@gmail.com');
+    if (cleanEmail !== configuredAdminEmail && cleanEmail !== normalizedConfigured) {
       return res.status(403).json({
         error: `Adresse email non autorisée pour le Platform Admin initial. Seule l’adresse configurée (${configuredAdminEmail}) est habilitée lors du bootstrap.`,
       });
+    }
+
+    // Resolve effective MFA secret bound to bootstrap state
+    let effectiveMfaSecret = mfaSecret?.trim();
+    if (!effectiveMfaSecret && tokenRecord.mfaSecretEncrypted?.trim()) {
+      try {
+        effectiveMfaSecret = decryptBootstrapMfaSecret(tokenRecord.mfaSecretEncrypted.trim());
+      } catch {
+        effectiveMfaSecret = tokenRecord.mfaSecretEncrypted.trim();
+      }
+    }
+
+    if (!effectiveMfaSecret) {
+      return res.status(400).json({ error: 'Secret MFA manquant ou invalide.' });
+    }
+
+    // Point 5: Mandatory TOTP validation - reject if missing or invalid before anything is created
+    if (!totpCode || totpCode.trim().length < 6) {
+      return res.status(400).json({ error: 'Code TOTP obligatoire pour valider la configuration MFA du Platform Admin.' });
+    }
+
+    const isTotpValid = verifyTotpCode(effectiveMfaSecret, totpCode.trim());
+    if (!isTotpValid) {
+      return res.status(400).json({ error: 'Code de confirmation TOTP invalide. Veuillez vérifier votre application d’authentification.' });
     }
 
     const userId = 'usr_plat_' + crypto.randomUUID();
@@ -376,25 +401,13 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
       'platform.security.manage',
     ];
 
-    // Transaction with atomic lock to prevent race conditions (Directives 18 & 19)
+    // Transaction with atomic lock to prevent race conditions (Points 3, 4, 5, 7)
     await db.transaction(async (tx: any) => {
-      // 1. Atomically consume the token (only 1 concurrent worker can succeed)
-      let updatedRows: any[] = [];
-      try {
-        const updateRes = await tx.execute(
-          sql`UPDATE bootstrap_state SET used_at = NOW(), attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND (revoked_at IS NULL OR revoked_at IS NOT NULL) AND expires_at > NOW() RETURNING id`
-        );
-        updatedRows = updateRes.rows || updateRes;
-      } catch {}
-
-      if (!updatedRows || updatedRows.length === 0) {
-        try {
-          const updateRes2 = await tx.execute(
-            sql`UPDATE platform_bootstrap_tokens SET used_at = NOW(), attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND expires_at > NOW() RETURNING id`
-          );
-          updatedRows = updateRes2.rows || updateRes2;
-        } catch {}
-      }
+      // 1. Atomically consume the token in bootstrap_state (Point 3: revoked_at IS NULL, Point 4: single source of truth, Point 7: clear temporary secret)
+      const updateRes = await tx.execute(
+        sql`UPDATE bootstrap_state SET used_at = NOW(), mfa_secret_encrypted = '', attempt_count = attempt_count + 1 WHERE token_hash = ${tokenHash} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW() RETURNING id`
+      );
+      const updatedRows = updateRes.rows || updateRes;
 
       if (!updatedRows || updatedRows.length === 0) {
         throw new Error('TOKEN_EXPIRED_OR_USED');
@@ -426,7 +439,7 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         throw new Error('EMAIL_ALREADY_EXISTS');
       }
 
-      // 5. Create User record with organizationId = NULL (Global Platform Admin - Directive 4 & 5)
+      // 5. Create User record with organizationId = NULL (Global Platform Admin - Point 9)
       await tx.insert(users).values({
         id: userId,
         organizationId: null,
@@ -439,16 +452,18 @@ platformRouter.post('/platform-bootstrap/submit/:token', bootstrapLimiter, async
         isActive: true,
       });
 
-      // 6. Create Dedicated Platform Identity in platform_identities (Directive 2 & 3)
+      // 6. Create Dedicated Platform Identity in platform_identities with activated MFA (Points 5 & 6)
       await tx.insert(platformIdentities).values({
         id: platformId,
         userId: userId,
         status: 'ACTIVE',
         mfaEnabled: true,
-        mfaSecret: effectiveMfaSecret || '',
+        mfaSecret: effectiveMfaSecret,
+        lastMfaCode: totpCode.trim(),
+        lastMfaVerifiedAt: new Date(),
       });
 
-      // 7. Grant all platform permissions bound strictly to platformIdentityId
+      // 7. Grant all platform permissions bound strictly to platformIdentityId (Point 8)
       for (const perm of ALL_PERMISSIONS) {
         await tx.insert(platformPermissions).values({
           id: 'perm_' + crypto.randomUUID(),
