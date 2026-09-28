@@ -539,19 +539,19 @@ export const AuthScreen: React.FC = () => {
               <form onSubmit={handleMfaVerify} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Vérification de sécurité Platform Admin (MFA)
+                    Vérification de sécurité (MFA)
                   </label>
                   <input
                     type="password"
                     required
                     autoFocus
-                    placeholder="Code Authenticator (6 chiffres), clé de secours ou mot de passe"
+                    placeholder="Code Authenticator (6 chiffres) ou code de secours"
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-center text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
                   />
                   <p className="text-[11px] text-[#69736D] mt-1.5 leading-relaxed">
-                    Saisissez le code à 6 chiffres de votre application Authenticator, votre clé secrète de secours, ou confirmez avec votre mot de passe administrateur pour valider votre session.
+                    Saisissez le code à 6 chiffres de votre application Authenticator ou votre code de récupération à usage unique pour valider votre session.
                   </p>
                 </div>
 
@@ -565,7 +565,7 @@ export const AuthScreen: React.FC = () => {
                   ) : (
                     <>
                       <ShieldCheck className="w-4 h-4" />
-                      <span>Valider l'authentification MFA</span>
+                      <span>Valider l'authentification</span>
                     </>
                   )}
                 </button>
@@ -590,18 +590,15 @@ export const AuthScreen: React.FC = () => {
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Code Établissement (optionnel si unique)
+                    Code Établissement <span className="text-[#69736D] font-normal">(laissez ce champ libre si non requis)</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="Ex: SH ou code remis par l'école (laisser vide pour l'Admin Plateforme)"
+                    placeholder="Ex: SH (ou laissez ce champ libre)"
                     value={schoolCode}
                     onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
                   />
-                  <p className="text-[11px] text-[#69736D] mt-1">
-                    💡 <strong>Admin Plateforme :</strong> laissez ce champ vide (aucun code requis).
-                  </p>
                 </div>
 
                 <div>
