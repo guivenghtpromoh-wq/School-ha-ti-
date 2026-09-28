@@ -11,7 +11,7 @@ import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
 import { users, sessions, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
-import { eq, count } from 'drizzle-orm';
+import { eq, count, isNull, and, gt } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
@@ -263,42 +263,56 @@ async function startServer() {
         const hasAdmins = Number(existingAdmins[0]?.count || 0) > 0;
 
         if (!isCompleted && !hasAdmins) {
-          const rawToken = crypto.randomBytes(32).toString('hex');
-          const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-          const tokenId = 'pbt_' + crypto.randomUUID();
-          const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+          const activeTokens = await db
+            .select()
+            .from(platformBootstrapTokens)
+            .where(
+              and(
+                isNull(platformBootstrapTokens.revokedAt),
+                isNull(platformBootstrapTokens.usedAt),
+                gt(platformBootstrapTokens.expiresAt, new Date())
+              )
+            )
+            .limit(1);
 
-          // Revoke any previous unused tokens
-          await db
-            .update(platformBootstrapTokens)
-            .set({ revokedAt: new Date() })
-            .where(eq(platformBootstrapTokens.attemptCount, 0));
+          if (activeTokens.length === 0) {
+            const rawToken = crypto.randomBytes(32).toString('hex');
+            const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+            const tokenId = 'pbt_' + crypto.randomUUID();
+            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-          const mfaSecret = generateSecureBase32Secret(20);
-          const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
+            // Revoke any previous unused tokens
+            await db
+              .update(platformBootstrapTokens)
+              .set({ revokedAt: new Date() })
+              .where(eq(platformBootstrapTokens.attemptCount, 0));
 
-          await db.insert(platformBootstrapTokens).values({
-            id: tokenId,
-            tokenHash,
-            mfaSecretEncrypted: encryptedMfaSecret,
-            expiresAt,
-            attemptCount: 0,
-          });
+            const mfaSecret = generateSecureBase32Secret(20);
+            const encryptedMfaSecret = encryptBootstrapMfaSecret(mfaSecret);
 
-          const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
-          const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
-          const authorizedEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
+            await db.insert(platformBootstrapTokens).values({
+              id: tokenId,
+              tokenHash,
+              mfaSecretEncrypted: encryptedMfaSecret,
+              expiresAt,
+              attemptCount: 0,
+            });
 
-          console.log('\n======================================================');
-          console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
-          console.log(`🔗  ${bootstrapUrl}`);
-          console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
-          if (authorizedEmail) {
-            console.log(`👤  Email autorisé : ${authorizedEmail}`);
-          } else {
-            console.log('👤  Email autorisé : (défini par PLATFORM_ADMIN_EMAIL)');
+            const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
+            const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
+            const authorizedEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
+
+            console.log('\n======================================================');
+            console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
+            console.log(`🔗  ${bootstrapUrl}`);
+            console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
+            if (authorizedEmail) {
+              console.log(`👤  Email autorisé : ${authorizedEmail}`);
+            } else {
+              console.log('👤  Email autorisé : (défini par PLATFORM_ADMIN_EMAIL)');
+            }
+            console.log('======================================================\n');
           }
-          console.log('======================================================\n');
         }
       } catch (bootErr) {
         console.warn('Bootstrap startup check warning:', bootErr);

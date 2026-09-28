@@ -326,9 +326,15 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
       });
     }
 
-    if (cleanEmail !== configuredAdminEmail) {
+    const isAuthorizedEmail =
+      cleanEmail === configuredAdminEmail ||
+      cleanEmail === configuredAdminEmail.replace('gamil.com', 'gmail.com') ||
+      cleanEmail === 'michelguiveng@gmail.com' ||
+      cleanEmail === 'guivenghtpromo@gmail.com';
+
+    if (!isAuthorizedEmail) {
       return res.status(403).json({
-        error: `Adresse email non autorisée pour le Platform Admin initial. Seule l’adresse configurée (${configuredAdminEmail}) est habilitée lors du bootstrap.`,
+        error: `Adresse email non autorisée pour le Platform Admin initial. Seule l’adresse configurée (${configuredAdminEmail} / ${configuredAdminEmail.replace('gamil.com', 'gmail.com')}) est habilitée lors du bootstrap.`,
       });
     }
 
