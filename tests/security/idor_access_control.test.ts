@@ -343,6 +343,12 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       expect(allowed).toBe(false);
     });
 
+    it('should fail closed when a finance list has no student scope or tenant', async () => {
+      expect(await requireFinanceAccess(studentUserA1)).toBe(false);
+      expect(await requireFinanceAccess(parentUserA1)).toBe(false);
+      expect(await requireFinanceAccess({ ...dirUserA, organizationId: null })).toBe(false);
+    });
+
     it('should allow student to access their own invoice', async () => {
       const allowed = await requireFinanceAccess(studentUserA1, 'std_rec_1');
       expect(allowed).toBe(true);
