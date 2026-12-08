@@ -205,13 +205,6 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
                   <Key className="w-3.5 h-3.5" /> 2. Configuration Authenticator (TOTP)
                 </h4>
                 <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-[#F7F8F7] border border-[#E8ECEA]">
-                  {mfaData.qrCodeDataUrl && (
-                    <img
-                      src={mfaData.qrCodeDataUrl}
-                      alt="QR Code MFA"
-                      className="w-32 h-32 rounded-lg border border-[#E8ECEA] bg-white p-1 shrink-0"
-                    />
-                  )}
                   <div className="space-y-2 text-xs">
                     <p className="text-[#69736D] leading-relaxed">
                       Ajoutez manuellement ce secret dans Google Authenticator ou une application compatible TOTP.
