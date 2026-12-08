@@ -536,6 +536,14 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'academic.report_cards.manage',
   'finance.cash.manage',
   'finance.invoices.manage',
+  'hr.records.read',
+  'hr.records.manage',
+  'hr.payroll.read',
+  'hr.payroll.manage',
+  'student.health.read',
+  'student.health.manage',
+  'student.discipline.read',
+  'student.discipline.manage',
 ]);
 
 personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
