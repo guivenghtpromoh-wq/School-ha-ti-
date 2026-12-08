@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   admissions, classes, students, users,
