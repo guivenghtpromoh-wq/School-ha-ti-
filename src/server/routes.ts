@@ -129,6 +129,7 @@ import {
 } from './validation.ts';
 import { platformRouter } from './platformRoutes.ts';
 import { personnelRouter } from './personnelRoutes.ts';
+import { schoolOperationsRouter } from './schoolOperationsRoutes.ts';
 import {
   requireStudentAccess,
   requireParentChildAccess,
@@ -187,6 +188,7 @@ export const apiRouter = Router();
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
 apiRouter.use(personnelRouter);
+apiRouter.use(schoolOperationsRouter);
 
 // ============================================================
 // 1. AUTHENTICATION & INSTITUTIONAL AUTHORIZATION
