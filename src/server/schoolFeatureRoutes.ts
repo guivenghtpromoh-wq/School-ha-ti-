@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { schoolFeatureRecords } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole } from './auth.ts';
@@ -73,6 +73,9 @@ function parsePayload(value: unknown, featureKey: string): string {
     throw new Error('Les informations propres à ce module sont obligatoires.');
   }
   const input = value as Record<string, unknown>;
+  const allowedFields = new Set((feature.fields as readonly FeatureField[]).map((field) => field.name));
+  const unexpected = Object.keys(input).filter((key) => !allowedFields.has(key));
+  if (unexpected.length) throw new Error('Des champs non reconnus ont été transmis à ce module.');
   const output: Record<string, string | number> = {};
   for (const field of feature.fields as readonly FeatureField[]) {
     const raw = input[field.name];
@@ -90,7 +93,7 @@ function parsePayload(value: unknown, featureKey: string): string {
     const normalized = raw.trim();
     if (field.type === 'date') {
       const date = new Date(`${normalized}T00:00:00.000Z`);
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(normalized) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== normalized) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== normalized) {
         throw new Error(`${field.label} doit être une date valide.`);
       }
     }
@@ -111,7 +114,7 @@ function requiredString(value: unknown, label: string, max = 180): string {
 
 function dateOrNull(value: unknown, label: string): string | null {
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) throw new Error(`${label} doit respecter le format AAAA-MM-JJ.`);
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${label} doit respecter le format AAAA-MM-JJ.`);
   const [y, m, d] = value.split('-').map(Number);
   const parsed = new Date(Date.UTC(y, m - 1, d));
   if (parsed.getUTCFullYear() !== y || parsed.getUTCMonth() !== m - 1 || parsed.getUTCDate() !== d) throw new Error(`${label} est invalide.`);
@@ -131,9 +134,15 @@ schoolFeatureRouter.get('/operations/features/:featureKey/records', ...direction
   if (!feature) return res.status(404).json({ error: 'Module scolaire inconnu.' });
   if ('existingTab' in feature) return res.json([]);
   try {
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '50'), 10) || 50));
+    const offset = Math.max(0, Number.parseInt(String(req.query.offset || '0'), 10) || 0);
+    const conditions = [eq(schoolFeatureRecords.organizationId, org), eq(schoolFeatureRecords.featureKey, featureKey)];
+    if (req.query.includeArchived !== 'true') conditions.push(ne(schoolFeatureRecords.status, 'ARCHIVED'));
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
+    if (search) conditions.push(sql`lower(${schoolFeatureRecords.title}) LIKE ${'%' + search.toLowerCase() + '%'}`);
     const rows = await db.select().from(schoolFeatureRecords)
-      .where(and(eq(schoolFeatureRecords.organizationId, org), eq(schoolFeatureRecords.featureKey, featureKey)))
-      .orderBy(desc(schoolFeatureRecords.updatedAt)).limit(200);
+      .where(and(...conditions))
+      .orderBy(desc(schoolFeatureRecords.updatedAt)).limit(limit).offset(offset);
     return res.json(rows.map((row) => ({ ...row, payload: JSON.parse(row.payloadJson || '{}'), payloadJson: undefined })));
   } catch {
     return res.status(500).json({ error: 'Impossible de charger les éléments de ce module.' });
@@ -147,8 +156,11 @@ schoolFeatureRouter.post('/operations/features/:featureKey/records', ...directio
   try {
     const body = req.body || {};
     const title = requiredString(body.title, 'Titre');
-    const description = typeof body.description === 'string' ? body.description.slice(0, 3000) : '';
-    const status = ['ACTIVE', 'PENDING', 'COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(body.status) ? body.status : 'ACTIVE';
+    if (body.description !== undefined && (typeof body.description !== 'string' || body.description.length > 3000)) throw new Error('La description dépasse 3 000 caractères.');
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const allowedStatuses = ['ACTIVE', 'PENDING', 'COMPLETED', 'CANCELLED', 'ARCHIVED'];
+    const status = body.status === undefined ? 'ACTIVE' : body.status;
+    if (typeof status !== 'string' || !allowedStatuses.includes(status)) throw new Error('Statut invalide.');
     const payloadJson = parsePayload(body.payload, featureKey);
     const startDate = dateOrNull(body.startDate, 'Date de début');
     const endDate = dateOrNull(body.endDate, 'Date de fin');
@@ -186,7 +198,7 @@ schoolFeatureRouter.patch('/operations/features/:featureKey/records/:id', ...dir
     const payloadJson = body.payload === undefined ? currentRow.payloadJson : parsePayload(body.payload, featureKey);
     const [row] = await db.update(schoolFeatureRecords).set({
       title: body.title === undefined ? currentRow.title : requiredString(body.title, 'Titre'),
-      description: body.description === undefined ? currentRow.description : (typeof body.description === 'string' ? body.description.slice(0, 3000) : ''),
+      description: body.description === undefined ? currentRow.description : (typeof body.description === 'string' && body.description.length <= 3000 ? body.description.trim() : (() => { throw new Error('La description dépasse 3 000 caractères ou est invalide.'); })()),
       status, payloadJson, startDate, endDate, updatedAt: new Date(),
     }).where(and(eq(schoolFeatureRecords.id, currentRow.id), eq(schoolFeatureRecords.organizationId, org))).returning();
     await audit(req, org, 'SCHOOL_FEATURE_RECORD_UPDATED', row.id, featureKey);
