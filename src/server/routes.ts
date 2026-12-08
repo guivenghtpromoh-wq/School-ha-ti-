@@ -1640,7 +1640,19 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
   try {
     const { firstName, lastName, gender, classId } = studentCreateSchema.parse(req.body);
     let { matricule, birthDate, dateOfBirth } = req.body;
-    const finalBirthDate = birthDate || dateOfBirth || '2010-01-01';
+    const suppliedBirthDate = typeof birthDate === 'string' && birthDate.trim()
+      ? birthDate.trim()
+      : typeof dateOfBirth === 'string' && dateOfBirth.trim()
+        ? dateOfBirth.trim()
+        : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(suppliedBirthDate)) {
+      return res.status(400).json({ error: 'La date de naissance réelle de l’élève est obligatoire au format AAAA-MM-JJ.' });
+    }
+    const parsedBirthDate = new Date(`${suppliedBirthDate}T00:00:00.000Z`);
+    if (Number.isNaN(parsedBirthDate.getTime()) || parsedBirthDate.toISOString().slice(0, 10) !== suppliedBirthDate) {
+      return res.status(400).json({ error: 'La date de naissance indiquée est invalide.' });
+    }
+    const finalBirthDate = suppliedBirthDate;
 
     const orgId = req.user!.organizationId;
     if (!matricule || !matricule.trim()) {
@@ -2014,10 +2026,49 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
   }
 });
 
+// Get individual attendance records for a class and date (used by the daily register UI).
+apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    const date = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00.000Z') : null;
+    const isValidDate = parsedDate !== null && !Number.isNaN(parsedDate.getTime()) &&
+      parsedDate.toISOString().slice(0, 10) === date;
+    if (!classId || !isValidDate) {
+      return res.status(400).json({ error: 'Classe et date valide requises.' });
+    }
+    const [classRow] = await db.select({ id: classes.id })
+      .from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId)))
+      .limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable dans votre établissement.' });
+    if (req.user!.role === 'PROFESSEUR' && !(await requireTeacherClassAccess(req.user!, classId))) {
+      return res.status(403).json({ error: 'Accès refusé à cette classe.' });
+    }
+    const rows = await db.select({
+      studentId: attendanceRecords.studentId,
+      status: attendanceRecords.status,
+      note: attendanceRecords.note,
+      sessionId: attendanceSessions.id,
+    })
+      .from(attendanceRecords)
+      .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+      .where(and(
+        eq(attendanceSessions.organizationId, orgId),
+        eq(attendanceSessions.classId, classId),
+        eq(attendanceSessions.date, date)
+      ));
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_ATTENDANCE_RECORDS');
+  }
+});
+
 // Record Attendance Session (Strict authorization, student integrity check, and atomic transaction)
 apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, date, records } = attendanceSessionSchema.parse(req.body);
+    const { classId, teacherId: requestedTeacherId, subjectId, date, records } = attendanceSessionSchema.parse(req.body);
     const orgId = req.user!.organizationId;
 
     // Verify class belongs to tenant
@@ -2044,8 +2095,17 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       const t = await getTeacherForUser(req.user!.id, orgId);
       if (t) teacherId = t.id;
     } else {
-      const t = await db.select().from(teachers).where(eq(teachers.organizationId, orgId)).limit(1);
-      if (t[0]) teacherId = t[0].id;
+      if (!requestedTeacherId) {
+        return res.status(400).json({ error: 'Veuillez sélectionner l’enseignant responsable de cette séance.' });
+      }
+      const [selectedTeacher] = await db.select({ id: teachers.id })
+        .from(teachers)
+        .where(and(eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId)))
+        .limit(1);
+      if (!selectedTeacher) {
+        return res.status(404).json({ error: 'Enseignant introuvable dans votre établissement.' });
+      }
+      teacherId = selectedTeacher.id;
     }
 
     if (!teacherId) {
@@ -4005,8 +4065,10 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
       }
     }
 
-    // Self or Direction gets full profile, others get safe public messaging profile
-    const isSelfOrDirection = req.user!.id === targetUser.id || req.user!.role === 'DIRECTION' || req.user!.scope === 'PLATFORM';
+    // A platform administrator must not inherit school-wide access to private profiles.
+    // Full school profiles are limited to the account owner and Direction in the same tenant.
+    const isSelfOrDirection = req.user!.id === targetUser.id ||
+      (req.user!.scope === 'SCHOOL' && req.user!.role === 'DIRECTION' && targetUser.organizationId === orgId);
 
     if (isSelfOrDirection) {
       return res.json({

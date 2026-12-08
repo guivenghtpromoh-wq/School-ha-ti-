@@ -255,7 +255,7 @@ export const DashboardLayout: React.FC = () => {
 
                 <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
                   <div className="text-[10px] font-bold text-[#69736D] uppercase">Taux de présence</div>
-                  <div className="text-2xl font-black text-[#18A66A]">{stats?.attendanceRate || '96%'}</div>
+                  <div className="text-2xl font-black text-[#18A66A]">{stats?.attendanceRate != null ? stats.attendanceRate : 'Non disponible'}</div>
                 </div>
               </div>
 
