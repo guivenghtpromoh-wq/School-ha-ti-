@@ -51,7 +51,7 @@ jobs:
           git -C "$WORK" fetch --prune origin '+refs/heads/*:refs/remotes/origin/*' --tags --force
 
           git -C "$WORK" ls-remote --heads --tags origin |
-            awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > "$RUNNER_TEMP/original-refs.txt"
+            awk 'substr($2, length($2)-2) != "^{}" {print $1 " " $2}' | sort > "$RUNNER_TEMP/original-refs.txt"
 
           git -C "$WORK" ls-remote --heads origin |
             awk '{sub("refs/heads/","refs/remotes/origin/",$2); print $1 " " $2}' | sort > "$RUNNER_TEMP/expected-heads.txt"
@@ -60,7 +60,7 @@ jobs:
           diff -u "$RUNNER_TEMP/expected-heads.txt" "$RUNNER_TEMP/fetched-heads.txt"
 
           git -C "$WORK" ls-remote --tags origin |
-            awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > "$RUNNER_TEMP/expected-tags.txt"
+            awk 'substr($2, length($2)-2) != "^{}" {print $1 " " $2}' | sort > "$RUNNER_TEMP/expected-tags.txt"
           git -C "$WORK" for-each-ref --format='%(objectname) %(refname)' refs/tags |
             sort > "$RUNNER_TEMP/fetched-tags.txt"
           diff -u "$RUNNER_TEMP/expected-tags.txt" "$RUNNER_TEMP/fetched-tags.txt"
@@ -163,7 +163,7 @@ jobs:
           set -euo pipefail
           git -C "$WORK" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git -C "$WORK" ls-remote --heads --tags origin |
-            awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > "$RUNNER_TEMP/current-refs.txt"
+            awk 'substr($2, length($2)-2) != "^{}" {print $1 " " $2}' | sort > "$RUNNER_TEMP/current-refs.txt"
           diff -u "$RUNNER_TEMP/original-refs.txt" "$RUNNER_TEMP/current-refs.txt"
 
       - name: Push rewritten branches and tags atomically
