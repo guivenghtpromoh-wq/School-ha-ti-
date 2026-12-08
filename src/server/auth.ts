@@ -142,13 +142,20 @@ export function createSessionToken(user: User): string {
 // Verify session token
 export function verifySessionToken(token: string): SessionTokenData | null {
   try {
-    const [payloadB64, signature] = token.split('.');
-    if (!payloadB64 || !signature) return null;
+    const parts = token.split('.');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+    const [payloadB64, signature] = parts;
     const payloadStr = Buffer.from(payloadB64, 'base64url').toString('utf8');
     const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payloadStr).digest('hex');
-    if (signature !== expectedSig) return null;
+    const supplied = Buffer.from(signature, 'hex');
+    const expected = Buffer.from(expectedSig, 'hex');
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
     const data = JSON.parse(payloadStr);
-    if (Date.now() > data.exp) return null;
+    if (
+      !data || typeof data.id !== 'string' || !data.id ||
+      !['SCHOOL', 'PLATFORM'].includes(data.scope) ||
+      !Number.isFinite(data.exp) || Date.now() > data.exp
+    ) return null;
     return data;
   } catch {
     return null;
@@ -318,6 +325,16 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
     const dbSession = dbSessionList[0];
     if (!dbSession) {
       return res.status(401).json({ error: 'Session inexistante ou non enregistrée. Reconnexion requise.' });
+    }
+
+    // The signed token and server-side session row must describe the same identity and scope.
+    if (
+      dbSession.userId !== sessionPayload.id ||
+      dbSession.scope !== sessionPayload.scope ||
+      (dbSession.scope === 'SCHOOL' && dbSession.organizationId !== sessionPayload.organizationId) ||
+      (dbSession.scope === 'PLATFORM' && dbSession.platformIdentityId && dbSession.platformIdentityId !== sessionPayload.platformIdentityId)
+    ) {
+      return res.status(401).json({ error: 'Incohérence de session détectée. Reconnexion requise.' });
     }
 
     if (dbSession.isRevoked) {
