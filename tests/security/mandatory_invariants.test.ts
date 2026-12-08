@@ -28,6 +28,7 @@ import {
   platformPermissions,
   schoolRequests,
   personnel,
+  personnelDocuments,
 } from '../../src/db/schema.ts';
 import { hashPassword, createSession, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
 import { eq, and } from 'drizzle-orm';
@@ -926,6 +927,42 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       });
     expect(submit.status).toBe(400);
     expect(submit.status).not.toBe(404);
+  });
+
+
+  it('25. Personnel document links use authorized downloads and reject other tenants', async () => {
+    const staffAId = 'per_doc_a_' + crypto.randomUUID().slice(0, 8);
+    const staffBId = 'per_doc_b_' + crypto.randomUUID().slice(0, 8);
+    const documentAId = 'pdoc_a_' + crypto.randomUUID().slice(0, 8);
+    const documentBId = 'pdoc_b_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(personnel).values([
+      { id: staffAId, organizationId: schoolAId, matricule: 'DOC-A-' + crypto.randomUUID().slice(0, 6), firstName: 'Staff', lastName: 'A', gender: 'F', functionTitle: 'Assistante', contractType: 'CDI', status: 'ACTIVE' },
+      { id: staffBId, organizationId: schoolBId, matricule: 'DOC-B-' + crypto.randomUUID().slice(0, 6), firstName: 'Staff', lastName: 'B', gender: 'M', functionTitle: 'Assistant', contractType: 'CDI', status: 'ACTIVE' },
+    ]);
+    const uploaded = await uploadFile({
+      fileName: 'personnel-contract.pdf',
+      buffer: Buffer.from('%PDF-1.4\\nPersonnel contract\\n%%EOF'),
+      contentType: 'application/pdf',
+      organizationId: schoolAId,
+      category: 'PERSONNEL',
+    });
+    await db.insert(personnelDocuments).values([
+      { id: documentAId, organizationId: schoolAId, personnelId: staffAId, title: 'Contrat A', documentType: 'CONTRAT', fileUrl: uploaded.fileUrl, uploadedByUserId: dirUserA.id },
+      { id: documentBId, organizationId: schoolBId, personnelId: staffBId, title: 'Contrat B', documentType: 'CONTRAT', fileUrl: '/api/documents/local/' + schoolBId + '_private.pdf', uploadedByUserId: dirUserB.id },
+    ]);
+    const listed = await request(app)
+      .get('/api/direction/personnel/' + staffAId + '/documents')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(listed.status).toBe(200);
+    expect(listed.body[0].fileUrl).toBe('/api/personnel-documents/' + documentAId + '/download');
+    const ownDownload = await request(app)
+      .get('/api/personnel-documents/' + documentAId + '/download')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect([200, 302]).toContain(ownDownload.status);
+    const foreignDownload = await request(app)
+      .get('/api/personnel-documents/' + documentBId + '/download')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(foreignDownload.status).toBe(404);
   });
 
 });
