@@ -45,9 +45,9 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   afterAll(async () => {
     // Clean up test data
     await db.delete(bootstrapState);
+    await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(platformPermissions);
     await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(organizations).where(eq(organizations.id, 'org_normal_school_1'));
