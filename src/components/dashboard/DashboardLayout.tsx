@@ -34,6 +34,7 @@ import CoursesManager from '../academic/CoursesManager';
 import CashFinance from '../finance/CashFinance';
 import MessagingCenter from '../messaging/MessagingCenter';
 import SocialFeed from '../social/SocialFeed';
+import SchoolOperations from '../direction/SchoolOperations';
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
@@ -58,6 +59,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
+          { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: GraduationCap },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -296,6 +298,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           {activeTab === 'PERSONNEL' && <PersonnelManager />}
+          {activeTab === 'OPERATIONS' && <SchoolOperations />}
           {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
           {activeTab === 'GUARDIANS' && <GuardiansList />}
           {activeTab === 'TIMETABLE' && <TimetableManager />}
