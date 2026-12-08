@@ -1,5 +1,4 @@
 import { WebSocket } from 'ws';
-import crypto from 'crypto';
 import { redisClient } from './redis.ts';
 
 export interface AuthenticatedSocket extends WebSocket {
@@ -104,8 +103,12 @@ export class SignalingBroker {
 
     // 1. Call Offer (Video / Audio WebRTC)
     if (type === 'CALL_OFFER' && message.targetUserId) {
-      if (message.callType !== undefined && message.callType !== 'AUDIO' && message.callType !== 'VIDEO') return;
-      const serverCallId = message.callId || 'call_' + crypto.randomUUID();
+      if (typeof message.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(message.callId)) return;
+      if (message.callType !== 'AUDIO' && message.callType !== 'VIDEO') return;
+      if (!message.sdp || message.sdp.type !== 'offer' || typeof message.sdp.sdp !== 'string' || message.sdp.sdp.length > 50000) return;
+      const existingSession = this.callSessions.get(message.callId) || await redisClient.get<ServerCallSession>(`call:${message.callId}`);
+      if (existingSession) return;
+      const serverCallId = message.callId;
       const sessionData: ServerCallSession = {
         callId: serverCallId,
         callerId: senderId,
@@ -134,12 +137,13 @@ export class SignalingBroker {
 
     // 2. Call Answer
     if (type === 'CALL_ANSWER' && message.callId) {
+      if (!message.sdp || message.sdp.type !== 'answer' || typeof message.sdp.sdp !== 'string' || message.sdp.sdp.length > 50000) return;
       let session = this.callSessions.get(message.callId);
       if (!session) {
         session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
       }
 
-      if (!session || session.receiverId !== senderId || session.organizationId !== senderOrgId) {
+      if (!session || session.status !== 'INITIATED' || session.receiverId !== senderId || session.organizationId !== senderOrgId) {
         return;
       }
       session.status = 'ACCEPTED';
@@ -158,21 +162,20 @@ export class SignalingBroker {
 
     // 3. ICE Candidate
     if (type === 'ICE_CANDIDATE' && message.targetUserId) {
-      if (message.callId) {
-        let session = this.callSessions.get(message.callId);
-        if (!session) {
-          session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
-        }
-        if (!session || session.organizationId !== senderOrgId ||
-            (session.callerId !== senderId && session.receiverId !== senderId)) {
-          return;
-        }
-        const expectedPeerId = session.callerId === senderId ? session.receiverId : session.callerId;
-        if (message.targetUserId !== expectedPeerId) return;
-        session.lastActivityAt = Date.now();
-        this.callSessions.set(message.callId, session);
-        await redisClient.set(`call:${message.callId}`, session, { ex: 7200 });
+      if (typeof message.callId !== 'string' || !message.callId || !message.candidate || typeof message.candidate !== 'object') return;
+      let session = this.callSessions.get(message.callId);
+      if (!session) {
+        session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
       }
+      if (!session || session.organizationId !== senderOrgId ||
+          (session.callerId !== senderId && session.receiverId !== senderId)) {
+        return;
+      }
+      const expectedPeerId = session.callerId === senderId ? session.receiverId : session.callerId;
+      if (message.targetUserId !== expectedPeerId) return;
+      session.lastActivityAt = Date.now();
+      this.callSessions.set(message.callId, session);
+      await redisClient.set(`call:${message.callId}`, session, { ex: 7200 });
 
       const outboundMessage = {
         ...message,

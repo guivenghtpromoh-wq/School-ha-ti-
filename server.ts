@@ -422,6 +422,8 @@ async function startServer() {
         if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
 
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
+        if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
+            (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
         if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
           if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160) return;
           const [recipient] = await db
