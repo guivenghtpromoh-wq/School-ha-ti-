@@ -28,7 +28,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    await db.delete(users).where(eq(users.email, 'platform-admin@example.invalid'));
   });
 
   beforeEach(async () => {
@@ -37,7 +37,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
     await db.delete(platformPermissions);
-    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    await db.delete(users).where(eq(users.email, 'platform-admin@example.invalid'));
   });
 
   it('1. should issue secure bootstrap state with linked MFA secret', async () => {
@@ -66,7 +66,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
   });
 
   it('2. should reject bootstrap submit if email does not match PLATFORM_ADMIN_EMAIL', async () => {
-    process.env.PLATFORM_ADMIN_EMAIL = 'michelguiveng@gmail.com';
+    process.env.PLATFORM_ADMIN_EMAIL = 'platform-admin@example.invalid';
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -93,7 +93,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
   });
 
   it('3. should complete bootstrap with valid TOTP code and seal permanently', async () => {
-    process.env.PLATFORM_ADMIN_EMAIL = 'michelguiveng@gmail.com';
+    process.env.PLATFORM_ADMIN_EMAIL = 'platform-admin@example.invalid';
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -112,7 +112,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
       .post(`/api/platform-bootstrap/submit/${rawToken}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform-admin@example.invalid',
         phone: '+509 3700-0000',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
