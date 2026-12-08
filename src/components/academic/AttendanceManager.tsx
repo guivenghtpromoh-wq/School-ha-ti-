@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { UserCheck, Check, X, Clock, AlertCircle } from 'lucide-react';
 
 export const AttendanceManager: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
   const [classes, setClasses] = useState<any[]>([]);
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
   const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
@@ -18,6 +22,11 @@ export const AttendanceManager: React.FC = () => {
       try {
         const data = await apiFetch<any[]>('/classes');
         setClasses(data || []);
+        if (user?.role === 'DIRECTION') {
+          const teacherData = await apiFetch<any[]>('/teachers');
+          setTeachers(teacherData || []);
+          if (teacherData?.length) setSelectedTeacherId(teacherData[0].id);
+        }
         if (data && data.length > 0) {
           setSelectedClassId(data[0].id);
         }
@@ -35,7 +44,7 @@ export const AttendanceManager: React.FC = () => {
       try {
         const [stRes, attRes] = await Promise.all([
           apiFetch<any[]>(`/classes/${selectedClassId}/students`).catch(() => []),
-          apiFetch<any[]>(`/attendance?classId=${selectedClassId}&date=${attendanceDate}`).catch(() => []),
+          apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`).catch(() => []),
         ]);
         setStudents(stRes || []);
         const recMap: Record<string, string> = {};
@@ -68,9 +77,17 @@ export const AttendanceManager: React.FC = () => {
         date: attendanceDate,
         status,
       }));
-      await apiFetch('/attendance/bulk', {
+      if (user?.role === 'DIRECTION' && !selectedTeacherId) {
+        throw new Error('Sélectionnez l’enseignant responsable de cette séance.');
+      }
+      await apiFetch('/attendance', {
         method: 'POST',
-        body: JSON.stringify({ records: payload }),
+        body: JSON.stringify({
+          classId: selectedClassId,
+          teacherId: user?.role === 'DIRECTION' ? selectedTeacherId : undefined,
+          date: attendanceDate,
+          records: payload.map(({ studentId, status }) => ({ studentId, status })),
+        }),
       });
       showToast('Feuille de présence enregistrée avec succès !', 'success');
     } catch (err: any) {
@@ -82,6 +99,15 @@ export const AttendanceManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {user?.role === 'DIRECTION' && (
+        <div className="max-w-md space-y-1">
+          <label htmlFor="attendance-teacher" className="text-xs font-semibold text-[#344054]">Enseignant responsable de l’appel</label>
+          <select id="attendance-teacher" value={selectedTeacherId} onChange={(e) => setSelectedTeacherId(e.target.value)} className="w-full rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm" required>
+            <option value="">Sélectionner un enseignant</option>
+            {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}
+          </select>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-[#0A0A0A]">Appel & Contrôle des Présences</h2>
