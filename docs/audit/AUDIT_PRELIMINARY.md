@@ -154,7 +154,7 @@ Un registre explicite `demo_data_registry` et un écran Direction permettent de 
 ## 11. Vérification et points encore bloquants
 
 - Un workflow GitHub Actions a été ajouté pour lancer le typecheck, les tests et le build sur les pull requests. Aucun run GitHub Actions n'est encore visible pour cette branche; aucun résultat vert n'est revendiqué. Le statut Vercel de prévisualisation est encore en attente.
-- Les migrations historiques `0001` à `0011` restent des migrations sans création de schéma (`SELECT 1`). La migration `0012_demo_data_registry.sql` crée uniquement le registre du nettoyage. Il est dangereux de générer automatiquement les tables métier ou de modifier la base de production sans comparer son schéma réel et obtenir une sauvegarde restaurable.
+- Les migrations historiques `0001` à `0011` sont des placeholders (`SELECT 1`). Une baseline `0012_initial_schema.sql` générée depuis le schéma Drizzle crée les tables pour une base vide. Le démarrage refuse volontairement de l'appliquer si une base contient déjà des tables métier sans cette baseline enregistrée. La base de production doit être comparée et sauvegardée avant toute adoption.
 - Le dépôt ne contient pas de copie du schéma de production ni d'accès à la base de production. Les nouvelles routes doivent être validées sur une base de test construite depuis zéro.
 - Le stockage S3 par URL pré-signée, la configuration CSP, les autorisations de chaque route existante et l'ensemble des flux de finance/documentation nécessitent encore des tests d'intégration dédiés.
 - Le CI, les tests, le build, les migrations et les parcours navigateur doivent être exécutés avant toute fusion ou mise en production.
