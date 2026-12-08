@@ -869,4 +869,25 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(codes).toHaveLength(0);
   });
 
+
+  it('23. Personnel creation does not invent salary or hire dates', async () => {
+    const matricule = 'PROF-NODATE-' + crypto.randomUUID().slice(0, 8);
+    const response = await request(app)
+      .post('/api/personnel')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({
+        matricule,
+        firstName: 'Professeur',
+        lastName: 'Sans Date',
+        gender: 'F',
+        functionTitle: 'Professeur de test',
+      });
+    expect(response.status).toBe(201);
+    const staff = await db.select().from(personnel).where(eq(personnel.id, response.body.personnelId)).limit(1);
+    expect(staff[0].salary).toBe('');
+    const teacher = await db.select().from(teachers).where(eq(teachers.personnelId, response.body.personnelId)).limit(1);
+    expect(teacher).toHaveLength(1);
+    expect(teacher[0].hireDate).toBe('');
+  });
+
 });
