@@ -464,6 +464,43 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(res.status).toBe(404);
   });
 
+  it('8c. Conversation member lists never expose users from another school', async () => {
+    await db.insert(conversationMembers).values({
+      id: 'cm_cross_' + crypto.randomUUID().slice(0, 8),
+      conversationId: conversationAId,
+      userId: dirUserB.id,
+    });
+
+    const res = await request(app)
+      .get('/api/conversations')
+      .set('Authorization', `Bearer ${dirTokenA}`);
+
+    expect(res.status).toBe(200);
+    const conversation = res.body.find((item: any) => item.id === conversationAId);
+    expect(conversation).toBeDefined();
+    expect(conversation.members.some((member: any) => member.id === dirUserB.id)).toBe(false);
+  });
+
+  it('8d. Conversation history excludes messages attributed to another school', async () => {
+    await db.insert(messages).values({
+      id: 'msg_cross_' + crypto.randomUUID().slice(0, 8),
+      conversationId: conversationAId,
+      senderId: dirUserB.id,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MTIzNDU2Nzg5MDEy',
+      senderPublicKey: '{"kty":"EC","crv":"P-256"}',
+      attachmentUrl: '',
+      isRead: false,
+    });
+
+    const res = await request(app)
+      .get(`/api/conversations/${conversationAId}/messages`)
+      .set('Authorization', `Bearer ${dirTokenA}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.some((message: any) => message.senderId === dirUserB.id)).toBe(false);
+  });
+
   // 9. PROTECTION DES OPÉRATIONS FINANCIÈRES
   it('9. Protection des opérations financières: Rejects overpayment and cross-tenant payments', async () => {
     // School B cashier attempts to process payment on School A invoice
