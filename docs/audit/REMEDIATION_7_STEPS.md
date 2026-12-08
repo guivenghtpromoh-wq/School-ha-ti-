@@ -20,7 +20,7 @@ Ce suivi distingue les changements de code déjà préparés des validations qui
 
 ## 3. Séparation RH et paie
 
-**Code préparé :** `hr.records.read/manage` et `hr.payroll.read/manage`. Les autorisations de paie sont séparées des dossiers RH généraux.
+**Code préparé :** `hr.records.read/manage` et `hr.payroll.read/manage`. Le gestionnaire de personnel permet maintenant de lier un compte scolaire existant à une fiche, puis d'attribuer les permissions. Les API générales ne renvoient plus le salaire, l'adresse, le CIN/NIF ou les notes administratives ; les écritures salariales sont retirées des formulaires généraux. La lecture de la liste RH masque le salaire et la création d'un employé exige aussi le droit de paie. Les autorisations de paie sont séparées des dossiers RH généraux.
 
 **À valider :** examiner aussi les anciennes routes de gestion du personnel qui peuvent renvoyer salaire, adresse ou numéro d'identification ; la séparation des nouveaux endpoints opérationnels ne suffit pas à elle seule à sécuriser tous les champs RH.
 
