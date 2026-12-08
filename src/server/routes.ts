@@ -69,6 +69,8 @@ import {
   healthRecords,
   disciplineIncidents,
   documents,
+  personnel,
+  personnelDocuments,
   notifications,
   auditLogs,
   documentSequences,
@@ -5091,6 +5093,58 @@ apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION
   }
 });
 
+/**
+ * Private local-file delivery. Resolve a filename only through a database record
+ * owned by the authenticated school; never accept a filesystem path from clients.
+ */
+apiRouter.get('/documents/local/:filename', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.user!;
+    const organizationId = user.organizationId;
+    const filename = req.params.filename;
+    if (!organizationId || user.scope === 'PLATFORM') {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
+    if (typeof filename !== 'string' || !/^[a-zA-Z0-9_-]{1,180}\\.[a-zA-Z0-9]{1,10}$/.test(filename) ||
+        filename.includes('..') || !filename.startsWith(organizationId + '_')) {
+      return res.status(404).json({ error: 'Fichier introuvable.' });
+    }
+    const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
+    const [schoolDocument] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.organizationId, organizationId), eq(documents.fileUrl, fileUrl)))
+      .limit(1);
+    if (schoolDocument) {
+      const allowed = schoolDocument.studentId
+        ? await requireStudentAccess(user, schoolDocument.studentId)
+        : await requireDocumentAccess(user, schoolDocument.id);
+      if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
+      await logAudit({ organizationId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDocument.id, details: 'Téléchargement d’un document scolaire depuis le stockage local.' });
+    } else {
+      if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
+      const [staffDocument] = await db
+        .select({ id: personnelDocuments.id })
+        .from(personnelDocuments)
+        .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+        .where(and(
+          eq(personnelDocuments.organizationId, organizationId),
+          eq(personnel.organizationId, organizationId),
+          eq(personnelDocuments.fileUrl, fileUrl),
+        ))
+        .limit(1);
+      if (!staffDocument) return res.status(404).json({ error: 'Fichier introuvable.' });
+      await logAudit({ organizationId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDocument.id, details: 'Téléchargement d’un document du personnel.' });
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    const download = await getDocumentDownload(fileUrl);
+    if (download.type === 'REDIRECT') return res.redirect(download.target);
+    if (download.type === 'FILE') return res.sendFile(download.target);
+    return res.status(404).json({ error: 'Fichier physique introuvable.' });
+  } catch (err: any) {
+    return sendError(res, err, req, 'DOWNLOAD_LOCAL_DOCUMENT');
+  }
+});
 // Point 2: Secure Document Download workflow (Role, Student & Tenant verification + short-lived signed URL or secure local stream)
 apiRouter.get('/documents/:id/download', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
