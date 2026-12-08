@@ -32,6 +32,7 @@ import {
 import { hashPassword, createSession, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
 import { eq, and } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
+import { uploadFile } from '../../src/server/storage.ts';
 
 describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests)', () => {
   let app: any;
@@ -810,6 +811,38 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     ));
     expect(foreignSessions.length).toBeGreaterThan(0);
     expect(foreignSessions.every((session: any) => session.isRevoked === false)).toBe(true);
+  });
+
+
+  it('21. Local document download requires an owned tenant record', async () => {
+    const fileContent = Buffer.from('%PDF-1.4\nPrivate school report\n%%EOF');
+    const uploaded = await uploadFile({
+      fileName: 'tenant-report.pdf',
+      buffer: fileContent,
+      contentType: 'application/pdf',
+      organizationId: schoolAId,
+      category: 'ADMINISTRATIF',
+    });
+    if (uploaded.storageType !== 'LOCAL') return;
+    const filename = decodeURIComponent(uploaded.fileUrl.split('/').pop() || '');
+    await db.insert(documents).values({
+      id: 'doc_local_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      title: 'Rapport privé',
+      category: 'ADMINISTRATIF',
+      fileUrl: uploaded.fileUrl,
+      studentId: null,
+      uploadedByUserId: dirUserA.id,
+    });
+    const ownDownload = await request(app)
+      .get('/api/documents/local/' + encodeURIComponent(filename))
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(ownDownload.status).toBe(200);
+    expect(ownDownload.headers['content-type']).toContain('application/pdf');
+    const foreignDownload = await request(app)
+      .get('/api/documents/local/' + encodeURIComponent(filename))
+      .set('Authorization', 'Bearer ' + dirTokenB);
+    expect(foreignDownload.status).toBe(404);
   });
 
 });
