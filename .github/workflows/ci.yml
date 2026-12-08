@@ -3,7 +3,8 @@ name: School Haiti CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "fix/**", "audit/**"]
+  workflow_dispatch:
 
 permissions:
   contents: write
