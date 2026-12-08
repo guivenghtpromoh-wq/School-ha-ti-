@@ -3,14 +3,6 @@ name: Rewrite Git history to remove detected secrets
 on:
   workflow_dispatch:
     inputs:
-      confirm:
-        description: Confirm that the history-cleanup workflow may run
-        required: true
-        type: choice
-        options:
-          - "NO"
-          - "RUN GITLEAKS HISTORY CLEANUP"
-        default: "NO"
       operation:
         description: First run a dry run; choose apply only after reviewing its result
         required: true
@@ -37,7 +29,6 @@ concurrency:
 
 jobs:
   rewrite:
-    if: inputs.confirm == 'RUN GITLEAKS HISTORY CLEANUP'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
