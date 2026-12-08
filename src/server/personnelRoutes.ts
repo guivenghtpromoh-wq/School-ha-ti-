@@ -8,6 +8,7 @@ import {
   personnelPermissions,
   personnelDocuments,
   personnelHistory,
+  documents,
   teachers,
   users,
   sessions,
@@ -690,11 +691,30 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
       return res.status(400).json({ error: 'Titre, type de document ou fichier invalide.' });
     }
 
+    // Resolve the protected school-document URL returned by POST /documents to its
+    // stored object reference, but only inside this authenticated tenant.
+    let storedFileUrl = fileUrl;
+    const protectedDocumentMatch = fileUrl.match(/^\\/api\\/documents\\/([A-Za-z0-9_-]+)\\/download$/);
+    if (protectedDocumentMatch) {
+      const [sourceDocument] = await db
+        .select({ fileUrl: documents.fileUrl })
+        .from(documents)
+        .where(and(
+          eq(documents.id, protectedDocumentMatch[1]),
+          eq(documents.organizationId, orgId),
+        ))
+        .limit(1);
+      if (!sourceDocument) {
+        return res.status(404).json({ error: 'Document source introuvable dans votre établissement.' });
+      }
+      storedFileUrl = sourceDocument.fileUrl;
+    }
+
     // Accept only URLs produced by this application's configured storage, never arbitrary external URLs.
     let isOwnedStorageUrl = false;
-    if (fileUrl.startsWith('/api/documents/local/')) {
+    if (storedFileUrl.startsWith('/api/documents/local/')) {
       try {
-        const localName = decodeURIComponent(fileUrl.slice('/api/documents/local/'.length));
+        const localName = decodeURIComponent(storedFileUrl.slice('/api/documents/local/'.length));
         isOwnedStorageUrl = !localName.includes('/') && !localName.includes('\\') &&
           !localName.includes('..') && localName.startsWith(`${orgId}_`);
       } catch {
@@ -702,7 +722,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
       }
     } else if (process.env.S3_ENDPOINT && process.env.S3_BUCKET) {
       try {
-        const candidate = new URL(fileUrl);
+        const candidate = new URL(storedFileUrl);
         const storageOrigin = new URL(process.env.S3_ENDPOINT).origin;
         const expectedPrefix = `/${process.env.S3_BUCKET}/organizations/${orgId}/files/`;
         isOwnedStorageUrl = candidate.origin === storageOrigin &&
@@ -724,7 +744,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
         personnelId: id,
         title: title.trim(),
         documentType,
-        fileUrl,
+        fileUrl: storedFileUrl,
         uploadedByUserId: req.user!.id,
       });
 
