@@ -48,7 +48,9 @@ export const PlatformAdminLayout: React.FC = () => {
   const [requests, setRequests] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [globalUsers, setGlobalUsers] = useState<any[]>([]);
-  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);\n  const [platformIdentities, setPlatformIdentities] = useState<any[]>([]);\n  const [permissionDrafts, setPermissionDrafts] = useState<Record<string, string[]>>({});
+  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);
+  const [platformIdentities, setPlatformIdentities] = useState<any[]>([]);
+  const [permissionDrafts, setPermissionDrafts] = useState<Record<string, string[]>>({});
   const [supportData, setSupportData] = useState<any>({ activeTickets: [] });
   const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -81,14 +83,17 @@ export const PlatformAdminLayout: React.FC = () => {
         apiFetch<any[]>('/platform-admin/users').catch(() => []),
         apiFetch<any[]>('/platform-admin/personnel').catch(() => []),
         apiFetch<any>('/platform-admin/support').catch(() => ({ activeTickets: [] })),
-        apiFetch<any>('/platform-admin/reports').catch(() => null),\n        apiFetch<any[]>('/platform-admin/identities').catch(() => []),
+        apiFetch<any>('/platform-admin/reports').catch(() => null),
+        apiFetch<any[]>('/platform-admin/identities').catch(() => []),
       ]);
       setStats(statsData);
       setSchools(sData || []);
       setRequests(rData || []);
       setAuditLogs(aData || []);
       setGlobalUsers(uData || []);
-      setGlobalPersonnel(pData || []);\n      setPlatformIdentities(iData || []);\n      setPermissionDrafts(Object.fromEntries((iData || []).map((identity: any) => [identity.id, identity.permissions || []])));
+      setGlobalPersonnel(pData || []);
+      setPlatformIdentities(iData || []);
+      setPermissionDrafts(Object.fromEntries((iData || []).map((identity: any) => [identity.id, identity.permissions || []])));
       setSupportData(supData || { activeTickets: [] });
       setReportsData(repData);
     } catch (err: any) {
