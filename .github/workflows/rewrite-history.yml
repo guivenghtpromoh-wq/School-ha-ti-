@@ -119,7 +119,7 @@ jobs:
           WORK: ${{ steps.snapshot.outputs.work }}
         run: |
           set -euo pipefail
-          git-filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --source "$WORK"
+          git -C "$WORK" filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt"
           heads_after=$(git -C "$WORK" for-each-ref --format='%(refname)' refs/heads | wc -l)
           tags_after=$(git -C "$WORK" for-each-ref --format='%(refname)' refs/tags | wc -l)
           if [[ "$heads_after" -ne "${{ steps.snapshot.outputs.branches }}" || "$tags_after" -ne "${{ steps.snapshot.outputs.tags }}" ]]; then
