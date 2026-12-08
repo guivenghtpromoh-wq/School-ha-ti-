@@ -20,6 +20,12 @@ Le middleware vérifie simultanément :
 
 Aucune permission n'est accordée implicitement à tous les comptes DIRECTION. L'absence de lien personnel actif ou de permission produit un refus 403. Les identifiants de l'établissement viennent de la session serveur, jamais du corps de la requête.
 
+## Interface d'administration
+
+Le module Gestion du personnel permet désormais de lier une fiche à un compte scolaire existant par son adresse email, puis d'ouvrir un éditeur de permissions groupées. Le serveur vérifie que le compte est actif et appartient au même établissement ; un compte ne peut pas être lié à deux fiches du même établissement. Les permissions enregistrées sont relues depuis le serveur avant modification.
+
+Les API générales de personnel ne renvoient plus les champs salaire, CIN/NIF, adresse et notes administratives. La création et la modification des fiches générales ne modifient plus le salaire. La liste des employés RH omet le salaire ; la création d'un employé RH exige aussi la permission de gestion de paie.
+
 ## Attribution et démarrage
 
 Un administrateur de l'établissement doit relier le compte de la personne autorisée à une fiche de personnel active, puis attribuer les permissions depuis la gestion du personnel. Les droits de paie doivent être attribués séparément des droits RH généraux.
