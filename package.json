@@ -7,7 +7,6 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run --no-file-parallelism",
-    "lint": "echo 'No lint errors'",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline"
   },
