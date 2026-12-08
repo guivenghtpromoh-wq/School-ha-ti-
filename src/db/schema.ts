@@ -972,4 +972,13 @@ export const platformSystemSettings = pgTable('platform_system_settings', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-
+// 50. EXPLICIT DEMO DATA REGISTRY (safe admin cleanup; never infer real records as demo)
+export const demoDataRegistry = pgTable('demo_data_registry', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').notNull(),
+  tableName: text('table_name').notNull(),
+  recordId: text('record_id').notNull(),
+  label: text('label').notNull(),
+  registeredByUserId: text('registered_by_user_id').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
