@@ -398,6 +398,11 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...directionOnly, async (r
 });
 
 // 8. Confidential student health records (direction only; never expose to parent/teacher lists)
+schoolOperationsRouter.get('/operations/health', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try { return res.json(await db.select().from(healthRecords).where(eq(healthRecords.organizationId, org)).orderBy(desc(healthRecords.updatedAt))); }
+  catch { return res.status(500).json({ error: 'Impossible de charger les dossiers médicaux.' }); }
+});
 schoolOperationsRouter.get('/operations/health/:studentId', ...directionOnly, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
