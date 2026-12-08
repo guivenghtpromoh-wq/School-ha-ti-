@@ -37,6 +37,7 @@ const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'))
 const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
+const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
@@ -64,6 +65,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
           { id: 'NEW_FEATURES', label: '15 nouveaux modules', icon: Layers },
+          { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: GraduationCap },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -306,6 +308,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab === 'NEW_FEATURES' && <SchoolFeaturesHub onNavigate={setActiveTab} />}
+            {activeTab === 'SUPPORT' && <SupportCenter />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}
