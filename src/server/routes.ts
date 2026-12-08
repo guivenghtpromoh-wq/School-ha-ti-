@@ -4103,6 +4103,10 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
 // Conversations (E2EE) - returns conversations with full members array (robust pagination)
 const handleGetConversations = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 30));
     const offset = (page - 1) * limit;
@@ -4133,11 +4137,11 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       db
         .select({ count: count() })
         .from(conversations)
-        .where(and(eq(conversations.organizationId, req.user!.organizationId), inArray(conversations.id, convIds))),
+        .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds))),
       db
         .select()
         .from(conversations)
-        .where(and(eq(conversations.organizationId, req.user!.organizationId), inArray(conversations.id, convIds)))
+        .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds)))
         .orderBy(desc(conversations.createdAt))
         .limit(limit)
         .offset(offset),
@@ -4159,7 +4163,10 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
           })
           .from(conversationMembers)
           .innerJoin(users, eq(users.id, conversationMembers.userId))
-          .where(eq(conversationMembers.conversationId, conv.id));
+          .where(and(
+            eq(conversationMembers.conversationId, conv.id),
+            eq(users.organizationId, organizationId),
+          ));
 
         return {
           ...conv,
@@ -4206,7 +4213,6 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
         id: users.id,
         fullName: users.fullName,
         role: users.role,
-        email: users.email,
         avatarUrl: users.avatarUrl,
         publicKeyE2ee: users.publicKeyE2ee,
       })
@@ -4238,7 +4244,10 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
         .limit(1);
 
       if (otherMem.length > 0) {
-        const existingConv = await db.select().from(conversations).where(eq(conversations.id, item.conversationId)).limit(1);
+        const existingConv = await db.select().from(conversations).where(and(
+          eq(conversations.id, item.conversationId),
+          eq(conversations.organizationId, req.user!.organizationId),
+        )).limit(1);
         if (existingConv.length > 0) {
           return res.json({
             ...existingConv[0],
@@ -4360,13 +4369,17 @@ apiRouter.post('/conversations/:id/messages', requireAuth, handleSendMessage);
 // Get Messages for Conversation
 const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
     const conversationId = req.params.id;
 
     // Verify membership and organization
     const conv = await db
       .select()
       .from(conversations)
-      .where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, req.user!.organizationId)))
+      .where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, organizationId)))
       .limit(1);
 
     if (conv.length === 0) {
@@ -4374,7 +4387,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const membership = await db
-      .select()
+      .select({ id: conversationMembers.id })
       .from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, req.user!.id)))
       .limit(1);
@@ -4388,11 +4401,25 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
     const offset = (page - 1) * limit;
 
     const [countResult, msgList] = await Promise.all([
-      db.select({ count: count() }).from(messages).where(eq(messages.conversationId, conversationId)),
-      db
-        .select()
+      db.select({ count: count() })
         .from(messages)
-        .where(eq(messages.conversationId, conversationId))
+        .innerJoin(users, eq(users.id, messages.senderId))
+        .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId))),
+      db
+        .select({
+          id: messages.id,
+          conversationId: messages.conversationId,
+          senderId: messages.senderId,
+          ciphertext: messages.ciphertext,
+          iv: messages.iv,
+          senderPublicKey: messages.senderPublicKey,
+          attachmentUrl: messages.attachmentUrl,
+          isRead: messages.isRead,
+          createdAt: messages.createdAt,
+        })
+        .from(messages)
+        .innerJoin(users, eq(users.id, messages.senderId))
+        .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId)))
         .orderBy(messages.createdAt)
         .limit(limit)
         .offset(offset),
