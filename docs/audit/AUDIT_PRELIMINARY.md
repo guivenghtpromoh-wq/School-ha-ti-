@@ -87,3 +87,61 @@ La présence de ces mécanismes dans le code ne prouve pas à elle seule leur ef
 ## 7. Critères de clôture
 
 L'audit ne sera considéré comme terminé qu'après: migrations réelles validées sur base vide et copie de production; build et typecheck réussis; tests unitaires/intégration/sécurité exécutés; contrôle des permissions multi-tenant; contrôle des téléchargements privés; rotation des secrets; et vérification d'un déploiement sans régression.
+
+
+## 8. Deuxième passe — constats et corrections complémentaires
+
+### CRITIQUE — Module de types partagé absent
+
+Plusieurs fichiers serveur et tests importaient `src/types/index.ts`, mais ce fichier n'existait pas dans l'arborescence Git. Il a été ajouté avec les types `User`, `Role`, `AuthScope` et `PlatformPermission` utilisés par l'authentification et l'autorisation. Une compilation réelle reste nécessaire pour vérifier l'ensemble des usages.
+
+### ÉLEVÉ — Vérification TLS PostgreSQL désactivée
+
+La connexion PostgreSQL en production utilisait `rejectUnauthorized: false`, ce qui désactivait la validation du certificat serveur. Le client exige maintenant la validation du certificat (`rejectUnauthorized: true`). Vérifier que le fournisseur de base de données présente une chaîne de certificats valide et ajouter une CA explicite si nécessaire; ne pas réactiver la désactivation de validation.
+
+### ÉLEVÉ — Vérification de session améliorée
+
+La vérification HMAC comparait les signatures avec une comparaison de chaînes ordinaire et n'imposait pas une correspondance stricte entre le jeton signé et la ligne de session stockée. La vérification utilise maintenant `timingSafeEqual`, rejette les jetons ayant un nombre de segments inattendu, valide les champs essentiels et lie l'utilisateur, le périmètre et l'établissement du jeton à la ligne de session en base.
+
+### MOYEN — Adresse IP d'audit
+
+La création de session lisait directement `X-Forwarded-For`, qui peut être falsifié si la chaîne de proxy n'est pas correctement configurée. Elle utilise maintenant `req.ip`, résolu par Express et la configuration `trust proxy`. Cette configuration doit correspondre exactement au nombre de proxies de confiance de l'hébergement.
+
+### MOYEN — Cookie mal encodé et handshake WebSocket
+
+Le décodage d'un cookie malformé pouvait interrompre le traitement du handshake. Le parseur conserve maintenant la valeur brute si le décodage échoue.
+
+### DONNÉE DE TEST — Fichier uploadé commité
+
+Un petit PDF de test se trouvait dans `data/uploads/` malgré l'exclusion du dossier dans `.gitignore`. Ce fichier suivi par Git a été supprimé de la branche d'audit. Cela ne supprime pas les copies présentes dans l'historique Git antérieur.
+
+## 9. Dix modules opérationnels ajoutés à l'interface Direction
+
+Les schémas de données de plusieurs de ces domaines existaient déjà, mais ils n'étaient pas accessibles depuis le tableau de bord. Une nouvelle section « Services scolaires » et des routes API isolées par établissement ont été ajoutées pour :
+
+1. Admissions et suivi des candidatures.
+2. Bibliothèque: catalogue, prêts et retours.
+3. Transport: véhicules, itinéraires et affectations d'élèves.
+4. Cantine: menus et abonnements.
+5. Inventaire: articles et mouvements de stock.
+6. Maintenance: tickets et suivi des interventions.
+7. Ressources humaines: employés, contrats, congés et paie.
+8. Dossiers de santé des élèves, réservés à la Direction.
+9. Discipline et incidents scolaires, réservés à la Direction.
+10. Notifications et annonces institutionnelles.
+
+Les opérations d'écriture sont journalisées. Les références aux élèves, comptes, classes et véhicules sont contrôlées dans l'établissement courant. Les fonctions de santé et de discipline ne sont pas exposées aux comptes parents ou enseignants. Aucun service d'intelligence artificielle n'a été ajouté.
+
+## 10. Nettoyage des données de démonstration
+
+Un registre explicite `demo_data_registry` et un écran Direction permettent de marquer des enregistrements comme données de test, de les prévisualiser et de les supprimer après confirmation. La suppression est limitée à une liste blanche de tables non financières et s'exécute dans une transaction. Les comptes, élèves, notes, présences, paiements et journaux d'audit ne sont jamais ciblés.
+
+**Limite volontaire de sécurité:** l'application ne tente pas de deviner qu'un enregistrement réel est faux à partir de son nom ou de son adresse. Seuls les enregistrements explicitement marqués par la Direction sont supprimables. Le fichier PDF de test commité a été retiré de cette branche.
+
+## 11. Vérification et points encore bloquants
+
+- Un workflow GitHub Actions a été ajouté pour lancer les tests et le build sur les pull requests. Son résultat doit être vérifié après exécution; aucun résultat vert n'est revendiqué à ce stade.
+- Les migrations historiques `0001` à `0011` restent des migrations sans création de schéma (`SELECT 1`). La migration `0012_demo_data_registry.sql` crée uniquement le registre du nettoyage. Il est dangereux de générer automatiquement les tables métier ou de modifier la base de production sans comparer son schéma réel et obtenir une sauvegarde restaurable.
+- Le dépôt ne contient pas de copie du schéma de production ni d'accès à la base de production. Les nouvelles routes doivent être validées sur une base de test construite depuis zéro.
+- Le stockage S3 par URL pré-signée, la configuration CSP, les autorisations de chaque route existante et l'ensemble des flux de finance/documentation nécessitent encore des tests d'intégration dédiés.
+- Le CI, les tests, le build, les migrations et les parcours navigateur doivent être exécutés avant toute fusion ou mise en production.
