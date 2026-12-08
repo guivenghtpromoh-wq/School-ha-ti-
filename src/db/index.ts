@@ -62,9 +62,11 @@ export const db = dbInstance;
 export async function initDatabase() {
   // A full baseline migration is safe only for an empty database. Existing deployments
   // may have been provisioned outside this repository; never replay a baseline over them.
-  const existingSchemaResult = await client.query("SELECT to_regclass('public.organizations') AS organizations_table;");
+  const existingSchemaResult = await client.query(
+    "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migrations') AS has_existing_schema;"
+  );
   const existingSchemaRows = existingSchemaResult.rows || existingSchemaResult;
-  const hasExistingSchema = Boolean(existingSchemaRows?.[0]?.organizations_table);
+  const hasExistingSchema = Boolean(existingSchemaRows?.[0]?.has_existing_schema);
 
   let appliedVersions: string[] = [];
   try {
