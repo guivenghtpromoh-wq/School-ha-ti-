@@ -694,7 +694,12 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
     // Resolve the protected school-document URL returned by POST /documents to its
     // stored object reference, but only inside this authenticated tenant.
     let storedFileUrl = fileUrl;
-    const protectedDocumentMatch = fileUrl.match(/^\\/api\\/documents\\/([A-Za-z0-9_-]+)\\/download$/);
+    const protectedDocumentPrefix = '/api/documents/';
+    const protectedDocumentSuffix = '/download';
+    const protectedDocumentId = fileUrl.startsWith(protectedDocumentPrefix) && fileUrl.endsWith(protectedDocumentSuffix)
+      ? fileUrl.slice(protectedDocumentPrefix.length, -protectedDocumentSuffix.length)
+      : '';
+    const protectedDocumentMatch = /^[A-Za-z0-9_-]+$/.test(protectedDocumentId) ? protectedDocumentId : '';
     if (protectedDocumentMatch) {
       const [sourceDocument] = await db
         .select({ fileUrl: documents.fileUrl })
