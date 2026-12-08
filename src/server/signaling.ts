@@ -1,5 +1,4 @@
 import { WebSocket } from 'ws';
-import crypto from 'crypto';
 import { redisClient } from './redis.ts';
 
 export interface AuthenticatedSocket extends WebSocket {
