@@ -1,0 +1,189 @@
+name: Rewrite Git history to remove detected secrets
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type the exact confirmation phrase to rewrite every branch and tag
+        required: true
+        type: choice
+        options:
+          - "NO"
+          - "REWRITE ALL BRANCHES AND TAGS"
+        default: "NO"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: school-haiti-history-rewrite
+  cancel-in-progress: false
+
+jobs:
+  rewrite:
+    if: inputs.confirm == 'REWRITE ALL BRANCHES AND TAGS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITLEAKS_VERSION: "8.24.3"
+    steps:
+      - name: Install tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          sudo install "$RUNNER_TEMP/gitleaks" /usr/local/bin/gitleaks
+          python -m pip install --user git-filter-repo
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          gh auth setup-git
+          gitleaks version
+          git-filter-repo --version
+
+      - name: Clone every branch and tag, then verify the snapshot
+        id: snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/school-haiti-rewrite"
+          git clone --no-single-branch "https://github.com/${GITHUB_REPOSITORY}.git" "$WORK"
+          git -C "$WORK" fetch --prune origin '+refs/heads/*:refs/remotes/origin/*' --tags --force
+
+          git -C "$WORK" ls-remote --heads --tags origin |
+            awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > "$RUNNER_TEMP/original-refs.txt"
+
+          git -C "$WORK" ls-remote --heads origin |
+            awk '{sub("refs/heads/","refs/remotes/origin/",$2); print $1 " " $2}' | sort > "$RUNNER_TEMP/expected-heads.txt"
+          git -C "$WORK" for-each-ref --format='%(objectname) %(refname)' refs/remotes/origin |
+            awk '$2 != "refs/remotes/origin/HEAD"' | sort > "$RUNNER_TEMP/fetched-heads.txt"
+          diff -u "$RUNNER_TEMP/expected-heads.txt" "$RUNNER_TEMP/fetched-heads.txt"
+
+          git -C "$WORK" ls-remote --tags origin |
+            awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > "$RUNNER_TEMP/expected-tags.txt"
+          git -C "$WORK" for-each-ref --format='%(objectname) %(refname)' refs/tags |
+            sort > "$RUNNER_TEMP/fetched-tags.txt"
+          diff -u "$RUNNER_TEMP/expected-tags.txt" "$RUNNER_TEMP/fetched-tags.txt"
+
+          git -C "$WORK" checkout --detach
+          while IFS= read -r remote_ref; do
+            branch="${remote_ref#refs/remotes/origin/}"
+            [[ "$branch" == "HEAD" ]] && continue
+            if git -C "$WORK" show-ref --verify --quiet "refs/heads/$branch"; then
+              git -C "$WORK" branch -D "$branch"
+            fi
+            git -C "$WORK" branch "$branch" "$remote_ref"
+          done < <(git -C "$WORK" for-each-ref --format='%(refname)' refs/remotes/origin)
+
+          echo "work=$WORK" >> "$GITHUB_OUTPUT"
+          echo "branches=$(git -C "$WORK" for-each-ref --format='%(refname)' refs/heads | wc -l)" >> "$GITHUB_OUTPUT"
+          echo "tags=$(git -C "$WORK" for-each-ref --format='%(refname)' refs/tags | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: Detect historical secrets without exposing values in logs
+        id: detect
+        shell: bash
+        env:
+          WORK: ${{ steps.snapshot.outputs.work }}
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/gitleaks-before.json"
+          set +e
+          gitleaks detect --source "$WORK" --log-opts="--all" --report-format json --report-path "$REPORT" --exit-code 2 > "$RUNNER_TEMP/gitleaks-before.log" 2>&1
+          status=$?
+          set -e
+          if [[ ! -s "$REPORT" ]]; then
+            echo "Gitleaks did not produce a report; refusing to rewrite."
+            exit 1
+          fi
+          python - "$REPORT" "$RUNNER_TEMP/replacements.txt" <<'PY'
+          import json, re, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              findings = json.load(f)
+          secrets = sorted({item.get("Secret", "") for item in findings if item.get("Secret")})
+          if not secrets:
+              print("No historical secret values were available to redact; no rewrite will be attempted.")
+              sys.exit(2)
+          if any("\n" in value or "\r" in value or "\x00" in value for value in secrets):
+              print("A detected value contains unsupported line breaks; refusing to rewrite.")
+              sys.exit(1)
+          with open(sys.argv[2], "w", encoding="utf-8") as f:
+              for value in secrets:
+                  f.write("regex:" + re.escape(value) + "==>***REMOVED FROM GIT HISTORY***\n")
+          print(f"Prepared {len(secrets)} unique redaction rules. Secret values are withheld.")
+          PY
+          echo "findings=$(python -c 'import json,sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))))' "$REPORT")" >> "$GITHUB_OUTPUT"
+
+      - name: Rewrite all local branch and tag histories
+        shell: bash
+        env:
+          WORK: ${{ steps.snapshot.outputs.work }}
+        run: |
+          set -euo pipefail
+          git-filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --source "$WORK"
+          heads_after=$(git -C "$WORK" for-each-ref --format='%(refname)' refs/heads | wc -l)
+          tags_after=$(git -C "$WORK" for-each-ref --format='%(refname)' refs/tags | wc -l)
+          if [[ "$heads_after" -ne "${{ steps.snapshot.outputs.branches }}" || "$tags_after" -ne "${{ steps.snapshot.outputs.tags }}" ]]; then
+            echo "Branch or tag ref count changed unexpectedly; refusing to push."
+            exit 1
+          fi
+
+      - name: Verify rewritten history is clean
+        shell: bash
+        env:
+          WORK: ${{ steps.snapshot.outputs.work }}
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/gitleaks-after.json"
+          set +e
+          gitleaks detect --source "$WORK" --log-opts="--all" --report-format json --report-path "$REPORT" --exit-code 2 > "$RUNNER_TEMP/gitleaks-after.log" 2>&1
+          status=$?
+          set -e
+          if [[ "$status" -ne 0 ]]; then
+            python - "$REPORT" <<'PY'
+          import json, sys
+          try:
+              findings = json.load(open(sys.argv[1], encoding="utf-8"))
+          except Exception:
+              findings = []
+          for item in findings:
+              print("remaining finding: rule={} file={} line={} commit={}".format(
+                  item.get("RuleID", "unknown"), item.get("File", "unknown"),
+                  item.get("StartLine", "?"), item.get("Commit", "unknown")))
+          PY
+            echo "The rewritten history still has findings; nothing was pushed."
+            exit 1
+          fi
+          echo "Post-rewrite Gitleaks scan passed. No detected secrets remain in scanned branch/tag history."
+
+      - name: Confirm remote refs have not changed during the rewrite
+        shell: bash
+        env:
+          WORK: ${{ steps.snapshot.outputs.work }}
+        run: |
+          set -euo pipefail
+          git -C "$WORK" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$WORK" ls-remote --heads --tags origin |
+            awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > "$RUNNER_TEMP/current-refs.txt"
+          diff -u "$RUNNER_TEMP/original-refs.txt" "$RUNNER_TEMP/current-refs.txt"
+
+      - name: Push rewritten branches and tags atomically
+        shell: bash
+        env:
+          WORK: ${{ steps.snapshot.outputs.work }}
+          TAG_COUNT: ${{ steps.snapshot.outputs.tags }}
+        run: |
+          set -euo pipefail
+          refspecs=('+refs/heads/*:refs/heads/*')
+          if [[ "$TAG_COUNT" -gt 0 ]]; then
+            refspecs+=('+refs/tags/*:refs/tags/*')
+          fi
+          git -C "$WORK" push --force --atomic origin "${refspecs[@]}"
+
+      - name: Print post-cleanup instructions
+        if: success()
+        shell: bash
+        run: |
+          echo "All fetched branch and tag refs were rewritten and pushed."
+          echo "Open pull requests may still expose old objects through GitHub refs/caches."
+          echo "Contact GitHub Support for sensitive-data removal from cached views and pull-request refs."
+          echo "Re-run the repository-wide secret scan after GitHub completes that cleanup."
