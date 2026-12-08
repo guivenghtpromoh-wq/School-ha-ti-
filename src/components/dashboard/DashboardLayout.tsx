@@ -34,7 +34,7 @@ import CoursesManager from '../academic/CoursesManager';
 import CashFinance from '../finance/CashFinance';
 import MessagingCenter from '../messaging/MessagingCenter';
 import SocialFeed from '../social/SocialFeed';
-import SchoolOperations from '../direction/SchoolOperations';
+const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
@@ -298,7 +298,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           {activeTab === 'PERSONNEL' && <PersonnelManager />}
-          {activeTab === 'OPERATIONS' && <SchoolOperations />}
+          {activeTab === 'OPERATIONS' && <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement...</div>}><SchoolOperations /></React.Suspense>}
           {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
           {activeTab === 'GUARDIANS' && <GuardiansList />}
           {activeTab === 'TIMETABLE' && <TimetableManager />}
