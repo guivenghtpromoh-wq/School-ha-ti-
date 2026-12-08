@@ -63,6 +63,11 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
   const randomSuffix = crypto.randomBytes(4).toString('hex');
   const storageKey = `files/${uniqueId}/${sanitizedBaseName}-${randomSuffix}${fileExt}`;
 
+  // Production must never silently downgrade private document storage to local disk.
+  if (isProduction && (!s3Client || !bucket)) {
+    throw new Error('Stockage S3 obligatoire en production; configuration S3 indisponible.');
+  }
+
   // Try S3 first if configured
   if (s3Client && bucket) {
     try {
@@ -83,7 +88,11 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         storageType: 'S3',
       };
     } catch (s3Err: any) {
-      console.warn('S3 upload unavailable, falling back to secure local storage:', s3Err?.message || s3Err);
+      if (isProduction) {
+        // Never write student records or documents to local disk as an implicit production fallback.
+        throw new Error('Échec de l’upload S3 en production; aucun repli local autorisé.');
+      }
+      console.warn('S3 upload unavailable, falling back to local storage in development/test:', s3Err?.message || s3Err);
     }
   }
 
