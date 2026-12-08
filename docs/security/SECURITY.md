@@ -10,6 +10,7 @@
 - Dossiers de santé et incidents disciplinaires limités au rôle Direction.
 - URL S3 pré-signée limitée aux extensions/MIME autorisés et à 15 Mo; la longueur est incluse dans la signature.
 - Aucun lien de bootstrap brut ne doit être imprimé dans les logs de production.
+- Le bootstrap de l'administrateur plateforme exige maintenant une correspondance exacte avec `PLATFORM_ADMIN_EMAIL`; les adresses codées en dur et les variantes de domaine tolérées ont été supprimées.
 
 ## Actions obligatoires côté opérateur
 1. Révoquer/renouveler les secrets qui figuraient auparavant dans `.env.example`: base PostgreSQL, session, bootstrap/chiffrement, Redis, S3 et TURN.
