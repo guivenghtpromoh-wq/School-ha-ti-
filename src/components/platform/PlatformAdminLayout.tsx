@@ -108,7 +108,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const handleApproveRequest = (reqId: string) => {
     executeWithReauth(async () => {
       try {
-        await apiFetch(`/platform/school-requests/${reqId}/approve`, { method: 'POST' });
+        await apiFetch(`/platform-admin/school-requests/${reqId}/approve`, { method: 'POST' });
         showToast('Demande approuvée et établissement provisionné !', 'success');
         loadData();
       } catch (err: any) {
@@ -120,7 +120,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const handleRejectRequest = (reqId: string) => {
     executeWithReauth(async () => {
       try {
-        await apiFetch(`/platform/school-requests/${reqId}/reject`, { method: 'POST' });
+        await apiFetch(`/platform-admin/school-requests/${reqId}/reject`, { method: 'POST' });
         showToast('Demande rejetée.', 'info');
         loadData();
       } catch (err: any) {
@@ -218,6 +218,11 @@ export const PlatformAdminLayout: React.FC = () => {
             <Inbox className="w-4 h-4" />
             <span>Demandes d'adhésion ({requests.filter((r) => r.status === 'PENDING').length})</span>
           </button>
+
+          <button onClick={() => setActiveTab('USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Utilisateurs ({globalUsers.length})</button>
+          <button onClick={() => setActiveTab('PERSONNEL')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'PERSONNEL' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Personnel ({globalPersonnel.length})</button>
+          <button onClick={() => setActiveTab('SUPPORT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SUPPORT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Support</button>
+          <button onClick={() => setActiveTab('REPORTS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'REPORTS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Rapports</button>
 
           <button
             onClick={() => setActiveTab('SECURITY')}
