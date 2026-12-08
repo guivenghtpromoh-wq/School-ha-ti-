@@ -378,6 +378,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     expect(reactivated.status).toBe(200);
     expect(reactivated.body.isActive).toBe(true);
+    // Suspension revokes every existing session; create a fresh one after reactivation.
+    directionSessionToken = await createSession(directionUser);
   });
 
   it('8. Platform Admin permission editor validates and persists only allow-listed permissions', async () => {
