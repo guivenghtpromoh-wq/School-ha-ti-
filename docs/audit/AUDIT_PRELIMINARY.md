@@ -158,3 +158,8 @@ Un registre explicite `demo_data_registry` et un écran Direction permettent de 
 - Le dépôt ne contient pas de copie du schéma de production ni d'accès à la base de production. Les nouvelles routes doivent être validées sur une base de test construite depuis zéro.
 - Le stockage S3 par URL pré-signée, la configuration CSP, les autorisations de chaque route existante et l'ensemble des flux de finance/documentation nécessitent encore des tests d'intégration dédiés.
 - Le CI, les tests, le build, les migrations et les parcours navigateur doivent être exécutés avant toute fusion ou mise en production.
+
+
+### CRITIQUE — Contournement de l'autorisation du bootstrap plateforme
+
+La route de bootstrap acceptait des adresses email codées en dur, en plus de `PLATFORM_ADMIN_EMAIL`, et normalisait une variante de domaine. Cela permettait de contourner la configuration de déploiement. La route exige maintenant une égalité exacte avec l'adresse configurée; les exceptions codées en dur et la correction automatique du domaine ont été supprimées.
