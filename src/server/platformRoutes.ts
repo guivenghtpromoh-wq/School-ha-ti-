@@ -538,6 +538,11 @@ const schoolRequestSchema = z.object({
 
 platformRouter.post('/school-requests', publicRequestLimiter, async (req, res: Response) => {
   try {
+    const requestSetting = await db.select({ value: platformSystemSettings.value })
+      .from(platformSystemSettings).where(eq(platformSystemSettings.key, 'allow_public_school_requests')).limit(1);
+    if (requestSetting[0]?.value === 'false') {
+      return res.status(403).json({ error: 'Les demandes publiques d’ouverture d’établissement sont temporairement désactivées.' });
+    }
     const data = schoolRequestSchema.parse(req.body);
     const requestId = 'req_' + crypto.randomUUID();
 
@@ -1588,9 +1593,7 @@ platformRouter.get('/platform-admin/support', requireAuth, requirePlatformPerm('
       .orderBy(desc(schoolRequests.updatedAt));
 
     res.json({
-      activeTickets: supportRequests,
-      systemSupportStatus: 'OPERATIONAL',
-      supportEmail: 'support@schoolhait.ht',
+      activeRequests: supportRequests,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1697,15 +1700,66 @@ platformRouter.get('/platform-admin/security', requireAuth, requirePlatformPerm(
 
 // Platform settings
 platformRouter.get('/platform-admin/settings', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
-  res.json({
-    platformName: 'SCHOOL HAÏT',
-    version: '1.0.0',
-    authorizedPlatformAdmin: req.user?.email || 'Administrateur Plateforme',
-    allowPublicSchoolRequests: true,
-    allowPublicSelfRegistration: false,
-    mfaEnforcedForPlatformAdmin: true,
-    systemMode: 'PRODUCTION_READY',
-  });
+  try {
+    const rows = await db.select().from(platformSystemSettings);
+    const settings = new Map(rows.map((row) => [row.key, row.value]));
+    return res.json({
+      platformName: settings.get('platform_name') || 'SCHOOL HAÏT',
+      allowPublicSchoolRequests: settings.get('allow_public_school_requests') !== 'false',
+      authorizedPlatformAdmin: req.user?.email || 'Administrateur Plateforme',
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Impossible de charger les paramètres.' });
+  }
+});
+
+platformRouter.patch('/platform-admin/settings', requireAuth, requirePlatformAdmin, requireReauth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const data = z.object({
+      platformName: z.string().trim().min(2).max(80).optional(),
+      allowPublicSchoolRequests: z.boolean().optional(),
+    }).strict().refine((value) => value.platformName !== undefined || value.allowPublicSchoolRequests !== undefined, {
+      message: 'Aucun paramètre à enregistrer.',
+    }).parse(req.body || {});
+
+    await db.transaction(async (tx: any) => {
+      if (data.platformName !== undefined) {
+        await tx.insert(platformSystemSettings).values({
+          key: 'platform_name', value: data.platformName, updatedAt: new Date(),
+        }).onConflictDoUpdate({
+          target: platformSystemSettings.key,
+          set: { value: data.platformName, updatedAt: new Date() },
+        });
+      }
+      if (data.allowPublicSchoolRequests !== undefined) {
+        const value = String(data.allowPublicSchoolRequests);
+        await tx.insert(platformSystemSettings).values({
+          key: 'allow_public_school_requests', value, updatedAt: new Date(),
+        }).onConflictDoUpdate({
+          target: platformSystemSettings.key,
+          set: { value, updatedAt: new Date() },
+        });
+      }
+    });
+
+    await logAudit({
+      organizationId: null,
+      userId: req.user!.id,
+      action: 'PLATFORM_SETTINGS_UPDATED',
+      entity: 'PLATFORM_SETTINGS',
+      entityId: 'global',
+      details: 'Paramètres globaux de la plateforme modifiés.',
+      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+    });
+    return res.json({
+      success: true,
+      platformName: data.platformName,
+      allowPublicSchoolRequests: data.allowPublicSchoolRequests,
+    });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues?.[0]?.message || 'Paramètres invalides.' });
+    return res.status(500).json({ error: err.message || 'Impossible d’enregistrer les paramètres.' });
+  }
 });
 
 // Sensitive operations re-authentication check
