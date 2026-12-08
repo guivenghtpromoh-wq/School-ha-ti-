@@ -92,14 +92,9 @@ export function validateEnvironment(): ValidatedEnv {
   if (isProduction && !isTest) {
     if (!process.env.APP_URL?.trim()) errors.push('APP_URL est obligatoire en production.');
     if (!process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim()) errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production.');
-    const turnProviderUrl = process.env.TURN_SERVER_URI?.trim() || '';
-    if (!turnProviderUrl) {
-      errors.push('TURN_SERVER_URI (endpoint HTTPS du fournisseur TURN) est obligatoire en production.');
-    } else if (!turnProviderUrl.startsWith('https://')) {
-      errors.push('TURN_SERVER_URI doit être un endpoint HTTPS de génération de credentials temporaires.');
-    }
+    if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est obligatoire en production.');
     if (!process.env.TURN_CREDENTIAL?.trim()) {
-      errors.push('TURN_CREDENTIAL (clé API du fournisseur TURN) est obligatoire en production.');
+      errors.push('TURN_CREDENTIAL (clé API du fournisseur de credentials temporaires) est obligatoire en production.');
     }
     if (!process.env.UPSTASH_REDIS_REST_URL?.trim() && !process.env.REDIS_URL?.trim()) {
       errors.push('REDIS_URL ou UPSTASH_REDIS_REST_URL est obligatoire en production.');
