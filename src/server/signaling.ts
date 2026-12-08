@@ -36,7 +36,7 @@ export interface SignalingMessage {
  * function across multiple distributed server instances.
  */
 export class SignalingBroker {
-  private localSockets: Map<string, AuthenticatedSocket> = new Map();
+  private localSockets: Map<string, Set<AuthenticatedSocket>> = new Map();
   private redisUnsubscribers: Map<string, () => void> = new Map();
   private callSessions: Map<string, ServerCallSession> = new Map();
   private cleanupTimer: NodeJS.Timeout;
@@ -46,7 +46,9 @@ export class SignalingBroker {
   }
 
   public registerSocket(userId: string, ws: AuthenticatedSocket) {
-    this.localSockets.set(userId, ws);
+    const sockets = this.localSockets.get(userId) || new Set<AuthenticatedSocket>();
+    sockets.add(ws);
+    this.localSockets.set(userId, sockets);
 
     // Track presence in Redis
     redisClient.setPresence(userId, {
@@ -58,21 +60,27 @@ export class SignalingBroker {
     // Subscribe to Redis cluster channel for this user
     if (!this.redisUnsubscribers.has(userId)) {
       const unsub = redisClient.subscribe(`signaling:${userId}`, (message: any) => {
-        const targetWs = this.localSockets.get(userId);
-        if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-          try {
-            targetWs.send(typeof message === 'string' ? message : JSON.stringify(message));
-          } catch (e) {
-            console.error('[SIGNALING] Error forwarding redis message to WS:', e);
-          }
+        const targets = this.localSockets.get(userId);
+        if (!targets) return;
+        const payload = typeof message === 'string' ? message : JSON.stringify(message);
+        for (const targetWs of targets) {
+          if (targetWs.readyState !== WebSocket.OPEN) continue;
+          try { targetWs.send(payload); }
+          catch (e) { console.error('[SIGNALING] Error forwarding redis message to WS:', e); }
         }
       });
       this.redisUnsubscribers.set(userId, unsub);
     }
   }
 
-  public unregisterSocket(userId: string) {
-    this.localSockets.delete(userId);
+  public unregisterSocket(userId: string, ws?: AuthenticatedSocket) {
+    const sockets = this.localSockets.get(userId);
+    if (sockets) {
+      if (ws) sockets.delete(ws);
+      else sockets.clear();
+      if (sockets.size > 0) return;
+      this.localSockets.delete(userId);
+    }
 
     // Clean up Redis subscription
     const unsub = this.redisUnsubscribers.get(userId);
@@ -88,11 +96,14 @@ export class SignalingBroker {
   }
 
   public getSocket(userId: string): AuthenticatedSocket | undefined {
-    return this.localSockets.get(userId);
+    const sockets = this.localSockets.get(userId);
+    return sockets ? [...sockets].find((ws) => ws.readyState === WebSocket.OPEN) : undefined;
   }
 
   public getLocalSocketCount(): number {
-    return this.localSockets.size;
+    let count = 0;
+    for (const sockets of this.localSockets.values()) count += sockets.size;
+    return count;
   }
 
   /**
