@@ -199,6 +199,8 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
       .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)))
       .limit(1);
 
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_SENSITIVE_RECORD_VIEWED', entity: 'PERSONNEL', entityId: id, details: 'Consultation du dossier administratif et de ses relations.' });
+
     res.json({
       personnel: staff,
       documents: docs,
