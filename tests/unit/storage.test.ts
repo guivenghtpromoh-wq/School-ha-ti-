@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { uploadFile, getLocalFilePath, getPresignedUploadUrl } from '../../src/server/storage.ts';
+import { uploadFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference } from '../../src/server/storage.ts';
 
 describe('Resilient Storage Subsystem', () => {
   it('should upload a buffer file and return a valid access URL', async () => {
@@ -37,6 +37,14 @@ describe('Resilient Storage Subsystem', () => {
       organizationId: 'org_test_123',
       contentLength: 15 * 1024 * 1024 + 1,
     })).rejects.toThrow('La taille du fichier');
+  });
+
+
+  it('classifies local fallback references separately from S3 object keys', () => {
+    expect(isLocalStorageReference('/api/documents/local/org_1_report-123.pdf')).toBe(true);
+    expect(isLocalStorageReference('org_1_report-123.pdf')).toBe(true);
+    expect(isLocalStorageReference('organizations/org_1/files/report.pdf')).toBe(false);
+    expect(isLocalStorageReference('https://storage.example.test/bucket/organizations/org_1/report.pdf')).toBe(false);
   });
 
 });
