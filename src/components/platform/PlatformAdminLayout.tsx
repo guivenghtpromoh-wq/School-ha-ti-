@@ -52,6 +52,13 @@ export const PlatformAdminLayout: React.FC = () => {
   const [platformIdentities, setPlatformIdentities] = useState<any[]>([]);
   const [permissionDrafts, setPermissionDrafts] = useState<Record<string, string[]>>({});
   const [supportData, setSupportData] = useState<any>({ activeRequests: [] });
+  const [supportTickets, setSupportTickets] = useState<any[]>([]);
+  const [selectedSupportTicketId, setSelectedSupportTicketId] = useState<string | null>(null);
+  const [selectedSupportTicket, setSelectedSupportTicket] = useState<any>(null);
+  const [supportReply, setSupportReply] = useState('');
+  const [supportStatus, setSupportStatus] = useState('OPEN');
+  const [supportPriority, setSupportPriority] = useState('NORMAL');
+  const [supportLoading, setSupportLoading] = useState(false);
   const [platformSettings, setPlatformSettings] = useState<any>({ platformName: 'SCHOOL HAÏT', allowPublicSchoolRequests: true });
   const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -76,7 +83,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData, settingsData] = await Promise.all([
+      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData, settingsData, ticketData] = await Promise.all([
         apiFetch<any>('/platform-admin/stats').catch(() => null),
         apiFetch<any[]>('/platform/schools').catch(() => []),
         apiFetch<any[]>('/platform-admin/school-requests').catch(() => []),
@@ -87,6 +94,7 @@ export const PlatformAdminLayout: React.FC = () => {
         apiFetch<any>('/platform-admin/reports').catch(() => null),
         apiFetch<any[]>('/platform-admin/identities').catch(() => []),
         apiFetch<any>('/platform-admin/settings').catch(() => null),
+        apiFetch<any[]>('/platform-admin/support/tickets?limit=100').catch(() => []),
       ]);
       setStats(statsData);
       setSchools(sData || []);
@@ -97,6 +105,7 @@ export const PlatformAdminLayout: React.FC = () => {
       setPlatformIdentities(iData || []);
       setPermissionDrafts(Object.fromEntries((iData || []).map((identity: any) => [identity.id, identity.permissions || []])));
       setSupportData(supData || { activeRequests: [] });
+      setSupportTickets(Array.isArray(ticketData) ? ticketData : []);
       if (settingsData) setPlatformSettings(settingsData);
       setReportsData(repData);
     } catch (err: any) {
@@ -109,6 +118,61 @@ export const PlatformAdminLayout: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const loadSupportTicket = async (ticketId: string) => {
+    setSupportLoading(true);
+    try {
+      const data = await apiFetch<any>(`/platform-admin/support/tickets/${encodeURIComponent(ticketId)}`);
+      setSelectedSupportTicketId(ticketId);
+      setSelectedSupportTicket(data);
+      setSupportStatus(data.ticket?.status || 'OPEN');
+      setSupportPriority(data.ticket?.priority || 'NORMAL');
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger cette demande.', 'error');
+    } finally {
+      setSupportLoading(false);
+    }
+  };
+
+  const sendSupportReply = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedSupportTicketId || !supportReply.trim()) return;
+    setSupportLoading(true);
+    try {
+      await apiFetch(`/platform-admin/support/tickets/${encodeURIComponent(selectedSupportTicketId)}/messages`, {
+        method: 'POST', body: JSON.stringify({ body: supportReply.trim() }),
+      });
+      setSupportReply('');
+      await loadSupportTicket(selectedSupportTicketId);
+      await loadData();
+      showToast('Réponse envoyée à l’établissement.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Impossible d’envoyer la réponse.', 'error');
+    } finally {
+      setSupportLoading(false);
+    }
+  };
+
+  const updateSupportTicket = async () => {
+    if (!selectedSupportTicketId || !selectedSupportTicket?.ticket) return;
+    setSupportLoading(true);
+    try {
+      await apiFetch(`/platform-admin/support/tickets/${encodeURIComponent(selectedSupportTicketId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: supportStatus, priority: supportPriority,
+          resolution: selectedSupportTicket.ticket.resolution || '',
+        }),
+      });
+      await loadSupportTicket(selectedSupportTicketId);
+      await loadData();
+      showToast('Demande de support mise à jour.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de mettre à jour la demande.', 'error');
+    } finally {
+      setSupportLoading(false);
+    }
+  };
 
   const executeWithReauth = (action: (reauthToken: string) => Promise<void>) => {
     setPendingAction(() => action);
@@ -502,19 +566,64 @@ export const PlatformAdminLayout: React.FC = () => {
         )}
 
         {activeTab === 'SUPPORT' && (
-          <section className="space-y-4">
-            <h2 className="text-base font-bold">Suivi des demandes d’adhésion</h2>
-            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
-              <p className="text-sm">Demandes nécessitant un suivi : <strong>{supportData?.activeRequests?.length || 0}</strong></p>
-              <p className="mt-1 text-xs text-[#69736D]">Cette vue présente les demandes d’ouverture en attente de suivi. Elle ne constitue pas encore un système de tickets d’assistance.</p>
-              {(supportData?.activeRequests || []).map((item: any) => (
-                <div key={item.id} className="mt-3 border-t border-[#E8ECEA] pt-3 text-xs">
-                  <strong>{item.institutionName || item.id}</strong>
-                  <p className="text-[#69736D]">{item.status} · {item.email || 'Contact non renseigné'} · {item.department || 'Département non renseigné'}</p>
-                  {item.message && <p className="mt-1 text-[#46534B]">{item.message}</p>}
+          <section className="space-y-5">
+            <div>
+              <h2 className="text-base font-bold">Centre de support</h2>
+              <p className="text-xs text-[#69736D]">Demandes des établissements, échanges, priorités et résolution.</p>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between"><h3 className="text-sm font-bold">Tickets ouverts et récents</h3><span className="text-[11px] text-[#69736D]">{supportTickets.length} ticket(s)</span></div>
+                <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
+                  {supportTickets.map((ticket) => (
+                    <button key={ticket.id} type="button" onClick={() => void loadSupportTicket(ticket.id)} className={`block w-full border-b border-[#E8ECEA] p-3 text-left last:border-b-0 hover:bg-[#F7F8F7] ${selectedSupportTicketId === ticket.id ? 'bg-[#EEF4F0]' : ''}`}>
+                      <div className="flex items-start justify-between gap-2"><strong className="text-xs">{ticket.subject}</strong><span className="shrink-0 text-[10px] font-semibold text-[#0B3D2E]">{ticket.status}</span></div>
+                      <p className="mt-1 text-[11px] text-[#69736D]">{ticket.organizationName} · {ticket.requesterName}</p>
+                      <p className="mt-1 text-[10px] text-[#69736D]">Priorité : {ticket.priority} · {ticket.category}</p>
+                    </button>
+                  ))}
+                  {supportTickets.length === 0 && <p className="p-5 text-xs text-[#69736D]">Aucun ticket de support enregistré.</p>}
                 </div>
-              ))}
-              {(supportData?.activeRequests || []).length === 0 && <p className="mt-3 text-xs text-[#69736D]">Aucune demande à suivre.</p>}
+                <div className="rounded-xl border border-[#E8ECEA] bg-white p-3">
+                  <h3 className="text-xs font-bold">Demandes d’ouverture d’établissement</h3>
+                  <p className="mt-1 text-[11px] text-[#69736D]">{supportData?.activeRequests?.length || 0} demande(s) nécessitent un suivi.</p>
+                  {(supportData?.activeRequests || []).map((item: any) => <p key={item.id} className="mt-2 border-t border-[#E8ECEA] pt-2 text-[11px]">{item.institutionName || item.id} · {item.status}</p>)}
+                </div>
+              </div>
+              <div className="min-w-0 rounded-xl border border-[#E8ECEA] bg-white p-4">
+                {!selectedSupportTicket ? <p className="py-10 text-center text-xs text-[#69736D]">{supportLoading ? 'Chargement…' : 'Sélectionnez un ticket pour consulter la conversation.'}</p> : (
+                  <div className="space-y-4">
+                    <div>
+                      <h3 className="text-sm font-bold">{selectedSupportTicket.ticket.subject}</h3>
+                      <p className="mt-1 text-[11px] text-[#69736D]">{selectedSupportTicket.ticket.organizationName} · {selectedSupportTicket.ticket.requesterName} · {selectedSupportTicket.ticket.requesterEmail}</p>
+                      <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[#F7F8F7] p-3 text-xs">{selectedSupportTicket.ticket.description}</p>
+                    </div>
+                    <div className="max-h-72 space-y-3 overflow-y-auto border-y border-[#E8ECEA] py-3">
+                      {(selectedSupportTicket.messages || []).map((message: any) => (
+                        <div key={message.id} className={`rounded-lg p-3 text-xs ${message.authorScope === 'PLATFORM' ? 'ml-4 bg-[#EEF4F0]' : 'mr-4 bg-[#F7F8F7]'}`}>
+                          <div className="mb-1 flex justify-between gap-2"><strong>{message.authorName || (message.authorScope === 'PLATFORM' ? 'Support SCHOOL HAÏTI' : 'Établissement')}</strong><span className="text-[10px] text-[#69736D]">{new Date(message.createdAt).toLocaleString('fr-FR')}</span></div>
+                          <p className="whitespace-pre-wrap">{message.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <form onSubmit={sendSupportReply} className="space-y-2">
+                      <label className="block text-xs font-semibold">Réponse à l’établissement
+                        <textarea required maxLength={6000} rows={4} value={supportReply} onChange={(event) => setSupportReply(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] p-3 text-xs" placeholder="Écrivez une réponse claire et exploitable…" />
+                      </label>
+                      <div className="flex justify-end"><button type="submit" disabled={supportLoading || !supportReply.trim()} className="rounded-lg bg-[#0B3D2E] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Envoyer la réponse</button></div>
+                    </form>
+                    <div className="grid gap-2 border-t border-[#E8ECEA] pt-3 sm:grid-cols-2">
+                      <label className="text-xs font-semibold">Statut
+                        <select value={supportStatus} onChange={(event) => setSupportStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs"><option value="OPEN">Ouvert</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_SCHOOL">En attente de l’établissement</option><option value="RESOLVED">Résolu</option><option value="CLOSED">Clôturé</option></select>
+                      </label>
+                      <label className="text-xs font-semibold">Priorité
+                        <select value={supportPriority} onChange={(event) => setSupportPriority(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs"><option value="LOW">Basse</option><option value="NORMAL">Normale</option><option value="HIGH">Haute</option><option value="URGENT">Urgente</option></select>
+                      </label>
+                    </div>
+                    <div className="flex justify-end"><button type="button" onClick={updateSupportTicket} disabled={supportLoading} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-xs font-semibold disabled:opacity-50">Enregistrer le suivi</button></div>
+                  </div>
+                )}
+              </div>
             </div>
           </section>
         )}
