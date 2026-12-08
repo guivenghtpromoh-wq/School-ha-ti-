@@ -1,267 +1,182 @@
 import React, { useState, useEffect } from 'react';
-import { SchoolClass, Bulletin, Term } from '../../types/index.ts';
-import { apiRequest } from '../../api/client.ts';
-import { Award, Printer, RefreshCw } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext.tsx';
-import { useToast } from '../../context/ToastContext.tsx';
+import { apiFetch } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { Award, Printer, Calculator, CheckCircle2 } from 'lucide-react';
 
 export const ReportCardsManager: React.FC = () => {
-  const { organization } = useAuth();
   const { showToast } = useToast();
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
-  const [terms, setTerms] = useState<Term[]>([]);
+  const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [selectedTermId, setSelectedTermId] = useState('');
-  const [bulletins, setBulletins] = useState<Bulletin[]>([]);
-  const [selectedBulletin, setSelectedBulletin] = useState<Bulletin | null>(null);
-  const [generating, setGenerating] = useState(false);
+  const [period, setPeriod] = useState('TRIMESTRE_1');
+  const [bulletins, setBulletins] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    const loadInitial = async () => {
+    async function loadClasses() {
       try {
-        const [clsList, trmList] = await Promise.all([
-          apiRequest<SchoolClass[]>('/classes'),
-          apiRequest<Term[]>('/terms'),
-        ]);
-        setClasses(clsList);
-        setTerms(trmList);
-        if (clsList.length > 0) setSelectedClassId(clsList[0].id);
-        if (trmList.length > 0) setSelectedTermId(trmList[0].id);
-      } catch (err) {
-        console.error(err);
+        const data = await apiFetch<any[]>('/classes');
+        setClasses(data || []);
+        if (data && data.length > 0) setSelectedClassId(data[0].id);
+      } catch (err: any) {
+        showToast(err.message || 'Erreur lors du chargement des classes.', 'error');
       }
-    };
-    loadInitial();
+    }
+    loadClasses();
   }, []);
 
-  const fetchBulletins = async () => {
-    if (!selectedClassId || !selectedTermId) return;
+  const loadBulletins = async () => {
+    if (!selectedClassId) return;
+    setLoading(true);
     try {
-      setLoading(true);
-      const data = await apiRequest<Bulletin[]>(
-        `/bulletins?classId=${selectedClassId}&termId=${selectedTermId}`
-      );
-      setBulletins(data);
-      if (data.length > 0) {
-        setSelectedBulletin(data[0]);
-      } else {
-        setSelectedBulletin(null);
-      }
-    } catch (err) {
-      console.error(err);
+      const data = await apiFetch<any[]>(`/bulletins?classId=${selectedClassId}&period=${period}`);
+      setBulletins(data || []);
+    } catch (err: any) {
+      showToast(err.message || 'Erreur lors du chargement des bulletins.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBulletins();
-  }, [selectedClassId, selectedTermId]);
+    loadBulletins();
+  }, [selectedClassId, period]);
 
   const handleGenerateBulletins = async () => {
-    if (!selectedClassId || !selectedTermId) return;
     setGenerating(true);
     try {
-      await apiRequest('/bulletins/generate', {
+      await apiFetch('/bulletins/calculate', {
         method: 'POST',
-        body: JSON.stringify({
-          classId: selectedClassId,
-          termId: selectedTermId,
-        }),
+        body: JSON.stringify({ classId: selectedClassId, period }),
       });
-      showToast('Calcul des moyennes, rangs et génération des bulletins effectués avec succès.', 'success');
-      await fetchBulletins();
+      showToast('Bulletins calculés et générés avec succès !', 'success');
+      loadBulletins();
     } catch (err: any) {
-      showToast(err.message || 'Erreur lors de la génération.', 'error');
+      showToast(err.message || 'Erreur lors du calcul des bulletins.', 'error');
     } finally {
       setGenerating(false);
     }
   };
 
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
     <div className="space-y-6">
-      {/* Selector header */}
-      <div className="bg-white rounded-xl border border-[#E8ECEA] p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-[#69736D] mb-1">Classe</label>
-            <select
-              value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
-              className="px-3 py-1.5 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-[#69736D] mb-1">Période / Trimestre</label>
-            <select
-              value={selectedTermId}
-              onChange={(e) => setSelectedTermId(e.target.value)}
-              className="px-3 py-1.5 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-            >
-              {terms.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-[#0A0A0A]">Bulletins Scolaires Officiels</h2>
+          <p className="text-xs text-[#69736D]">Calcul automatique des moyennes pondérées et classements</p>
         </div>
-
-        <button
-          onClick={handleGenerateBulletins}
-          disabled={generating || !selectedClassId || !selectedTermId}
-          className="flex items-center gap-2 px-4 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-semibold rounded-lg transition disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
-          {generating ? 'Génération en cours...' : 'Calculer et générer les bulletins'}
-        </button>
+        <div className="flex gap-2 self-start">
+          <button
+            onClick={handleGenerateBulletins}
+            disabled={generating || !selectedClassId}
+            className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-xs"
+          >
+            <Calculator className="w-4 h-4" />
+            <span>{generating ? 'Calcul en cours...' : 'Calculer les bulletins'}</span>
+          </button>
+          <button
+            onClick={handlePrint}
+            disabled={bulletins.length === 0}
+            className="px-4 py-2.5 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0A0A0A] rounded-xl flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+          >
+            <Printer className="w-4 h-4 text-[#0B3D2E]" />
+            <span>Imprimer</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Bulletins list */}
-        <div className="bg-white rounded-xl border border-[#E8ECEA] overflow-hidden shadow-sm">
-          <div className="p-3.5 border-b border-[#E8ECEA] font-bold text-xs text-[#0A0A0A] uppercase tracking-wider">
-            Bulletins de la classe ({bulletins.length})
-          </div>
-
-          <div className="divide-y divide-[#E8ECEA] max-h-[650px] overflow-y-auto">
-            {loading ? (
-              <div className="p-6 text-center text-xs text-[#69736D]">Chargement...</div>
-            ) : bulletins.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#69736D]">
-                Aucun bulletin généré pour cette classe et cette période. Cliquez sur "Calculer et générer".
-              </div>
-            ) : (
-              bulletins.map((b) => {
-                const isSelected = selectedBulletin?.id === b.id;
-                return (
-                  <button
-                    key={b.id}
-                    onClick={() => setSelectedBulletin(b)}
-                    className={`w-full text-left p-3 transition cursor-pointer ${
-                      isSelected ? 'bg-[#F7F8F7] border-l-4 border-[#0B3D2E]' : 'hover:bg-[#F7F8F7]/50'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-semibold text-xs text-[#0A0A0A]">{b.studentName}</span>
-                      <span className="text-xs font-bold text-[#0B3D2E]">{b.generalAverage.toFixed(2)} / 100</span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-[#69736D]">
-                      <span>Rang: {b.rank}e</span>
-                      <span className="font-medium text-[#18A66A]">{b.mention}</span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
+      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs">
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
+          <select
+            value={selectedClassId}
+            onChange={(e) => setSelectedClassId(e.target.value)}
+            className="px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Selected Official Bulletin View */}
-        <div className="md:col-span-2 bg-white rounded-xl border border-[#E8ECEA] overflow-hidden shadow-sm p-6">
-          {selectedBulletin ? (
-            <div className="space-y-6">
-              {/* Institutional Header */}
-              <div className="flex items-start justify-between border-b-2 border-[#0B3D2E] pb-4">
-                <div>
-                  <h1 className="text-base font-bold text-[#0A0A0A] uppercase tracking-wide">
-                    {organization?.name || 'ÉTABLISSEMENT SCOLAIRE'}
-                  </h1>
-                  <p className="text-[11px] text-[#69736D]">
-                    {organization?.address || 'Non renseigné'} · Code : {organization?.code || 'Non renseigné'}
-                  </p>
-                  <p className="text-[11px] font-semibold text-[#0B3D2E] mt-1">BULLETIN DE NOTES OFFICIEL</p>
-                </div>
-                <button
-                  onClick={() => window.print()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E8ECEA] text-xs font-medium hover:bg-[#F7F8F7] cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" /> Imprimer
-                </button>
-              </div>
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Période</label>
+          <select
+            value={period}
+            onChange={(e) => setPeriod(e.target.value)}
+            className="px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+            <option value="TRIMESTRE_1">1er Trimestre</option>
+            <option value="TRIMESTRE_2">2ème Trimestre</option>
+            <option value="TRIMESTRE_3">3ème Trimestre</option>
+            <option value="EXAMEN_FINAL">Examen Final</option>
+          </select>
+        </div>
+      </div>
 
-              {/* Student identification */}
-              <div className="grid grid-cols-2 gap-4 bg-[#F7F8F7] p-3 rounded-lg text-xs">
-                <div>
-                  <span className="text-[#69736D] block">Nom et prénom de l'élève :</span>
-                  <span className="font-bold text-[#0A0A0A] text-sm">{selectedBulletin.studentName}</span>
-                </div>
-                <div>
-                  <span className="text-[#69736D] block">Matricule & Classe :</span>
-                  <span className="font-semibold text-[#0A0A0A]">
-                    {selectedBulletin.studentMatricule} — {selectedBulletin.className}
-                  </span>
-                </div>
-              </div>
-
-              {/* Subjects breakdown */}
-              <table className="w-full text-left text-xs border border-[#E8ECEA]">
-                <thead className="bg-[#F7F8F7] text-[#69736D] border-b border-[#E8ECEA]">
-                  <tr>
-                    <th className="p-2.5 font-semibold">Matière</th>
-                    <th className="p-2.5 font-semibold text-center">Coeff</th>
-                    <th className="p-2.5 font-semibold text-center">Moyenne (/100)</th>
-                    <th className="p-2.5 font-semibold">Appréciation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E8ECEA]">
-                  {selectedBulletin.details?.subjects?.map((sub: any, idx: number) => (
-                    <tr key={idx}>
-                      <td className="p-2.5 font-medium text-[#0A0A0A]">{sub.subjectName}</td>
-                      <td className="p-2.5 text-center text-[#69736D]">{sub.coefficient}</td>
-                      <td className="p-2.5 text-center font-bold text-[#0B3D2E]">
-                        {sub.average?.toFixed(1) || '-'}
+      <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs print:border-none print:shadow-none">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th className="p-3.5">Rang</th>
+                <th className="p-3.5">Élève</th>
+                <th className="p-3.5">Moyenne Générale / 100</th>
+                <th className="p-3.5">Moyenne sur 20</th>
+                <th className="p-3.5">Mention Officielle</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E8ECEA]">
+              {bulletins.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-[#69736D]">
+                    {loading ? 'Chargement...' : 'Aucun bulletin calculé pour cette période.'}
+                  </td>
+                </tr>
+              ) : (
+                bulletins.map((b, idx) => {
+                  const avg = Number(b.generalAverage || 0);
+                  const avg20 = (avg / 5).toFixed(2);
+                  return (
+                    <tr key={b.id || idx} className="hover:bg-[#F7F8F7]/50">
+                      <td className="p-3.5 font-mono font-bold text-[#0B3D2E] text-sm">
+                        {b.rank || idx + 1}
+                        <span className="text-[10px] text-[#69736D]">
+                          {idx === 0 ? 'er' : 'ème'}
+                        </span>
                       </td>
-                      <td className="p-2.5 text-[#69736D]">{sub.comment || 'Travail satisfaisant'}</td>
+                      <td className="p-3.5 font-bold text-[#0A0A0A]">{b.studentName}</td>
+                      <td className="p-3.5 font-mono font-black text-sm text-[#0B3D2E]">{avg.toFixed(2)}</td>
+                      <td className="p-3.5 font-mono font-bold text-[#0A0A0A]">{avg20} / 20</td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            avg >= 70
+                              ? 'bg-[#18A66A]/15 text-[#0B3D2E]'
+                              : avg >= 50
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          {b.mention || (avg >= 70 ? 'Bien' : avg >= 50 ? 'Passable' : 'Insuffisant')}
+                        </span>
+                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {/* Summary and Signatures */}
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#E8ECEA] text-xs">
-                <div className="p-3 bg-[#F7F8F7] rounded-lg">
-                  <span className="text-[#69736D] block">Moyenne Générale :</span>
-                  <span className="font-bold text-base text-[#0B3D2E]">
-                    {selectedBulletin.generalAverage.toFixed(2)} / 100
-                  </span>
-                </div>
-                <div className="p-3 bg-[#F7F8F7] rounded-lg">
-                  <span className="text-[#69736D] block">Rang de l'élève :</span>
-                  <span className="font-bold text-base text-[#0A0A0A]">{selectedBulletin.rank}e</span>
-                </div>
-                <div className="p-3 bg-[#F7F8F7] rounded-lg">
-                  <span className="text-[#69736D] block">Mention du Conseil :</span>
-                  <span className="font-bold text-sm text-[#18A66A]">{selectedBulletin.mention}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-8 pt-8 text-center text-xs text-[#69736D]">
-                <div className="border-t border-dashed border-[#E8ECEA] pt-2">
-                  <span>Visa du Professeur Principal</span>
-                </div>
-                <div className="border-t border-dashed border-[#E8ECEA] pt-2">
-                  <span>Sceau et Signature de la Direction</span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="p-16 text-center text-xs text-[#69736D]">
-              <Award className="w-10 h-10 text-[#A8B0AC] mx-auto mb-2" />
-              <p className="font-semibold text-[#0A0A0A]">Visualisation de Bulletin</p>
-              <p className="mt-1">Sélectionnez un bulletin dans la liste à gauche pour afficher le document officiel.</p>
-            </div>
-          )}
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
   );
 };
+
+export default ReportCardsManager;

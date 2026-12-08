@@ -1,222 +1,209 @@
 import React, { useState, useEffect } from 'react';
-import { SchoolClass, Student, AttendanceRecord } from '../../types/index.ts';
-import { apiRequest } from '../../api/client.ts';
-import { useToast } from '../../context/ToastContext.tsx';
-import { Check, X, Clock, AlertCircle } from 'lucide-react';
+import { apiFetch } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { UserCheck, Check, X, Clock, AlertCircle } from 'lucide-react';
 
 export const AttendanceManager: React.FC = () => {
   const { showToast } = useToast();
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [attendanceMap, setAttendanceMap] = useState<Record<string, 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'>>({});
-  const [history, setHistory] = useState<AttendanceRecord[]>([]);
+  const [students, setStudents] = useState<any[]>([]);
+  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [records, setRecords] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const loadClasses = async () => {
+    async function loadClasses() {
       try {
-        const cls = await apiRequest<SchoolClass[]>('/classes');
-        setClasses(cls);
-        if (cls.length > 0) {
-          setSelectedClassId(cls[0].id);
+        const data = await apiFetch<any[]>('/classes');
+        setClasses(data || []);
+        if (data && data.length > 0) {
+          setSelectedClassId(data[0].id);
         }
-      } catch (err) {
-        console.error(err);
+      } catch (err: any) {
+        showToast(err.message || 'Erreur lors du chargement des classes.', 'error');
       }
-    };
+    }
     loadClasses();
   }, []);
 
   useEffect(() => {
     if (!selectedClassId) return;
-
-    const loadStudents = async () => {
+    async function loadStudentsAndAttendance() {
+      setLoading(true);
       try {
-        setLoading(true);
-        const stu = await apiRequest<Student[]>('/students');
-        const classStudents = stu.filter((s) => s.classId === selectedClassId);
-        setStudents(classStudents);
-
-        // Default all to PRESENT
-        const initialMap: Record<string, 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'> = {};
-        classStudents.forEach((s) => {
-          initialMap[s.id] = 'PRESENT';
+        const [stRes, attRes] = await Promise.all([
+          apiFetch<any[]>(`/classes/${selectedClassId}/students`).catch(() => []),
+          apiFetch<any[]>(`/attendance?classId=${selectedClassId}&date=${attendanceDate}`).catch(() => []),
+        ]);
+        setStudents(stRes || []);
+        const recMap: Record<string, string> = {};
+        (stRes || []).forEach((s) => {
+          recMap[s.id] = 'PRESENT';
         });
-        setAttendanceMap(initialMap);
-
-        // Load history
-        const hist = await apiRequest<AttendanceRecord[]>(`/attendance?classId=${selectedClassId}`);
-        setHistory(hist);
-      } catch (err) {
-        console.error(err);
+        (attRes || []).forEach((a) => {
+          recMap[a.studentId] = a.status;
+        });
+        setRecords(recMap);
+      } catch (err: any) {
+        showToast(err.message || 'Erreur de chargement des présences.', 'error');
       } finally {
         setLoading(false);
       }
-    };
+    }
+    loadStudentsAndAttendance();
+  }, [selectedClassId, attendanceDate]);
 
-    loadStudents();
-  }, [selectedClassId]);
+  const handleStatusChange = (studentId: string, status: string) => {
+    setRecords((prev) => ({ ...prev, [studentId]: status }));
+  };
 
-  const handleSaveAttendance = async () => {
-    if (!selectedClassId || students.length === 0) return;
-    setSubmitting(true);
+  const handleSave = async () => {
+    setSaving(true);
     try {
-      const records = students.map((s) => ({
-        studentId: s.id,
-        status: attendanceMap[s.id] || 'PRESENT',
+      const payload = Object.entries(records).map(([studentId, status]) => ({
+        studentId,
+        classId: selectedClassId,
+        date: attendanceDate,
+        status,
       }));
-
-      await apiRequest('/attendance', {
+      await apiFetch('/attendance/bulk', {
         method: 'POST',
-        body: JSON.stringify({
-          classId: selectedClassId,
-          date: selectedDate,
-          records,
-        }),
+        body: JSON.stringify({ records: payload }),
       });
-
-      showToast('Appel de présence enregistré avec succès.', 'success');
-      const hist = await apiRequest<AttendanceRecord[]>(`/attendance?classId=${selectedClassId}`);
-      setHistory(hist);
+      showToast('Feuille de présence enregistrée avec succès !', 'success');
     } catch (err: any) {
-      showToast(err.message || "Erreur d'enregistrement.", 'error');
+      showToast(err.message || 'Erreur lors de l’enregistrement.', 'error');
     } finally {
-      setSubmitting(false);
+      setSaving(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Selector header */}
-      <div className="bg-white rounded-xl border border-[#E8ECEA] p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-[#69736D] mb-1">Classe</label>
-            <select
-              value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
-              className="px-3 py-1.5 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.level})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-[#69736D] mb-1">Date</label>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="px-3 py-1.5 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-            />
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-[#0A0A0A]">Appel & Contrôle des Présences</h2>
+          <p className="text-xs text-[#69736D]">Registre journalier officiel</p>
         </div>
-
         <button
-          onClick={handleSaveAttendance}
-          disabled={submitting || students.length === 0}
-          className="px-4 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-semibold rounded-lg transition disabled:opacity-50 cursor-pointer"
+          onClick={handleSave}
+          disabled={saving || students.length === 0}
+          className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer shadow-xs self-start"
         >
-          {submitting ? 'Enregistrement...' : 'Valider la présence'}
+          {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
         </button>
       </div>
 
-      {/* Attendance List */}
-      <div className="bg-white rounded-xl border border-[#E8ECEA] overflow-hidden shadow-sm">
-        <div className="p-4 border-b border-[#E8ECEA] flex items-center justify-between">
-          <h3 className="text-xs font-bold text-[#0A0A0A] uppercase tracking-wider">
-            Feuille de présence — {students.length} Élève(s)
-          </h3>
+      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs">
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
+          <select
+            value={selectedClassId}
+            onChange={(e) => setSelectedClassId(e.target.value)}
+            className="px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-xs text-[#69736D]">Chargement de la classe...</div>
-        ) : students.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#69736D]">
-            Aucun élève inscrit dans cette classe.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F7F8F7] text-[#69736D]">
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Date</label>
+          <input
+            type="date"
+            value={attendanceDate}
+            onChange={(e) => setAttendanceDate(e.target.value)}
+            className="px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+          </input>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th className="p-3.5">Élève</th>
+                <th className="p-3.5">Statut de présence</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E8ECEA]">
+              {students.length === 0 ? (
                 <tr>
-                  <th className="py-2.5 px-4 font-semibold">Matricule</th>
-                  <th className="py-2.5 px-4 font-semibold">Élève</th>
-                  <th className="py-2.5 px-4 font-semibold text-center">Statut de présence</th>
+                  <td colSpan={2} className="p-8 text-center text-[#69736D]">
+                    {loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8ECEA]">
-                {students.map((stu) => {
-                  const status = attendanceMap[stu.id] || 'PRESENT';
+              ) : (
+                students.map((st) => {
+                  const currentStatus = records[st.id] || 'PRESENT';
                   return (
-                    <tr key={stu.id} className="hover:bg-[#F7F8F7]/50 transition">
-                      <td className="py-3 px-4 font-mono font-medium text-[#0B3D2E]">{stu.matricule}</td>
-                      <td className="py-3 px-4 font-semibold text-[#0A0A0A]">
-                        {stu.firstName} {stu.lastName}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-center gap-2">
+                    <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
+                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name}</td>
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setAttendanceMap({ ...attendanceMap, [stu.id]: 'PRESENT' })}
-                            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 transition cursor-pointer ${
-                              status === 'PRESENT'
-                                ? 'bg-[#18A66A] text-white'
-                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-gray-200'
+                            onClick={() => handleStatusChange(st.id, 'PRESENT')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                              currentStatus === 'PRESENT'
+                                ? 'bg-[#18A66A] text-white shadow-xs'
+                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <Check className="w-3 h-3" /> Présent
+                            <Check className="w-3.5 h-3.5" /> Présent
                           </button>
                           <button
                             type="button"
-                            onClick={() => setAttendanceMap({ ...attendanceMap, [stu.id]: 'ABSENT' })}
-                            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 transition cursor-pointer ${
-                              status === 'ABSENT'
-                                ? 'bg-red-600 text-white'
-                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-gray-200'
+                            onClick={() => handleStatusChange(st.id, 'ABSENT')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                              currentStatus === 'ABSENT'
+                                ? 'bg-red-600 text-white shadow-xs'
+                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <X className="w-3 h-3" /> Absent
+                            <X className="w-3.5 h-3.5" /> Absent
                           </button>
                           <button
                             type="button"
-                            onClick={() => setAttendanceMap({ ...attendanceMap, [stu.id]: 'RETARD' })}
-                            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 transition cursor-pointer ${
-                              status === 'RETARD'
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-gray-200'
+                            onClick={() => handleStatusChange(st.id, 'LATE')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                              currentStatus === 'LATE'
+                                ? 'bg-amber-500 text-white shadow-xs'
+                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <Clock className="w-3 h-3" /> Retard
+                            <Clock className="w-3.5 h-3.5" /> En retard
                           </button>
                           <button
                             type="button"
-                            onClick={() => setAttendanceMap({ ...attendanceMap, [stu.id]: 'EXCUSE' })}
-                            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 transition cursor-pointer ${
-                              status === 'EXCUSE'
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-gray-200'
+                            onClick={() => handleStatusChange(st.id, 'EXCUSED')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                              currentStatus === 'EXCUSED'
+                                ? 'bg-blue-600 text-white shadow-xs'
+                                : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <AlertCircle className="w-3 h-3" /> Excusé
+                            <AlertCircle className="w-3.5 h-3.5" /> Justifié
                           </button>
                         </div>
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
 };
+
+export default AttendanceManager;

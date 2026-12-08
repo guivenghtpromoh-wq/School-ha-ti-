@@ -1,118 +1,74 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../context/AuthContext.tsx';
-import { useLanguage } from '../../context/LanguageContext.tsx';
-import {
-  GraduationCap,
-  Users,
-  Building2,
-  KeyRound,
-  ShieldCheck,
-  ArrowLeft,
-  Shield,
-  CheckCircle2,
-  Lock,
-} from 'lucide-react';
-import { SchoolRequestModal } from '../public/SchoolRequestModal.tsx';
-import { apiRequest } from '../../api/client.ts';
+import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { useToast } from '../../context/ToastContext';
+import { apiFetch } from '../../api/client';
+import SchoolRequestModal from '../public/SchoolRequestModal';
+import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 export const AuthScreen: React.FC = () => {
-  const { login, verifyMfa, activate } = useAuth();
+  const { login, verifyMfa } = useAuth();
   const { t } = useLanguage();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
 
-  const getInitialRouteState = () => {
-    const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '/auth';
-    if (path === '/auth/eleve' || path === '/auth/parent' || path === '/auth/student' || path === '/auth/eleve-parent') {
-      return { category: 'STUDENT_GUARDIAN' as const, mode: 'LOGIN' as const };
-    }
-    if (path === '/auth/activate') {
-      return { category: 'PERSONNEL' as const, mode: 'ACTIVATE' as const };
-    }
-    if (path === '/auth/forgot-password') {
-      return { category: 'PERSONNEL' as const, mode: 'FORGOT_PASSWORD' as const };
-    }
-    if (path === '/auth/verify') {
-      return { category: 'PERSONNEL' as const, mode: 'VERIFY' as const };
-    }
-    return { category: 'PERSONNEL' as const, mode: 'LOGIN' as const };
-  };
-
-  const initial = getInitialRouteState();
-
-  // Public category strictly: "PERSONNEL" or "STUDENT_GUARDIAN" (Directive 6)
-  const [publicCategory, setPublicCategory] = useState<'PERSONNEL' | 'STUDENT_GUARDIAN'>(initial.category);
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'ACTIVATE' | 'FORGOT_PASSWORD' | 'VERIFY'>(initial.mode);
-  const [showSchoolRequestModal, setShowSchoolRequestModal] = useState<boolean>(false);
+  const isEleveParentRoute = typeof window !== 'undefined' && window.location.pathname.includes('eleve-parent');
+  const [space, setSpace] = useState<'PERSONNEL' | 'STUDENT_GUARDIAN'>(isEleveParentRoute ? 'STUDENT_GUARDIAN' : 'PERSONNEL');
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'MFA_CHALLENGE' | 'FORGOT_PASSWORD'>('LOGIN');
 
   // Form states
-  const [schoolCode, setSchoolCode] = useState('');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-
-  // MFA states for TOTP verification
-  const [mfaStep, setMfaStep] = useState<boolean>(false);
-  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
-  const [mfaCode, setMfaCode] = useState<string>('');
-
-  // Activation states
-  const [activationCode, setActivationCode] = useState(() => {
-    try {
-      return new URLSearchParams(window.location.search).get('code') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [newPassword, setNewPassword] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-
-  // Forgot password states
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotSchoolCode, setForgotSchoolCode] = useState('');
-  const [resetToken, setResetToken] = useState('');
-  const [resetNewPassword, setResetNewPassword] = useState('');
-  const [resetStep, setResetStep] = useState<'REQUEST' | 'SUBMIT'>('REQUEST');
-
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [schoolCode, setSchoolCode] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const updateUrl = (path: string) => {
-    if (typeof window !== 'undefined' && window.location.pathname !== path) {
-      window.history.pushState(null, '', path);
-    }
-  };
+  // MFA Challenge state
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
 
-  const setCategoryTab = (cat: 'PERSONNEL' | 'STUDENT_GUARDIAN') => {
-    setPublicCategory(cat);
+  // Forgot password state
+  const [forgotStep, setForgotStep] = useState<'REQUEST' | 'SUBMIT'>('REQUEST');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSchoolCode, setResetSchoolCode] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  // Modal
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
+
+  const handleSpaceChange = (newSpace: 'PERSONNEL' | 'STUDENT_GUARDIAN') => {
+    setSpace(newSpace);
     setAuthMode('LOGIN');
-    setError(null);
-    setSuccessMessage(null);
-    setMfaStep(false);
-    if (cat === 'PERSONNEL') updateUrl('/auth/personnel');
-    else updateUrl('/auth/eleve-parent');
+    if (typeof window !== 'undefined') {
+      const target = newSpace === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent';
+      if (window.location.pathname !== target) {
+        window.history.pushState(null, '', target);
+      }
+    }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMessage(null);
     setLoading(true);
     try {
       const res = await login({
-        schoolCode: schoolCode.trim().toUpperCase() || undefined,
-        identifier: identifier.trim(),
+        email: email.trim(),
         password,
-        category: publicCategory,
+        schoolCode: schoolCode.trim() || undefined,
       });
+
       if (res && res.mfaRequired && res.mfaChallengeToken) {
         setMfaChallengeToken(res.mfaChallengeToken);
-        setMfaStep(true);
-        setMfaCode('');
-        setSuccessMessage('Veuillez saisir votre code d’authentification TOTP (6 chiffres) ou votre clé de secours.');
-        return;
+        setAuthMode('MFA_CHALLENGE');
+        showToast('Vérification MFA requise.', 'info');
+      } else {
+        showToast('Connexion réussie !', 'success');
       }
     } catch (err: any) {
-      setError(err.message || 'Identifiants invalides ou compte inactif.');
+      showToast(err.message || 'Identifiants invalides ou école introuvable.', 'error');
     } finally {
       setLoading(false);
     }
@@ -120,585 +76,400 @@ export const AuthScreen: React.FC = () => {
 
   const handleMfaVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mfaChallengeToken) {
-      setError('Défi MFA manquant. Veuillez vous reconnecter.');
-      setMfaStep(false);
-      return;
-    }
-    setError(null);
-    setSuccessMessage(null);
+    if (!mfaChallengeToken) return;
     setLoading(true);
     try {
       await verifyMfa({
-        mfaChallengeToken,
-        mfaCode: mfaCode.trim(),
+        challengeToken: mfaChallengeToken,
+        code: useRecovery ? '' : totpCode.trim(),
+        recoveryCode: useRecovery ? recoveryCode.trim() : undefined,
       });
+      showToast('Authentification MFA réussie !', 'success');
+      navigate('/');
     } catch (err: any) {
-      setError(err.message || 'Code MFA invalide. Veuillez réessayer.');
+      showToast(err.message || 'Code de vérification invalide.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleActivate = async (e: React.FormEvent) => {
+  const handleForgotRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMessage(null);
     setLoading(true);
     try {
-      await activate({
-        code: activationCode.trim().toUpperCase(),
-        password: newPassword,
-        email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
-      });
-    } catch (err: any) {
-      setError(err.message || 'Échec de l’activation du compte.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSuccessMessage(null);
-    setLoading(true);
-    try {
-      const res = await apiRequest<{ success: boolean; message: string; resetToken?: string }>('/auth/forgot-password', {
+      const res = await apiFetch<any>('/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify({
-          email: forgotEmail.trim(),
-          schoolCode: forgotSchoolCode.trim().toUpperCase() || undefined,
+          email: resetEmail.trim(),
+          schoolCode: resetSchoolCode.trim() || undefined,
         }),
       });
-      setSuccessMessage(res.message);
+      showToast(res.message || 'Jeton de réinitialisation généré.', 'success');
       if (res.resetToken) {
         setResetToken(res.resetToken);
-        setResetStep('SUBMIT');
       }
+      setForgotStep('SUBMIT');
     } catch (err: any) {
-      setError(err.message || 'Erreur lors de la demande de réinitialisation.');
+      showToast(err.message || 'Erreur lors de la demande de réinitialisation.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
+  const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMessage(null);
     setLoading(true);
     try {
-      const res = await apiRequest<{ success: boolean; message: string }>('/auth/reset-password', {
+      await apiFetch('/auth/reset-password', {
         method: 'POST',
         body: JSON.stringify({
           token: resetToken.trim(),
-          newPassword: resetNewPassword,
+          newPassword,
         }),
       });
-      setSuccessMessage(res.message);
-      setTimeout(() => {
-        setAuthMode('LOGIN');
-        setResetStep('REQUEST');
-        updateUrl(publicCategory === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent');
-      }, 2000);
+      showToast('Mot de passe mis à jour avec succès ! Vous pouvez vous connecter.', 'success');
+      setAuthMode('LOGIN');
+      setForgotStep('REQUEST');
     } catch (err: any) {
-      setError(err.message || 'Échec de la réinitialisation du mot de passe.');
+      showToast(err.message || 'Jeton de réinitialisation invalide ou expiré.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-8 selection:bg-[#18A66A]/20 selection:text-[#0B3D2E]">
-      {/* Top Header branding */}
-      <header className="max-w-5xl w-full mx-auto flex items-center justify-between py-4">
+    <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
+      <header className="max-w-5xl mx-auto w-full flex items-center justify-between pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-lg tracking-wider shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-base shadow-sm">
             SH
           </div>
           <div>
-            <span className="font-semibold text-lg text-[#0A0A0A] tracking-tight block">SCHOOL HAÏT</span>
-            <span className="text-xs text-[#69736D] tracking-wide block">Tout l’établissement. Un seul système.</span>
+            <h1 className="text-sm font-bold text-[#0A0A0A]">SCHOOL HAÏT</h1>
+            <p className="text-[11px] text-[#69736D]">Tout l’établissement. Un seul système.</p>
           </div>
         </div>
 
         <button
-          type="button"
-          onClick={() => setShowSchoolRequestModal(true)}
-          className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-lg transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+          onClick={() => setRequestModalOpen(true)}
+          className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
         >
           <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
-          <span>Demander l'ouverture d'un établissement</span>
+          <span>Inscrire une école</span>
         </button>
       </header>
 
-      {/* Main Container */}
-      <main className="max-w-md w-full mx-auto my-auto bg-white rounded-xl border border-[#E8ECEA] p-6 md:p-8 shadow-sm">
-        {/* Error notification */}
-        {error && (
-          <div className="mb-6 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2.5">
-            <span className="font-bold text-base leading-none">!</span>
-            <span className="text-xs md:text-sm">{error}</span>
-          </div>
-        )}
-
-        {/* Success notification */}
-        {successMessage && (
-          <div className="mb-6 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[#0B3D2E] text-sm flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-[#18A66A] mt-0.5 shrink-0" />
-            <span className="text-xs md:text-sm">{successMessage}</span>
-          </div>
-        )}
-
-        {/* Mode 1: Activation */}
-        {authMode === 'ACTIVATE' ? (
-          <div>
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h1 className="text-lg font-bold text-[#0A0A0A]">Activer un compte</h1>
-                <p className="text-xs text-[#69736D] mt-0.5">
-                  Munissez-vous du code d'activation officiel remis par la Direction.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('LOGIN');
-                  setError(null);
-                  setSuccessMessage(null);
-                  updateUrl(publicCategory === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent');
-                }}
-                className="p-2 text-[#69736D] hover:text-[#0A0A0A] hover:bg-[#F7F8F7] rounded-lg transition"
-                title="Retour à la connexion"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleActivate} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Code officiel d’activation</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: DIR-A1B2 ou PERS-C3D4"
-                  value={activationCode}
-                  onChange={(e) => setActivationCode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm font-mono uppercase text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Nouveau mot de passe sécurisé</label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  placeholder="Minimum 8 caractères"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Adresse email personnelle (facultatif)</label>
-                <input
-                  type="email"
-                  placeholder="utilisateur@domaine.ht"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Numéro de téléphone (facultatif)</label>
-                <input
-                  type="tel"
-                  placeholder="+509 3700-0000"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {loading ? (
-                  <span>Validation en cours...</span>
-                ) : (
-                  <>
-                    <KeyRound className="w-4 h-4" />
-                    <span>Activer et se connecter</span>
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-        ) : authMode === 'FORGOT_PASSWORD' ? (
-          /* Mode 2: Forgot Password / Reset Password */
-          <div>
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h1 className="text-lg font-bold text-[#0A0A0A]">Mot de passe oublié</h1>
-                <p className="text-xs text-[#69736D] mt-0.5">
-                  {resetStep === 'REQUEST'
-                    ? 'Indiquez votre adresse email pour recevoir un jeton de réinitialisation.'
-                    : 'Entrez le jeton reçu et définissez votre nouveau mot de passe.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('LOGIN');
-                  setError(null);
-                  setSuccessMessage(null);
-                  updateUrl(publicCategory === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent');
-                }}
-                className="p-2 text-[#69736D] hover:text-[#0A0A0A] hover:bg-[#F7F8F7] rounded-lg transition cursor-pointer"
-                title="Retour à la connexion"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-            </div>
-
-            {resetStep === 'REQUEST' ? (
-              <form onSubmit={handleForgotPassword} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Code Établissement (facultatif)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: SH"
-                    value={forgotSchoolCode}
-                    onChange={(e) => setForgotSchoolCode(e.target.value.toUpperCase())}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] uppercase focus:outline-none focus:border-[#18A66A] font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Adresse email du compte
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="votre-email@domaine.ht"
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? (
-                    <span>Génération en cours...</span>
-                  ) : (
-                    <>
-                      <KeyRound className="w-4 h-4" />
-                      <span>Envoyer la demande</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="pt-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => setResetStep('SUBMIT')}
-                    className="text-xs text-[#18A66A] hover:underline cursor-pointer"
-                  >
-                    J’ai déjà un jeton de réinitialisation
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleResetPassword} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Jeton de réinitialisation
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Collez le jeton reçu"
-                    value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Nouveau mot de passe (min. 8 caractères)
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    placeholder="Nouveau mot de passe"
-                    value={resetNewPassword}
-                    onChange={(e) => setResetNewPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? (
-                    <span>Mise à jour en cours...</span>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4" />
-                      <span>Réinitialiser mon mot de passe</span>
-                    </>
-                  )}
-                </button>
-              </form>
-            )}
-          </div>
-        ) : authMode === 'VERIFY' ? (
-          /* Mode 3: Verify */
-          <div className="space-y-4 text-center py-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 text-[#18A66A] flex items-center justify-center mx-auto">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <h1 className="text-base font-bold text-[#0A0A0A]">Vérification du système</h1>
-            <p className="text-xs text-[#69736D]">
-              Authentification sécurisée avec isolation multi-tenant et conformité ASVS.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('LOGIN');
-                updateUrl(publicCategory === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent');
-              }}
-              className="py-2 px-4 bg-[#0B3D2E] text-white rounded-lg text-xs font-semibold hover:bg-[#18A66A] transition cursor-pointer"
-            >
-              Retour à la connexion
-            </button>
-          </div>
-        ) : (
-          /* Mode 4: Standard Login (Directives 6 & 7) */
-          <div>
-            {/* ONLY 2 PUBLIC ACCESS TABS: "Personnel" & "Élève / Parent" */}
-            <div className="mb-6">
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F7F8F7] rounded-lg border border-[#E8ECEA] mb-4">
+      <main className="flex-1 flex items-center justify-center py-6">
+        <div className="bg-white rounded-2xl border border-[#E8ECEA] p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-6">
+          {authMode === 'LOGIN' && (
+            <>
+              {/* Space Selector Tabs */}
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F7F8F7] border border-[#E8ECEA] text-xs font-semibold">
                 <button
                   type="button"
-                  onClick={() => setCategoryTab('PERSONNEL')}
-                  className={`py-2 px-3 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
-                    publicCategory === 'PERSONNEL'
-                      ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                  onClick={() => handleSpaceChange('PERSONNEL')}
+                  className={`py-2 rounded-lg transition cursor-pointer ${
+                    space === 'PERSONNEL'
+                      ? 'bg-white text-[#0B3D2E] shadow-xs'
                       : 'text-[#69736D] hover:text-[#0A0A0A]'
                   }`}
                 >
-                  <GraduationCap className="w-4 h-4" />
-                  <span>Personnel</span>
+                  Personnel
                 </button>
-
                 <button
                   type="button"
-                  onClick={() => setCategoryTab('STUDENT_GUARDIAN')}
-                  className={`py-2 px-3 text-xs font-semibold rounded-md flex flex-col items-center gap-1 transition cursor-pointer ${
-                    publicCategory === 'STUDENT_GUARDIAN'
-                      ? 'bg-white text-[#0B3D2E] shadow-sm border border-[#E8ECEA]'
+                  onClick={() => handleSpaceChange('STUDENT_GUARDIAN')}
+                  className={`py-2 rounded-lg transition cursor-pointer ${
+                    space === 'STUDENT_GUARDIAN'
+                      ? 'bg-white text-[#0B3D2E] shadow-xs'
                       : 'text-[#69736D] hover:text-[#0A0A0A]'
                   }`}
                 >
-                  <Users className="w-4 h-4" />
-                  <span>Élève / Parent</span>
+                  Élève & Parent
                 </button>
               </div>
 
-              <h1 className="text-base font-bold text-[#0A0A0A]">
-                Connexion {publicCategory === 'PERSONNEL' ? 'Personnel de l’établissement' : 'Espace Élève & Famille'}
-              </h1>
-              <p className="text-xs text-[#69736D] mt-0.5">
-                {publicCategory === 'PERSONNEL'
-                  ? 'Direction scolaire, corps enseignant et personnel administratif.'
-                  : 'Élèves scolarisés et parents / tuteurs légaux.'}
-              </p>
-            </div>
+              <div className="space-y-1">
+                <h2 className="text-lg font-bold text-[#0A0A0A]">
+                  {space === 'PERSONNEL' ? 'Espace Personnel' : 'Espace Élève & Famille'}
+                </h2>
+                <p className="text-xs text-[#69736D]">
+                  {space === 'PERSONNEL'
+                    ? 'Administration, Direction et Corps Enseignant.'
+                    : 'Accès au carnet de notes, devoirs et bulletins.'}
+                </p>
+              </div>
 
-            {/* MFA Challenge Step Form */}
-            {mfaStep ? (
-              <form onSubmit={handleMfaVerify} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Vérification de sécurité (MFA)
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    autoFocus
-                    placeholder="Code Authenticator (6 chiffres) ou code de secours"
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-center text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                  />
-                  <p className="text-[11px] text-[#69736D] mt-1.5 leading-relaxed">
-                    Saisissez le code à 6 chiffres de votre application Authenticator ou votre code de récupération à usage unique pour valider votre session.
-                  </p>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? (
-                    <span>Vérification du code...</span>
-                  ) : (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Valider l'authentification</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="pt-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMfaStep(false);
-                      setMfaChallengeToken(null);
-                      setMfaCode('');
-                      setError(null);
-                    }}
-                    className="text-xs text-[#69736D] hover:text-[#0A0A0A] underline cursor-pointer"
-                  >
-                    Retour aux identifiants
-                  </button>
-                </div>
-              </form>
-            ) : (
-              /* Standard Credentials Form */
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    Code Établissement <span className="text-[#69736D] font-normal">(laissez ce champ libre si non requis)</span>
+                  <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                    Code Établissement (laissez ce champ libre si non requis)
                   </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: SH (ou laissez ce champ libre)"
-                    value={schoolCode}
-                    onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A] uppercase placeholder:normal-case font-mono"
-                  />
+                  <div className="relative">
+                    <Building2 className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      placeholder="Ex: SH (ou laissez ce champ libre)"
+                      value={schoolCode}
+                      onChange={(e) => setSchoolCode(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">
-                    {publicCategory === 'PERSONNEL'
-                      ? 'Identifiant personnel, matricule ou email'
-                      : 'Matricule élève ou email parent'}
+                  <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                    Adresse Email *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder={
-                      publicCategory === 'PERSONNEL'
-                        ? 'Ex: DIR-001, PROF-001 ou email'
-                        : 'Ex: ELV-2026-0001 ou parent@domaine.ht'
-                    }
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                  />
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <input
+                      type="email"
+                      required
+                      placeholder="nom@exemple.ht"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-[#0A0A0A]">Mot de passe</label>
+                    <label className="text-[11px] font-semibold text-[#0A0A0A]">
+                      Mot de passe *
+                    </label>
                     <button
                       type="button"
-                      onClick={() => {
-                        setAuthMode('FORGOT_PASSWORD');
-                        setError(null);
-                        setSuccessMessage(null);
-                        updateUrl('/auth/forgot-password');
-                      }}
-                      className="text-[11px] text-[#18A66A] hover:text-[#0B3D2E] transition cursor-pointer"
+                      onClick={() => setAuthMode('FORGOT_PASSWORD')}
+                      className="text-[11px] font-semibold text-[#18A66A] hover:underline cursor-pointer"
                     >
                       Mot de passe oublié ?
                     </button>
                   </div>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Votre mot de passe"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8ECEA] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#18A66A]"
-                  />
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full mt-2 py-2.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer shadow-md"
                 >
-                  {loading ? (
-                    <span>Connexion en cours...</span>
-                  ) : (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Se connecter</span>
-                    </>
-                  )}
+                  <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
-            )}
 
-            {/* First time activation link */}
-            {!mfaStep && (
-              <div className="mt-5 pt-4 border-t border-[#E8ECEA] text-center">
-                <p className="text-xs text-[#69736D]">
-                  Première connexion à l'établissement ?{' '}
+              {space === 'PERSONNEL' && (
+                <div className="pt-3 border-t border-[#E8ECEA] text-center">
+                  <button
+                    onClick={() => navigate('/auth/activate')}
+                    className="text-xs font-semibold text-[#0B3D2E] hover:text-[#18A66A] cursor-pointer flex items-center justify-center gap-1.5 mx-auto"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-[#18A66A]" />
+                    <span>Première connexion ? Activer mon compte</span>
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {authMode === 'MFA_CHALLENGE' && (
+            <div className="space-y-5 animate-in fade-in">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#E8ECEA]">
+                <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold">
+                  <ShieldCheck className="w-5 h-5 text-[#18A66A]" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#0A0A0A]">Vérification de sécurité (MFA)</h2>
+                  <p className="text-xs text-[#69736D]">Double facteur requis pour ce compte</p>
+                </div>
+              </div>
+
+              <form onSubmit={handleMfaVerify} className="space-y-4">
+                {!useRecovery ? (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                      Code Authenticator (TOTP à 6 chiffres) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={8}
+                      placeholder="ex: 123456"
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-center tracking-widest text-base focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                      Code de secours d'urgence *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="ex: XXXX-XXXX-XXXX"
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-center text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="flex justify-between items-center text-xs">
                   <button
                     type="button"
-                    onClick={() => {
-                      setAuthMode('ACTIVATE');
-                      setError(null);
-                      setSuccessMessage(null);
-                      updateUrl('/auth/activate');
-                    }}
-                    className="text-[#18A66A] hover:text-[#0B3D2E] font-medium cursor-pointer"
+                    onClick={() => setUseRecovery(!useRecovery)}
+                    className="text-[#18A66A] hover:underline cursor-pointer font-semibold"
                   >
-                    Activer mon compte avec mon code officiel
+                    {useRecovery ? 'Utiliser un code TOTP' : 'Utiliser un code de secours'}
                   </button>
-                </p>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('LOGIN')}
+                    className="text-[#69736D] hover:text-[#0A0A0A] cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer shadow-md"
+                >
+                  <span>{loading ? 'Validation...' : 'Confirmer la vérification'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          )}
+
+          {authMode === 'FORGOT_PASSWORD' && (
+            <div className="space-y-5 animate-in fade-in">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E8ECEA]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold">
+                    <HelpCircle className="w-5 h-5 text-[#18A66A]" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-[#0A0A0A]">Récupération d'accès</h2>
+                    <p className="text-xs text-[#69736D]">Réinitialisation de mot de passe</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setAuthMode('LOGIN')}
+                  className="p-1.5 text-[#69736D] hover:text-[#0A0A0A] rounded-lg cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
               </div>
-            )}
-          </div>
-        )}
+
+              {forgotStep === 'REQUEST' ? (
+                <form onSubmit={handleForgotRequest} className="space-y-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                      Code Établissement (optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: SH"
+                      value={resetSchoolCode}
+                      onChange={(e) => setResetSchoolCode(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                      Votre adresse email *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="nom@exemple.ht"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setForgotStep('SUBMIT')}
+                      className="text-[#18A66A] hover:underline cursor-pointer"
+                    >
+                      J’ai déjà un jeton de réinitialisation
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md"
+                  >
+                    {loading ? 'Génération...' : 'Demander la réinitialisation'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleForgotSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                      Jeton de réinitialisation *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Collez le jeton reçu"
+                      value={resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+                      Nouveau mot de passe *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Min. 8 caractères"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md"
+                  >
+                    {loading ? 'Mise à jour...' : 'Enregistrer le nouveau mot de passe'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
       </main>
 
-      {/* INSTITUTIONAL FOOTER - NEVER DISPLAYS PLATFORM ADMIN AS A PUBLIC CHOICE */}
-      <footer className="max-w-md w-full mx-auto text-center py-4 border-t border-[#E8ECEA] mt-6">
-        <p className="text-[11px] text-[#69736D]">
-          SCHOOL HAÏT &copy; {new Date().getFullYear()} — Système de Gestion Scolaire Sécurisé.
-        </p>
+      <footer className="text-center py-3 text-xs text-[#69736D]">
+        SCHOOL HAÏT — Plateforme Nationale de Gestion Scolaire Sécurisée
       </footer>
 
-      <SchoolRequestModal
-        isOpen={showSchoolRequestModal}
-        onClose={() => setShowSchoolRequestModal(false)}
-      />
+      <SchoolRequestModal isOpen={requestModalOpen} onClose={() => setRequestModalOpen(false)} />
     </div>
   );
 };
+
+export default AuthScreen;

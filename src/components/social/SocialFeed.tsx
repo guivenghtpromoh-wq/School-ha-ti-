@@ -1,291 +1,146 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../context/AuthContext.tsx';
-import { useToast } from '../../context/ToastContext.tsx';
-import { Post, Comment } from '../../types/index.ts';
-import { apiRequest } from '../../api/client.ts';
-import { Heart, MessageSquare, Send, Image, Video, AlertTriangle } from 'lucide-react';
+import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { MessageSquare, Heart, Share2, Send, Plus, Sparkles } from 'lucide-react';
 
 export const SocialFeed: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [posts, setPosts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [content, setContent] = useState('');
+  const [posting, setPosting] = useState(false);
 
-  // New post form
-  const [newContent, setNewContent] = useState('');
-  const [mediaUrl, setMediaUrl] = useState('');
-  const [mediaType, setMediaType] = useState<'TEXT' | 'PHOTO' | 'VIDEO'>('TEXT');
-  const [submitting, setSubmitting] = useState(false);
-
-  // Active comments modal / drawer
-  const [activePostId, setActivePostId] = useState<string | null>(null);
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [newComment, setNewComment] = useState('');
-  const [loadingComments, setLoadingComments] = useState(false);
-
-  const fetchPosts = async () => {
+  const loadPosts = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const data = await apiRequest<Post[]>('/social/posts');
-      setPosts(data);
+      const data = await apiFetch<any[]>('/posts');
+      setPosts(data || []);
     } catch (err: any) {
-      setError(err.message);
+      showToast(err.message || 'Erreur lors du chargement du fil d’actualités.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchPosts();
+    loadPosts();
   }, []);
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newContent && !mediaUrl) return;
-    setSubmitting(true);
+    if (!content.trim()) return;
+
+    setPosting(true);
     try {
-      const created = await apiRequest<Post>('/social/posts', {
+      const newPost = await apiFetch<any>('/posts', {
         method: 'POST',
-        body: JSON.stringify({
-          content: newContent,
-          mediaUrl,
-          mediaType,
-        }),
+        body: JSON.stringify({ content: content.trim() }),
       });
-      setPosts([created, ...posts]);
-      setNewContent('');
-      setMediaUrl('');
-      setMediaType('TEXT');
-      showToast('Publication partagée.', 'success');
+      showToast('Publication partagée avec succès !', 'success');
+      setContent('');
+      setPosts((prev) => [newPost, ...prev]);
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la publication.', 'error');
     } finally {
-      setSubmitting(false);
+      setPosting(false);
     }
   };
 
-  const handleToggleLike = async (postId: string) => {
+  const handleLike = async (postId: string) => {
     try {
-      const res = await apiRequest<{ liked: boolean }>(`/social/posts/${postId}/react`, {
-        method: 'POST',
-      });
+      await apiFetch(`/posts/${postId}/like`, { method: 'POST' });
       setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id === postId) {
-            return {
-              ...p,
-              hasLiked: res.liked,
-              likesCount: res.liked ? p.likesCount + 1 : Math.max(0, p.likesCount - 1),
-            };
-          }
-          return p;
-        })
+        prev.map((p) =>
+          p.id === postId ? { ...p, likesCount: (p.likesCount || 0) + 1, isLiked: true } : p
+        )
       );
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleOpenComments = async (postId: string) => {
-    setActivePostId(postId);
-    setLoadingComments(true);
-    try {
-      const data = await apiRequest<Comment[]>(`/social/posts/${postId}/comments`);
-      setComments(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoadingComments(false);
-    }
-  };
-
-  const handleAddComment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activePostId || !newComment.trim()) return;
-    try {
-      const created = await apiRequest<Comment>(`/social/posts/${activePostId}/comments`, {
-        method: 'POST',
-        body: JSON.stringify({ content: newComment.trim() }),
-      });
-      setComments([...comments, created]);
-      setNewComment('');
-      setPosts((prev) =>
-        prev.map((p) => (p.id === activePostId ? { ...p, commentsCount: p.commentsCount + 1 } : p))
-      );
-    } catch (err: any) {
-      showToast(err.message, 'error');
+    } catch {
+      // ignore
     }
   };
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* Post creator */}
-      <div className="bg-white rounded-xl border border-[#E8ECEA] p-4 shadow-sm">
-        <form onSubmit={handleCreatePost} className="space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-full bg-[#0B3D2E] text-white flex items-center justify-center font-semibold text-xs shrink-0">
-              {user?.fullName.slice(0, 2).toUpperCase()}
-            </div>
-            <textarea
-              rows={3}
-              placeholder="Partager une information, une annonce ou une ressource scolaire..."
-              value={newContent}
-              onChange={(e) => setNewContent(e.target.value)}
-              className="w-full text-sm text-[#0A0A0A] placeholder-[#69736D] p-2 border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A] resize-none"
-            />
-          </div>
+      <div>
+        <h2 className="text-base font-bold text-[#0A0A0A]">Vie Scolaire & Actualités</h2>
+        <p className="text-xs text-[#69736D]">Communauté, événements et annonces officielles</p>
+      </div>
 
-          {/* Optional media attachment url */}
-          {mediaType !== 'TEXT' && (
-            <div>
-              <input
-                type="url"
-                placeholder={mediaType === 'PHOTO' ? 'URL de la photo' : 'URL de la vidéo'}
-                value={mediaUrl}
-                onChange={(e) => setMediaUrl(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-              />
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-2 border-t border-[#E8ECEA]">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMediaType(mediaType === 'PHOTO' ? 'TEXT' : 'PHOTO')}
-                className={`p-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                  mediaType === 'PHOTO' ? 'bg-[#18A66A]/15 text-[#0B3D2E]' : 'text-[#69736D] hover:bg-[#F7F8F7]'
-                }`}
-              >
-                <Image className="w-4 h-4" /> Photo
-              </button>
-              <button
-                type="button"
-                onClick={() => setMediaType(mediaType === 'VIDEO' ? 'TEXT' : 'VIDEO')}
-                className={`p-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                  mediaType === 'VIDEO' ? 'bg-[#18A66A]/15 text-[#0B3D2E]' : 'text-[#69736D] hover:bg-[#F7F8F7]'
-                }`}
-              >
-                <Video className="w-4 h-4" /> Vidéo
-              </button>
-            </div>
-
+      {/* New post card */}
+      <div className="bg-white p-5 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-3">
+        <form onSubmit={handleCreatePost}>
+          <textarea
+            rows={3}
+            placeholder="Partagez une information, un devoir ou un mot pour la communauté scolaire..."
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            className="w-full p-3 text-xs border border-[#E8ECEA] rounded-xl focus:border-[#18A66A] focus:outline-none resize-none"
+          />
+          <div className="flex justify-between items-center pt-2">
+            <span className="text-[11px] text-[#69736D]">Visible par tous les membres autorisés</span>
             <button
               type="submit"
-              disabled={submitting || (!newContent && !mediaUrl)}
-              className="py-1.5 px-4 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-medium rounded-lg transition disabled:opacity-50 cursor-pointer"
+              disabled={posting || !content.trim()}
+              className="px-4 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-xs"
             >
-              {submitting ? 'Publication...' : 'Publier'}
+              <Send className="w-3.5 h-3.5" />
+              <span>{posting ? 'Publication...' : 'Publier'}</span>
             </button>
           </div>
         </form>
       </div>
 
-      {/* Feed list */}
-      {loading ? (
-        <div className="py-12 text-center text-xs text-[#69736D]">Chargement du fil d'actualités...</div>
-      ) : error ? (
-        <div className="p-4 bg-red-50 text-red-700 text-xs rounded-lg border border-red-200">{error}</div>
-      ) : posts.length === 0 ? (
-        /* Empty State */
-        <div className="bg-white rounded-xl border border-[#E8ECEA] p-8 text-center">
-          <p className="text-sm font-medium text-[#0A0A0A] mb-1">Aucune publication pour le moment.</p>
-          <p className="text-xs text-[#69736D]">
-            Les annonces et partages de la communauté scolaire apparaîtront ici.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {posts.map((post) => (
-            <article key={post.id} className="bg-white rounded-xl border border-[#E8ECEA] p-4 shadow-sm">
-              <header className="flex items-center justify-between mb-3">
+      {/* Posts list */}
+      <div className="space-y-4">
+        {posts.length === 0 ? (
+          <div className="bg-white p-8 rounded-2xl border border-[#E8ECEA] text-center text-xs text-[#69736D]">
+            {loading ? 'Chargement...' : 'Aucune publication pour le moment.'}
+          </div>
+        ) : (
+          posts.map((post) => (
+            <div key={post.id} className="bg-white p-5 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-[#18A66A]/15 text-[#0B3D2E] font-semibold text-xs flex items-center justify-center">
-                    {post.authorName.slice(0, 2).toUpperCase()}
+                  <div className="w-8 h-8 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-xs">
+                    {post.authorName ? post.authorName.charAt(0) : 'U'}
                   </div>
                   <div>
-                    <span className="text-xs font-semibold text-[#0A0A0A] block">{post.authorName}</span>
-                    <span className="text-[10px] text-[#69736D] block">
-                      {post.authorRole} · {new Date(post.createdAt).toLocaleDateString('fr-FR')}
+                    <h4 className="text-xs font-bold text-[#0A0A0A]">{post.authorName || 'Utilisateur'}</h4>
+                    <span className="text-[10px] text-[#69736D]">
+                      {post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}
                     </span>
                   </div>
                 </div>
-              </header>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#18A66A]/10 text-[#0B3D2E]">
+                  {post.authorRole || 'Communauté'}
+                </span>
+              </div>
 
-              <p className="text-sm text-[#0A0A0A] whitespace-pre-line mb-3">{post.content}</p>
+              <p className="text-xs text-[#0A0A0A] leading-relaxed whitespace-pre-wrap">{post.content}</p>
 
-              {post.mediaUrl && (
-                <div className="mb-3 rounded-lg overflow-hidden border border-[#E8ECEA] bg-[#F7F8F7]">
-                  {post.mediaType === 'VIDEO' ? (
-                    <video src={post.mediaUrl} controls className="w-full max-h-96 object-cover" />
-                  ) : (
-                    <img src={post.mediaUrl} alt="" className="w-full max-h-96 object-cover" />
-                  )}
+              <div className="pt-2 border-t border-[#E8ECEA] flex items-center gap-4 text-xs text-[#69736D]">
+                <button
+                  onClick={() => handleLike(post.id)}
+                  className={`flex items-center gap-1.5 hover:text-red-600 transition cursor-pointer ${
+                    post.isLiked ? 'text-red-600 font-bold' : ''
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${post.isLiked ? 'fill-current' : ''}`} />
+                  <span>{post.likesCount || 0}</span>
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <MessageSquare className="w-4 h-4" />
+                  <span>{post.commentsCount || 0}</span>
                 </div>
-              )}
-
-              <footer className="flex items-center justify-between pt-2 border-t border-[#E8ECEA] text-xs text-[#69736D]">
-                <div className="flex items-center gap-4">
-                  <button
-                    onClick={() => handleToggleLike(post.id)}
-                    className={`flex items-center gap-1.5 transition cursor-pointer ${
-                      post.hasLiked ? 'text-red-600 font-semibold' : 'hover:text-[#0A0A0A]'
-                    }`}
-                  >
-                    <Heart className={`w-4 h-4 ${post.hasLiked ? 'fill-current' : ''}`} />
-                    <span>{post.likesCount}</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleOpenComments(post.id)}
-                    className="flex items-center gap-1.5 hover:text-[#0A0A0A] transition cursor-pointer"
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>{post.commentsCount} commentaires</span>
-                  </button>
-                </div>
-              </footer>
-
-              {/* Inlined comments drawer if selected */}
-              {activePostId === post.id && (
-                <div className="mt-4 pt-3 border-t border-[#E8ECEA] space-y-3">
-                  <div className="space-y-2">
-                    {loadingComments ? (
-                      <div className="text-xs text-[#69736D]">Chargement des commentaires...</div>
-                    ) : comments.length === 0 ? (
-                      <div className="text-xs text-[#69736D]">Soyez le premier à commenter.</div>
-                    ) : (
-                      comments.map((c) => (
-                        <div key={c.id} className="text-xs bg-[#F7F8F7] p-2.5 rounded-lg">
-                          <span className="font-semibold text-[#0A0A0A] mr-2">{c.authorName}:</span>
-                          <span className="text-[#69736D]">{c.content}</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <form onSubmit={handleAddComment} className="flex gap-2 pt-1">
-                    <input
-                      type="text"
-                      placeholder="Écrire un commentaire..."
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      className="flex-1 px-3 py-1.5 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-[#0B3D2E] text-white text-xs font-medium rounded-lg hover:bg-[#18A66A] transition cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
     </div>
   );
 };
+
+export default SocialFeed;
