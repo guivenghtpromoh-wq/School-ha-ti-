@@ -84,6 +84,7 @@ export const guardianCreateSchema = z.object({
 
 export const attendanceSessionSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
+  teacherId: z.string().optional(),
   subjectId: z.string().optional().nullable(),
   date: z.string().min(1, 'Date requise.'),
   records: z.array(
