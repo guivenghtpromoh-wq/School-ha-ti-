@@ -3,38 +3,16 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 
 type Student = {
-  id: string;
-  firstName: string;
-  lastName: string;
-  matricule: string;
-  gender: string;
-  birthDate: string;
-  classId?: string | null;
-  className?: string | null;
-  status: string;
-  userId?: string | null;
-  activationCode?: string | null;
+  id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
+  birthDate: string; classId?: string | null; className?: string | null; status: string;
+  userId?: string | null; activationCode?: string | null;
 };
-
 type SchoolClass = { id: string; name: string; level?: string };
+type StudentForm = { firstName: string; lastName: string; gender: 'F' | 'M'; birthDate: string; matricule: string; classId: string };
+type StudentPage = { data: Student[]; pagination: { total: number; page: number; limit: number; totalPages: number; hasMore: boolean } };
 
-type StudentForm = {
-  firstName: string;
-  lastName: string;
-  gender: 'F' | 'M';
-  birthDate: string;
-  matricule: string;
-  classId: string;
-};
-
-const EMPTY_FORM: StudentForm = {
-  firstName: '',
-  lastName: '',
-  gender: 'F',
-  birthDate: '',
-  matricule: '',
-  classId: '',
-};
+const EMPTY_FORM: StudentForm = { firstName: '', lastName: '', gender: 'F', birthDate: '', matricule: '', classId: '' };
+const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
 
 export const StudentsManager: React.FC = () => {
   const { showToast } = useToast();
@@ -44,17 +22,27 @@ export const StudentsManager: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<StudentForm>(EMPTY_FORM);
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [createdCode, setCreatedCode] = useState<{ code: string; name: string; matricule: string } | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [createdCode, setCreatedCode] = useState<{ code: string; name: string; matricule: string; expiresAt?: string } | null>(null);
 
-  const loadData = async () => {
+  const loadData = async (pageToLoad = page, searchValue = search) => {
     setLoading(true);
     try {
-      const [studentRows, classRows] = await Promise.all([
-        apiFetch<Student[]>('/students'),
-        apiFetch<SchoolClass[]>('/classes'),
+      const query = new URLSearchParams({ page: String(pageToLoad), limit: '50', paginated: 'true' });
+      if (searchValue.trim()) query.set('search', searchValue.trim());
+      const [studentPage, classRows] = await Promise.all([
+        apiFetch<StudentPage>(`/students?${query.toString()}`),
+        apiFetch<SchoolClass[]>('/classes?limit=100'),
       ]);
-      setStudents(Array.isArray(studentRows) ? studentRows : []);
+      setStudents(Array.isArray(studentPage?.data) ? studentPage.data : []);
+      setTotal(studentPage?.pagination?.total || 0);
+      setTotalPages(Math.max(1, studentPage?.pagination?.totalPages || 1));
+      setPage(studentPage?.pagination?.page || pageToLoad);
       setClasses(Array.isArray(classRows) ? classRows : []);
     } catch (error: any) {
       showToast(error.message || 'Impossible de charger les élèves et les classes.', 'error');
@@ -63,129 +51,174 @@ export const StudentsManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => { void loadData(1, ''); }, []);
 
-  const createStudent = async (event: React.FormEvent) => {
+  const openCreate = () => { setEditingId(null); setForm(EMPTY_FORM); setCreatedCode(null); setModalOpen(true); };
+  const openEdit = (student: Student) => {
+    setEditingId(student.id);
+    setForm({
+      firstName: student.firstName, lastName: student.lastName, gender: student.gender,
+      birthDate: String(student.birthDate || '').slice(0, 10), matricule: student.matricule,
+      classId: student.classId || '',
+    });
+    setCreatedCode(null);
+    setModalOpen(true);
+  };
+
+  const saveStudent = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
     setCreatedCode(null);
     try {
-      const result = await apiFetch<{ id: string; firstName: string; lastName: string; matricule: string; activationCode: string }>('/students', {
-        method: 'POST',
-        body: JSON.stringify({
-          firstName: form.firstName.trim(),
-          lastName: form.lastName.trim(),
-          gender: form.gender,
-          birthDate: form.birthDate,
-          matricule: form.matricule.trim() || undefined,
-          classId: form.classId || undefined,
-        }),
-      });
-      setCreatedCode({
-        code: result.activationCode,
-        name: result.firstName + ' ' + result.lastName,
-        matricule: result.matricule,
-      });
+      if (editingId) {
+        await apiFetch(`/students/${encodeURIComponent(editingId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            firstName: form.firstName.trim(), lastName: form.lastName.trim(), gender: form.gender,
+            birthDate: form.birthDate, classId: form.classId || null,
+          }),
+        });
+        showToast('Dossier élève mis à jour.', 'success');
+      } else {
+        const result = await apiFetch<{ firstName: string; lastName: string; matricule: string; activationCode: string }>('/students', {
+          method: 'POST',
+          body: JSON.stringify({
+            firstName: form.firstName.trim(), lastName: form.lastName.trim(), gender: form.gender,
+            birthDate: form.birthDate, matricule: form.matricule.trim() || undefined, classId: form.classId || undefined,
+          }),
+        });
+        setCreatedCode({ code: result.activationCode, name: result.firstName + ' ' + result.lastName, matricule: result.matricule });
+        showToast('Élève inscrit. Le code d’activation est affiché une seule fois.', 'success');
+      }
       setForm(EMPTY_FORM);
       setModalOpen(false);
-      showToast('Élève enregistré. Le code d’activation est affiché une seule fois.', 'success');
-      await loadData();
+      setEditingId(null);
+      await loadData(page, search);
     } catch (error: any) {
-      showToast(error.message || 'Impossible de créer cet élève.', 'error');
+      showToast(error.message || 'Impossible d’enregistrer ce dossier élève.', 'error');
     } finally {
       setSaving(false);
     }
   };
 
-  const copyCode = async () => {
-    if (!createdCode) return;
+  const renewCode = async (student: Student) => {
     try {
-      await navigator.clipboard.writeText(createdCode.code);
-      showToast('Code d’activation copié.', 'success');
-    } catch {
-      showToast('Copie impossible sur cet appareil. Recopiez le code affiché.', 'error');
+      const result = await apiFetch<{ activationCode: string; expiresAt?: string }>(`/students/${encodeURIComponent(student.id)}/activation-code`, { method: 'POST' });
+      setCreatedCode({ code: result.activationCode, name: student.firstName + ' ' + student.lastName, matricule: student.matricule, expiresAt: result.expiresAt });
+      showToast('Nouveau code créé. L’ancien code non utilisé est révoqué.', 'success');
+      await loadData(page, search);
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de renouveler ce code.', 'error');
     }
   };
 
-  const filtered = students.filter((student) =>
-    [student.firstName, student.lastName, student.matricule, student.className || '']
-      .some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
-  );
+  const copyCode = async () => {
+    if (!createdCode) return;
+    try { await navigator.clipboard.writeText(createdCode.code); showToast('Code copié.', 'success'); }
+    catch { showToast('Copie impossible. Recopiez le code affiché.', 'error'); }
+  };
+
+  const applySearch = (event: React.FormEvent) => {
+    event.preventDefault();
+    setSearch(searchInput);
+    void loadData(1, searchInput);
+  };
 
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-base font-bold text-[#0A0A0A]">Gestion des élèves</h2>
-          <p className="text-xs text-[#69736D]">Inscription, affectation en classe et accès individuel par code d’activation.</p>
+          <p className="text-xs text-[#69736D]">Inscriptions, affectations, dossiers et accès individuels sécurisés.</p>
         </div>
-        <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white">Inscrire un élève</button>
+        <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">Inscrire un élève</button>
       </div>
 
       {createdCode && (
-        <div className="flex flex-col gap-3 rounded-xl border border-[#18A66A]/40 bg-[#18A66A]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-[#0B3D2E]">Code d’activation — {createdCode.name}</p>
-            <p className="text-[10px] text-[#69736D]">Matricule : {createdCode.matricule}. Transmettez ce code au bon élève ou à son responsable. Il servira à créer son accès et à choisir son mot de passe.</p>
-            <p className="mt-2 break-all font-mono text-base font-black tracking-wider text-[#0A0A0A]">{createdCode.code}</p>
+        <div className="rounded-xl border border-[#18A66A]/40 bg-[#18A66A]/10 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#0B3D2E]">Code d’activation — {createdCode.name}</p>
+              <p className="mt-1 text-[11px] text-[#46534B]">Matricule : {createdCode.matricule}. Transmettez-le uniquement à l’élève ou à son responsable légal.</p>
+              <p className="mt-2 break-all font-mono text-base font-black tracking-wider text-[#0A0A0A]">{createdCode.code}</p>
+              <p className="mt-1 text-[10px] text-[#69736D]">Code affiché une seule fois. L’utilisateur définira son propre mot de passe à l’activation.</p>
+            </div>
+            <button type="button" onClick={copyCode} className="shrink-0 rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-xs font-semibold text-[#0B3D2E]">Copier le code</button>
           </div>
-          <button type="button" onClick={copyCode} className="shrink-0 rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-xs font-semibold text-[#0B3D2E]">Copier le code</button>
+          <button type="button" onClick={() => setCreatedCode(null)} className="mt-3 text-[11px] font-semibold text-[#46534B] underline">Masquer le code</button>
         </div>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par nom, matricule ou classe…" className="w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm sm:max-w-md" />
-        <button type="button" onClick={loadData} disabled={loading} className="rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-xs font-semibold">Actualiser</button>
-      </div>
+      <form onSubmit={applySearch} className="flex flex-col gap-2 sm:flex-row">
+        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Nom, prénom ou matricule…" className="w-full max-w-xl rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm" />
+        <button type="submit" disabled={loading} className="rounded-lg border border-[#D8DED9] bg-white px-4 py-2 text-xs font-semibold disabled:opacity-50">Rechercher</button>
+        <button type="button" onClick={() => { setSearchInput(''); setSearch(''); void loadData(1, ''); }} disabled={loading} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#69736D] disabled:opacity-50">Réinitialiser</button>
+        <span className="self-center text-[11px] text-[#69736D]">{total} élève(s)</span>
+      </form>
 
       <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-xs">
+          <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]">
-              <tr><th className="p-3">Élève</th><th className="p-3">Matricule</th><th className="p-3">Classe</th><th className="p-3">Naissance</th><th className="p-3">Compte</th><th className="p-3">Statut</th></tr>
+              <tr><th className="p-3">Élève</th><th className="p-3">Matricule</th><th className="p-3">Classe</th><th className="p-3">Naissance</th><th className="p-3">Accès</th><th className="p-3">Statut</th><th className="p-3">Actions</th></tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
-              {filtered.map((student) => (
-                <tr key={student.id}>
+              {students.map((student) => (
+                <tr key={student.id} className="hover:bg-[#FAFBFA]">
                   <td className="p-3 font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</td>
                   <td className="p-3 font-mono text-[#46534B]">{student.matricule}</td>
                   <td className="p-3">{student.className || 'Non affecté'}</td>
-                  <td className="p-3">{student.birthDate || '—'}</td>
-                  <td className="p-3">{student.userId ? 'Activé' : student.activationCode ? `En attente · ${student.activationCode}` : 'Aucun accès actif'}</td>
+                  <td className="p-3">{student.birthDate ? new Date(student.birthDate).toLocaleDateString('fr-FR') : '—'}</td>
+                  <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">Compte activé</span> : <span className="text-[#9A6415]">{student.activationCode ? 'Activation en attente' : 'Code à générer'}</span>}</td>
                   <td className="p-3">{student.status}</td>
+                  <td className="p-3">
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>
+                      {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
+                    </div>
+                  </td>
                 </tr>
               ))}
-              {filtered.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun élève enregistré.'}</td></tr>}
+              {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun élève ne correspond à cette recherche.'}</td></tr>}
             </tbody>
           </table>
+        </div>
+        <div className="flex items-center justify-between border-t border-[#E8ECEA] px-4 py-3">
+          <span className="text-[11px] text-[#69736D]">Page {page} sur {totalPages}</span>
+          <div className="flex gap-2">
+            <button type="button" disabled={loading || page <= 1} onClick={() => void loadData(page - 1, search)} className="rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Précédent</button>
+            <button type="button" disabled={loading || page >= totalPages} onClick={() => void loadData(page + 1, search)} className="rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Suivant</button>
+          </div>
         </div>
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
-            <h3 className="text-base font-bold">Inscrire un élève</h3>
-            <p className="mt-1 text-xs text-[#69736D]">La date de naissance réelle est obligatoire. Aucun mot de passe initial partagé n’est créé.</p>
-            <form onSubmit={createStudent} className="mt-4 space-y-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
+            <div className="flex items-start justify-between gap-4">
+              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? 'Modifier le dossier élève' : 'Inscrire un élève'}</h3><p className="mt-1 text-xs text-[#69736D]">Aucune donnée scolaire ou financière n’est préremplie artificiellement.</p></div>
+              <button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="rounded-lg px-2 py-1 text-lg text-[#69736D] hover:bg-[#F7F8F7]">×</button>
+            </div>
+            <form onSubmit={saveStudent} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold">Prénom *
-                  <input required maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  <input required maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className={inputClass} />
                 </label>
                 <label className="text-xs font-semibold">Nom *
-                  <input required maxLength={100} value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  <input required maxLength={100} value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className={inputClass} />
                 </label>
                 <label className="text-xs font-semibold">Genre *
-                  <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm"><option value="F">F</option><option value="M">M</option></select>
+                  <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className={inputClass}><option value="F">F</option><option value="M">M</option></select>
                 </label>
                 <label className="text-xs font-semibold">Date de naissance *
-                  <input required type="date" value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  <input required type="date" value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className={inputClass} />
                 </label>
-                <label className="text-xs font-semibold">Matricule (facultatif)
-                  <input maxLength={80} value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
-                </label>
+                {!editingId && <label className="text-xs font-semibold">Matricule (facultatif)
+                  <input maxLength={80} value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} className={inputClass} />
+                </label>}
                 <label className="text-xs font-semibold">Classe
-                  <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">
+                  <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className={inputClass}>
                     <option value="">Sans affectation</option>
                     {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
                   </select>
@@ -193,7 +226,7 @@ export const StudentsManager: React.FC = () => {
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
                 <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">Annuler</button>
-                <button type="submit" disabled={saving} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Créer et générer le code'}</button>
+                <button type="submit" disabled={saving} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : editingId ? 'Enregistrer les modifications' : 'Créer et générer le code'}</button>
               </div>
             </form>
           </div>
