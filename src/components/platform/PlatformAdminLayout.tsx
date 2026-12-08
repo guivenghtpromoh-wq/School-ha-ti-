@@ -176,7 +176,7 @@ export const PlatformAdminLayout: React.FC = () => {
         await apiFetch('/platform-admin/settings', {
           method: 'PATCH',
           headers: { 'X-Reauth-Token': reauthToken },
-          body: JSON.stringify(platformSettings),
+          body: JSON.stringify({ platformName: platformSettings.platformName, allowPublicSchoolRequests: Boolean(platformSettings.allowPublicSchoolRequests) }),
         });
         showToast('Paramètres globaux enregistrés.', 'success');
         await loadData();
