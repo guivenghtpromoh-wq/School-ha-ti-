@@ -460,7 +460,10 @@ async function startServer() {
     });
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error('PORT doit être un entier compris entre 1 et 65535.');
+  }
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SCHOOL HAÏT en ligne sur http://0.0.0.0:${PORT}`);
   });
