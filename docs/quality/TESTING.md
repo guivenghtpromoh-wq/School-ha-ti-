@@ -14,7 +14,7 @@ Le script de vérification TypeScript utilise `tsc --noEmit`; le compilateur Typ
 - Rejet des fichiers pré-signés dépassant 15 Mo.
 
 ## État
-Premier passage CI: installation des dépendances réussie; le typecheck a révélé une incompatibilité TypeScript/WebCrypto sur les buffers décodés dans `src/api/client.ts`. Le code a été corrigé avec un typage explicite `BufferSource`. Un nouveau passage CI doit confirmer ce correctif; les tests et le build ne sont pas déclarés réussis tant que ce run n'est pas terminé. Le déploiement de prévisualisation Vercel de la branche a été signalé Ready.
+Le premier passage a révélé une incompatibilité TypeScript/WebCrypto dans `src/api/client.ts`; elle a été corrigée avec un typage explicite `BufferSource`. Un passage CI ultérieur a confirmé le typecheck, les 17 suites (144/144 tests) et le build frontend. L'étape de commit automatique de la baseline a ensuite échoué à cause d'une mise à jour concurrente de la branche; le workflow a été renforcé avec fetch/rebase et trois tentatives de push. Un nouveau CI vérifie également le découpage à la demande des modules du tableau de bord. Le preview Vercel a été signalé Ready.
 
 ## À exécuter avant fusion
 - Tests complets sur une base PGlite neuve et une copie PostgreSQL.
