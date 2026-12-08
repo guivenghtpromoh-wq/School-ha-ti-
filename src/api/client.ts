@@ -1,48 +1,250 @@
-// Central API client with HttpOnly session cookies, CSRF protection and type safety.
-// Session tokens are NEVER stored in localStorage.
+// API client & WebCrypto E2EE utilities for SCHOOL HAÏT
 
 function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) {
-    return parts.pop()?.split(';').shift() || null;
-  }
-  return null;
+  const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
+  return match ? decodeURIComponent(match[3]) : null;
 }
 
-export async function apiRequest<T = any>(
-  endpoint: string,
-  options: RequestInit = {}
-): Promise<T> {
+export async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
-
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
-  // Double-submit CSRF protection header
-  const csrfToken = getCookie('sh_csrf');
-  if (csrfToken && !headers.has('X-CSRF-Token')) {
-    headers.set('X-CSRF-Token', csrfToken);
+  const csrf = getCookie('sh_csrf');
+  if (csrf && !headers.has('X-CSRF-Token')) {
+    headers.set('X-CSRF-Token', csrf);
   }
 
   const response = await fetch(`/api${endpoint}`, {
     ...options,
     headers,
-    credentials: 'include', // Strictly maintains HttpOnly session cookie
+    credentials: 'include',
   });
 
   if (!response.ok) {
-    let errorMsg = 'Une erreur est survenue.';
+    let errorMessage = 'Une erreur est survenue.';
     try {
-      const data = await response.json();
-      errorMsg = data.error || errorMsg;
+      const errorJson = await response.json();
+      errorMessage = errorJson.error || errorJson.message || errorMessage;
     } catch {
-      // Non-json response
+      // ignore
     }
-    throw new Error(errorMsg);
+    throw new Error(errorMessage);
   }
 
   return response.json();
+}
+
+// ==========================================
+// E2EE Keystore & Cryptographic primitives
+// ==========================================
+
+const DB_NAME = 'school_hait_e2ee_keystore';
+const STORE_PRIVATE_KEYS = 'private_keys';
+const STORE_FINGERPRINTS = 'peer_fingerprints';
+
+const memPrivateKeys = new Map<string, CryptoKey>();
+const memFingerprints = new Map<string, string>();
+
+function getWebCrypto(): Crypto {
+  if (typeof window !== 'undefined' && window.crypto) return window.crypto;
+  if (typeof globalThis !== 'undefined' && globalThis.crypto) return globalThis.crypto;
+  throw new Error('Web Crypto API is not supported in this runtime.');
+}
+
+function bufferToBase64(buf: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') return Buffer.from(buf).toString('base64');
+  let binary = '';
+  for (let i = 0; i < buf.byteLength; i++) {
+    binary += String.fromCharCode(buf[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBuffer(b64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(b64, 'base64'));
+  const binary = atob(b64);
+  const buf = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    buf[i] = binary.charCodeAt(i);
+  }
+  return buf;
+}
+
+function getIndexedDB(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !window.indexedDB) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_PRIVATE_KEYS)) db.createObjectStore(STORE_PRIVATE_KEYS);
+        if (!db.objectStoreNames.contains(STORE_FINGERPRINTS)) db.createObjectStore(STORE_FINGERPRINTS);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function computeFingerprint(jwkOrStr: string | object): Promise<string> {
+  try {
+    const crypto = getWebCrypto();
+    const jwk = typeof jwkOrStr === 'string' ? JSON.parse(jwkOrStr) : jwkOrStr;
+    const str = `EC:P-256:${jwk.x}:${jwk.y}`;
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    const bytes = new Uint8Array(hash);
+    return `SHA256:${Array.from(bytes.slice(0, 8)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(':')}`;
+  } catch {
+    return 'SHA256:UNKNOWN';
+  }
+}
+
+export async function generateE2EEKeyPair(): Promise<{ publicKeyJwk: string; privateKey: CryptoKey; fingerprint: string }> {
+  const crypto = getWebCrypto();
+  const pair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits']
+  );
+  const pubJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const jwkStr = JSON.stringify(pubJwk);
+  const fp = await computeFingerprint(jwkStr);
+  return { publicKeyJwk: jwkStr, privateKey: pair.privateKey, fingerprint: fp };
+}
+
+export async function storePrivateKey(userId: string, key: CryptoKey): Promise<void> {
+  memPrivateKeys.set(userId, key);
+  const db = await getIndexedDB();
+  if (db) {
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_PRIVATE_KEYS, 'readwrite');
+        tx.objectStore(STORE_PRIVATE_KEYS).put(key, userId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+}
+
+export async function getPrivateKey(userId: string): Promise<CryptoKey | null> {
+  if (memPrivateKeys.has(userId)) return memPrivateKeys.get(userId) || null;
+  const db = await getIndexedDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_PRIVATE_KEYS, 'readonly');
+      const req = tx.objectStore(STORE_PRIVATE_KEYS).get(userId);
+      req.onsuccess = () => {
+        const res = req.result;
+        if (res) {
+          memPrivateKeys.set(userId, res);
+          resolve(res);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<{ changed: boolean; currentFingerprint: string; previousFingerprint?: string }> {
+  const fp = await computeFingerprint(peerPublicKeyJwk);
+  const db = await getIndexedDB();
+  let prev = memFingerprints.get(peerId);
+  if (!prev && db) {
+    prev = await new Promise<string | undefined>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_FINGERPRINTS, 'readonly');
+        const req = tx.objectStore(STORE_FINGERPRINTS).get(peerId);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(undefined);
+      } catch {
+        resolve(undefined);
+      }
+    });
+  }
+  if (!prev) {
+    memFingerprints.set(peerId, fp);
+    if (db) {
+      try {
+        const tx = db.transaction(STORE_FINGERPRINTS, 'readwrite');
+        tx.objectStore(STORE_FINGERPRINTS).put(fp, peerId);
+      } catch {}
+    }
+    return { changed: false, currentFingerprint: fp };
+  }
+  if (prev === fp) {
+    return { changed: false, currentFingerprint: fp };
+  }
+  return { changed: true, previousFingerprint: prev, currentFingerprint: fp };
+}
+
+export async function acceptPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<string> {
+  const fp = await computeFingerprint(peerPublicKeyJwk);
+  memFingerprints.set(peerId, fp);
+  const db = await getIndexedDB();
+  if (db) {
+    try {
+      const tx = db.transaction(STORE_FINGERPRINTS, 'readwrite');
+      tx.objectStore(STORE_FINGERPRINTS).put(fp, peerId);
+    } catch {}
+  }
+  return fp;
+}
+
+async function deriveSharedAesKey(privateKey: CryptoKey, peerPublicKeyJwk: string | object): Promise<CryptoKey> {
+  const crypto = getWebCrypto();
+  const jwk = typeof peerPublicKeyJwk === 'string' ? JSON.parse(peerPublicKeyJwk) : peerPublicKeyJwk;
+  const importedPeerKey = await crypto.subtle.importKey(
+    'jwk',
+    jwk,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'ECDH', public: importedPeerKey },
+    privateKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptE2EEMessage(text: string, myPrivateKey: CryptoKey, peerPublicKeyJwk: string): Promise<{ ciphertext: string; iv: string }> {
+  const crypto = getWebCrypto();
+  const aesKey = await deriveSharedAesKey(myPrivateKey, peerPublicKeyJwk);
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const encoded = new TextEncoder().encode(text);
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, encoded);
+  return {
+    ciphertext: bufferToBase64(new Uint8Array(encrypted)),
+    iv: bufferToBase64(iv),
+  };
+}
+
+export async function decryptE2EEMessage(ciphertext: string, iv: string, myPrivateKey: CryptoKey, peerPublicKeyJwk: string): Promise<string> {
+  try {
+    const crypto = getWebCrypto();
+    const aesKey = await deriveSharedAesKey(myPrivateKey, peerPublicKeyJwk);
+    const ivBuf = base64ToBuffer(iv);
+    const cipherBuf = base64ToBuffer(ciphertext);
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBuf }, aesKey, cipherBuf);
+    return new TextDecoder().decode(decrypted);
+  } catch (err) {
+    console.error('Decryption failed:', err);
+    return '[Message chiffré illisible]';
+  }
 }

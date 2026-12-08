@@ -1,471 +1,234 @@
 import React, { useState, useEffect } from 'react';
-import { Assessment, Grade, SchoolClass, Subject, Student } from '../../types/index.ts';
-import { apiRequest } from '../../api/client.ts';
-import { PlusCircle, CheckCircle, Lock, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext.tsx';
-import { useToast } from '../../context/ToastContext.tsx';
+import { apiFetch } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { Award, Plus, Check } from 'lucide-react';
 
 export const GradesManager: React.FC = () => {
-  const { user } = useAuth();
   const { showToast } = useToast();
-  const [assessments, setAssessments] = useState<Assessment[]>([]);
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [selectedAssessment, setSelectedAssessment] = useState<Assessment | null>(null);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [grades, setGrades] = useState<Grade[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // New assessment modal
-  const [showNewModal, setShowNewModal] = useState(false);
-  const [title, setTitle] = useState('');
-  const [classId, setClassId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [maxScore, setMaxScore] = useState('100');
-  const [weight, setWeight] = useState('1');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-
-  // Grade edit input
-  const [gradeInputs, setGradeInputs] = useState<Record<string, { score: string; comment: string; reason: string }>>({});
-  const [savingGrades, setSavingGrades] = useState(false);
-
-  const fetchMeta = async () => {
-    try {
-      setLoading(true);
-      const [asmList, clsList, subList] = await Promise.all([
-        apiRequest<Assessment[]>('/assessments'),
-        apiRequest<SchoolClass[]>('/classes'),
-        apiRequest<Subject[]>('/subjects'),
-      ]);
-      setAssessments(asmList);
-      setClasses(clsList);
-      setSubjects(subList);
-      if (clsList.length > 0) setClassId(clsList[0].id);
-      if (subList.length > 0) setSubjectId(subList[0].id);
-      if (asmList.length > 0 && !selectedAssessment) {
-        setSelectedAssessment(asmList[0]);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [classes, setClasses] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<any[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [period, setPeriod] = useState('TRIMESTRE_1');
+  const [students, setStudents] = useState<any[]>([]);
+  const [grades, setGrades] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchMeta();
+    async function init() {
+      try {
+        const [cData, sData] = await Promise.all([
+          apiFetch<any[]>('/classes').catch(() => []),
+          apiFetch<any[]>('/subjects').catch(() => []),
+        ]);
+        setClasses(cData || []);
+        setSubjects(sData || []);
+        if (cData && cData.length > 0) setSelectedClassId(cData[0].id);
+        if (sData && sData.length > 0) setSelectedSubjectId(sData[0].id);
+      } catch (err: any) {
+        showToast(err.message || 'Erreur d’initialisation.', 'error');
+      }
+    }
+    init();
   }, []);
 
-  // Load students and grades when selected assessment changes
   useEffect(() => {
-    if (!selectedAssessment) return;
-
-    const loadGradesData = async () => {
+    if (!selectedClassId) return;
+    async function loadStudentsAndGrades() {
+      setLoading(true);
       try {
-        const [allStudents, existingGrades] = await Promise.all([
-          apiRequest<Student[]>('/students'),
-          apiRequest<Grade[]>(`/assessments/${selectedAssessment.id}/grades`),
+        const [stRes, grRes] = await Promise.all([
+          apiFetch<any[]>(`/classes/${selectedClassId}/students`).catch(() => []),
+          selectedSubjectId
+            ? apiFetch<any[]>(
+                `/grades?classId=${selectedClassId}&subjectId=${selectedSubjectId}&period=${period}`
+              ).catch(() => [])
+            : [],
         ]);
-
-        const classStudents = allStudents.filter((s) => s.classId === selectedAssessment.classId);
-        setStudents(classStudents);
-        setGrades(existingGrades);
-
-        const inputs: Record<string, { score: string; comment: string; reason: string }> = {};
-        classStudents.forEach((s) => {
-          const g = existingGrades.find((item) => item.studentId === s.id);
-          inputs[s.id] = {
-            score: g ? g.score.toString() : '',
-            comment: g?.comment || '',
-            reason: '',
-          };
+        setStudents(stRes || []);
+        const gMap: Record<string, number> = {};
+        (grRes || []).forEach((g) => {
+          gMap[g.studentId] = Number(g.score);
         });
-        setGradeInputs(inputs);
-      } catch (err) {
-        console.error(err);
+        setGrades(gMap);
+      } catch (err: any) {
+        showToast(err.message || 'Erreur lors du chargement des notes.', 'error');
+      } finally {
+        setLoading(false);
       }
-    };
-
-    loadGradesData();
-  }, [selectedAssessment]);
-
-  const handleCreateAssessment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title || !classId || !subjectId) return;
-
-    try {
-      const created = await apiRequest<Assessment>('/assessments', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          classId,
-          subjectId,
-          maxScore: parseFloat(maxScore),
-          weight: parseFloat(weight),
-          date,
-        }),
-      });
-      setShowNewModal(false);
-      setTitle('');
-      await fetchMeta();
-      setSelectedAssessment(created);
-      showToast('Évaluation créée avec succès.', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Erreur lors de la création de l’évaluation.', 'error');
     }
+    loadStudentsAndGrades();
+  }, [selectedClassId, selectedSubjectId, period]);
+
+  const handleGradeChange = (studentId: string, val: string) => {
+    const num = parseFloat(val);
+    setGrades((prev) => ({
+      ...prev,
+      [studentId]: isNaN(num) ? 0 : num,
+    }));
   };
 
-  const handleSaveStudentGrade = async (studentId: string) => {
-    if (!selectedAssessment) return;
-    const input = gradeInputs[studentId];
-    if (!input || input.score === '') return;
-
-    try {
-      await apiRequest(`/assessments/${selectedAssessment.id}/grades`, {
-        method: 'POST',
-        body: JSON.stringify({
-          studentId,
-          score: parseFloat(input.score),
-          comment: input.comment,
-          reason: input.reason || 'Saisie / Mise à jour ordinaire',
-        }),
-      });
-      showToast('Note enregistrée avec traçabilité.', 'success');
-      // Refresh grades
-      const updated = await apiRequest<Grade[]>(`/assessments/${selectedAssessment.id}/grades`);
-      setGrades(updated);
-    } catch (err: any) {
-      showToast(err.message || 'Erreur lors de l’enregistrement de la note.', 'error');
+  const handleSaveGrades = async () => {
+    if (!selectedClassId || !selectedSubjectId) {
+      showToast('Veuillez sélectionner une classe et une matière.', 'error');
+      return;
     }
-  };
-
-  const handleChangeStatus = async (status: string) => {
-    if (!selectedAssessment) return;
+    setSaving(true);
     try {
-      await apiRequest(`/assessments/${selectedAssessment.id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
+      const records = Object.entries(grades).map(([studentId, score]) => ({
+        studentId,
+        subjectId: selectedSubjectId,
+        period,
+        score,
+        maxScore: 100,
+      }));
+      await apiFetch('/grades/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ records }),
       });
-      setSelectedAssessment({ ...selectedAssessment, status: status as any });
-      showToast(`Statut mis à jour: ${status}`, 'success');
-      await fetchMeta();
+      showToast('Notes enregistrées avec succès !', 'success');
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Erreur lors de l’enregistrement des notes.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header bar */}
-      <div className="flex items-center justify-between border-b border-[#E8ECEA] pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-bold text-[#0A0A0A] uppercase tracking-wider">
-            Évaluations & Notes
-          </h2>
-          <p className="text-xs text-[#69736D]">
-            Cycle de vie contrôlé : Brouillon → Soumis → Approuvé → Publié → Verrouillé.
-          </p>
+          <h2 className="text-base font-bold text-[#0A0A0A]">Carnet de Notes & Évaluations</h2>
+          <p className="text-xs text-[#69736D]">Saisie des notes périodiques par matière</p>
         </div>
-
         <button
-          onClick={() => setShowNewModal(true)}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-medium transition cursor-pointer"
+          onClick={handleSaveGrades}
+          disabled={saving || students.length === 0}
+          className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-xs self-start"
         >
-          <PlusCircle className="w-4 h-4" /> Nouvelle évaluation
+          <Check className="w-4 h-4" />
+          <span>{saving ? 'Enregistrement...' : 'Enregistrer les notes'}</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Left column: Assessments list */}
-        <div className="bg-white rounded-xl border border-[#E8ECEA] overflow-hidden shadow-sm">
-          <div className="p-3.5 border-b border-[#E8ECEA] font-bold text-xs text-[#0A0A0A] uppercase tracking-wider">
-            Liste des devoirs & examens ({assessments.length})
-          </div>
-
-          <div className="divide-y divide-[#E8ECEA] max-h-[600px] overflow-y-auto">
-            {loading ? (
-              <div className="p-6 text-center text-xs text-[#69736D]">Chargement...</div>
-            ) : assessments.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#69736D]">
-                Aucune évaluation créée. Cliquez sur "Nouvelle évaluation".
-              </div>
-            ) : (
-              assessments.map((asm) => {
-                const isSelected = selectedAssessment?.id === asm.id;
-                return (
-                  <button
-                    key={asm.id}
-                    onClick={() => setSelectedAssessment(asm)}
-                    className={`w-full text-left p-3 transition cursor-pointer ${
-                      isSelected ? 'bg-[#F7F8F7] border-l-4 border-[#0B3D2E]' : 'hover:bg-[#F7F8F7]/50'
-                    }`}
-                  >
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="font-semibold text-xs text-[#0A0A0A] block">{asm.title}</span>
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                          asm.status === 'PUBLISHED'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : asm.status === 'LOCKED'
-                            ? 'bg-gray-100 text-gray-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {asm.status}
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-[#69736D] block">
-                      {asm.className} · {asm.subjectName} · Barème : /{asm.maxScore}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs">
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
+          <select
+            value={selectedClassId}
+            onChange={(e) => setSelectedClassId(e.target.value)}
+            className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Right 2 columns: Grades Grid */}
-        <div className="md:col-span-2 bg-white rounded-xl border border-[#E8ECEA] overflow-hidden shadow-sm flex flex-col">
-          {selectedAssessment ? (
-            <>
-              <div className="p-4 border-b border-[#E8ECEA] flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-sm text-[#0A0A0A]">{selectedAssessment.title}</h3>
-                  <span className="text-xs text-[#69736D]">
-                    Classe : {selectedAssessment.className} · Barème : /{selectedAssessment.maxScore} (Coeff {selectedAssessment.weight})
-                  </span>
-                </div>
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Matière</label>
+          <select
+            value={selectedSubjectId}
+            onChange={(e) => setSelectedSubjectId(e.target.value)}
+            className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.code}) - Coeff {s.coefficient || 1}
+              </option>
+            ))}
+          </select>
+        </div>
 
-                {/* Workflow Buttons */}
-                <div className="flex items-center gap-2">
-                  {selectedAssessment.status === 'DRAFT' && (
-                    <button
-                      onClick={() => handleChangeStatus('SUBMITTED')}
-                      className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-                    >
-                      Soumettre
-                    </button>
-                  )}
-
-                  {user?.role === 'DIRECTION' && selectedAssessment.status === 'SUBMITTED' && (
-                    <button
-                      onClick={() => handleChangeStatus('APPROVED')}
-                      className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-                    >
-                      Approuver
-                    </button>
-                  )}
-
-                  {user?.role === 'DIRECTION' && selectedAssessment.status === 'APPROVED' && (
-                    <button
-                      onClick={() => handleChangeStatus('PUBLISHED')}
-                      className="px-3 py-1 bg-[#18A66A] hover:bg-[#0B3D2E] text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-                    >
-                      Publier officiellement
-                    </button>
-                  )}
-
-                  {user?.role === 'DIRECTION' && selectedAssessment.status === 'PUBLISHED' && (
-                    <button
-                      onClick={() => handleChangeStatus('LOCKED')}
-                      className="px-3 py-1 bg-gray-800 text-white text-xs font-semibold rounded-lg hover:bg-black transition cursor-pointer flex items-center gap-1"
-                    >
-                      <Lock className="w-3.5 h-3.5" /> Verrouiller
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Grades Table */}
-              <div className="overflow-x-auto flex-1">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F8F7] text-[#69736D]">
-                    <tr>
-                      <th className="py-2.5 px-4 font-semibold">Matricule</th>
-                      <th className="py-2.5 px-4 font-semibold">Élève</th>
-                      <th className="py-2.5 px-4 font-semibold">Note /{selectedAssessment.maxScore}</th>
-                      <th className="py-2.5 px-4 font-semibold">Appréciation</th>
-                      <th className="py-2.5 px-4 font-semibold text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E8ECEA]">
-                    {students.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="p-8 text-center text-xs text-[#69736D]">
-                          Aucun élève inscrit dans cette classe.
-                        </td>
-                      </tr>
-                    ) : (
-                      students.map((stu) => {
-                        const input = gradeInputs[stu.id] || { score: '', comment: '', reason: '' };
-                        const isLocked = selectedAssessment.status === 'LOCKED';
-                        return (
-                          <tr key={stu.id} className="hover:bg-[#F7F8F7]/50">
-                            <td className="py-3 px-4 font-mono font-medium text-[#0B3D2E]">{stu.matricule}</td>
-                            <td className="py-3 px-4 font-semibold text-[#0A0A0A]">
-                              {stu.firstName} {stu.lastName}
-                            </td>
-                            <td className="py-3 px-4">
-                              <input
-                                type="number"
-                                step="0.5"
-                                min="0"
-                                max={selectedAssessment.maxScore}
-                                disabled={isLocked}
-                                value={input.score}
-                                onChange={(e) =>
-                                  setGradeInputs({
-                                    ...gradeInputs,
-                                    [stu.id]: { ...input, score: e.target.value },
-                                  })
-                                }
-                                placeholder="Note"
-                                className="w-20 px-2 py-1 border border-[#E8ECEA] rounded text-xs focus:outline-none focus:border-[#18A66A] font-semibold"
-                              />
-                            </td>
-                            <td className="py-3 px-4">
-                              <input
-                                type="text"
-                                disabled={isLocked}
-                                value={input.comment}
-                                onChange={(e) =>
-                                  setGradeInputs({
-                                    ...gradeInputs,
-                                    [stu.id]: { ...input, comment: e.target.value },
-                                  })
-                                }
-                                placeholder="Commentaire facultatif"
-                                className="w-full px-2 py-1 border border-[#E8ECEA] rounded text-xs focus:outline-none focus:border-[#18A66A]"
-                              />
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              {!isLocked && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveStudentGrade(stu.id)}
-                                  className="px-2.5 py-1 bg-[#0B3D2E] hover:bg-[#18A66A] text-white rounded text-[11px] font-medium transition cursor-pointer"
-                                >
-                                  Enregistrer
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : (
-            <div className="p-12 text-center text-xs text-[#69736D]">
-              Sélectionnez une évaluation pour saisir ou consulter les notes.
-            </div>
-          )}
+        <div>
+          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Période d'évaluation</label>
+          <select
+            value={period}
+            onChange={(e) => setPeriod(e.target.value)}
+            className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+          >
+            <option value="TRIMESTRE_1">1er Trimestre (Novembre - Décembre)</option>
+            <option value="TRIMESTRE_2">2ème Trimestre (Janvier - Mars)</option>
+            <option value="TRIMESTRE_3">3ème Trimestre (Avril - Juin)</option>
+            <option value="EXAMEN_FINAL">Examen Général de Fin d'Année</option>
+          </select>
         </div>
       </div>
 
-      {/* New Assessment Modal */}
-      {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl border border-[#E8ECEA] max-w-md w-full p-5 shadow-xl">
-            <h3 className="text-sm font-bold text-[#0A0A0A] mb-3">Créer une nouvelle évaluation</h3>
-            <form onSubmit={handleCreateAssessment} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Titre de l'évaluation</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Devoir de Contrôle N°1"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                />
-              </div>
+      <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th className="p-3.5">Élève</th>
+                <th className="p-3.5">Note sur 100</th>
+                <th className="p-3.5">Note ramenée sur 20</th>
+                <th className="p-3.5">Mention indicative</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E8ECEA]">
+              {students.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="p-8 text-center text-[#69736D]">
+                    {loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}
+                  </td>
+                </tr>
+              ) : (
+                students.map((st) => {
+                  const score = grades[st.id] ?? '';
+                  const score20 = typeof score === 'number' ? (score / 5).toFixed(1) : '—';
+                  const mention =
+                    typeof score === 'number'
+                      ? score >= 80
+                        ? 'Très Bien'
+                        : score >= 70
+                        ? 'Bien'
+                        : score >= 60
+                        ? 'Assez Bien'
+                        : score >= 50
+                        ? 'Passable'
+                        : 'Insuffisant'
+                      : '—';
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Classe</label>
-                  <select
-                    required
-                    value={classId}
-                    onChange={(e) => setClassId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                  >
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Matière</label>
-                  <select
-                    required
-                    value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Note Max</label>
-                  <input
-                    type="number"
-                    value={maxScore}
-                    onChange={(e) => setMaxScore(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Pondération</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={weight}
-                    onChange={(e) => setWeight(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0A0A0A] mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#E8ECEA]">
-                <button
-                  type="button"
-                  onClick={() => setShowNewModal(false)}
-                  className="px-3 py-1.5 text-xs text-[#69736D] hover:text-[#0A0A0A] cursor-pointer"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-medium rounded-lg transition cursor-pointer"
-                >
-                  Créer l'évaluation
-                </button>
-              </div>
-            </form>
-          </div>
+                  return (
+                    <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
+                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name}</td>
+                      <td className="p-3.5">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={score}
+                          placeholder="0 - 100"
+                          onChange={(e) => handleGradeChange(st.id, e.target.value)}
+                          className="w-24 px-3 py-1.5 border border-[#E8ECEA] rounded-lg text-xs font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
+                        />
+                      </td>
+                      <td className="p-3.5 font-mono font-semibold text-[#0A0A0A]">{score20} / 20</td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            typeof score === 'number' && score >= 50
+                              ? 'bg-[#18A66A]/15 text-[#0B3D2E]'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          {mention}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
+      </div>
     </div>
   );
 };
+
+export default GradesManager;

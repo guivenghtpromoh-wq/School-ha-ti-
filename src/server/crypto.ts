@@ -1,15 +1,10 @@
 import crypto from 'crypto';
 
-/**
- * Derives a 256-bit key from BOOTSTRAP_ENCRYPTION_KEY for AES-256-GCM authenticated encryption.
- * Strict invariant: Uses exclusively BOOTSTRAP_ENCRYPTION_KEY.
- * Zero fallback to SESSION_SECRET. Zero hardcoded secrets.
- */
 function getEncryptionKey(): Buffer {
   let secret = process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim();
   if (!secret) {
     if (process.env.NODE_ENV === 'production') {
-      throw new Error('BOOTSTRAP_ENCRYPTION_KEY est obligatoire pour le chiffrement des secrets MFA en production.');
+      throw new Error("BOOTSTRAP_ENCRYPTION_KEY est obligatoire pour le chiffrement des secrets MFA en production.");
     }
     if (!process.env.DEV_BOOTSTRAP_KEY) {
       process.env.DEV_BOOTSTRAP_KEY = crypto.randomBytes(32).toString('hex');
@@ -19,10 +14,6 @@ function getEncryptionKey(): Buffer {
   return crypto.createHash('sha256').update(secret).digest();
 }
 
-/**
- * Encrypts a string using AES-256-GCM authenticated encryption.
- * Returns format: enc:v1:<iv_hex>:<tag_hex>:<ciphertext_hex>
- */
 export function encryptBootstrapMfaSecret(plaintext: string): string {
   if (!plaintext) return '';
   const key = getEncryptionKey();
@@ -34,12 +25,6 @@ export function encryptBootstrapMfaSecret(plaintext: string): string {
   return `enc:v1:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted}`;
 }
 
-/**
- * Decrypts a string encrypted with AES-256-GCM.
- * STRICT INVARIANT:
- * - Must strictly match format enc:v1:<iv_hex>:<tag_hex>:<ciphertext_hex>.
- * - Zero plaintext fallback. If format is invalid or missing, throws an Error immediately.
- */
 export function decryptBootstrapMfaSecret(payload: string): string {
   if (!payload || typeof payload !== 'string') {
     throw new Error('Secret MFA chiffré manquant ou invalide.');

@@ -1,53 +1,25 @@
 import React, { useState } from 'react';
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Navigate,
-  useParams,
-  useNavigate,
-} from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext.tsx';
-import { CallProvider } from './context/CallContext.tsx';
-import { LanguageProvider } from './context/LanguageContext.tsx';
-import { ToastProvider } from './context/ToastContext.tsx';
-import { AuthScreen } from './components/auth/AuthScreen.tsx';
-import { DashboardLayout } from './components/dashboard/DashboardLayout.tsx';
-import { PlatformAdminLayout } from './components/platform/PlatformAdminLayout.tsx';
-import { ActivateAccount } from './components/auth/ActivateAccount.tsx';
-import { SecureBootstrapScreen } from './components/auth/SecureBootstrapScreen.tsx';
-import { OnboardingScreen } from './components/onboarding/OnboardingScreen.tsx';
-import { CallModal } from './components/CallModal.tsx';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { LanguageProvider } from './context/LanguageContext';
+import { ToastProvider } from './context/ToastContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { CallProvider, CallModal } from './components/CallModal';
 
-const BootstrapWrapper: React.FC = () => {
+import AuthScreen from './components/auth/AuthScreen';
+import ActivateAccount from './components/auth/ActivateAccount';
+import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
+import OnboardingScreen from './components/onboarding/OnboardingScreen';
+import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
+import DashboardLayout from './components/dashboard/DashboardLayout';
+
+const SecureBootstrapRoute: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   return <SecureBootstrapScreen token={token || ''} />;
 };
 
-const ActivateWrapper: React.FC = () => {
-  const navigate = useNavigate();
-  return <ActivateAccount onBackToLogin={() => navigate('/auth/personnel')} />;
-};
-
-const OnboardingWrapper: React.FC = () => {
-  const navigate = useNavigate();
-  return (
-    <OnboardingScreen
-      onComplete={() => {
-        try {
-          localStorage.setItem('onboardingCompleted', 'true');
-        } catch {
-          // ignore
-        }
-        navigate('/auth/personnel');
-      }}
-    />
-  );
-};
-
-const AppRoutes: React.FC = () => {
+const MainRoutes: React.FC = () => {
   const { user, isLoading } = useAuth();
-  const [onboardingCompleted] = useState<boolean>(() => {
+  const [onboardingCompleted, setOnboardingCompleted] = useState(() => {
     try {
       return localStorage.getItem('onboardingCompleted') === 'true';
     } catch {
@@ -59,7 +31,7 @@ const AppRoutes: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F7F8F7] flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-lg mx-auto animate-pulse shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-lg mx-auto animate-pulse shadow-sm">
             SH
           </div>
           <p className="text-xs font-semibold text-[#69736D] tracking-wide">
@@ -72,51 +44,43 @@ const AppRoutes: React.FC = () => {
 
   return (
     <Routes>
-      {/* 1. One-time Secret Platform Bootstrap Routes */}
-      <Route path="/secure-bootstrap/:token" element={<BootstrapWrapper />} />
-      <Route path="/bootstrap-platform-admin/:token" element={<BootstrapWrapper />} />
-      <Route path="/bootstrap/platform-admin/:token" element={<BootstrapWrapper />} />
+      <Route path="/secure-bootstrap/:token" element={<SecureBootstrapRoute />} />
+      <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
+      <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapRoute />} />
+      <Route path="/auth/activate" element={<ActivateAccount />} />
+      <Route path="/activate" element={<ActivateAccount />} />
+      <Route
+        path="/onboarding"
+        element={<OnboardingScreen onComplete={() => setOnboardingCompleted(true)} />}
+      />
 
-      {/* 2. Public Account Activation */}
-      <Route path="/auth/activate" element={<ActivateWrapper />} />
-      <Route path="/activate" element={<ActivateWrapper />} />
-
-      {/* 3. Onboarding */}
-      <Route path="/onboarding" element={<OnboardingWrapper />} />
-
-      {/* 4. Authenticated Platform Admin Routes */}
       <Route
         path="/platform-admin/*"
         element={
-          user ? (
-            user.scope === 'PLATFORM' && Boolean(user.platformIdentityId) ? (
-              <PlatformAdminLayout />
-            ) : (
-              <Navigate to="/auth/personnel" replace />
-            )
+          user && user.scope === 'PLATFORM' && user.platformIdentityId ? (
+            <PlatformAdminLayout />
           ) : (
             <Navigate to="/auth/personnel" replace />
           )
         }
       />
 
-      {/* 5. Public Authentication & School App Routes */}
       <Route
         path="/*"
         element={
-          !user ? (
-            !onboardingCompleted ? (
-              <OnboardingWrapper />
+          user ? (
+            user.scope === 'PLATFORM' && user.platformIdentityId ? (
+              <Navigate to="/platform-admin/dashboard" replace />
             ) : (
-              <AuthScreen />
+              <>
+                <DashboardLayout />
+                <CallModal />
+              </>
             )
-          ) : user.scope === 'PLATFORM' && Boolean(user.platformIdentityId) ? (
-            <Navigate to="/platform-admin/dashboard" replace />
+          ) : onboardingCompleted ? (
+            <AuthScreen />
           ) : (
-            <>
-              <DashboardLayout />
-              <CallModal />
-            </>
+            <OnboardingScreen onComplete={() => setOnboardingCompleted(true)} />
           )
         }
       />
@@ -124,18 +88,20 @@ const AppRoutes: React.FC = () => {
   );
 };
 
-export default function App() {
+export const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <ToastProvider>
-        <LanguageProvider>
+      <LanguageProvider>
+        <ToastProvider>
           <AuthProvider>
             <CallProvider>
-              <AppRoutes />
+              <MainRoutes />
             </CallProvider>
           </AuthProvider>
-        </LanguageProvider>
-      </ToastProvider>
+        </ToastProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
-}
+};
+
+export default App;

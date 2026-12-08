@@ -1,22 +1,39 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { User, Organization } from '../types/index.ts';
-import { apiRequest } from '../api/client.ts';
-import { generateE2EEKeyPair, loadPrivateKey, savePrivateKey } from '../utils/crypto.ts';
+import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
 
-export interface LoginResult {
-  mfaRequired?: boolean;
-  mfaChallengeToken?: string;
-  message?: string;
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' | 'PLATFORM_SUPERADMIN';
+  scope?: 'PLATFORM' | 'TENANT';
+  organizationId?: string | null;
+  platformIdentityId?: string | null;
+  publicKeyE2ee?: string | null;
+  avatarUrl?: string | null;
+  telephone?: string | null;
+  mfaEnabled?: boolean;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  code: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  status: string;
+  themeColor?: string;
 }
 
 interface AuthContextType {
   user: User | null;
   organization: Organization | null;
   isLoading: boolean;
-  login: (credentials: { schoolCode?: string; identifier: string; password: string; role?: string; category?: string }) => Promise<LoginResult | void>;
-  verifyMfa: (data: { mfaChallengeToken: string; mfaCode: string }) => Promise<void>;
+  login: (credentials: any) => Promise<{ mfaRequired?: boolean; mfaChallengeToken?: string; message?: string } | void>;
+  verifyMfa: (data: { challengeToken: string; code: string; recoveryCode?: string }) => Promise<void>;
   reauthenticate: (password: string) => Promise<string>;
-  activate: (data: { code: string; password: string; email?: string; phone?: string }) => Promise<void>;
+  activate: (data: any) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -28,14 +45,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Initialize or check E2EE keys
-  const ensureE2EEKeys = async (u: User) => {
+  const checkE2EEKeys = async (u: User) => {
     try {
-      const privKey = await loadPrivateKey(u.id);
-      if (!privKey) {
+      if (!await getPrivateKey(u.id)) {
         const { publicKeyJwk, privateKey } = await generateE2EEKeyPair();
-        await savePrivateKey(u.id, privateKey);
-        await apiRequest('/auth/update-public-key', {
+        await storePrivateKey(u.id, privateKey);
+        await apiFetch('/auth/update-public-key', {
           method: 'POST',
           body: JSON.stringify({ publicKeyE2ee: publicKeyJwk }),
         });
@@ -48,10 +63,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshUser = async () => {
     try {
-      const data = await apiRequest<{ user: User; organization: Organization }>('/auth/me');
-      setUser(data.user);
-      setOrganization(data.organization);
-      await ensureE2EEKeys(data.user);
+      const res = await apiFetch<{ user: User; organization: Organization }>('/auth/me');
+      setUser(res.user);
+      setOrganization(res.organization);
+      if (res.user) {
+        await checkE2EEKeys(res.user);
+      }
     } catch {
       setUser(null);
       setOrganization(null);
@@ -64,60 +81,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, []);
 
-  const login = async (credentials: { schoolCode?: string; identifier: string; password: string; role?: string; category?: string }) => {
-    const data = await apiRequest<{ user?: User; organization?: Organization; mfaRequired?: boolean; mfaChallengeToken?: string; message?: string }>('/auth/login', {
+  const login = async (credentials: any) => {
+    const res = await apiFetch<any>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(credentials),
     });
-
-    if (data.mfaRequired && data.mfaChallengeToken) {
+    if (res.mfaRequired && res.mfaChallengeToken) {
       return {
         mfaRequired: true,
-        mfaChallengeToken: data.mfaChallengeToken,
-        message: data.message,
+        mfaChallengeToken: res.mfaChallengeToken,
+        message: res.message,
       };
     }
-
-    if (data.user && data.organization) {
-      setUser(data.user);
-      setOrganization(data.organization);
-      await ensureE2EEKeys(data.user);
+    if (res.user) {
+      setUser(res.user);
+      setOrganization(res.organization || null);
+      await checkE2EEKeys(res.user);
     }
   };
 
-  const verifyMfa = async (payload: { mfaChallengeToken: string; mfaCode: string }) => {
-    const data = await apiRequest<{ user: User; organization: Organization }>('/auth/mfa-verify', {
+  const verifyMfa = async (data: { challengeToken: string; code: string; recoveryCode?: string }) => {
+    const res = await apiFetch<any>('/auth/mfa-verify', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(data),
     });
-    setUser(data.user);
-    setOrganization(data.organization);
-    await ensureE2EEKeys(data.user);
+    setUser(res.user);
+    setOrganization(res.organization || null);
+    if (res.user) {
+      await checkE2EEKeys(res.user);
+    }
   };
 
   const reauthenticate = async (password: string): Promise<string> => {
-    const res = await apiRequest<{ success: boolean; reauthToken: string }>('/auth/reauthenticate', {
+    const res = await apiFetch<{ reauthToken: string }>('/auth/reauthenticate', {
       method: 'POST',
       body: JSON.stringify({ password }),
     });
     return res.reauthToken;
   };
 
-  const activate = async (data: { code: string; password: string; email?: string; phone?: string }) => {
-    const res = await apiRequest<{ user: User; organization: Organization }>('/auth/activate', {
+  const activate = async (data: any) => {
+    const res = await apiFetch<any>('/auth/activate', {
       method: 'POST',
       body: JSON.stringify(data),
     });
     setUser(res.user);
-    setOrganization(res.organization);
-    await ensureE2EEKeys(res.user);
+    setOrganization(res.organization || null);
+    if (res.user) {
+      await checkE2EEKeys(res.user);
+    }
   };
 
   const logout = async () => {
     try {
-      await apiRequest('/auth/logout', { method: 'POST' });
+      await apiFetch('/auth/logout', { method: 'POST' });
     } catch (err) {
-      console.warn('Logout notification error', err);
+      console.warn('Logout notification error:', err);
     } finally {
       setUser(null);
       setOrganization(null);
@@ -143,8 +162,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 };
 
-export const useAuth = () => {
+export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within an AuthProvider');
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
   return context;
 };

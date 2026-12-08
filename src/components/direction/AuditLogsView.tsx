@@ -1,101 +1,105 @@
 import React, { useState, useEffect } from 'react';
-import { apiRequest } from '../../api/client.ts';
-import { ShieldCheck, Search } from 'lucide-react';
+import { apiFetch } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { ShieldAlert, RefreshCw, Search } from 'lucide-react';
 
 export const AuditLogsView: React.FC = () => {
+  const { showToast } = useToast();
   const [logs, setLogs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
 
-  const fetchLogs = async () => {
+  const loadLogs = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const data = await apiRequest<any[]>('/audit-logs');
-      setLogs(data);
-    } catch (err) {
-      console.error(err);
+      const data = await apiFetch<any[]>('/audit-logs');
+      setLogs(data || []);
+    } catch (err: any) {
+      showToast(err.message || 'Erreur lors du chargement des journaux.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchLogs();
+    loadLogs();
   }, []);
 
-  const filtered = logs.filter(
+  const filteredLogs = logs.filter(
     (l) =>
       l.action?.toLowerCase().includes(search.toLowerCase()) ||
-      l.actorName?.toLowerCase().includes(search.toLowerCase()) ||
-      l.entity?.toLowerCase().includes(search.toLowerCase())
+      l.actorEmail?.toLowerCase().includes(search.toLowerCase()) ||
+      l.ipAddress?.includes(search)
   );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E8ECEA] pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-bold text-[#0A0A0A] uppercase tracking-wider flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#18A66A]" /> Journal d'Audit Institutionnel
-          </h2>
-          <p className="text-xs text-[#69736D]">
-            Traçabilité intégrale et inaltérable de toutes les opérations sensibles du système.
-          </p>
+          <h2 className="text-base font-bold text-[#0A0A0A]">Journal d'audit immuable</h2>
+          <p className="text-xs text-[#69736D]">Traçabilité légale et sécuritaire de l'établissement</p>
         </div>
-
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-[#69736D]" />
-          <input
-            type="text"
-            placeholder="Filtrer par action ou utilisateur..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 pr-3 py-1 text-xs border border-[#E8ECEA] rounded-lg focus:outline-none focus:border-[#18A66A]"
-          />
-        </div>
+        <button
+          onClick={loadLogs}
+          disabled={loading}
+          className="p-2 border border-[#E8ECEA] bg-white rounded-xl hover:bg-[#F7F8F7] text-[#69736D] cursor-pointer self-start"
+          title="Actualiser"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#18A66A]' : ''}`} />
+        </button>
       </div>
 
-      <div className="bg-white rounded-xl border border-[#E8ECEA] overflow-hidden shadow-sm">
-        {loading ? (
-          <div className="p-8 text-center text-xs text-[#69736D]">Chargement du journal d'audit...</div>
-        ) : filtered.length === 0 ? (
-          <div className="p-12 text-center text-xs text-[#69736D]">Aucun événement d'audit répertorié.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F7F8F7] text-[#69736D] border-b border-[#E8ECEA]">
+      <div className="relative">
+        <Search className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+        <input
+          type="text"
+          placeholder="Rechercher par action, utilisateur ou adresse IP..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full pl-10 pr-3.5 py-2.5 bg-white rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+        />
+      </div>
+
+      <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs font-mono">
+            <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold font-sans">
+              <tr>
+                <th className="p-3.5">Action</th>
+                <th className="p-3.5">Utilisateur</th>
+                <th className="p-3.5">Détails</th>
+                <th className="p-3.5">Adresse IP</th>
+                <th className="p-3.5">Horodatage</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E8ECEA]">
+              {filteredLogs.length === 0 ? (
                 <tr>
-                  <th className="py-2.5 px-4 font-semibold">Date & Heure</th>
-                  <th className="py-2.5 px-4 font-semibold">Auteur</th>
-                  <th className="py-2.5 px-4 font-semibold">Action</th>
-                  <th className="py-2.5 px-4 font-semibold">Entité</th>
-                  <th className="py-2.5 px-4 font-semibold">Détails / Modifications</th>
+                  <td colSpan={5} className="p-8 text-center text-[#69736D] font-sans">
+                    {loading ? 'Chargement...' : 'Aucune entrée d’audit trouvée.'}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8ECEA]">
-                {filtered.map((l) => (
-                  <tr key={l.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
-                    <td className="py-2.5 px-4 text-[#69736D] whitespace-nowrap">
-                      {new Date(l.createdAt).toLocaleString('fr-FR')}
+              ) : (
+                filteredLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-[#F7F8F7]/50 text-[11px]">
+                    <td className="p-3.5 font-bold text-[#0B3D2E]">{log.action}</td>
+                    <td className="p-3.5 text-[#0A0A0A]">{log.actorEmail || log.actorId}</td>
+                    <td className="p-3.5 text-[#69736D]">
+                      {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details}
                     </td>
-                    <td className="py-2.5 px-4 font-medium text-[#0A0A0A]">
-                      {l.actorName || l.actorId?.slice(0, 8)}
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span className="font-bold text-[#0B3D2E] px-1.5 py-0.5 rounded bg-[#18A66A]/10">
-                        {l.action}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-4 text-[#69736D]">{l.entity}</td>
-                    <td className="py-2.5 px-4 text-[#69736D] max-w-md truncate">
-                      {JSON.stringify(l.changes)}
+                    <td className="p-3.5 text-[#69736D]">{log.ipAddress || '—'}</td>
+                    <td className="p-3.5 text-[#69736D]">
+                      {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : '—'}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
 };
+
+export default AuditLogsView;
