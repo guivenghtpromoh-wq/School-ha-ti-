@@ -32,7 +32,12 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
     const name = parts[0]?.trim();
     if (!name) return;
     const value = parts.slice(1).join('=').trim();
-    list[name] = decodeURIComponent(value);
+    try {
+      list[name] = decodeURIComponent(value);
+    } catch {
+      // Ignore malformed cookie values rather than aborting the WebSocket handshake.
+      list[name] = value;
+    }
   });
   return list;
 }
