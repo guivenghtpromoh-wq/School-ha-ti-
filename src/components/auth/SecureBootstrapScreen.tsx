@@ -35,10 +35,10 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
   useEffect(() => {
     async function verifyToken() {
       try {
-        await apiFetch<any>(`/platform-bootstrap/verify/${encodeURIComponent(token)}`);
+        const verification = await apiFetch<any>(`/platform-bootstrap/verify/${encodeURIComponent(token)}`);
+        setAdminEmail(verification.adminEmail || '');
         const mfa = await apiFetch<any>(`/platform-bootstrap/mfa-setup/${encodeURIComponent(token)}`);
         setTokenValid(true);
-        setAdminEmail('Adresse configurée sur le serveur');
         setMfaData({
           otpAuthUri: mfa.otpAuthUri,
           manualKey: mfa.secret,
