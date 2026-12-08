@@ -99,7 +99,7 @@ export async function createSession(
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
   const userAgent = req?.headers['user-agent'] || '';
-  const ipAddress = (req?.headers['x-forwarded-for'] as string) || req?.socket.remoteAddress || '127.0.0.1';
+  const ipAddress = req?.ip || req?.socket.remoteAddress || 'unknown';
 
   // Rule 3: Session DB obligatoire. Si la création de session DB échoue, ne JAMAIS retourner de token.
   await db.insert(sessions).values({
