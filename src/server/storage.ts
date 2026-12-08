@@ -34,6 +34,12 @@ if (endpoint && accessKeyId && secretAccessKey) {
 }
 
 const LOCAL_STORAGE_DIR = path.resolve(process.cwd(), 'data/uploads');
+
+/** Distinguish local fallback keys from S3 object keys. */
+export function isLocalStorageReference(value: string): boolean {
+  return value.startsWith('/api/documents/local/') || (!value.startsWith('http') && !value.includes('/'));
+}
+
 if (!isProduction && !fs.existsSync(LOCAL_STORAGE_DIR)) {
   fs.mkdirSync(LOCAL_STORAGE_DIR, { recursive: true });
 }
@@ -117,7 +123,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
  * Delete a file from S3 or local storage
  */
 export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
-  if (s3Client && bucket) {
+  if (s3Client && bucket && !isLocalStorageReference(storageKeyOrUrl)) {
     let key = storageKeyOrUrl;
     if (storageKeyOrUrl.startsWith('http')) {
       try {
@@ -164,7 +170,7 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  */
 export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
   // If it's an S3 file or contains bucket/key
-  if (s3Client && bucket) {
+  if (s3Client && bucket && !isLocalStorageReference(fileUrlOrKey)) {
     let key = fileUrlOrKey;
     if (fileUrlOrKey.startsWith('http')) {
       try {
