@@ -104,7 +104,6 @@ import {
   getLocalFilePath,
   getDocumentDownload,
   validateSchoolDocumentFile,
-  getPresignedUploadUrl,
 } from './storage.ts';
 import {
   loginSchema,
@@ -5082,35 +5081,18 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
   }
 });
 
-// Point 13: Presigned upload URL generator for large files
-apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    if (!req.user?.organizationId) {
-      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    }
-    const { fileName, contentType, category, fileSize } = req.body || {};
-    if (typeof fileName !== 'string' || !fileName.trim() || typeof contentType !== 'string') {
-      return res.status(400).json({ error: 'Nom de fichier et type MIME requis.' });
-    }
-    const contentLength = Number(fileSize);
-    if (!Number.isInteger(contentLength) || contentLength < 1 || contentLength > 15 * 1024 * 1024) {
-      return res.status(400).json({ error: 'La taille du fichier doit être comprise entre 1 octet et 15 Mo.' });
-    }
-    const orgId = req.user.organizationId;
-    const presigned = await getPresignedUploadUrl({
-      fileName: fileName.trim(),
-      contentType,
-      organizationId: orgId,
-      category,
-      contentLength,
-    });
-    res.json(presigned);
-  } catch (err: any) {
-    return sendError(res, err, req, 'PRESIGN_UPLOAD');
-  }
+// Point 13: Presigned up// Direct-to-S3 uploads are disabled until a server-side finalize-and-inspect
+// workflow exists. Returning a presigned PUT URL alone cannot verify the actual
+// uploaded bytes before a document is made available. Use POST /documents, which
+// validates magic bytes before persisting the document record.
+apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (_req: AuthenticatedRequest, res: Response) => {
+  return res.status(410).json({
+    error: 'Le téléversement direct est temporairement désactivé. Utilisez le téléversement sécurisé standard.',
+    code: 'DIRECT_UPLOAD_REQUIRES_SERVER_VALIDATION',
+  });
 });
 
-// Authenticated delivery for local files stored by uploadFile().
+ for local files stored by uploadFile().
 // A local filename is usable only when a same-tenant database record owns it.
 apiRouter.get('/documents/local/:filename', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
