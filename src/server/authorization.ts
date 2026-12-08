@@ -104,10 +104,12 @@ export async function requireParentChildAccess(user: User, studentId: string): P
   if (!guardian) return false;
 
   const link = await db
-    .select()
+    .select({ id: studentGuardians.id })
     .from(studentGuardians)
+    .innerJoin(students, eq(students.id, studentGuardians.studentId))
     .where(and(
       eq(studentGuardians.organizationId, orgId),
+      eq(students.organizationId, orgId),
       eq(studentGuardians.guardianId, guardian.id),
       eq(studentGuardians.studentId, studentId)
     ))
@@ -133,10 +135,12 @@ export async function requireTeacherClassAccess(user: User, classId: string): Pr
   if (!teacher) return false;
 
   const assignment = await db
-    .select()
+    .select({ id: teacherAssignments.id })
     .from(teacherAssignments)
+    .innerJoin(classes, eq(classes.id, teacherAssignments.classId))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
+      eq(classes.organizationId, orgId),
       eq(teacherAssignments.teacherId, teacher.id),
       eq(teacherAssignments.classId, classId)
     ))
@@ -163,10 +167,14 @@ export async function requireTeacherSubjectAccess(user: User, classId: string, s
   if (!teacher) return false;
 
   const assignment = await db
-    .select()
+    .select({ id: teacherAssignments.id })
     .from(teacherAssignments)
+    .innerJoin(classes, eq(classes.id, teacherAssignments.classId))
+    .innerJoin(subjects, eq(subjects.id, teacherAssignments.subjectId))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
+      eq(classes.organizationId, orgId),
+      eq(subjects.organizationId, orgId),
       eq(teacherAssignments.teacherId, teacher.id),
       eq(teacherAssignments.classId, classId),
       eq(teacherAssignments.subjectId, subjectId)
@@ -218,6 +226,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
       .innerJoin(students, eq(students.id, studentGuardians.studentId))
       .where(and(
         eq(studentGuardians.organizationId, orgId),
+        eq(students.organizationId, orgId),
         eq(studentGuardians.guardianId, guardian.id)
       ));
 
@@ -287,8 +296,10 @@ export async function getTeacherAssignedClassIds(userId: string, orgId: string):
   const assignments = await db
     .select({ classId: teacherAssignments.classId })
     .from(teacherAssignments)
+    .innerJoin(classes, eq(classes.id, teacherAssignments.classId))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
+      eq(classes.organizationId, orgId),
       eq(teacherAssignments.teacherId, teacher.id)
     ));
 
@@ -305,8 +316,10 @@ export async function getGuardianChildrenIds(userId: string, orgId: string): Pro
   const links = await db
     .select({ studentId: studentGuardians.studentId })
     .from(studentGuardians)
+    .innerJoin(students, eq(students.id, studentGuardians.studentId))
     .where(and(
       eq(studentGuardians.organizationId, orgId),
+      eq(students.organizationId, orgId),
       eq(studentGuardians.guardianId, guardian.id)
     ));
 
