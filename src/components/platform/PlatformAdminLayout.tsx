@@ -15,20 +15,40 @@ import {
   Search,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+const platformPermissionOptions = [
+  ['platform.schools.read', 'Lire les établissements'],
+  ['platform.schools.create', 'Créer un établissement'],
+  ['platform.schools.update', 'Modifier un établissement'],
+  ['platform.schools.suspend', 'Suspendre un établissement'],
+  ['platform.schools.archive', 'Archiver un établissement'],
+  ['platform.requests.read', 'Lire les demandes'],
+  ['platform.requests.review', 'Examiner les demandes'],
+  ['platform.requests.approve', 'Approuver les demandes'],
+  ['platform.requests.reject', 'Rejeter les demandes'],
+  ['platform.users.read', 'Consulter les utilisateurs'],
+  ['platform.users.manage', 'Suspendre ou réactiver les utilisateurs'],
+  ['platform.personnel.read', 'Consulter le personnel'],
+  ['platform.personnel.manage', 'Gérer le personnel plateforme'],
+  ['platform.support.manage', 'Gérer le support'],
+  ['platform.reports.read', 'Consulter les rapports'],
+  ['platform.audit.read', 'Consulter les journaux d’audit'],
+  ['platform.security.manage', 'Gérer la sécurité et les permissions'],
+] as const;
+
 
 export const PlatformAdminLayout: React.FC = () => {
   const { user, logout, reauthenticate } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'AUDIT'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'AUDIT'>('OVERVIEW');
 
   const [stats, setStats] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [globalUsers, setGlobalUsers] = useState<any[]>([]);
-  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);
+  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);\n  const [platformIdentities, setPlatformIdentities] = useState<any[]>([]);\n  const [permissionDrafts, setPermissionDrafts] = useState<Record<string, string[]>>({});
   const [supportData, setSupportData] = useState<any>({ activeTickets: [] });
   const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -53,7 +73,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statsData, sData, rData, aData, uData, pData, supData, repData] = await Promise.all([
+      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData] = await Promise.all([
         apiFetch<any>('/platform-admin/stats').catch(() => null),
         apiFetch<any[]>('/platform/schools').catch(() => []),
         apiFetch<any[]>('/platform-admin/school-requests').catch(() => []),
@@ -61,14 +81,14 @@ export const PlatformAdminLayout: React.FC = () => {
         apiFetch<any[]>('/platform-admin/users').catch(() => []),
         apiFetch<any[]>('/platform-admin/personnel').catch(() => []),
         apiFetch<any>('/platform-admin/support').catch(() => ({ activeTickets: [] })),
-        apiFetch<any>('/platform-admin/reports').catch(() => null),
+        apiFetch<any>('/platform-admin/reports').catch(() => null),\n        apiFetch<any[]>('/platform-admin/identities').catch(() => []),
       ]);
       setStats(statsData);
       setSchools(sData || []);
       setRequests(rData || []);
       setAuditLogs(aData || []);
       setGlobalUsers(uData || []);
-      setGlobalPersonnel(pData || []);
+      setGlobalPersonnel(pData || []);\n      setPlatformIdentities(iData || []);\n      setPermissionDrafts(Object.fromEntries((iData || []).map((identity: any) => [identity.id, identity.permissions || []])));
       setSupportData(supData || { activeTickets: [] });
       setReportsData(repData);
     } catch (err: any) {
@@ -141,6 +161,22 @@ export const PlatformAdminLayout: React.FC = () => {
       }
     });
   };
+  const handleSavePlatformPermissions = (identity: any) => {
+    executeWithReauth(async () => {
+      try {
+        const permissions = permissionDrafts[identity.id] || [];
+        await apiFetch(`/platform-admin/identities/${encodeURIComponent(identity.id)}/permissions`, {
+          method: 'PATCH',
+          body: JSON.stringify({ permissions }),
+        });
+        showToast('Permissions de la console plateforme mises à jour.', 'success');
+        await loadData();
+      } catch (err: any) {
+        showToast(err.message || 'Impossible de modifier les permissions.', 'error');
+      }
+    });
+  };
+
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
     executeWithReauth(async () => {
@@ -235,6 +271,7 @@ export const PlatformAdminLayout: React.FC = () => {
           <button onClick={() => setActiveTab('USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Utilisateurs ({globalUsers.length})</button>
           <button onClick={() => setActiveTab('PERSONNEL')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'PERSONNEL' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Personnel ({globalPersonnel.length})</button>
           <button onClick={() => setActiveTab('SUPPORT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SUPPORT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Support</button>
+          <button onClick={() => setActiveTab('ACCESS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'ACCESS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Permissions plateforme</button>
           <button onClick={() => setActiveTab('REPORTS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'REPORTS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Rapports</button>
 
           <button
@@ -452,6 +489,48 @@ export const PlatformAdminLayout: React.FC = () => {
                 <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Utilisateurs par rôle</h3>{(reportsData.usersByRole || []).map((x: any) => <p key={x.role} className="mt-2 text-xs">{x.role || 'Sans rôle'} : {x.count}</p>)}</div>
                 <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Demandes par département</h3>{(reportsData.schoolsByDepartment || []).map((x: any) => <p key={x.department} className="mt-2 text-xs">{x.department || 'Non précisé'} : {x.count}</p>)}</div>
               </div>}
+          </section>
+        )}
+
+        {activeTab === 'ACCESS' && (
+          <section className="space-y-5">
+            <div>
+              <h2 className="text-base font-bold">Permissions des administrateurs plateforme</h2>
+              <p className="text-xs text-[#69736D]">Chaque autorisation est vérifiée côté serveur. Toute modification exige une réauthentification et est journalisée.</p>
+            </div>
+            {platformIdentities.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#D8DED9] bg-white p-8 text-center text-sm text-[#69736D]">Aucune autre identité plateforme n’est disponible.</div>
+            ) : platformIdentities.map((identity: any) => (
+              <div key={identity.id} className="rounded-xl border border-[#E8ECEA] bg-white p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold">{identity.fullName || 'Administrateur plateforme'}</h3>
+                    <p className="text-xs text-[#69736D]">{identity.email} · MFA {identity.mfaEnabled ? 'activée' : 'non activée'} · {identity.status}</p>
+                  </div>
+                  <span className="text-[10px] text-[#69736D]">{(permissionDrafts[identity.id] || []).length} autorisation(s)</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {platformPermissionOptions.map(([permission, label]) => (
+                    <label key={permission} className="flex items-start gap-2 rounded-lg border border-[#E8ECEA] p-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={(permissionDrafts[identity.id] || []).includes(permission)}
+                        onChange={(event) => setPermissionDrafts((current) => ({
+                          ...current,
+                          [identity.id]: event.target.checked
+                            ? [...new Set([...(current[identity.id] || []), permission])]
+                            : (current[identity.id] || []).filter((item) => item !== permission),
+                        }))}
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => handleSavePlatformPermissions(identity)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white">Enregistrer les permissions</button>
+                </div>
+              </div>
+            ))}
           </section>
         )}
 
