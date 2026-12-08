@@ -121,9 +121,9 @@ export const PlatformAdminLayout: React.FC = () => {
     e.preventDefault();
     executeWithReauth(async () => {
       try {
-        await apiFetch('/platform/schools', {
+        await apiFetch('/platform-admin/schools', {
           method: 'POST',
-          body: JSON.stringify(newSchoolData),
+          body: JSON.stringify({ ...newSchoolData, responsibleName: newSchoolData.adminName, responsibleEmail: newSchoolData.adminEmail }),
         });
         showToast('Nouvelle école provisionnée avec succès !', 'success');
         setNewSchoolModal(false);
@@ -478,11 +478,11 @@ export const PlatformAdminLayout: React.FC = () => {
                       auditLogs.map((log) => (
                         <tr key={log.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
                           <td className="p-3.5 font-bold text-[#0B3D2E]">{log.action}</td>
-                          <td className="p-3.5">{log.actorEmail || log.actorId}</td>
+                          <td className="p-3.5">{log.userEmail || log.userFullName || log.userId}</td>
                           <td className="p-3.5 text-[#69736D]">
                             {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details}
                           </td>
-                          <td className="p-3.5">{log.ipAddress || '—'}</td>
+                          <td className="p-3.5">{log.ip || '—'}</td>
                           <td className="p-3.5 text-[#69736D]">
                             {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : '—'}
                           </td>
