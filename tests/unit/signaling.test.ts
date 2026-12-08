@@ -161,4 +161,25 @@ describe('WebRTC signaling session authorization', () => {
       expect.objectContaining({ type: 'CALL_ANSWER', callId }),
     );
   });
+  it('keeps other active sockets registered when one device disconnects', () => {
+    const first = { readyState: 1, send: vi.fn() } as any;
+    const second = { readyState: 1, send: vi.fn() } as any;
+
+    broker.registerSocket('user-multi', first);
+    broker.registerSocket('user-multi', second);
+
+    expect(broker.getLocalSocketCount()).toBe(2);
+    expect(broker.getSocket('user-multi')).toBe(first);
+
+    broker.unregisterSocket('user-multi', first);
+
+    expect(broker.getLocalSocketCount()).toBe(1);
+    expect(broker.getSocket('user-multi')).toBe(second);
+    expect(redisClient.removePresence).not.toHaveBeenCalled();
+
+    broker.unregisterSocket('user-multi', second);
+    expect(broker.getLocalSocketCount()).toBe(0);
+    expect(redisClient.removePresence).toHaveBeenCalledWith('user-multi');
+  });
+
 });
