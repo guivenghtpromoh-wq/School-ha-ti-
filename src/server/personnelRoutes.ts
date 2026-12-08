@@ -499,6 +499,57 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
   }
 });
 
+// Link an existing account to a personnel record inside the same establishment.
+// This is required before individual confidential-record permissions can be granted.
+personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const id = req.params.id;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse email de compte invalide.' });
+    }
+
+    const [staff] = await db.select().from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId))).limit(1);
+    if (!staff) return res.status(404).json({ error: 'Fiche de personnel introuvable.' });
+
+    const [targetUser] = await db.select({ id: users.id, email: users.email, role: users.role })
+      .from(users)
+      .where(and(eq(users.organizationId, orgId), eq(users.email, email), eq(users.isActive, true)))
+      .limit(1);
+    if (!targetUser) return res.status(404).json({ error: 'Aucun compte actif correspondant dans cet établissement.' });
+
+    const existingLinks = await db.select({ id: personnel.id, userId: personnel.userId })
+      .from(personnel)
+      .where(and(eq(personnel.organizationId, orgId), eq(personnel.userId, targetUser.id)));
+    if (existingLinks.some((row) => row.id !== id)) {
+      return res.status(409).json({ error: 'Ce compte est déjà lié à une autre fiche de personnel.' });
+    }
+    if (staff.userId && staff.userId !== targetUser.id) {
+      return res.status(409).json({ error: 'Cette fiche est déjà liée à un autre compte.' });
+    }
+
+    await db.transaction(async (tx: any) => {
+      await tx.update(personnel).set({ userId: targetUser.id, updatedAt: new Date() })
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
+      await tx.update(teachers).set({ userId: targetUser.id })
+        .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)));
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(), organizationId: orgId, personnelId: id,
+        action: 'ACCOUNT_LINKED', performedByUserId: req.user!.id,
+        details: 'Compte scolaire existant lié à la fiche de personnel.',
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_ACCOUNT_LINKED', entity: 'PERSONNEL', entityId: id, details: 'Compte scolaire lié à une fiche de personnel.' });
+    return res.json({ success: true, message: 'Compte lié à la fiche de personnel.', user: { id: targetUser.id, email: targetUser.email, role: targetUser.role } });
+  } catch (err) {
+    console.error('Personnel account linking failed:', err);
+    return res.status(500).json({ error: 'Impossible de lier ce compte à la fiche de personnel.' });
+  }
+});
+
 // ============================================================
 // 2. PERMISSIONS MANAGEMENT
 // ============================================================
