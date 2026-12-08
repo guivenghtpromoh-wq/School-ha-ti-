@@ -1734,6 +1734,33 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
   }
 });
 
+// Reissue an activation code only while the student's account has never been activated.
+apiRouter.post('/students/:id/activation-code', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  const orgId = req.user!.organizationId;
+  try {
+    const [student] = await db.select().from(students).where(and(eq(students.id, req.params.id), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement.' });
+    if (student.userId) return res.status(409).json({ error: 'Ce compte élève est déjà activé. Utilisez la procédure de récupération de mot de passe.' });
+    const [usedCode] = await db.select({ id: activationCodes.id }).from(activationCodes).where(and(
+      eq(activationCodes.organizationId, orgId), eq(activationCodes.targetIdentifier, student.matricule), eq(activationCodes.isUsed, true),
+    )).limit(1);
+    if (usedCode) return res.status(409).json({ error: 'Ce code a déjà été utilisé. Le compte ne peut pas recevoir un nouveau code d’activation.' });
+    const code = generateActivationCode('ACT-ELV');
+    await db.transaction(async (tx: any) => {
+      await tx.update(activationCodes).set({ isRevoked: true }).where(and(
+        eq(activationCodes.organizationId, orgId), eq(activationCodes.targetIdentifier, student.matricule), eq(activationCodes.isUsed, false), eq(activationCodes.isRevoked, false),
+      ));
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(), organizationId: orgId, codeHash: code.codeHash, codeMasked: code.codeMasked,
+        role: 'ELEVE', targetIdentifier: student.matricule, targetName: student.firstName + ' ' + student.lastName,
+        expiresAt: code.expiresAt, isRevoked: false, isUsed: false,
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_ACTIVATION_CODE_REISSUED', entity: 'STUDENT', entityId: student.id, details: 'Code d’activation élève renouvelé.' });
+    return res.status(201).json({ activationCode: code.rawCode, expiresAt: code.expiresAt });
+  } catch (error) { return sendError(res, error, req, 'REISSUE_STUDENT_ACTIVATION_CODE'); }
+});
+
 // Get Guardians (Direction or Parent's own record)
 apiRouter.get('/guardians', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -1947,6 +1974,34 @@ apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION']), async (req
   } catch (err: any) {
     return sendError(res, err, req, 'CREATE_GUARDIAN');
   }
+});
+
+// Reissue a parent activation code only if no prior code has been consumed.
+apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  const orgId = req.user!.organizationId;
+  try {
+    const [guardian] = await db.select().from(guardians).where(and(eq(guardians.id, req.params.id), eq(guardians.organizationId, orgId))).limit(1);
+    if (!guardian) return res.status(404).json({ error: 'Parent ou tuteur introuvable dans cet établissement.' });
+    const [usedCode] = await db.select({ id: activationCodes.id }).from(activationCodes).where(and(
+      eq(activationCodes.organizationId, orgId), eq(activationCodes.targetIdentifier, guardian.id), eq(activationCodes.isUsed, true),
+    )).limit(1);
+    if (usedCode) return res.status(409).json({ error: 'Ce compte a déjà été activé. Utilisez la procédure de récupération de mot de passe.' });
+    const [user] = await db.select({ fullName: users.fullName }).from(users).where(and(eq(users.id, guardian.userId), eq(users.organizationId, orgId))).limit(1);
+    if (!user) return res.status(404).json({ error: 'Compte parent introuvable.' });
+    const code = generateActivationCode('ACT-PAR');
+    await db.transaction(async (tx: any) => {
+      await tx.update(activationCodes).set({ isRevoked: true }).where(and(
+        eq(activationCodes.organizationId, orgId), eq(activationCodes.targetIdentifier, guardian.id), eq(activationCodes.isUsed, false), eq(activationCodes.isRevoked, false),
+      ));
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(), organizationId: orgId, codeHash: code.codeHash, codeMasked: code.codeMasked,
+        role: 'PARENT', targetIdentifier: guardian.id, targetName: user.fullName,
+        expiresAt: code.expiresAt, isRevoked: false, isUsed: false,
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'GUARDIAN_ACTIVATION_CODE_REISSUED', entity: 'GUARDIAN', entityId: guardian.id, details: 'Code d’activation parent renouvelé.' });
+    return res.status(201).json({ activationCode: code.rawCode, expiresAt: code.expiresAt });
+  } catch (error) { return sendError(res, error, req, 'REISSUE_GUARDIAN_ACTIVATION_CODE'); }
 });
 
 // ============================================================
