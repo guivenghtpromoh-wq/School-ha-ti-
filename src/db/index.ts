@@ -26,7 +26,7 @@ if (databaseUrl) {
   const requiresSsl = isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech');
   const pool = new pg.Pool({
     connectionString: databaseUrl,
-    ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: requiresSsl ? { rejectUnauthorized: true } : undefined,
   });
   clientInstance = {
     query: (sql: string, params?: any[]) => pool.query(sql, params),
