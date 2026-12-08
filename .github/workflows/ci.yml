@@ -66,11 +66,11 @@ jobs:
               echo "Baseline migration was committed by another successful CI run."
               exit 0
             fi
-            git rebase "origin/${HEAD_REF}"
+            git merge --no-edit -X theirs "origin/${HEAD_REF}"
             if git push origin "HEAD:${HEAD_REF}"; then
               exit 0
             fi
-            echo "Branch advanced during push attempt ${attempt}; retrying after fetch/rebase."
+            echo "Branch advanced during push attempt ${attempt}; merging latest remote changes and retrying."
           done
           echo "Could not push generated migration after three retries."
           exit 1
