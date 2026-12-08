@@ -115,6 +115,19 @@ Le décodage d'un cookie malformé pouvait interrompre le traitement du handshak
 
 Un petit PDF de test se trouvait dans `data/uploads/` malgré l'exclusion du dossier dans `.gitignore`. Ce fichier suivi par Git a été supprimé de la branche d'audit. Cela ne supprime pas les copies présentes dans l'historique Git antérieur.
 
+
+### ÉLEVÉ — Jeton de bootstrap admin dans les journaux
+
+Le démarrage générait automatiquement un jeton d'initialisation du super-administrateur et imprimait le lien brut dans les logs, qui peuvent être conservés par l'hébergeur. En production, le serveur n'écrit plus de lien ou jeton brut; l'opérateur doit générer le lien depuis l'environnement sécurisé avec `scripts/generate_bootstrap_link.ts`. Le lien automatique reste disponible en développement uniquement.
+
+### MOYEN — Téléversement S3 pré-signé
+
+Le téléversement direct pré-signé n'imposait auparavant ni correspondance MIME/extension ni limite de taille, et son URL de repli locale pointait vers un handler inexistant. Le code exige maintenant une extension/MIME autorisée, signe la longueur du contenu (maximum 15 Mo) et refuse le chemin pré-signé local; en développement, l'upload standard qui vérifie les signatures binaires doit être utilisé.
+
+### MOYEN — Lecture du cookie CSRF dans le navigateur
+
+Le client API pouvait échouer si la valeur du cookie CSRF contenait un encodage invalide. Il conserve maintenant la valeur brute en cas d'échec du décodage.
+
 ## 9. Dix modules opérationnels ajoutés à l'interface Direction
 
 Les schémas de données de plusieurs de ces domaines existaient déjà, mais ils n'étaient pas accessibles depuis le tableau de bord. Une nouvelle section « Services scolaires » et des routes API isolées par établissement ont été ajoutées pour :
@@ -140,7 +153,7 @@ Un registre explicite `demo_data_registry` et un écran Direction permettent de 
 
 ## 11. Vérification et points encore bloquants
 
-- Un workflow GitHub Actions a été ajouté pour lancer les tests et le build sur les pull requests. Son résultat doit être vérifié après exécution; aucun résultat vert n'est revendiqué à ce stade.
+- Un workflow GitHub Actions a été ajouté pour lancer le typecheck, les tests et le build sur les pull requests. Aucun run GitHub Actions n'est encore visible pour cette branche; aucun résultat vert n'est revendiqué. Le statut Vercel de prévisualisation est encore en attente.
 - Les migrations historiques `0001` à `0011` restent des migrations sans création de schéma (`SELECT 1`). La migration `0012_demo_data_registry.sql` crée uniquement le registre du nettoyage. Il est dangereux de générer automatiquement les tables métier ou de modifier la base de production sans comparer son schéma réel et obtenir une sauvegarde restaurable.
 - Le dépôt ne contient pas de copie du schéma de production ni d'accès à la base de production. Les nouvelles routes doivent être validées sur une base de test construite depuis zéro.
 - Le stockage S3 par URL pré-signée, la configuration CSP, les autorisations de chaque route existante et l'ensemble des flux de finance/documentation nécessitent encore des tests d'intégration dédiés.
