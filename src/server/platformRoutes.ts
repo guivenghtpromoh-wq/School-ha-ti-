@@ -20,6 +20,8 @@ import {
   auditLogs,
   cashRegisters,
   accounts,
+  supportTickets,
+  supportTicketMessages,
 } from '../db/schema.ts';
 import { eq, and, desc, sql, count, or, ilike, ne } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
@@ -1603,6 +1605,110 @@ platformRouter.get('/platform-admin/support', requireAuth, requirePlatformPerm('
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Real support desk: ticket queue, conversation history, replies and status management.
+platformRouter.get('/platform-admin/support/tickets', requireAuth, requirePlatformPerm('platform.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '50'), 10) || 50));
+    const offset = Math.max(0, Number.parseInt(String(req.query.offset || '0'), 10) || 0);
+    const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const conditions: any[] = [];
+    if (status && ['OPEN', 'IN_PROGRESS', 'WAITING_SCHOOL', 'RESOLVED', 'CLOSED'].includes(status)) conditions.push(eq(supportTickets.status, status));
+    const rows = await db.select({
+      id: supportTickets.id, organizationId: supportTickets.organizationId,
+      organizationName: organizations.name, requesterUserId: supportTickets.requesterUserId,
+      requesterName: users.fullName, requesterEmail: users.email,
+      subject: supportTickets.subject, category: supportTickets.category,
+      priority: supportTickets.priority, status: supportTickets.status,
+      assignedPlatformIdentityId: supportTickets.assignedPlatformIdentityId,
+      createdAt: supportTickets.createdAt, updatedAt: supportTickets.updatedAt,
+      resolvedAt: supportTickets.resolvedAt,
+    }).from(supportTickets)
+      .innerJoin(organizations, eq(organizations.id, supportTickets.organizationId))
+      .innerJoin(users, eq(users.id, supportTickets.requesterUserId))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(supportTickets.updatedAt)).limit(limit).offset(offset);
+    return res.json(rows);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger la file de support.' });
+  }
+});
+
+platformRouter.get('/platform-admin/support/tickets/:id', requireAuth, requirePlatformPerm('platform.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [ticket] = await db.select({
+      id: supportTickets.id, organizationId: supportTickets.organizationId,
+      organizationName: organizations.name, requesterUserId: supportTickets.requesterUserId,
+      requesterName: users.fullName, requesterEmail: users.email,
+      subject: supportTickets.subject, description: supportTickets.description,
+      category: supportTickets.category, priority: supportTickets.priority,
+      status: supportTickets.status, resolution: supportTickets.resolution,
+      assignedPlatformIdentityId: supportTickets.assignedPlatformIdentityId,
+      createdAt: supportTickets.createdAt, updatedAt: supportTickets.updatedAt,
+    }).from(supportTickets)
+      .innerJoin(organizations, eq(organizations.id, supportTickets.organizationId))
+      .innerJoin(users, eq(users.id, supportTickets.requesterUserId))
+      .where(eq(supportTickets.id, req.params.id)).limit(1);
+    if (!ticket) return res.status(404).json({ error: 'Demande de support introuvable.' });
+    const messages = await db.select({
+      id: supportTicketMessages.id, body: supportTicketMessages.body,
+      authorScope: supportTicketMessages.authorScope, createdAt: supportTicketMessages.createdAt,
+      authorName: users.fullName, authorEmail: users.email,
+    }).from(supportTicketMessages)
+      .innerJoin(users, eq(users.id, supportTicketMessages.authorUserId))
+      .where(and(eq(supportTicketMessages.ticketId, ticket.id), eq(supportTicketMessages.organizationId, ticket.organizationId)))
+      .orderBy(supportTicketMessages.createdAt);
+    return res.json({ ticket, messages });
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger le détail de cette demande.' });
+  }
+});
+
+platformRouter.post('/platform-admin/support/tickets/:id/messages', requireAuth, requirePlatformPerm('platform.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+    if (!body || body.length > 6000) return res.status(400).json({ error: 'Le message est obligatoire (maximum 6 000 caractères).' });
+    const [ticket] = await db.select().from(supportTickets).where(eq(supportTickets.id, req.params.id)).limit(1);
+    if (!ticket) return res.status(404).json({ error: 'Demande de support introuvable.' });
+    if (ticket.status === 'CLOSED' || ticket.status === 'RESOLVED') return res.status(409).json({ error: 'Cette demande est déjà clôturée.' });
+    const [message] = await db.insert(supportTicketMessages).values({
+      id: 'tmsg_' + crypto.randomUUID(), ticketId: ticket.id,
+      organizationId: ticket.organizationId, authorUserId: req.user!.id,
+      authorPlatformIdentityId: req.user!.platformIdentityId || null,
+      authorScope: 'PLATFORM', body,
+    }).returning();
+    await db.update(supportTickets).set({ status: 'WAITING_SCHOOL', updatedAt: new Date() }).where(eq(supportTickets.id, ticket.id));
+    await logAudit({ organizationId: ticket.organizationId, userId: req.user!.id, action: 'PLATFORM_SUPPORT_REPLY_SENT', entity: 'SUPPORT_TICKET', entityId: ticket.id, details: 'Réponse de support envoyée à un établissement.' });
+    return res.status(201).json({ id: message.id, createdAt: message.createdAt });
+  } catch {
+    return res.status(500).json({ error: 'Impossible d’envoyer la réponse de support.' });
+  }
+});
+
+platformRouter.patch('/platform-admin/support/tickets/:id', requireAuth, requirePlatformPerm('platform.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [ticket] = await db.select().from(supportTickets).where(eq(supportTickets.id, req.params.id)).limit(1);
+    if (!ticket) return res.status(404).json({ error: 'Demande de support introuvable.' });
+    const allowedStatuses = ['OPEN', 'IN_PROGRESS', 'WAITING_SCHOOL', 'RESOLVED', 'CLOSED'];
+    const allowedPriorities = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
+    const status = req.body?.status === undefined ? ticket.status : req.body.status;
+    const priority = req.body?.priority === undefined ? ticket.priority : req.body.priority;
+    if (!allowedStatuses.includes(status)) return res.status(400).json({ error: 'Statut de support invalide.' });
+    if (!allowedPriorities.includes(priority)) return res.status(400).json({ error: 'Priorité de support invalide.' });
+    const resolution = req.body?.resolution === undefined ? ticket.resolution : req.body.resolution;
+    if (typeof resolution !== 'string' || resolution.length > 2000) return res.status(400).json({ error: 'La résolution ne peut pas dépasser 2 000 caractères.' });
+    const [updated] = await db.update(supportTickets).set({
+      status, priority, resolution: resolution.trim(),
+      assignedPlatformIdentityId: ticket.assignedPlatformIdentityId || req.user!.platformIdentityId || null,
+      resolvedAt: status === 'RESOLVED' || status === 'CLOSED' ? (ticket.resolvedAt || new Date()) : null,
+      updatedAt: new Date(),
+    }).where(eq(supportTickets.id, ticket.id)).returning();
+    await logAudit({ organizationId: ticket.organizationId, userId: req.user!.id, action: 'PLATFORM_SUPPORT_TICKET_UPDATED', entity: 'SUPPORT_TICKET', entityId: ticket.id, details: 'Statut ou priorité d’une demande de support modifié.' });
+    return res.json({ success: true, ticket: updated });
+  } catch {
+    return res.status(500).json({ error: 'Impossible de mettre à jour cette demande.' });
   }
 });
 
