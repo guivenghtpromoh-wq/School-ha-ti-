@@ -41,7 +41,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'AUDIT'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
 
   const [stats, setStats] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
@@ -51,7 +51,8 @@ export const PlatformAdminLayout: React.FC = () => {
   const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);
   const [platformIdentities, setPlatformIdentities] = useState<any[]>([]);
   const [permissionDrafts, setPermissionDrafts] = useState<Record<string, string[]>>({});
-  const [supportData, setSupportData] = useState<any>({ activeTickets: [] });
+  const [supportData, setSupportData] = useState<any>({ activeRequests: [] });
+  const [platformSettings, setPlatformSettings] = useState<any>({ platformName: 'SCHOOL HAÏT', allowPublicSchoolRequests: true });
   const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
@@ -75,16 +76,17 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData] = await Promise.all([
+      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData, settingsData] = await Promise.all([
         apiFetch<any>('/platform-admin/stats').catch(() => null),
         apiFetch<any[]>('/platform/schools').catch(() => []),
         apiFetch<any[]>('/platform-admin/school-requests').catch(() => []),
         apiFetch<any[]>('/platform-admin/audit').catch(() => []),
         apiFetch<any[]>('/platform-admin/users').catch(() => []),
         apiFetch<any[]>('/platform-admin/personnel').catch(() => []),
-        apiFetch<any>('/platform-admin/support').catch(() => ({ activeTickets: [] })),
+        apiFetch<any>('/platform-admin/support').catch(() => ({ activeRequests: [] })),
         apiFetch<any>('/platform-admin/reports').catch(() => null),
         apiFetch<any[]>('/platform-admin/identities').catch(() => []),
+        apiFetch<any>('/platform-admin/settings').catch(() => null),
       ]);
       setStats(statsData);
       setSchools(sData || []);
@@ -94,7 +96,8 @@ export const PlatformAdminLayout: React.FC = () => {
       setGlobalPersonnel(pData || []);
       setPlatformIdentities(iData || []);
       setPermissionDrafts(Object.fromEntries((iData || []).map((identity: any) => [identity.id, identity.permissions || []])));
-      setSupportData(supData || { activeTickets: [] });
+      setSupportData(supData || { activeRequests: [] });
+      if (settingsData) setPlatformSettings(settingsData);
       setReportsData(repData);
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données plateforme.', 'error');
@@ -166,6 +169,21 @@ export const PlatformAdminLayout: React.FC = () => {
       }
     });
   };
+  const handleSavePlatformSettings = () => {
+    executeWithReauth(async () => {
+      try {
+        await apiFetch('/platform-admin/settings', {
+          method: 'PATCH',
+          body: JSON.stringify(platformSettings),
+        });
+        showToast('Paramètres globaux enregistrés.', 'success');
+        await loadData();
+      } catch (err: any) {
+        showToast(err.message || 'Impossible d’enregistrer les paramètres.', 'error');
+      }
+    });
+  };
+
   const handleSavePlatformPermissions = (identity: any) => {
     executeWithReauth(async () => {
       try {
@@ -218,7 +236,7 @@ export const PlatformAdminLayout: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight">Platform Admin Console</h1>
+              <h1 className="text-base font-bold tracking-tight">{platformSettings.platformName || 'SCHOOL HAÏT'} — Administration</h1>
               <span className="px-2 py-0.5 rounded-full bg-[#18A66A]/20 text-[#18A66A] text-[10px] font-mono font-bold uppercase tracking-wider">
                 Root Authority
               </span>
@@ -276,6 +294,7 @@ export const PlatformAdminLayout: React.FC = () => {
           <button onClick={() => setActiveTab('USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Utilisateurs ({globalUsers.length})</button>
           <button onClick={() => setActiveTab('PERSONNEL')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'PERSONNEL' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Personnel ({globalPersonnel.length})</button>
           <button onClick={() => setActiveTab('SUPPORT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SUPPORT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Support</button>
+          <button onClick={() => setActiveTab('SETTINGS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SETTINGS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Paramètres</button>
           <button onClick={() => setActiveTab('ACCESS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'ACCESS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Permissions plateforme</button>
           <button onClick={() => setActiveTab('REPORTS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'REPORTS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Rapports</button>
 
@@ -479,9 +498,19 @@ export const PlatformAdminLayout: React.FC = () => {
         )}
 
         {activeTab === 'SUPPORT' && (
-          <section className="space-y-4"><h2 className="text-base font-bold">Support de la plateforme</h2>
-            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-sm">Demandes actives : <strong>{supportData?.activeTickets?.length || 0}</strong></p><p className="mt-1 text-xs text-[#69736D]">Adresse de support configurée : {supportData?.supportEmail || 'Non configurée'}</p>
-              {(supportData?.activeTickets || []).map((ticket: any) => <div key={ticket.id} className="mt-3 border-t border-[#E8ECEA] pt-3 text-xs"><strong>{ticket.institutionName || ticket.subject || ticket.id}</strong><p className="text-[#69736D]">{ticket.status} · {ticket.email || ''}</p></div>)}
+          <section className="space-y-4">
+            <h2 className="text-base font-bold">Suivi des demandes d’adhésion</h2>
+            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
+              <p className="text-sm">Demandes nécessitant un suivi : <strong>{supportData?.activeRequests?.length || 0}</strong></p>
+              <p className="mt-1 text-xs text-[#69736D]">Cette vue présente les demandes d’ouverture en attente de suivi. Elle ne constitue pas encore un système de tickets d’assistance.</p>
+              {(supportData?.activeRequests || []).map((item: any) => (
+                <div key={item.id} className="mt-3 border-t border-[#E8ECEA] pt-3 text-xs">
+                  <strong>{item.institutionName || item.id}</strong>
+                  <p className="text-[#69736D]">{item.status} · {item.email || 'Contact non renseigné'} · {item.department || 'Département non renseigné'}</p>
+                  {item.message && <p className="mt-1 text-[#46534B]">{item.message}</p>}
+                </div>
+              ))}
+              {(supportData?.activeRequests || []).length === 0 && <p className="mt-3 text-xs text-[#69736D]">Aucune demande à suivre.</p>}
             </div>
           </section>
         )}
@@ -494,6 +523,27 @@ export const PlatformAdminLayout: React.FC = () => {
                 <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Utilisateurs par rôle</h3>{(reportsData.usersByRole || []).map((x: any) => <p key={x.role} className="mt-2 text-xs">{x.role || 'Sans rôle'} : {x.count}</p>)}</div>
                 <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Demandes par département</h3>{(reportsData.schoolsByDepartment || []).map((x: any) => <p key={x.department} className="mt-2 text-xs">{x.department || 'Non précisé'} : {x.count}</p>)}</div>
               </div>}
+          </section>
+        )}
+
+        {activeTab === 'SETTINGS' && (
+          <section className="max-w-2xl space-y-5">
+            <div>
+              <h2 className="text-base font-bold">Paramètres globaux</h2>
+              <p className="text-xs text-[#69736D]">Ces paramètres sont enregistrés en base de données. Toute modification exige une réauthentification et est journalisée.</p>
+            </div>
+            <div className="space-y-4 rounded-xl border border-[#E8ECEA] bg-white p-4">
+              <label className="block text-xs font-semibold text-[#46534B]">Nom de la plateforme
+                <input maxLength={80} value={platformSettings.platformName || ''} onChange={(event) => setPlatformSettings((current: any) => ({ ...current, platformName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+              </label>
+              <label className="flex items-start gap-3 rounded-lg border border-[#E8ECEA] p-3 text-xs">
+                <input type="checkbox" checked={Boolean(platformSettings.allowPublicSchoolRequests)} onChange={(event) => setPlatformSettings((current: any) => ({ ...current, allowPublicSchoolRequests: event.target.checked }))} />
+                <span><strong>Autoriser les demandes publiques d’ouverture d’établissement</strong><span className="mt-1 block text-[#69736D]">Si cette option est désactivée, le formulaire public de demande renvoie un refus et aucune demande n’est enregistrée.</span></span>
+              </label>
+              <div className="flex justify-end">
+                <button type="button" onClick={handleSavePlatformSettings} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white">Enregistrer les paramètres</button>
+              </div>
+            </div>
           </section>
         )}
 
