@@ -326,3 +326,8 @@ Cette matrice permettra de transformer les risques P0 en tâches précises, vér
 ---
 
 **État de cet audit :** préliminaire, basé sur les éléments inspectés au 7 décembre 2026. Les points non testés doivent rester « à vérifier ». Aucune conclusion de conformité, de sécurité totale ou de disponibilité en production n’est formulée.
+
+
+## Audit détaillé des autorisations API
+
+La matrice exhaustive des routes, les constats par handler et les scénarios de tests inter-établissements sont documentés dans [`API_AUTHORIZATION_MATRIX.md`](./API_AUTHORIZATION_MATRIX.md).
