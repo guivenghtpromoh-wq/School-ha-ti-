@@ -18,6 +18,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          fetch-depth: 0
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -66,11 +70,11 @@ jobs:
               echo "Baseline migration was committed by another successful CI run."
               exit 0
             fi
-            git merge --no-edit -X theirs "origin/${HEAD_REF}"
+            git rebase "origin/${HEAD_REF}"
             if git push origin "HEAD:${HEAD_REF}"; then
               exit 0
             fi
-            echo "Branch advanced during push attempt ${attempt}; merging latest remote changes and retrying."
+            echo "Branch advanced during push attempt ${attempt}; rebasing on latest remote changes and retrying."
           done
           echo "Could not push generated migration after three retries."
           exit 1
