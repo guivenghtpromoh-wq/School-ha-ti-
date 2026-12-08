@@ -408,4 +408,46 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(invalid.status).toBe(400);
   });
 
+  it('9. Direction can create typed complementary module records without duplicating existing school modules', async () => {
+    const features = await request(app)
+      .get('/api/operations/features')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+
+    expect(features.status).toBe(200);
+    expect(features.body).toHaveLength(15);
+    expect(features.body.find((feature: any) => feature.key === 'school-transport').existingTab).toBe('OPERATIONS');
+
+    const created = await request(app)
+      .post('/api/operations/features/digital-lab/records')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        title: 'Laboratoire informatique principal',
+        payload: {
+          labName: 'Laboratoire informatique principal',
+          location: 'Bâtiment A',
+          supervisor: 'Responsable informatique',
+          equipment: 'Ordinateurs et réseau local',
+          capacity: 24,
+          availability: 'AVAILABLE',
+        },
+      });
+
+    expect(created.status).toBe(201);
+    expect(created.body.payload.capacity).toBe(24);
+
+    const invalid = await request(app)
+      .post('/api/operations/features/competitions/records')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ title: 'Dossier incomplet', payload: { category: 'Mathématiques' } });
+
+    expect(invalid.status).toBe(400);
+
+    const archived = await request(app)
+      .delete(`/api/operations/features/digital-lab/records/${encodeURIComponent(created.body.id)}`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+
+    expect(archived.status).toBe(200);
+    expect(archived.body.status).toBe('ARCHIVED');
+  });
+
 });
