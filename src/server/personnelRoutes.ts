@@ -124,6 +124,7 @@ personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, require
       .where(and(...conditions))
       .orderBy(desc(personnel.createdAt));
 
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_SENSITIVE_LIST_VIEWED', entity: 'PERSONNEL', entityId: orgId, details: `Consultation de ${list.length} fiche(s) de personnel.` });
     res.json(list);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -198,6 +199,8 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
       .from(teachers)
       .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)))
       .limit(1);
+
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_SENSITIVE_RECORD_VIEWED', entity: 'PERSONNEL', entityId: id, details: 'Consultation du dossier administratif et de ses relations.' });
 
     res.json({
       personnel: staff,
