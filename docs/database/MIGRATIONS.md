@@ -3,7 +3,7 @@
 ## Constat
 Les fichiers SQL `0001` à `0011` présents dans le dépôt sont des migrations vides fonctionnellement (`SELECT 1;`). Le gestionnaire les enregistre comme appliquées, mais elles ne créent pas les tables de `src/db/schema.ts`.
 
-La migration `0012_demo_data_registry.sql` ajoute uniquement la table de registre des données de démonstration.
+La migration `0012_initial_schema.sql` est générée depuis `src/db/schema.ts` et crée le schéma complet pour une base vide. Le snapshot Drizzle correspondant est conservé dans `migrations/meta/`.
 
 ## Risque
 Une base neuve peut ne pas avoir les tables métier attendues. Une base existante peut avoir été créée manuellement ou par un processus externe non versionné. Il ne faut pas supposer que toutes les bases ont le même schéma.
@@ -18,7 +18,7 @@ Une base neuve peut ne pas avoir les tables métier attendues. Une base existant
 7. Ne jamais utiliser un `DROP`, `TRUNCATE` ou une synchronisation destructive automatique sur la base réelle.
 
 ## Blocage
-Aucun accès à la base de production ni export de son schéma n'était disponible pendant cette passe. La création du schéma initial complet reste donc ouverte.
+Aucun accès à la base de production ni export de son schéma n'était disponible pendant cette passe. La baseline est donc validée uniquement pour une base vide; l'adoption sur une base existante reste bloquée jusqu'à comparaison et sauvegarde.
 
 
 ## Garde-fou pour une base existante
