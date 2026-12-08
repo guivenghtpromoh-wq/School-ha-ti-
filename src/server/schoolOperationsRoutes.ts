@@ -19,6 +19,7 @@ export const schoolOperationsRouter = Router();
 const directionOnly = [requireAuth, requireRole(['DIRECTION'])] as const;
 const hrRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.read')] as const;
 const hrManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage')] as const;
+const hrEmployeeManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage'), requirePersonnelPermission('hr.payroll.manage')] as const;
 const payrollRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.payroll.read')] as const;
 const payrollManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.payroll.manage')] as const;
 const healthRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.read')] as const;
@@ -325,10 +326,10 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...directionO
 // 7. Human resources: employee records, contracts, leave and payroll
 schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
-schoolOperationsRouter.post('/operations/hr/employees', ...hrManage, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const userId = requiredText(b.userId, 'Compte utilisateur', 100);
