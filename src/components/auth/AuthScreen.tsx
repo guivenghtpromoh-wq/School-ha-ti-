@@ -55,9 +55,10 @@ export const AuthScreen: React.FC = () => {
     setLoading(true);
     try {
       const res = await login({
-        email: email.trim(),
+        identifier: email.trim(),
         password,
         schoolCode: schoolCode.trim() || undefined,
+        category: space,
       });
 
       if (res && res.mfaRequired && res.mfaChallengeToken) {
