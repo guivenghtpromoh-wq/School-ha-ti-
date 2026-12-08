@@ -502,8 +502,9 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   });
 
   it('8d. Conversation history excludes cross-tenant messages and masks legacy raw attachment URLs', async () => {
+    const legacyAttachmentId = 'msg_legacy_attachment_' + crypto.randomUUID().slice(0, 8);
     await db.insert(messages).values({
-      id: 'msg_legacy_attachment_' + crypto.randomUUID().slice(0, 8),
+      id: legacyAttachmentId,
       conversationId: conversationAId,
       senderId: dirUserA.id,
       ciphertext: 'Y2lwaGVydGV4dA==',
@@ -529,8 +530,9 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     expect(res.status).toBe(200);
     expect(res.body.some((message: any) => message.senderId === dirUserB.id)).toBe(false);
-    const legacyAttachment = res.body.find((message: any) => message.attachmentUrl === '');
+    const legacyAttachment = res.body.find((message: any) => message.id === legacyAttachmentId);
     expect(legacyAttachment).toBeDefined();
+    expect(legacyAttachment.attachmentUrl).toBe('');
     expect(res.body.some((message: any) => message.attachmentUrl?.startsWith('https://'))).toBe(false);
   });
 
