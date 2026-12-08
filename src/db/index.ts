@@ -26,7 +26,7 @@ if (databaseUrl) {
   const requiresSsl = isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech');
   const pool = new pg.Pool({
     connectionString: databaseUrl,
-    ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: requiresSsl ? { rejectUnauthorized: true } : undefined,
   });
   clientInstance = {
     query: (sql: string, params?: any[]) => pool.query(sql, params),
@@ -60,19 +60,35 @@ export const db = dbInstance;
 
 // PostgreSQL Schema Migration & Initialization (Strictly versioned via migrations/*.sql)
 export async function initDatabase() {
+  // A full baseline migration is safe only for an empty database. Existing deployments
+  // may have been provisioned outside this repository; never replay a baseline over them.
+  const existingSchemaResult = await client.query(
+    "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migrations') AS has_existing_schema;"
+  );
+  const existingSchemaRows = existingSchemaResult.rows || existingSchemaResult;
+  const hasExistingSchema = Boolean(existingSchemaRows?.[0]?.has_existing_schema);
+
+  let appliedVersions: string[] = [];
+  try {
+    const appliedResult = await client.query('SELECT version FROM schema_migrations;');
+    const appliedRows = appliedResult.rows || appliedResult;
+    appliedVersions = (appliedRows || []).map((row: any) => row.version);
+  } catch {
+    appliedVersions = [];
+  }
+
+  if (hasExistingSchema && !appliedVersions.includes('0012_initial_schema')) {
+    throw new Error(
+      'Schéma PostgreSQL existant détecté sans migration baseline 0012_initial_schema. ' +
+      'Arrêt volontaire: comparez le schéma réel à src/db/schema.ts et marquez la baseline comme appliquée uniquement après validation et sauvegarde restaurable.'
+    );
+  }
+
   await runMigrations(
     async (sql: string) => {
       await client.exec(sql);
     },
-    async () => {
-      try {
-        const res = await client.query('SELECT version FROM schema_migrations;');
-        const rows = res.rows || res;
-        return (rows || []).map((r: any) => r.version);
-      } catch {
-        return [];
-      }
-    }
+    async () => appliedVersions
   );
   console.log('PostgreSQL database schema initialized successfully via versioned migrations.');
 }

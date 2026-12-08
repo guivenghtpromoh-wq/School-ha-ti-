@@ -139,7 +139,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     };
 
     // 4. Platform Admin
-    const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht')).limit(1);
     if (existingPlatformAdmin.length > 0) {
       platformAdminUser = {
         id: existingPlatformAdmin[0].id,
@@ -167,7 +167,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         id: platId,
         organizationId: null,
         institutionalId: null,
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         role: null,
         scope: 'PLATFORM',
         platformIdentityId: 'pid_mand_' + platId,

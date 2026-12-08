@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { uploadFile, getLocalFilePath } from '../../src/server/storage.ts';
+import { uploadFile, getLocalFilePath, getPresignedUploadUrl } from '../../src/server/storage.ts';
 
 describe('Resilient Storage Subsystem', () => {
   it('should upload a buffer file and return a valid access URL', async () => {
@@ -21,4 +21,22 @@ describe('Resilient Storage Subsystem', () => {
       expect(filePath).not.toBeNull();
     }
   });
+  it('rejects unsupported MIME types for direct uploads', async () => {
+    await expect(getPresignedUploadUrl({
+      fileName: 'payload.exe',
+      contentType: 'application/octet-stream',
+      organizationId: 'org_test_123',
+      contentLength: 1024,
+    })).rejects.toThrow('Type de fichier ou MIME non autorisé');
+  });
+
+  it('rejects oversized direct uploads before signing', async () => {
+    await expect(getPresignedUploadUrl({
+      fileName: 'report.pdf',
+      contentType: 'application/pdf',
+      organizationId: 'org_test_123',
+      contentLength: 15 * 1024 * 1024 + 1,
+    })).rejects.toThrow('La taille du fichier');
+  });
+
 });

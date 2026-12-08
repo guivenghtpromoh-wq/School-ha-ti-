@@ -3,7 +3,8 @@
 function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
-  return match ? decodeURIComponent(match[3]) : null;
+  if (!match) return null;
+  try { return decodeURIComponent(match[3]); } catch { return match[3]; }
 }
 
 export async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -241,7 +242,7 @@ export async function decryptE2EEMessage(ciphertext: string, iv: string, myPriva
     const aesKey = await deriveSharedAesKey(myPrivateKey, peerPublicKeyJwk);
     const ivBuf = base64ToBuffer(iv);
     const cipherBuf = base64ToBuffer(ciphertext);
-    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBuf }, aesKey, cipherBuf);
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBuf as unknown as BufferSource }, aesKey, cipherBuf as unknown as BufferSource);
     return new TextDecoder().decode(decrypted);
   } catch (err) {
     console.error('Decryption failed:', err);

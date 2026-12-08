@@ -6,8 +6,10 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run",
-    "lint": "echo 'No lint errors'"
+    "test": "vitest run --no-file-parallelism",
+    "lint": "echo 'No lint errors'",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1140.0",
@@ -52,6 +54,8 @@
     "@types/supertest": "^7.2.1",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.2",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.8.3",
+    "drizzle-kit": "^0.31.8"
   }
 }

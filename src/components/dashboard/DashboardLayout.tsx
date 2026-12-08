@@ -22,18 +22,19 @@ import {
   X,
 } from 'lucide-react';
 
-import PersonnelManager from '../direction/PersonnelManager';
-import ClassesAndSubjects from '../direction/ClassesAndSubjects';
-import GuardiansList from '../direction/GuardiansList';
-import AuditLogsView from '../direction/AuditLogsView';
-import AttendanceManager from '../academic/AttendanceManager';
-import GradesManager from '../academic/GradesManager';
-import TimetableManager from '../academic/TimetableManager';
-import ReportCardsManager from '../academic/ReportCardsManager';
-import CoursesManager from '../academic/CoursesManager';
-import CashFinance from '../finance/CashFinance';
-import MessagingCenter from '../messaging/MessagingCenter';
-import SocialFeed from '../social/SocialFeed';
+const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
+const ClassesAndSubjects = React.lazy(() => import('../direction/ClassesAndSubjects'));
+const GuardiansList = React.lazy(() => import('../direction/GuardiansList'));
+const AuditLogsView = React.lazy(() => import('../direction/AuditLogsView'));
+const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager'));
+const GradesManager = React.lazy(() => import('../academic/GradesManager'));
+const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
+const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
+const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
+const CashFinance = React.lazy(() => import('../finance/CashFinance'));
+const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
+const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
+const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
@@ -58,6 +59,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
+          { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: GraduationCap },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -295,18 +297,21 @@ export const DashboardLayout: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'PERSONNEL' && <PersonnelManager />}
-          {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
-          {activeTab === 'GUARDIANS' && <GuardiansList />}
-          {activeTab === 'TIMETABLE' && <TimetableManager />}
-          {activeTab === 'ATTENDANCE' && <AttendanceManager />}
-          {activeTab === 'GRADES' && <GradesManager />}
-          {activeTab === 'BULLETINS' && <ReportCardsManager />}
-          {activeTab === 'COURSES' && <CoursesManager />}
-          {activeTab === 'FINANCE' && <CashFinance />}
-          {activeTab === 'MESSAGES' && <MessagingCenter />}
-          {activeTab === 'SOCIAL' && <SocialFeed />}
-          {activeTab === 'AUDIT' && <AuditLogsView />}
+          <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'PERSONNEL' && <PersonnelManager />}
+            {activeTab === 'OPERATIONS' && <SchoolOperations />}
+            {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
+            {activeTab === 'GUARDIANS' && <GuardiansList />}
+            {activeTab === 'TIMETABLE' && <TimetableManager />}
+            {activeTab === 'ATTENDANCE' && <AttendanceManager />}
+            {activeTab === 'GRADES' && <GradesManager />}
+            {activeTab === 'BULLETINS' && <ReportCardsManager />}
+            {activeTab === 'COURSES' && <CoursesManager />}
+            {activeTab === 'FINANCE' && <CashFinance />}
+            {activeTab === 'MESSAGES' && <MessagingCenter />}
+            {activeTab === 'SOCIAL' && <SocialFeed />}
+            {activeTab === 'AUDIT' && <AuditLogsView />}
+          </React.Suspense>
         </main>
       </div>
     </div>
