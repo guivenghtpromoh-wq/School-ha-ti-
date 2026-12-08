@@ -21,12 +21,12 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'INSTITUTIONS' | 'REQUESTS' | 'SECURITY' | 'AUDIT'>('INSTITUTIONS');
+  const [activeTab, setActiveTab] = useState<'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'AUDIT'>('INSTITUTIONS');
 
   const [stats, setStats] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);\n  const [globalUsers, setGlobalUsers] = useState<any[]>([]);\n  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);\n  const [supportData, setSupportData] = useState<any>({ activeTickets: [] });\n  const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   // New school modal
@@ -49,14 +49,14 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [sData, rData, aData] = await Promise.all([
+      const [sData, rData, aData, uData, pData, supData, repData] = await Promise.all([
         apiFetch<any[]>('/platform/schools').catch(() => []),
         apiFetch<any[]>('/platform/school-requests').catch(() => []),
-        apiFetch<any[]>('/platform/audit-logs').catch(() => []),
+        apiFetch<any[]>('/platform-admin/audit').catch(() => []),
       ]);
       setSchools(sData || []);
       setRequests(rData || []);
-      setAuditLogs(aData || []);
+      setAuditLogs(aData || []);\n      setGlobalUsers(uData || []);\n      setGlobalPersonnel(pData || []);\n      setSupportData(supData || { activeTickets: [] });\n      setReportsData(repData);
       setStats({
         totalSchools: sData?.length || 0,
         pendingRequests: rData?.filter((r) => r.status === 'PENDING').length || 0,
@@ -374,7 +374,40 @@ export const PlatformAdminLayout: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'SECURITY' && (
+
+        {activeTab === 'USERS' && (
+          <section className="space-y-4">
+            <div><h2 className="text-base font-bold">Utilisateurs de toute la plateforme</h2><p className="text-xs text-[#69736D]">Consultation globale. Les mots de passe et secrets ne sont jamais exposés.</p></div>
+            <div className="overflow-x-auto rounded-xl border border-[#E8ECEA] bg-white"><table className="w-full text-left text-xs"><thead className="bg-[#F7F8F7]"><tr><th className="p-3">Nom</th><th className="p-3">Identifiant</th><th className="p-3">Rôle</th><th className="p-3">Établissement</th><th className="p-3">État</th></tr></thead><tbody>{globalUsers.map((item) => <tr key={item.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{item.fullName}</td><td className="p-3">{item.email || item.institutionalId || '—'}</td><td className="p-3">{item.role || 'PLATFORM'}</td><td className="p-3">{item.organizationName || 'Plateforme'}</td><td className="p-3">{item.isActive ? 'Actif' : 'Inactif'}</td></tr>)}{globalUsers.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-[#69736D]">Aucun utilisateur accessible ou permission manquante.</td></tr>}</tbody></table></div>
+          </section>
+        )}
+
+        {activeTab === 'PERSONNEL' && (
+          <section className="space-y-4">
+            <div><h2 className="text-base font-bold">Personnel de tous les établissements</h2><p className="text-xs text-[#69736D]">Vue de supervision en lecture seule.</p></div>
+            <div className="overflow-x-auto rounded-xl border border-[#E8ECEA] bg-white"><table className="w-full text-left text-xs"><thead className="bg-[#F7F8F7]"><tr><th className="p-3">Nom</th><th className="p-3">Matricule</th><th className="p-3">Fonction</th><th className="p-3">Établissement</th><th className="p-3">État</th></tr></thead><tbody>{globalPersonnel.map((item) => <tr key={item.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{item.firstName} {item.lastName}</td><td className="p-3">{item.matricule}</td><td className="p-3">{item.functionTitle}</td><td className="p-3">{item.organizationName || '—'}</td><td className="p-3">{item.status}</td></tr>)}{globalPersonnel.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-[#69736D]">Aucun membre trouvé ou permission manquante.</td></tr>}</tbody></table></div>
+          </section>
+        )}
+
+        {activeTab === 'SUPPORT' && (
+          <section className="space-y-4"><h2 className="text-base font-bold">Support de la plateforme</h2>
+            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-sm">Demandes actives : <strong>{supportData?.activeTickets?.length || 0}</strong></p><p className="mt-1 text-xs text-[#69736D]">Adresse de support configurée : {supportData?.supportEmail || 'Non configurée'}</p>
+              {(supportData?.activeTickets || []).map((ticket: any) => <div key={ticket.id} className="mt-3 border-t border-[#E8ECEA] pt-3 text-xs"><strong>{ticket.institutionName || ticket.subject || ticket.id}</strong><p className="text-[#69736D]">{ticket.status} · {ticket.email || ''}</p></div>)}
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'REPORTS' && (
+          <section className="space-y-4"><h2 className="text-base font-bold">Rapports globaux</h2>
+            {!reportsData ? <p className="rounded-xl border border-[#E8ECEA] bg-white p-5 text-sm text-[#69736D]">Rapports indisponibles ou permission manquante.</p> :
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Établissements par statut</h3>{(reportsData.schoolsByStatus || []).map((x: any) => <p key={x.status} className="mt-2 text-xs">{x.status} : {x.count}</p>)}</div>
+                <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Utilisateurs par rôle</h3>{(reportsData.usersByRole || []).map((x: any) => <p key={x.role} className="mt-2 text-xs">{x.role || 'Sans rôle'} : {x.count}</p>)}</div>
+                <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="font-bold text-sm">Demandes par département</h3>{(reportsData.schoolsByDepartment || []).map((x: any) => <p key={x.department} className="mt-2 text-xs">{x.department || 'Non précisé'} : {x.count}</p>)}</div>
+              </div>}
+          </section>
+        )}
+\n        {activeTab === 'SECURITY' && (
           <div className="space-y-6 max-w-2xl">
             <div>
               <h2 className="text-base font-bold text-[#0A0A0A]">Invariants et Sécurité Plateforme</h2>
