@@ -399,6 +399,24 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(allowedHealth.status).toBe(200);
     expect(Array.isArray(allowedHealth.body)).toBe(true);
 
+    const deniedDiscipline = await request(app)
+      .get('/api/operations/discipline')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedDiscipline.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission: 'student.discipline.read',
+      grantedByUserId: directionUser.id,
+    });
+
+    const allowedDiscipline = await request(app)
+      .get('/api/operations/discipline')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedDiscipline.status).toBe(200);
+
     const deniedPayroll = await request(app)
       .get('/api/operations/hr/payroll')
       .set('Authorization', `Bearer ${directionSessionToken}`);
@@ -417,6 +435,36 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedPayroll.status).toBe(200);
     expect(Array.isArray(allowedPayroll.body)).toBe(true);
+
+    const deniedHrList = await request(app)
+      .get('/api/operations/hr/employees')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedHrList.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission: 'hr.records.read',
+      grantedByUserId: directionUser.id,
+    });
+
+    const allowedHrList = await request(app)
+      .get('/api/operations/hr/employees')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedHrList.status).toBe(200);
+    expect(Array.isArray(allowedHrList.body)).toBe(true);
+    expect(allowedHrList.body.every((row: any) => !Object.prototype.hasOwnProperty.call(row, 'baseSalary'))).toBe(true);
+
+    const generalPersonnelList = await request(app)
+      .get('/api/personnel')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(generalPersonnelList.status).toBe(200);
+    const safePersonnel = generalPersonnelList.body.find((row: any) => row.id === directionPersonnelId);
+    expect(safePersonnel).toBeDefined();
+    expect(safePersonnel).not.toHaveProperty('salary');
+    expect(safePersonnel).not.toHaveProperty('nationalId');
+    expect(safePersonnel).not.toHaveProperty('address');
   });
 
 });
