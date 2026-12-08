@@ -1640,7 +1640,19 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
   try {
     const { firstName, lastName, gender, classId } = studentCreateSchema.parse(req.body);
     let { matricule, birthDate, dateOfBirth } = req.body;
-    const finalBirthDate = birthDate || dateOfBirth || '2010-01-01';
+    const suppliedBirthDate = typeof birthDate === 'string' && birthDate.trim()
+      ? birthDate.trim()
+      : typeof dateOfBirth === 'string' && dateOfBirth.trim()
+        ? dateOfBirth.trim()
+        : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(suppliedBirthDate)) {
+      return res.status(400).json({ error: 'La date de naissance réelle de l’élève est obligatoire au format AAAA-MM-JJ.' });
+    }
+    const parsedBirthDate = new Date(`${suppliedBirthDate}T00:00:00.000Z`);
+    if (Number.isNaN(parsedBirthDate.getTime()) || parsedBirthDate.toISOString().slice(0, 10) !== suppliedBirthDate) {
+      return res.status(400).json({ error: 'La date de naissance indiquée est invalide.' });
+    }
+    const finalBirthDate = suppliedBirthDate;
 
     const orgId = req.user!.organizationId;
     if (!matricule || !matricule.trim()) {
@@ -4005,8 +4017,10 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
       }
     }
 
-    // Self or Direction gets full profile, others get safe public messaging profile
-    const isSelfOrDirection = req.user!.id === targetUser.id || req.user!.role === 'DIRECTION' || req.user!.scope === 'PLATFORM';
+    // A platform administrator must not inherit school-wide access to private profiles.
+    // Full school profiles are limited to the account owner and Direction in the same tenant.
+    const isSelfOrDirection = req.user!.id === targetUser.id ||
+      (req.user!.scope === 'SCHOOL' && req.user!.role === 'DIRECTION' && targetUser.organizationId === orgId);
 
     if (isSelfOrDirection) {
       return res.json({
