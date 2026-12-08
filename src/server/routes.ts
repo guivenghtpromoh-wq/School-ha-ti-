@@ -4972,6 +4972,10 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
+    const safeDocList = docList.map((doc) => ({
+      ...doc,
+      fileUrl: '/api/documents/' + doc.id + '/download',
+    }));
 
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
@@ -4980,12 +4984,12 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
 
     if (req.query.paginated === 'true' || req.query.page !== undefined) {
       return res.json({
-        data: docList,
+        data: safeDocList,
         pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
       });
     }
 
-    return res.json(docList);
+    return res.json(safeDocList);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_DOCUMENTS');
   }
@@ -5061,7 +5065,7 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       id: docId,
       title,
       category,
-      fileUrl: uploadResult.fileUrl,
+      fileUrl: '/api/documents/' + docId + '/download',
       storageType: uploadResult.storageType,
     });
   } catch (err: any) {
@@ -5163,6 +5167,15 @@ apiRouter.get('/documents/:id/download', requireAuth, async (req: AuthenticatedR
         return res.status(403).json({ error: 'Accès refusé à ce document.' });
       }
     }
+
+    await logAudit({
+      organizationId: orgId,
+      userId: user.id,
+      action: 'DOWNLOAD_DOCUMENT',
+      entity: 'DOCUMENT',
+      entityId: doc.id,
+      details: 'Téléchargement d’un document scolaire autorisé.',
+    });
 
     // 4. Générer presigned S3 URL courte durée OU stream local sécurisé en dev/test
     const download = await getDocumentDownload(doc.fileUrl);
