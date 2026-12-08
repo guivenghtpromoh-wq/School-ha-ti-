@@ -21,6 +21,7 @@ import {
   generateActivationCode,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
+import { getDocumentDownload } from './storage.ts';
 import { z } from 'zod';
 
 export const personnelRouter = Router();
@@ -155,6 +156,11 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
       .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
       .orderBy(desc(personnelDocuments.createdAt));
 
+    const safeDocs = docs.map((doc) => ({
+      ...doc,
+      fileUrl: '/api/personnel-documents/' + doc.id + '/download',
+    }));
+
     // History
     const history = await db
       .select({
@@ -204,7 +210,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 
     res.json({
       personnel: staff,
-      documents: docs,
+      documents: safeDocs,
       history,
       permissions: perms.map((p: any) => p.permission),
       user: linkedUser,
@@ -613,9 +619,49 @@ personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRo
       .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
       .orderBy(desc(personnelDocuments.createdAt));
 
-    res.json(docs);
+    res.json(docs.map((doc) => ({
+      ...doc,
+      fileUrl: '/api/personnel-documents/' + doc.id + '/download',
+    })));
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Impossible de charger les documents du personnel.' });
+  }
+});
+
+// Private download route: resolve the document through its same-tenant personnel record.
+personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+
+    const [doc] = await db
+      .select({ id: personnelDocuments.id, fileUrl: personnelDocuments.fileUrl })
+      .from(personnelDocuments)
+      .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+      .where(and(
+        eq(personnelDocuments.id, req.params.id),
+        eq(personnelDocuments.organizationId, orgId),
+        eq(personnel.organizationId, orgId),
+      ))
+      .limit(1);
+    if (!doc) return res.status(404).json({ error: 'Document du personnel introuvable.' });
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'PERSONNEL_DOCUMENT_DOWNLOADED',
+      entity: 'PERSONNEL_DOCUMENT',
+      entityId: doc.id,
+      details: 'Téléchargement d’un document du personnel.',
+    });
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    const download = await getDocumentDownload(doc.fileUrl);
+    if (download.type === 'REDIRECT') return res.redirect(download.target);
+    if (download.type === 'FILE') return res.sendFile(download.target);
+    return res.status(404).json({ error: 'Fichier physique introuvable.' });
+  } catch {
+    return res.status(500).json({ error: 'Impossible de télécharger ce document.' });
   }
 });
 
