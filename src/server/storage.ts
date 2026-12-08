@@ -61,7 +61,8 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
   const sanitizedBaseName = path.basename(options.fileName, fileExt).replace(/[^a-zA-Z0-9_-]/g, '_');
   const uniqueId = crypto.randomUUID();
   const randomSuffix = crypto.randomBytes(4).toString('hex');
-  const storageKey = `files/${uniqueId}/${sanitizedBaseName}-${randomSuffix}${fileExt}`;
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide pour le stockage.');
+  const storageKey = `organizations/${options.organizationId}/files/${uniqueId}/${sanitizedBaseName}-${randomSuffix}${fileExt}`;
 
   // Production must never silently downgrade private document storage to local disk.
   if (isProduction && (!s3Client || !bucket)) {
@@ -367,7 +368,8 @@ export async function getPresignedUploadUrl(options: {
   const sanitizedBase = path.basename(options.fileName, fileExt).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 60);
   const uniqueId = crypto.randomUUID();
   const randomSuffix = crypto.randomBytes(4).toString('hex');
-  const storageKey = `files/${uniqueId}/${sanitizedBase}-${randomSuffix}${fileExt}`;
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide pour le stockage.');
+  const storageKey = `organizations/${options.organizationId}/files/${uniqueId}/${sanitizedBase}-${randomSuffix}${fileExt}`;
 
   if (s3Client && bucket) {
     const command = new PutObjectCommand({
