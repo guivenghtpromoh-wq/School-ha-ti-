@@ -19,3 +19,15 @@ Une base neuve peut ne pas avoir les tables métier attendues. Une base existant
 
 ## Blocage
 Aucun accès à la base de production ni export de son schéma n'était disponible pendant cette passe. La création du schéma initial complet reste donc ouverte.
+
+
+## Garde-fou pour une base existante
+Au démarrage, `initDatabase()` vérifie si le schéma PostgreSQL contient déjà des tables métier. Si oui et si `0012_initial_schema` n'est pas enregistrée comme appliquée, le démarrage s'arrête volontairement. Cela évite de rejouer une baseline sur une base de production préexistante.
+
+Pour une base existante:
+1. Faire une sauvegarde PostgreSQL et tester sa restauration.
+2. Comparer toutes les tables/colonnes/index/contraintes réels à `src/db/schema.ts`.
+3. Préparer les migrations d'évolution manquantes et les tester sur une copie.
+4. Marquer la baseline comme adoptée uniquement après validation du schéma existant; ne pas exécuter la baseline complète sur une base déjà peuplée.
+
+Pour une base vide, laisser le mécanisme de migrations appliquer `0001` à `0012` dans l'ordre.
