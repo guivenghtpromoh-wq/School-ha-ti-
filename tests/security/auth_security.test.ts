@@ -42,6 +42,22 @@ describe('Authentication & Security Invariants', () => {
     expect(verified?.role).toBe(mockUser.role);
   });
 
+  it('should reject malformed session token framing', () => {
+    const mockUser: User = {
+      id: 'usr_framing_test',
+      organizationId: 'org_framing_test',
+      institutionalId: 'ELV-FRAME',
+      email: 'framing@schoolhait.test',
+      role: 'ELEVE',
+      fullName: 'Test Élève',
+      isActive: true,
+    };
+    const token = createSessionToken(mockUser);
+    expect(verifySessionToken(token + '.extra')).toBeNull();
+    expect(verifySessionToken('')).toBeNull();
+    expect(verifySessionToken('not-a-token')).toBeNull();
+  });
+
   it('should reject tampered session tokens', () => {
     const mockUser: User = {
       id: 'usr_student_456',
