@@ -27,6 +27,7 @@ import {
   platformIdentities,
   platformPermissions,
   schoolRequests,
+  personnel,
 } from '../../src/db/schema.ts';
 import { hashPassword, createSession, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
 import { eq, and } from 'drizzle-orm';
@@ -721,6 +722,44 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       });
     expect(foreignTeacher.status).toBe(404);
     expect(foreignTeacher.body.error).toContain('votre établissement');
+  });
+
+  it('20. Personnel links cannot expose or mutate a user account from another school', async () => {
+    const foreignLinkedPersonnelId = 'per_cross_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(personnel).values({
+      id: foreignLinkedPersonnelId,
+      organizationId: schoolAId,
+      userId: dirUserB.id,
+      matricule: 'CROSS-TENANT-USER',
+      firstName: 'Compte',
+      lastName: 'Externe',
+      gender: 'M',
+      functionTitle: 'Personnel de test',
+      contractType: 'CDI',
+      status: 'ACTIVE',
+    });
+
+    const detail = await request(app)
+      .get(`/api/direction/personnel/${foreignLinkedPersonnelId}`)
+      .set('Authorization', `Bearer ${dirTokenA}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.user).toBeNull();
+
+    const suspend = await request(app)
+      .post(`/api/direction/personnel/${foreignLinkedPersonnelId}/suspend`)
+      .set('Authorization', `Bearer ${dirTokenA}`)
+      .send({ reason: 'Test de liaison inter-établissements' });
+    expect(suspend.status).toBe(200);
+
+    const foreignUser = await db.select().from(users).where(eq(users.id, dirUserB.id)).limit(1);
+    expect(foreignUser[0]?.isActive).toBe(true);
+
+    const foreignSessions = await db.select().from(sessions).where(and(
+      eq(sessions.userId, dirUserB.id),
+      eq(sessions.organizationId, schoolBId),
+    ));
+    expect(foreignSessions.length).toBeGreaterThan(0);
+    expect(foreignSessions.every((session: any) => session.isRevoked === false)).toBe(true);
   });
 
 });
