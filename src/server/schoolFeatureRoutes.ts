@@ -53,7 +53,7 @@ export const SCHOOL_FEATURES = [
   ] },
 ] as const;
 
-const featureByKey = new Map<string, (typeof SCHOOL_FEATURES)[number]>(SCHOOL_FEATURES.map((feature) => [feature.key, feature]));
+const featureByKey = new Map<string, (typeof SCHOOL_FEATURES)[number]>(SCHOOL_FEATURES.map((feature) => [feature.key, feature] as const));
 
 function getOrganizationId(req: AuthenticatedRequest, res: Response): string | null {
   const id = req.user?.organizationId;
