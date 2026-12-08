@@ -891,4 +891,25 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(teacher[0].hireDate).toBe('');
   });
 
+
+  it('24. Platform bootstrap UI endpoints are registered and reject invalid tokens', async () => {
+    const token = crypto.randomBytes(32).toString('hex');
+    const verify = await request(app).get('/api/platform-bootstrap/verify/' + token);
+    expect(verify.status).toBe(400);
+    const mfa = await request(app).get('/api/platform-bootstrap/mfa-setup/' + token);
+    expect(mfa.status).toBe(400);
+    const submit = await request(app)
+      .post('/api/platform-bootstrap/submit/' + token)
+      .send({
+        fullName: 'Platform Administrator',
+        email: 'platform-admin@example.test',
+        phone: '',
+        password: 'SecurePassword2026!',
+        confirmPassword: 'SecurePassword2026!',
+        totpCode: '123456',
+      });
+    expect(submit.status).toBe(400);
+    expect(submit.status).not.toBe(404);
+  });
+
 });
