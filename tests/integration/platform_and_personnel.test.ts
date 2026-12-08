@@ -364,7 +364,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     await db.insert(personnel).values({
       id: directionPersonnelId,
       organizationId: approvedOrgId,
-      userId: directionUser.id,
+      userId: null,
       matricule: 'DIR-CONF-' + crypto.randomUUID().slice(0, 6),
       firstName: 'Direction',
       lastName: 'Confidentielle',
@@ -373,6 +373,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       contractType: 'CDI',
       status: 'ACTIVE',
     });
+
+    const linkAccount = await request(app)
+      .post(`/api/direction/personnel/${directionPersonnelId}/link-account`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ email: directionUser.email });
+    expect(linkAccount.status).toBe(200);
 
     const deniedHealth = await request(app)
       .get('/api/operations/health')
