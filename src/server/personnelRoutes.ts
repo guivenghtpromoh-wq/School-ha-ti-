@@ -507,7 +507,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
     const id = req.params.id;
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Adresse email de compte invalide.' });
     }
 
