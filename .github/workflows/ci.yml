@@ -60,10 +60,17 @@ jobs:
             exit 0
           fi
           git commit -m "db: add generated initial schema migration"
-          git fetch origin "refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
-          if git cat-file -e "origin/${HEAD_REF}:migrations/0012_initial_schema.sql" 2>/dev/null; then
-            echo "Baseline migration was committed by another successful CI run."
-            exit 0
-          fi
-          git rebase "origin/${HEAD_REF}"
-          git push origin "HEAD:${HEAD_REF}"
+          for attempt in 1 2 3; do
+            git fetch origin "refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
+            if git cat-file -e "origin/${HEAD_REF}:migrations/0012_initial_schema.sql" 2>/dev/null; then
+              echo "Baseline migration was committed by another successful CI run."
+              exit 0
+            fi
+            git rebase "origin/${HEAD_REF}"
+            if git push origin "HEAD:${HEAD_REF}"; then
+              exit 0
+            fi
+            echo "Branch advanced during push attempt ${attempt}; retrying after fetch/rebase."
+          done
+          echo "Could not push generated migration after three retries."
+          exit 1
