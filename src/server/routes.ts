@@ -4836,75 +4836,47 @@ apiRouter.get('/direction/audit-logs', requireAuth, requireRole(['DIRECTION']), 
 // 8. WEBRTC ICE / TURN SERVERS (Metered.live Integration)
 // ============================================================
 
-let cachedIceServers: any[] = [];
-let iceServersExpiresAt = 0;
-
+// TURN credentials are fetched per request from the configured provider.
+// Never cache or return a long-lived TURN API key/static credential to browsers.
 apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
-    const now = Date.now();
-    if (cachedIceServers.length > 0 && now < iceServersExpiresAt) {
-      return res.json({ iceServers: cachedIceServers });
-    }
-
     const turnServerUri = process.env.TURN_SERVER_URI;
-    const turnCredential = process.env.TURN_CREDENTIAL || process.env.TURN_USERNAME;
+    const providerApiKey = process.env.TURN_CREDENTIAL;
 
-    if (turnServerUri && (turnServerUri.startsWith('http://') || turnServerUri.startsWith('https://'))) {
+    if (turnServerUri && /^https?:\/\//i.test(turnServerUri) && providerApiKey) {
       try {
-        const fetchUrl = turnCredential
-          ? `${turnServerUri}${turnServerUri.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(turnCredential)}`
-          : turnServerUri;
-        const response = await fetch(fetchUrl);
+        const separator = turnServerUri.includes('?') ? '&' : '?';
+        const response = await fetch(`${turnServerUri}${separator}apiKey=${encodeURIComponent(providerApiKey)}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(8000),
+        });
         if (response.ok) {
-          const servers = await response.json();
+          const servers: unknown = await response.json();
           if (Array.isArray(servers) && servers.length > 0) {
-            cachedIceServers = servers;
-            iceServersExpiresAt = now + 10 * 60 * 1000; // Cache 10 minutes
-            return res.json({ iceServers: cachedIceServers });
+            // Provider-generated, short-lived ICE credentials are returned only to
+            // this authenticated caller. Do not retain them in a process-wide cache.
+            return res.json({ iceServers: servers });
           }
         }
-      } catch (turnErr) {
-        console.warn('Failed to fetch dynamic TURN credentials from Metered.live:', turnErr);
+        console.warn('[WEBRTC] TURN provider did not return temporary credentials.');
+      } catch {
+        console.warn('[WEBRTC] Unable to obtain temporary TURN credentials.');
       }
     }
 
-    // Static ICE servers with credentials
-    const staticIceServers = [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun.relay.metered.ca:80' },
-      ...(turnServerUri && (turnServerUri.startsWith('turn:') || turnServerUri.startsWith('turns:'))
-        ? [
-            {
-              urls: turnServerUri,
-              ...(process.env.TURN_USERNAME ? { username: process.env.TURN_USERNAME } : {}),
-              ...(process.env.TURN_CREDENTIAL ? { credential: process.env.TURN_CREDENTIAL } : {}),
-            },
-          ]
-        : []),
-      ...(process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL
-        ? [
-            {
-              urls: 'turn:global.relay.metered.ca:80',
-              username: process.env.TURN_USERNAME,
-              credential: process.env.TURN_CREDENTIAL,
-            },
-            {
-              urls: 'turn:global.relay.metered.ca:443',
-              username: process.env.TURN_USERNAME,
-              credential: process.env.TURN_CREDENTIAL,
-            },
-            {
-              urls: 'turns:global.relay.metered.ca:443?transport=tcp',
-              username: process.env.TURN_USERNAME,
-              credential: process.env.TURN_CREDENTIAL,
-            },
-          ]
-        : []),
-    ];
-
-    res.json({ iceServers: staticIceServers });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    // Fail closed for TURN: expose public STUN only rather than leaking a permanent
+    // TURN username/password or a provider API key as a browser credential.
+    return res.json({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun.relay.metered.ca:80' },
+      ],
+      turnUnavailable: true,
+    });
+  } catch {
+    return res.status(500).json({ error: 'Impossible de préparer les serveurs ICE.' });
   }
 });
 
