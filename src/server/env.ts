@@ -93,8 +93,7 @@ export function validateEnvironment(): ValidatedEnv {
     if (!process.env.APP_URL?.trim()) errors.push('APP_URL est obligatoire en production.');
     if (!process.env.BOOTSTRAP_ENCRYPTION_KEY?.trim()) errors.push('BOOTSTRAP_ENCRYPTION_KEY est obligatoire en production.');
     if (!process.env.TURN_SERVER_URI?.trim()) errors.push('TURN_SERVER_URI est obligatoire en production.');
-    if (!process.env.TURN_USERNAME?.trim()) errors.push('TURN_USERNAME est obligatoire en production.');
-    if (!process.env.TURN_CREDENTIAL?.trim()) errors.push('TURN_CREDENTIAL est obligatoire en production.');
+    if (!process.env.TURN_CREDENTIAL?.trim()) errors.push('TURN_CREDENTIAL (clé API du fournisseur de credentials TURN temporaires) est obligatoire en production.');
     if (!process.env.UPSTASH_REDIS_REST_URL?.trim() && !process.env.REDIS_URL?.trim()) {
       errors.push('REDIS_URL ou UPSTASH_REDIS_REST_URL est obligatoire en production.');
     }
