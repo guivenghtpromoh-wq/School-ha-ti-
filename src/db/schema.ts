@@ -998,4 +998,33 @@ export const schoolFeatureRecords = pgTable('school_feature_records', {
   createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+ 
+// 52. SUPPORT TICKETS (school-to-platform support, tenant-scoped)
+export const supportTickets = pgTable('support_tickets', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  requesterUserId: text('requester_user_id').references(() => users.id).notNull(),
+  subject: text('subject').notNull(),
+  description: text('description').notNull(),
+  category: text('category').default('GENERAL').notNull(),
+  priority: text('priority').default('NORMAL').notNull(),
+  status: text('status').default('OPEN').notNull(),
+  assignedPlatformIdentityId: text('assigned_platform_identity_id').references(() => platformIdentities.id),
+  resolution: text('resolution').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  resolvedAt: timestamp('resolved_at'),
 });
+
+export const supportTicketMessages = pgTable('support_ticket_messages', {
+  id: text('id').primaryKey(),
+  ticketId: text('ticket_id').references(() => supportTickets.id).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  authorUserId: text('author_user_id').references(() => users.id).notNull(),
+  authorPlatformIdentityId: text('author_platform_identity_id').references(() => platformIdentities.id),
+  authorScope: text('author_scope').notNull(),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+;
