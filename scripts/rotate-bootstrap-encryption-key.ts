@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { db, initDatabase } from '../src/db/index.ts';
+import { db } from '../src/db/index.ts';
 import { platformBootstrapTokens, platformIdentities } from '../src/db/schema.ts';
 import { decryptBootstrapMfaSecret, encryptBootstrapMfaSecret } from '../src/server/crypto.ts';
 
@@ -15,7 +15,6 @@ async function main() {
   }
 
   process.env.BOOTSTRAP_ENCRYPTION_KEY = oldKey;
-  await initDatabase();
 
   const identities = await db.select({ id: platformIdentities.id, mfaSecret: platformIdentities.mfaSecret }).from(platformIdentities);
   const bootstrapTokens = await db.select({
