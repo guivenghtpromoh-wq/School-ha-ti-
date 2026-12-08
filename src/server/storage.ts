@@ -344,8 +344,26 @@ export async function getPresignedUploadUrl(options: {
   contentType: string;
   organizationId: string;
   category?: string;
+  contentLength: number;
 }): Promise<{ uploadUrl: string; storageKey: string; fileUrl: string; method: 'PUT'; storageType: 'S3' | 'LOCAL' }> {
-  const fileExt = path.extname(options.fileName) || '';
+  const fileExt = path.extname(options.fileName || '').toLowerCase();
+  const allowedMimeByExtension: Record<string, string> = {
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.csv': 'text/csv',
+    '.txt': 'text/plain',
+  };
+  if (!allowedMimeByExtension[fileExt] || options.contentType !== allowedMimeByExtension[fileExt]) {
+    throw new Error('Type de fichier ou MIME non autorisé pour le téléversement direct.');
+  }
+  if (!Number.isInteger(options.contentLength) || options.contentLength < 1 || options.contentLength > 15 * 1024 * 1024) {
+    throw new Error('La taille du fichier doit être comprise entre 1 octet et 15 Mo.');
+  }
   const sanitizedBase = path.basename(options.fileName, fileExt).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 60);
   const uniqueId = crypto.randomUUID();
   const randomSuffix = crypto.randomBytes(4).toString('hex');
@@ -356,6 +374,7 @@ export async function getPresignedUploadUrl(options: {
       Bucket: bucket,
       Key: storageKey,
       ContentType: options.contentType,
+      ContentLength: options.contentLength,
     });
     // 15-minute presigned upload ticket
     const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
@@ -367,14 +386,7 @@ export async function getPresignedUploadUrl(options: {
     throw new Error('Stockage S3 non configuré en production (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY requis).');
   }
 
-  // Local streaming fallback for dev/test
-  const localFileName = `${options.organizationId}_${sanitizedBase}-${uniqueId}${fileExt}`;
-  return {
-    uploadUrl: `/api/documents/stream-upload?key=${encodeURIComponent(localFileName)}`,
-    storageKey: localFileName,
-    fileUrl: `/api/documents/local/${encodeURIComponent(localFileName)}`,
-    method: 'PUT',
-    storageType: 'LOCAL',
-  };
+  // No local presigned-upload handler exists. Use the regular validated /documents upload in dev/test.
+  throw new Error('Le téléversement direct pré-signé nécessite S3 configuré. Utilisez le téléversement sécurisé standard en développement/test.');
 }
 
