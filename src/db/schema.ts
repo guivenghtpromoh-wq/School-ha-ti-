@@ -892,7 +892,7 @@ export const personnel = pgTable('personnel', {
   contractType: text('contract_type').default('CDI').notNull(), // 'CDI' | 'CDD' | 'TEMPORAIRE' | 'VACATAIRE' | 'STAGIAIRE'
   contractStartDate: text('contract_start_date').default(''),
   contractEndDate: text('contract_end_date').default(''),
-  salary: text('salary').default('0.00'),
+  salary: text('salary').default(''),
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'
   notes: text('notes').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
