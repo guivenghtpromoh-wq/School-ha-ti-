@@ -17,8 +17,10 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
   const [error, setError] = useState<string | null>(null);
 
   const [adminEmail, setAdminEmail] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [mfaData, setMfaData] = useState<{
-    qrCodeDataUrl: string;
+    otpAuthUri: string;
     manualKey: string;
   } | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
@@ -33,16 +35,14 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
   useEffect(() => {
     async function verifyToken() {
       try {
-        const res = await apiFetch<any>(`/platform/bootstrap/verify?token=${encodeURIComponent(token)}`);
+        await apiFetch<any>(`/platform-bootstrap/verify/${encodeURIComponent(token)}`);
+        const mfa = await apiFetch<any>(`/platform-bootstrap/mfa-setup/${encodeURIComponent(token)}`);
         setTokenValid(true);
-        setAdminEmail(res.adminEmail);
+        setAdminEmail('Adresse configurée sur le serveur');
         setMfaData({
-          qrCodeDataUrl: res.qrCodeDataUrl,
-          manualKey: res.manualKey,
+          otpAuthUri: mfa.otpAuthUri,
+          manualKey: mfa.secret,
         });
-        if (res.recoveryCodes && Array.isArray(res.recoveryCodes)) {
-          setRecoveryCodes(res.recoveryCodes);
-        }
       } catch (err: any) {
         setError(err.message || 'Ce lien d’initialisation est invalide, expiré ou a déjà été utilisé.');
         setTokenValid(false);
@@ -68,26 +68,23 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
       showToast('Le mot de passe doit comporter au moins 10 caractères.', 'error');
       return;
     }
-    if (!savedCodes) {
-      showToast('Veuillez confirmer la sauvegarde de vos codes de secours.', 'error');
-      return;
-    }
 
     setSubmitting(true);
     try {
-      await apiFetch('/platform/bootstrap/complete', {
+      const result = await apiFetch<any>(`/platform-bootstrap/submit/${encodeURIComponent(token)}`, {
         method: 'POST',
         body: JSON.stringify({
-          token,
+          fullName: fullName.trim(),
+          email: adminEmail.trim(),
+          phone: phone.trim(),
           password,
+          confirmPassword,
           totpCode: totpCode.trim(),
         }),
       });
+      setRecoveryCodes(Array.isArray(result.recoveryCodes) ? result.recoveryCodes : []);
       setCompleted(true);
-      showToast('Compte Platform Admin initialisé avec succès !', 'success');
-      setTimeout(() => {
-        window.location.href = '/platform-admin/dashboard';
-      }, 1500);
+      showToast('Compte Platform Admin créé. Sauvegardez maintenant vos codes de secours.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Code MFA ou mot de passe invalide.', 'error');
     } finally {
@@ -147,7 +144,11 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h3 className="text-base font-bold text-[#0A0A0A]">Initialisation terminée avec succès</h3>
-            <p className="text-xs text-[#69736D]">Redirection vers le panneau d'administration de la plateforme...</p>
+            <p className="text-xs text-[#69736D]">Le compte est créé. Conservez les codes ci-dessous avant de quitter cette page.</p>
+            {recoveryCodes.length > 0 && <div className="grid grid-cols-2 gap-2 font-mono text-xs">{recoveryCodes.map((code, i) => <span key={i} className="rounded border p-2">{code}</span>)}</div>}
+            <button type="button" onClick={handleCopyCodes} className="px-4 py-2 rounded-lg border text-xs font-semibold"><Copy className="inline w-3 h-3 mr-2"/>Copier les codes</button>
+            <label className="flex items-center justify-center gap-2 text-xs"><input type="checkbox" checked={savedCodes} onChange={(e) => setSavedCodes(e.target.checked)}/>J’ai sauvegardé les codes en lieu sûr.</label>
+            <button type="button" disabled={!savedCodes} onClick={() => { window.location.href = '/auth/personnel'; }} className="px-5 py-2.5 rounded-xl bg-[#0B3D2E] text-white text-xs font-semibold disabled:opacity-50">Continuer vers la connexion</button>
           </div>
         ) : (
           <form onSubmit={handleComplete} className="space-y-5">
@@ -157,6 +158,18 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
             </div>
 
             <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">Nom complet *</label>
+                <input required minLength={3} value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">Adresse email autorisée *</label>
+                <input type="email" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Adresse configurée pour le propriétaire" className="w-full px-3.5 py-2.5 rounded-xl border text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">Téléphone (facultatif)</label>
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border text-xs" />
+              </div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B3D2E] flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" /> 1. Définir le mot de passe racine
               </h4>
@@ -201,11 +214,9 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
                   )}
                   <div className="space-y-2 text-xs">
                     <p className="text-[#69736D] leading-relaxed">
-                      Scannez ce QR Code avec Google Authenticator ou une application compatible TOTP.
+                      Ajoutez manuellement ce secret dans Google Authenticator ou une application compatible TOTP.
                     </p>
-                    <div className="font-mono text-[11px] bg-white p-2 rounded-lg border border-[#E8ECEA] select-all break-all">
-                      Clé : {mfaData.manualKey}
-                    </div>
+                    <div className="font-mono text-[11px] bg-white p-2 rounded-lg border border-[#E8ECEA] select-all break-all">Clé secrète : {mfaData.manualKey}</div>
                   </div>
                 </div>
 
@@ -226,7 +237,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
               </div>
             )}
 
-            {recoveryCodes.length > 0 && (
+            {false && recoveryCodes.length > 0 && (
               <div className="space-y-3 pt-3 border-t border-[#E8ECEA]">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B3D2E]">
