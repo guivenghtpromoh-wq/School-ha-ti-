@@ -845,4 +845,28 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(foreignDownload.status).toBe(404);
   });
 
+
+  it('22. Non-teaching personnel cannot receive a Direction activation account', async () => {
+    const personnelId = 'per_non_teacher_' + crypto.randomUUID().slice(0, 8);
+    const matricule = 'NONTEACHER-' + crypto.randomUUID().slice(0, 8);
+    await db.insert(personnel).values({
+      id: personnelId,
+      organizationId: schoolAId,
+      matricule,
+      firstName: 'Personnel',
+      lastName: 'Administratif',
+      gender: 'F',
+      functionTitle: 'Comptable',
+      contractType: 'CDI',
+      status: 'ACTIVE',
+    });
+    const response = await request(app)
+      .post('/api/direction/personnel/' + personnelId + '/invitation')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('Aucun compte de Direction');
+    const codes = await db.select().from(activationCodes).where(eq(activationCodes.targetIdentifier, matricule));
+    expect(codes).toHaveLength(0);
+  });
+
 });
