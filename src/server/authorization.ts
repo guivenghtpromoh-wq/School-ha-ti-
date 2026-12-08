@@ -7,6 +7,7 @@ import {
   studentGuardians,
   assessments,
   conversationMembers,
+  conversations,
   invoices,
   classes,
   subjects,
@@ -234,13 +235,15 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
  * - PARENT: only linked children's invoices
  */
 export async function requireFinanceAccess(user: User, studentId?: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+  const orgId = user.organizationId;
+
   if (user.role === 'PROFESSEUR') return false;
   if (user.role === 'DIRECTION') return true;
 
-  if (!studentId) return true; // If general list request, filtered by caller
-
-  if (!user.organizationId) return false;
-  const orgId = user.organizationId;
+  // A list request without an explicit student scope must fail closed.
+  // Callers that need a list must first derive an authorized student ID set.
+  if (!studentId) return false;
 
   if (user.role === 'ELEVE') {
     const student = await getStudentForUser(user.id, orgId);
@@ -258,12 +261,16 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
  * Verify conversation membership for E2EE messaging
  */
 export async function requireConversationMembership(user: User, conversationId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+
   const member = await db
-    .select()
+    .select({ id: conversationMembers.id })
     .from(conversationMembers)
+    .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
     .where(and(
       eq(conversationMembers.conversationId, conversationId),
-      eq(conversationMembers.userId, user.id)
+      eq(conversationMembers.userId, user.id),
+      eq(conversations.organizationId, user.organizationId),
     ))
     .limit(1);
 

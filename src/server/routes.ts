@@ -4201,9 +4201,13 @@ apiRouter.get('/messaging/conversations', requireAuth, handleGetConversations);
 // Create or get 1-on-1 Conversation
 apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { recipientId } = req.body;
-    if (!recipientId) {
-      return res.status(400).json({ error: 'Destinataire requis.' });
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') {
+      return res.status(403).json({ error: 'La messagerie scolaire est réservée aux membres d’un établissement.' });
+    }
+    const { recipientId } = req.body || {};
+    if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160) {
+      return res.status(400).json({ error: 'Identifiant du destinataire invalide.' });
     }
     if (recipientId === req.user!.id) {
       return res.status(400).json({ error: 'Impossible d’ouvrir une conversation avec soi-même.' });
@@ -4221,7 +4225,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
       .from(users)
       .where(and(
         eq(users.id, recipientId),
-        eq(users.organizationId, req.user!.organizationId),
+        eq(users.organizationId, organizationId),
         eq(users.isActive, true)
       ))
       .limit(1);
@@ -4248,7 +4252,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
       if (otherMem.length > 0) {
         const existingConv = await db.select().from(conversations).where(and(
           eq(conversations.id, item.conversationId),
-          eq(conversations.organizationId, req.user!.organizationId),
+          eq(conversations.organizationId, organizationId),
         )).limit(1);
         if (existingConv.length > 0) {
           return res.json({
@@ -4271,7 +4275,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
     const convId = 'cnv_' + crypto.randomUUID();
     await db.insert(conversations).values({
       id: convId,
-      organizationId: req.user!.organizationId,
+      organizationId,
       isGroup: false,
       name: '',
     });
@@ -4283,7 +4287,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
 
     res.status(201).json({
       id: convId,
-      organizationId: req.user!.organizationId,
+      organizationId,
       isGroup: false,
       name: '',
       members: [

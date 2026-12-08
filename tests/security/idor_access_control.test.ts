@@ -343,6 +343,12 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       expect(allowed).toBe(false);
     });
 
+    it('should fail closed when a finance list has no student scope or tenant', async () => {
+      expect(await requireFinanceAccess(studentUserA1)).toBe(false);
+      expect(await requireFinanceAccess(parentUserA1)).toBe(false);
+      expect(await requireFinanceAccess({ ...dirUserA, organizationId: null })).toBe(false);
+    });
+
     it('should allow student to access their own invoice', async () => {
       const allowed = await requireFinanceAccess(studentUserA1, 'std_rec_1');
       expect(allowed).toBe(true);
@@ -400,6 +406,16 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
 
     it('should block non-member user from conversation (IDOR)', async () => {
       const allowed = await requireConversationMembership(studentUserA2, 'conv_1');
+      expect(allowed).toBe(false);
+    });
+
+    it('should reject a foreign-tenant user even if a corrupt membership row exists', async () => {
+      await db.insert(conversationMembers).values({
+        id: 'cm_cross_tenant',
+        conversationId: 'conv_1',
+        userId: dirUserB.id,
+      });
+      const allowed = await requireConversationMembership(dirUserB, 'conv_1');
       expect(allowed).toBe(false);
     });
   });
