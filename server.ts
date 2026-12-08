@@ -280,7 +280,11 @@ async function startServer() {
             )
             .limit(1);
 
-          if (activeTokens.length === 0) {
+          if (activeTokens.length === 0 && process.env.NODE_ENV === 'production') {
+            // Never emit a live bootstrap credential into persistent production logs.
+            // Generate the one-time link manually from the protected operator console.
+            console.error('[BOOTSTRAP_REQUIRED] Aucun jeton actif. Exécutez scripts/generate_bootstrap_link.ts depuis un environnement opérateur sécurisé; aucun jeton brut ne sera journalisé.');
+          } else if (activeTokens.length === 0) {
             const rawToken = crypto.randomBytes(32).toString('hex');
             const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
             const tokenId = 'pbt_' + crypto.randomUUID();
@@ -305,17 +309,10 @@ async function startServer() {
 
             const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
             const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
-            const authorizedEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
-
             console.log('\n======================================================');
-            console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
+            console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN (DÉVELOPPEMENT) :');
             console.log(`🔗  ${bootstrapUrl}`);
             console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
-            if (authorizedEmail) {
-              console.log(`👤  Email autorisé : ${authorizedEmail}`);
-            } else {
-              console.log('👤  Email autorisé : (défini par PLATFORM_ADMIN_EMAIL)');
-            }
             console.log('======================================================\n');
           }
         }
