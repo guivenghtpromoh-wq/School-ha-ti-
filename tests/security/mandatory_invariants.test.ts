@@ -1059,18 +1059,21 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     await db.insert(guardians).values({
       id: guardianAId, organizationId: schoolAId, userId: dirUserA.id, relationship: 'Parent',
     });
+    const foreignStudentId = 'std_rel_b_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(students).values({
+      id: foreignStudentId, organizationId: schoolBId, userId: studentUserB.id,
+      matricule: 'REL-STU-' + crypto.randomUUID().slice(0, 8), firstName: 'Élève', lastName: 'B',
+      gender: 'F', birthDate: '2011-02-03', classId: null,
+    });
     await db.insert(studentGuardians).values({
-      id: 'sg_cross_' + crypto.randomUUID().slice(0, 8), organizationId: schoolAId, studentId: 'std_rec_mand_b_' + 'missing', guardianId: guardianAId,
-    }).catch(() => undefined);
-    const foreignStudent = await db.select({ id: students.id }).from(students).where(eq(students.organizationId, schoolBId)).limit(1);
-    if (foreignStudent[0]) {
-      await db.insert(studentGuardians).values({
-        id: 'sg_cross_real_' + crypto.randomUUID().slice(0, 8), organizationId: schoolAId, studentId: foreignStudent[0].id, guardianId: guardianAId,
-      });
-      const parentA = { ...dirUserA, role: 'PARENT' as const };
-      expect(await requireParentChildAccess(parentA, foreignStudent[0].id)).toBe(false);
-      expect(await getGuardianChildrenIds(dirUserA.id, schoolAId)).not.toContain(foreignStudent[0].id);
-    }
+      id: 'sg_cross_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      studentId: foreignStudentId,
+      guardianId: guardianAId,
+    });
+    const parentA = { ...dirUserA, role: 'PARENT' as const };
+    expect(await requireParentChildAccess(parentA, foreignStudentId)).toBe(false);
+    expect(await getGuardianChildrenIds(dirUserA.id, schoolAId)).not.toContain(foreignStudentId);
   });
 
 });
