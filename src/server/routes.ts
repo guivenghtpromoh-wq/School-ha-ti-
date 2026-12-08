@@ -69,6 +69,8 @@ import {
   healthRecords,
   disciplineIncidents,
   documents,
+  personnel,
+  personnelDocuments,
   notifications,
   auditLogs,
   documentSequences,
@@ -5088,6 +5090,41 @@ apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION
     res.json(presigned);
   } catch (err: any) {
     return sendError(res, err, req, 'PRESIGN_UPLOAD');
+  }
+});
+
+// Authenticated delivery for local files stored by uploadFile().
+// A local filename is usable only when a same-tenant database record owns it.
+apiRouter.get('/documents/local/:filename', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.user!;
+    const orgId = user.organizationId;
+    const filename = req.params.filename;
+    if (!orgId || user.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (typeof filename !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,10}$/.test(filename) || filename.includes('..') || !filename.startsWith(orgId + '_')) {
+      return res.status(404).json({ error: 'Fichier introuvable.' });
+    }
+    const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
+    const [schoolDoc] = await db.select().from(documents).where(and(eq(documents.organizationId, orgId), eq(documents.fileUrl, fileUrl))).limit(1);
+    if (schoolDoc) {
+      const allowed = schoolDoc.studentId ? await requireStudentAccess(user, schoolDoc.studentId) : await requireDocumentAccess(user, schoolDoc.id);
+      if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
+      await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
+    } else {
+      if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
+      const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
+        .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+        .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
+      if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
+      await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    const download = await getDocumentDownload(fileUrl);
+    if (download.type === 'REDIRECT') return res.redirect(download.target);
+    if (download.type === 'FILE') return res.sendFile(download.target);
+    return res.status(404).json({ error: 'Fichier physique introuvable.' });
+  } catch (err: any) {
+    return sendError(res, err, req, 'DOWNLOAD_LOCAL_DOCUMENT');
   }
 });
 
