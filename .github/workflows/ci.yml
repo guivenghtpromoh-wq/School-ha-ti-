@@ -27,18 +27,19 @@ jobs:
       - name: Generate schema migration for fresh test database
         run: |
           npm run db:generate
-          GENERATED_SQL=$(find migrations -maxdepth 1 -name '0000_*.sql' -type f | head -n 1)
-          test -n "$GENERATED_SQL"
-          cp "$GENERATED_SQL" migrations/0012_initial_schema.sql
-          rm "$GENERATED_SQL"
-          mv migrations/meta/0000_snapshot.json migrations/meta/0012_snapshot.json
-          node -e "const fs=require('fs'); const p='migrations/meta/_journal.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.entries[0].idx=12; j.entries[0].tag='0012_initial_schema'; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\\n');"
+          GENERATED_BASELINE=$(find migrations -maxdepth 1 -name '0000_*.sql' -type f | head -n 1)
+          if [ -n "$GENERATED_BASELINE" ]; then
+            cp "$GENERATED_BASELINE" migrations/0012_initial_schema.sql
+            rm "$GENERATED_BASELINE"
+            mv migrations/meta/0000_snapshot.json migrations/meta/0012_snapshot.json
+            node -e "const fs=require('fs'); const p='migrations/meta/_journal.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.entries[0].idx=12; j.entries[0].tag='0012_initial_schema'; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\\n');"
+          fi
       - name: Upload generated baseline migration
         uses: actions/upload-artifact@v4
         with:
           name: school-haiti-initial-schema
           path: |
-            migrations/0012_initial_schema.sql
+            migrations/*.sql
             migrations/meta/
       - name: Check TypeScript types
         run: npm run typecheck
@@ -53,7 +54,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add migrations/0012_initial_schema.sql migrations/meta/
+          git add migrations/*.sql migrations/meta/
           if git diff --cached --quiet; then
             echo "Baseline migration already present; nothing to commit."
             exit 0
