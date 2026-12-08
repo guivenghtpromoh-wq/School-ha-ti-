@@ -22,3 +22,7 @@ Premier passage CI: installation des dépendances réussie; le typecheck a rév�
 - Tests des relations et transactions de stock, prêts et paie.
 - Tests d'accès aux dossiers médicaux et disciplinaires.
 - Tests de régression finance, reçus, bulletins, présence, MFA et WebSocket.
+
+
+## Limite lint
+Le script historique `npm run lint` est encore un placeholder qui affiche un message sans analyser le code. Il ne doit pas être considéré comme une preuve de qualité. Le pipeline utilise actuellement le typecheck TypeScript, les tests Vitest et le build Vite. Une configuration ESLint complète doit être introduite séparément avec une correction progressive des avertissements du dépôt.
