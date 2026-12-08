@@ -928,4 +928,41 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(submit.status).not.toBe(404);
   });
 
+
+  it('26. School document lists expose protected download URLs, not storage URLs', async () => {
+    const title = 'Private school document ' + crypto.randomUUID().slice(0, 8);
+    const uploaded = await uploadFile({
+      fileName: 'school-document.pdf',
+      buffer: Buffer.from('%PDF-1.4\\nSchool document\\n%%EOF'),
+      contentType: 'application/pdf',
+      organizationId: schoolAId,
+      category: 'ADMINISTRATIF',
+    });
+    const documentId = 'doc_private_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(documents).values({
+      id: documentId,
+      organizationId: schoolAId,
+      title,
+      category: 'ADMINISTRATIF',
+      fileUrl: uploaded.fileUrl,
+      studentId: null,
+      uploadedByUserId: dirUserA.id,
+    });
+    const listed = await request(app)
+      .get('/api/documents?search=' + encodeURIComponent(title))
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(listed.status).toBe(200);
+    expect(listed.body).toHaveLength(1);
+    expect(listed.body[0].fileUrl).toBe('/api/documents/' + documentId + '/download');
+    expect(listed.body[0].fileUrl).not.toBe(uploaded.fileUrl);
+    const ownDownload = await request(app)
+      .get('/api/documents/' + documentId + '/download')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect([200, 302]).toContain(ownDownload.status);
+    const foreignDownload = await request(app)
+      .get('/api/documents/' + documentId + '/download')
+      .set('Authorization', 'Bearer ' + dirTokenB);
+    expect(foreignDownload.status).toBe(403);
+  });
+
 });
