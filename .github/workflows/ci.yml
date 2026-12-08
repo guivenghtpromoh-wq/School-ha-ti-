@@ -52,6 +52,8 @@ jobs:
         run: npm test
       - name: Build frontend
         run: npm run build
+      - name: Build persistent production container
+        run: docker build --pull -t school-haiti:ci .
       - name: Commit generated baseline migration to same-repository PR branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
