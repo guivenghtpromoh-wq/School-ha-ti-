@@ -266,6 +266,7 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
         functionTitle: data.functionTitle.trim(),
         departmentName: data.departmentName || '',
         contractType: data.contractType,
+        salary: '', // Salary is managed only through the separately permissioned payroll module.
         contractStartDate: data.contractStartDate || '',
         contractEndDate: data.contractEndDate || '',
         status: 'ACTIVE',
