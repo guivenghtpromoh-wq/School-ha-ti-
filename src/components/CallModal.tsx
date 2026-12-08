@@ -42,61 +42,146 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const wsRef = useRef<WebSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
   const activePeerRef = useRef<{ id: string; name: string } | null>(null);
+  const callIdRef = useRef<string | null>(null);
+  const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
+  const pendingLocalIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const pendingRemoteIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const signalingReadyRef = useRef(false);
   const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
 
-  useEffect(() => {
-    if (user) {
-      fetch('/api/webrtc/ice-servers')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.iceServers && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
-            iceServersRef.current = data.iceServers;
-          }
-        })
-        .catch((err) => {
-          console.warn('Using default STUN server, dynamic TURN fetch failed:', err);
-        });
+  const sendSignaling = (payload: Record<string, unknown>): boolean => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(payload));
+    return true;
+  };
+
+  const flushPendingLocalIce = () => {
+    const callId = callIdRef.current;
+    const targetUserId = activePeerRef.current?.id;
+    if (!callId || !targetUserId || !signalingReadyRef.current) return;
+    const candidates = pendingLocalIceRef.current.splice(0);
+    for (const candidate of candidates) {
+      if (!sendSignaling({ type: 'ICE_CANDIDATE', callId, targetUserId, candidate })) {
+        pendingLocalIceRef.current.unshift(candidate);
+        break;
+      }
     }
-  }, [user]);
+  };
+
+  const flushPendingRemoteIce = async () => {
+    const pc = pcRef.current;
+    if (!pc?.remoteDescription) return;
+    const candidates = pendingRemoteIceRef.current.splice(0);
+    for (const candidate of candidates) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        console.warn('Unable to apply a queued remote ICE candidate:', err);
+      }
+    }
+  };
+
+  const cleanupCall = () => {
+    localStreamRef.current?.getTracks().forEach((track) => track.stop());
+    localStreamRef.current = null;
+    pcRef.current?.close();
+    pcRef.current = null;
+    callIdRef.current = null;
+    activePeerRef.current = null;
+    pendingOfferRef.current = null;
+    pendingLocalIceRef.current = [];
+    pendingRemoteIceRef.current = [];
+    signalingReadyRef.current = false;
+    setLocalStream(null);
+    setRemoteStream(null);
+    setIsInCall(false);
+    setIsReceivingCall(false);
+    setIncomingCaller(null);
+    setIsMuted(false);
+    setIsVideoOff(false);
+  };
 
   useEffect(() => {
-    if (!user) return;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/signaling`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    if (!user) {
+      cleanupCall();
+      return;
+    }
 
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'IDENTIFY', userId: user.id }));
-    };
+    fetch('/api/webrtc/ice-servers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.iceServers && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+          iceServersRef.current = data.iceServers;
+        }
+      })
+      .catch((err) => {
+        console.warn('Using default STUN server, dynamic TURN fetch failed:', err);
+      });
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(protocol + '//' + window.location.host + '/ws/signaling');
+    wsRef.current = ws;
 
     ws.onmessage = async (evt) => {
       try {
         const msg = JSON.parse(evt.data);
         if (msg.type === 'CALL_OFFER') {
-          activePeerRef.current = { id: msg.callerId, name: msg.callerName };
-          setCallType(msg.callType);
-          setIncomingCaller({ id: msg.callerId, name: msg.callerName, type: msg.callType });
+          if (typeof msg.callId !== 'string' || !msg.callId || !msg.sdp || !msg.fromUserId) return;
+          if (callIdRef.current && callIdRef.current !== msg.callId) {
+            sendSignaling({ type: 'CALL_HANGUP', callId: msg.callId });
+            return;
+          }
+          callIdRef.current = msg.callId;
+          activePeerRef.current = {
+            id: msg.fromUserId,
+            name: typeof msg.callerName === 'string' ? msg.callerName : 'Utilisateur',
+          };
+          pendingOfferRef.current = msg.sdp;
+          pendingLocalIceRef.current = [];
+          pendingRemoteIceRef.current = [];
+          signalingReadyRef.current = false;
+          const incomingType: CallType = msg.callType === 'VIDEO' ? 'VIDEO' : 'AUDIO';
+          setCallType(incomingType);
+          setIncomingCaller({
+            id: msg.fromUserId,
+            name: typeof msg.callerName === 'string' ? msg.callerName : 'Utilisateur',
+            type: incomingType,
+          });
           setIsReceivingCall(true);
         } else if (msg.type === 'CALL_ANSWER') {
-          if (pcRef.current) {
-            await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-          }
+          if (msg.callId !== callIdRef.current || !msg.sdp || !pcRef.current) return;
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          await flushPendingRemoteIce();
         } else if (msg.type === 'ICE_CANDIDATE') {
-          if (pcRef.current && msg.candidate) {
-            await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
+          if (msg.callId !== callIdRef.current || !msg.candidate) return;
+          const candidate = msg.candidate as RTCIceCandidateInit;
+          if (pcRef.current?.remoteDescription) {
+            await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+          } else {
+            pendingRemoteIceRef.current.push(candidate);
           }
         } else if (msg.type === 'CALL_HANGUP') {
-          cleanupCall();
+          if (msg.callId === callIdRef.current) cleanupCall();
         }
       } catch (err) {
         console.error('Signaling error', err);
       }
     };
 
+    ws.onclose = () => {
+      if (wsRef.current === ws) {
+        wsRef.current = null;
+        if (callIdRef.current) cleanupCall();
+      }
+    };
+
     return () => {
       ws.close();
+      if (wsRef.current === ws) wsRef.current = null;
+      cleanupCall();
     };
   }, [user]);
 
@@ -106,21 +191,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     pc.onicecandidate = (event) => {
-      if (event.candidate && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(
-          JSON.stringify({
-            type: 'ICE_CANDIDATE',
-            targetUserId,
-            candidate: event.candidate,
-          })
-        );
+      if (!event.candidate) return;
+      const candidate = event.candidate.toJSON();
+      if (!signalingReadyRef.current) {
+        pendingLocalIceRef.current.push(candidate);
+        return;
       }
+      const callId = callIdRef.current;
+      if (callId) sendSignaling({ type: 'ICE_CANDIDATE', callId, targetUserId, candidate });
     };
 
     pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        setRemoteStream(event.streams[0]);
-      }
+      if (event.streams && event.streams[0]) setRemoteStream(event.streams[0]);
     };
 
     pcRef.current = pc;
@@ -128,32 +210,40 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const startCall = async (targetUserId: string, targetName: string, type: CallType) => {
-    if (!user) return;
+    if (!user || !targetUserId || callIdRef.current) return;
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      console.error('The secure signaling connection is not ready.');
+      return;
+    }
+
     try {
+      const callId = crypto.randomUUID();
+      callIdRef.current = callId;
       activePeerRef.current = { id: targetUserId, name: targetName };
+      pendingLocalIceRef.current = [];
+      pendingRemoteIceRef.current = [];
+      signalingReadyRef.current = false;
       setCallType(type);
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: type === 'VIDEO',
-      });
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'VIDEO' });
+      localStreamRef.current = stream;
       setLocalStream(stream);
       const pc = createPeerConnection(targetUserId);
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(
-          JSON.stringify({
-            type: 'CALL_OFFER',
-            targetUserId,
-            callerId: user.id,
-            callerName: user.name || user.email,
-            callType: type,
-            sdp: offer,
-          })
-        );
-      }
+      const sent = sendSignaling({
+        type: 'CALL_OFFER',
+        callId,
+        targetUserId,
+        callerName: user.name || user.email,
+        callType: type,
+        sdp: pc.localDescription,
+      });
+      if (!sent) throw new Error('Connexion de signalisation perdue.');
+      signalingReadyRef.current = true;
+      flushPendingLocalIce();
       setIsInCall(true);
     } catch (err) {
       console.error('Failed to start call', err);
@@ -162,7 +252,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const acceptCall = async () => {
-    if (!incomingCaller) return;
+    if (!incomingCaller || !callIdRef.current || !pendingOfferRef.current) return;
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      cleanupCall();
+      return;
+    }
+
     try {
       setIsReceivingCall(false);
       setCallType(incomingCaller.type);
@@ -170,9 +265,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         audio: true,
         video: incomingCaller.type === 'VIDEO',
       });
+      localStreamRef.current = stream;
       setLocalStream(stream);
+
       const pc = createPeerConnection(incomingCaller.id);
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      await pc.setRemoteDescription(new RTCSessionDescription(pendingOfferRef.current));
+      await flushPendingRemoteIce();
+
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      const sent = sendSignaling({
+        type: 'CALL_ANSWER',
+        callId: callIdRef.current,
+        sdp: pc.localDescription,
+      });
+      if (!sent) throw new Error('Connexion de signalisation perdue.');
+      pendingOfferRef.current = null;
+      signalingReadyRef.current = true;
+      flushPendingLocalIce();
       setIsInCall(true);
     } catch (err) {
       console.error('Failed to accept call', err);
@@ -181,54 +292,30 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const rejectCall = () => {
-    if (incomingCaller && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'CALL_HANGUP', targetUserId: incomingCaller.id }));
-    }
+    const callId = callIdRef.current;
+    if (callId) sendSignaling({ type: 'CALL_HANGUP', callId });
     cleanupCall();
   };
 
   const endCall = () => {
-    if (activePeerRef.current && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'CALL_HANGUP', targetUserId: activePeerRef.current.id }));
-    }
+    const callId = callIdRef.current;
+    if (callId) sendSignaling({ type: 'CALL_HANGUP', callId });
     cleanupCall();
   };
 
-  const cleanupCall = () => {
-    if (localStream) {
-      localStream.getTracks().forEach((t) => t.stop());
-    }
-    if (pcRef.current) {
-      pcRef.current.close();
-      pcRef.current = null;
-    }
-    setLocalStream(null);
-    setRemoteStream(null);
-    setIsInCall(false);
-    setIsReceivingCall(false);
-    setIncomingCaller(null);
-    activePeerRef.current = null;
-    setIsMuted(false);
-    setIsVideoOff(false);
-  };
-
   const toggleMute = () => {
-    if (localStream) {
-      const track = localStream.getAudioTracks()[0];
-      if (track) {
-        track.enabled = !track.enabled;
-        setIsMuted(!track.enabled);
-      }
+    const track = localStreamRef.current?.getAudioTracks()[0];
+    if (track) {
+      track.enabled = !track.enabled;
+      setIsMuted(!track.enabled);
     }
   };
 
   const toggleVideo = () => {
-    if (localStream) {
-      const track = localStream.getVideoTracks()[0];
-      if (track) {
-        track.enabled = !track.enabled;
-        setIsVideoOff(!track.enabled);
-      }
+    const track = localStreamRef.current?.getVideoTracks()[0];
+    if (track) {
+      track.enabled = !track.enabled;
+      setIsVideoOff(!track.enabled);
     }
   };
 
@@ -283,6 +370,7 @@ export const CallModal: React.FC = () => {
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (localVideoRef.current && localStream) {
@@ -291,9 +379,8 @@ export const CallModal: React.FC = () => {
   }, [localStream]);
 
   useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
-      remoteVideoRef.current.srcObject = remoteStream;
-    }
+    if (remoteVideoRef.current && remoteStream) remoteVideoRef.current.srcObject = remoteStream;
+    if (remoteAudioRef.current && remoteStream) remoteAudioRef.current.srcObject = remoteStream;
   }, [remoteStream]);
 
   if (isReceivingCall && incomingCaller) {
@@ -354,7 +441,7 @@ export const CallModal: React.FC = () => {
             </div>
             <h4 className="text-xl font-semibold mb-1">Communication audio sécurisée</h4>
             <p className="text-sm text-[#A8B0AC]">Qualité haute définition</p>
-            <audio ref={remoteVideoRef} autoPlay />
+            <audio ref={remoteAudioRef} autoPlay />
           </div>
         )}
       </div>
