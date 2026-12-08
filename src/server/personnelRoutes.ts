@@ -705,7 +705,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
         .select({ fileUrl: documents.fileUrl })
         .from(documents)
         .where(and(
-          eq(documents.id, protectedDocumentMatch[1]),
+          eq(documents.id, protectedDocumentMatch),
           eq(documents.organizationId, orgId),
         ))
         .limit(1);
