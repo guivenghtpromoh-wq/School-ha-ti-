@@ -24,6 +24,19 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Generate schema migration for fresh test database
+        run: |
+          npm run db:generate
+          GENERATED_SQL=$(find drizzle -maxdepth 1 -name '*.sql' -type f | head -n 1)
+          test -n "$GENERATED_SQL"
+          cp "$GENERATED_SQL" migrations/0012_initial_schema.sql
+      - name: Upload generated baseline migration
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-haiti-initial-schema
+          path: |
+            migrations/0012_initial_schema.sql
+            drizzle/meta/
       - name: Check TypeScript types
         run: npm run typecheck
       - name: Run automated tests
