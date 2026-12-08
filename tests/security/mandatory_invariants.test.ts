@@ -38,6 +38,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   // School A and School B IDs
   const schoolAId = 'org_mand_a_' + crypto.randomUUID().slice(0, 8);
   const schoolBId = 'org_mand_b_' + crypto.randomUUID().slice(0, 8);
+  const attendanceClassAId = 'cls_att_a_' + crypto.randomUUID().slice(0, 8);
+  const teacherBId = 'tch_att_b_' + crypto.randomUUID().slice(0, 8);
 
   let dirUserA: User;
   let dirTokenA: string;
@@ -70,6 +72,24 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       { id: schoolAId, name: 'Institution Mixte A', code: 'SCH-A-' + crypto.randomUUID().slice(0, 8), status: 'ACTIVE' },
       { id: schoolBId, name: 'Lycée National B', code: 'SCH-B-' + crypto.randomUUID().slice(0, 8), status: 'ACTIVE' },
     ]);
+
+    await db.insert(classes).values({
+      id: attendanceClassAId,
+      organizationId: schoolAId,
+      name: 'Classe de test présence',
+      level: 'Test',
+      section: 'A',
+      room: '',
+      capacity: 30,
+    });
+    await db.insert(teachers).values({
+      id: teacherBId,
+      organizationId: schoolBId,
+      userId: null,
+      matricule: 'PROF-B-ATT',
+      specialty: '',
+      hireDate: '',
+    });
 
     // 2. Users in School A
     dirUserA = {
@@ -675,6 +695,32 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(res.body).not.toHaveProperty('phone');
     expect(res.body).not.toHaveProperty('organizationId');
     expect(res.body).not.toHaveProperty('institutionalId');
+  });
+
+
+  it('19. Attendance sessions never select an arbitrary teacher and reject cross-tenant teacher IDs', async () => {
+    const missingTeacher = await request(app)
+      .post('/api/attendance')
+      .set('Authorization', `Bearer ${dirTokenA}`)
+      .send({
+        classId: attendanceClassAId,
+        date: '2026-12-07',
+        records: [{ studentId: 'not-used-before-teacher-validation', status: 'PRESENT' }],
+      });
+    expect(missingTeacher.status).toBe(400);
+    expect(missingTeacher.body.error).toContain('sélectionner l’enseignant');
+
+    const foreignTeacher = await request(app)
+      .post('/api/attendance')
+      .set('Authorization', `Bearer ${dirTokenA}`)
+      .send({
+        classId: attendanceClassAId,
+        teacherId: teacherBId,
+        date: '2026-12-07',
+        records: [{ studentId: 'not-used-before-teacher-validation', status: 'PRESENT' }],
+      });
+    expect(foreignTeacher.status).toBe(404);
+    expect(foreignTeacher.body.error).toContain('votre établissement');
   });
 
 });
