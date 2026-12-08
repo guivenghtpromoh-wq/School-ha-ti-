@@ -1000,6 +1000,32 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .get('/api/documents/' + documentId + '/download')
       .set('Authorization', 'Bearer ' + dirTokenB);
     expect(foreignDownload.status).toBe(403);
+    const staffId = 'per_doc_link_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(personnel).values({
+      id: staffId,
+      organizationId: schoolAId,
+      matricule: 'STAFF-DOC-' + crypto.randomUUID().slice(0, 6),
+      firstName: 'Staff',
+      lastName: 'Document',
+      gender: 'F',
+      functionTitle: 'Assistante',
+      contractType: 'CDI',
+      status: 'ACTIVE',
+    });
+    const attached = await request(app)
+      .post('/api/direction/personnel/' + staffId + '/documents')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({
+        title: 'Contrat attaché',
+        documentType: 'CONTRAT',
+        fileUrl: '/api/documents/' + documentId + '/download',
+      });
+    expect(attached.status).toBe(201);
+    const personnelDownload = await request(app)
+      .get('/api/personnel-documents/' + attached.body.documentId + '/download')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect([200, 302]).toContain(personnelDownload.status);
+
   });
 
 });
