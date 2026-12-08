@@ -16,6 +16,7 @@ import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from '../../src/
 
 describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)', () => {
   let app: any;
+  let testAdminEmail = '';
 
   beforeAll(async () => {
     process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
@@ -28,16 +29,16 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
     await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(users).where(eq(users.email, 'platform-admin@example.invalid'));
   });
 
   beforeEach(async () => {
+    testAdminEmail = 'bootstrap-' + crypto.randomUUID() + '@example.invalid';
+    process.env.PLATFORM_ADMIN_EMAIL = testAdminEmail;
     // Reset bootstrap tokens and platform identities for isolated test runs
     await db.delete(platformBootstrapTokens);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
     await db.delete(platformPermissions);
-    await db.delete(users).where(eq(users.email, 'platform-admin@example.invalid'));
   });
 
   it('1. should issue secure bootstrap state with linked MFA secret', async () => {
@@ -66,7 +67,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
   });
 
   it('2. should reject bootstrap submit if email does not match PLATFORM_ADMIN_EMAIL', async () => {
-    process.env.PLATFORM_ADMIN_EMAIL = 'platform-admin@example.invalid';
+    process.env.PLATFORM_ADMIN_EMAIL = testAdminEmail;
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -93,7 +94,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
   });
 
   it('3. should complete bootstrap with valid TOTP code and seal permanently', async () => {
-    process.env.PLATFORM_ADMIN_EMAIL = 'platform-admin@example.invalid';
+    process.env.PLATFORM_ADMIN_EMAIL = testAdminEmail;
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -112,7 +113,7 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
       .post(`/api/platform-bootstrap/submit/${rawToken}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'platform-admin@example.invalid',
+        email: testAdminEmail,
         phone: '+509 3700-0000',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
