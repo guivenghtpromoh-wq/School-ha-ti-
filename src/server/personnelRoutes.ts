@@ -42,7 +42,6 @@ const personnelCreateSchema = z.object({
   contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).default('CDI'),
   contractStartDate: z.string().optional().default(''),
   contractEndDate: z.string().optional().default(''),
-  salary: z.string().optional().default(''),
   notes: z.string().optional().default(''),
   // Teacher-specific if applicable
   specialty: z.string().optional().default(''),
@@ -61,7 +60,6 @@ const personnelUpdateSchema = z.object({
   contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).optional(),
   contractStartDate: z.string().optional(),
   contractEndDate: z.string().optional(),
-  salary: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -109,16 +107,10 @@ personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, require
         gender: personnel.gender,
         email: personnel.email,
         phone: personnel.phone,
-        nationalId: personnel.nationalId,
-        address: personnel.address,
         functionTitle: personnel.functionTitle,
         departmentName: personnel.departmentName,
         contractType: personnel.contractType,
-        contractStartDate: personnel.contractStartDate,
-        contractEndDate: personnel.contractEndDate,
-        salary: personnel.salary,
         status: personnel.status,
-        notes: personnel.notes,
         createdAt: personnel.createdAt,
         updatedAt: personnel.updatedAt,
       })
@@ -210,7 +202,23 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_SENSITIVE_RECORD_VIEWED', entity: 'PERSONNEL', entityId: id, details: 'Consultation du dossier administratif et de ses relations.' });
 
     res.json({
-      personnel: staff,
+      personnel: {
+        id: staff.id,
+        organizationId: staff.organizationId,
+        userId: staff.userId,
+        matricule: staff.matricule,
+        firstName: staff.firstName,
+        lastName: staff.lastName,
+        gender: staff.gender,
+        email: staff.email,
+        phone: staff.phone,
+        functionTitle: staff.functionTitle,
+        departmentName: staff.departmentName,
+        contractType: staff.contractType,
+        status: staff.status,
+        createdAt: staff.createdAt,
+        updatedAt: staff.updatedAt,
+      },
       documents: safeDocs,
       history,
       permissions: perms.map((p: any) => p.permission),
@@ -258,9 +266,9 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
         functionTitle: data.functionTitle.trim(),
         departmentName: data.departmentName || '',
         contractType: data.contractType,
+        salary: '', // Salary is managed only through the separately permissioned payroll module.
         contractStartDate: data.contractStartDate || '',
         contractEndDate: data.contractEndDate || '',
-        salary: data.salary || '',
         status: 'ACTIVE',
         notes: data.notes || '',
       });
@@ -374,7 +382,6 @@ personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIREC
           contractType: data.contractType ?? current.contractType,
           contractStartDate: data.contractStartDate !== undefined ? data.contractStartDate : current.contractStartDate,
           contractEndDate: data.contractEndDate !== undefined ? data.contractEndDate : current.contractEndDate,
-          salary: data.salary !== undefined ? data.salary : current.salary,
           notes: data.notes !== undefined ? data.notes : current.notes,
           updatedAt: new Date(),
         })
@@ -499,6 +506,57 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
   }
 });
 
+// Link an existing account to a personnel record inside the same establishment.
+// This is required before individual confidential-record permissions can be granted.
+personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const id = req.params.id;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse email de compte invalide.' });
+    }
+
+    const [staff] = await db.select().from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId))).limit(1);
+    if (!staff) return res.status(404).json({ error: 'Fiche de personnel introuvable.' });
+
+    const [targetUser] = await db.select({ id: users.id, email: users.email, role: users.role })
+      .from(users)
+      .where(and(eq(users.organizationId, orgId), eq(users.email, email), eq(users.isActive, true)))
+      .limit(1);
+    if (!targetUser) return res.status(404).json({ error: 'Aucun compte actif correspondant dans cet établissement.' });
+
+    const existingLinks = await db.select({ id: personnel.id, userId: personnel.userId })
+      .from(personnel)
+      .where(and(eq(personnel.organizationId, orgId), eq(personnel.userId, targetUser.id)));
+    if (existingLinks.some((row) => row.id !== id)) {
+      return res.status(409).json({ error: 'Ce compte est déjà lié à une autre fiche de personnel.' });
+    }
+    if (staff.userId && staff.userId !== targetUser.id) {
+      return res.status(409).json({ error: 'Cette fiche est déjà liée à un autre compte.' });
+    }
+
+    await db.transaction(async (tx: any) => {
+      await tx.update(personnel).set({ userId: targetUser.id, updatedAt: new Date() })
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
+      await tx.update(teachers).set({ userId: targetUser.id })
+        .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)));
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(), organizationId: orgId, personnelId: id,
+        action: 'ACCOUNT_LINKED', performedByUserId: req.user!.id,
+        details: 'Compte scolaire existant lié à la fiche de personnel.',
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_ACCOUNT_LINKED', entity: 'PERSONNEL', entityId: id, details: 'Compte scolaire lié à une fiche de personnel.' });
+    return res.json({ success: true, message: 'Compte lié à la fiche de personnel.', user: { id: targetUser.id, email: targetUser.email, role: targetUser.role } });
+  } catch (err) {
+    console.error('Personnel account linking failed:', err);
+    return res.status(500).json({ error: 'Impossible de lier ce compte à la fiche de personnel.' });
+  }
+});
+
 // ============================================================
 // 2. PERMISSIONS MANAGEMENT
 // ============================================================
@@ -536,6 +594,14 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'academic.report_cards.manage',
   'finance.cash.manage',
   'finance.invoices.manage',
+  'hr.records.read',
+  'hr.records.manage',
+  'hr.payroll.read',
+  'hr.payroll.manage',
+  'student.health.read',
+  'student.health.manage',
+  'student.discipline.read',
+  'student.discipline.manage',
 ]);
 
 personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
