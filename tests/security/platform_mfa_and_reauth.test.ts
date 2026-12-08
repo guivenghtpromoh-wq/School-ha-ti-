@@ -216,6 +216,18 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     });
   });
 
+  describe('Platform session scope isolation', () => {
+    it('rejects a school-scoped session from platform-admin routes', async () => {
+      const res = await request(app)
+        .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
+        .set('Authorization', `Bearer ${directionSessionToken}`)
+        .send({ reason: 'Should be rejected' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/session dédiée à la plateforme/i);
+    });
+  });
+
   describe('2. Critical Action Reauthentication Enforcement', () => {
     let platformSessionToken: string;
 
