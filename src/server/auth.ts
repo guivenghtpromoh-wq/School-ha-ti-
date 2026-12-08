@@ -332,7 +332,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
       dbSession.userId !== sessionPayload.id ||
       dbSession.scope !== sessionPayload.scope ||
       (dbSession.scope === 'SCHOOL' && dbSession.organizationId !== sessionPayload.organizationId) ||
-      (dbSession.scope === 'PLATFORM' && dbSession.platformIdentityId && dbSession.platformIdentityId !== sessionPayload.platformIdentityId)
+      (dbSession.scope === 'PLATFORM' && dbSession.platformIdentityId !== sessionPayload.platformIdentityId)
     ) {
       return res.status(401).json({ error: 'Incohérence de session détectée. Reconnexion requise.' });
     }
