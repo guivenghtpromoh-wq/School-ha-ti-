@@ -11,6 +11,7 @@ import {
   platformSystemSettings,
   platformPermissions,
   auditLogs,
+  sessions,
 } from '../../src/db/schema.ts';
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../src/server/auth.ts';
@@ -50,7 +51,12 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
     const testAdminRows = await db.select({ id: users.id }).from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
-    for (const row of testAdminRows) await db.delete(auditLogs).where(eq(auditLogs.userId, row.id));
+    const platformAdminRows = await db.select({ id: users.id }).from(users).where(eq(users.role, 'PLATFORM_ADMIN'));
+    const cleanupUserIds = new Set([...testAdminRows.map(row => row.id), ...platformAdminRows.map(row => row.id), 'usr_normal_school_user']);
+    for (const userId of cleanupUserIds) {
+      await db.delete(sessions).where(eq(sessions.userId, userId));
+      await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
+    }
     await db.delete(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(organizations).where(eq(organizations.id, 'org_normal_school_1'));
@@ -74,7 +80,12 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
     const testAdminRows = await db.select({ id: users.id }).from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
-    for (const row of testAdminRows) await db.delete(auditLogs).where(eq(auditLogs.userId, row.id));
+    const platformAdminRows = await db.select({ id: users.id }).from(users).where(eq(users.role, 'PLATFORM_ADMIN'));
+    const cleanupUserIds = new Set([...testAdminRows.map(row => row.id), ...platformAdminRows.map(row => row.id), 'usr_normal_school_user']);
+    for (const userId of cleanupUserIds) {
+      await db.delete(sessions).where(eq(sessions.userId, userId));
+      await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
+    }
     await db.delete(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(users).where(eq(users.role, 'PLATFORM_ADMIN'));
