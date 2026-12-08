@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { db } from '../db/index.ts';
-import { users, sessions, platformIdentities, platformPermissions } from '../db/schema.ts';
+import { users, sessions, platformIdentities, platformPermissions, personnel, personnelPermissions } from '../db/schema.ts';
 import { eq, and } from 'drizzle-orm';
 import { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
@@ -523,6 +523,38 @@ export function requireSchoolPermission(allowedRoles: Role[]) {
       return res.status(403).json({ error: 'Accès refusé. Droits scolaires insuffisants.' });
     }
     next();
+  };
+}
+
+// Require an explicitly granted school-personnel capability. A DIRECTION role alone
+// never grants access to confidential HR, payroll, health, or safeguarding records.
+export function requirePersonnelPermission(permission: string) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || req.user.role !== 'DIRECTION' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé au personnel de Direction habilité.' });
+    }
+    try {
+      const grant = await db
+        .select({ id: personnelPermissions.id })
+        .from(personnelPermissions)
+        .innerJoin(personnel, eq(personnel.id, personnelPermissions.personnelId))
+        .where(and(
+          eq(personnelPermissions.organizationId, req.user.organizationId),
+          eq(personnel.organizationId, req.user.organizationId),
+          eq(personnel.userId, req.user.id),
+          eq(personnel.status, 'ACTIVE'),
+          eq(personnelPermissions.permission, permission),
+        ))
+        .limit(1);
+      if (grant.length === 0) {
+        return res.status(403).json({ error: 'Permission insuffisante pour cette donnée confidentielle.', requiredPermission: permission });
+      }
+      return next();
+    } catch (error) {
+      console.error('Personnel permission verification failed:', error);
+      return res.status(500).json({ error: 'Impossible de vérifier les autorisations.' });
+    }
   };
 }
 
