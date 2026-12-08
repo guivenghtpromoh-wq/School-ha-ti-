@@ -82,9 +82,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (credentials: any) => {
+    // The server contract uses `identifier` (email or institutional ID), not `email`.
+    // Normalize here as well as at the form so every login entry point stays compatible.
+    const { email, identifier, ...loginOptions } = credentials || {};
     const res = await apiFetch<any>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify(credentials),
+      body: JSON.stringify({
+        ...loginOptions,
+        identifier: String(identifier ?? email ?? '').trim(),
+      }),
     });
     if (res.mfaRequired && res.mfaChallengeToken) {
       return {
