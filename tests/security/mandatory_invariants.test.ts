@@ -1086,4 +1086,48 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(response.body.code).toBe('REAUTH_REQUIRED');
   });
 
+
+  it('29. Messaging attachments must reference readable same-tenant documents', async () => {
+    const docAId = 'doc_msg_a_' + crypto.randomUUID().slice(0, 8);
+    const docBId = 'doc_msg_b_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(documents).values([
+      { id: docAId, organizationId: schoolAId, title: 'Attachment A', category: 'ADMINISTRATIF', fileUrl: '/api/documents/local/' + schoolAId + '_attachment_a.pdf', studentId: null, uploadedByUserId: dirUserA.id },
+      { id: docBId, organizationId: schoolBId, title: 'Attachment B', category: 'ADMINISTRATIF', fileUrl: '/api/documents/local/' + schoolBId + '_attachment_b.pdf', studentId: null, uploadedByUserId: dirUserB.id },
+    ]);
+    const validUrl = '/api/documents/' + docAId + '/download';
+    const sent = await request(app)
+      .post('/api/conversations/' + conversationAId + '/messages')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: '{"kty":"EC","crv":"P-256"}', attachmentUrl: validUrl });
+    expect(sent.status).toBe(201);
+    const external = await request(app)
+      .post('/api/conversations/' + conversationAId + '/messages')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: '{"kty":"EC","crv":"P-256"}', attachmentUrl: 'javascript:alert(1)' });
+    expect([400, 404]).toContain(external.status);
+    const foreign = await request(app)
+      .post('/api/conversations/' + conversationAId + '/messages')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: '{"kty":"EC","crv":"P-256"}', attachmentUrl: '/api/documents/' + docBId + '/download' });
+    expect(foreign.status).toBe(404);
+    await db.insert(messages).values({
+      id: 'msg_legacy_' + crypto.randomUUID().slice(0, 8),
+      conversationId: conversationAId,
+      senderId: dirUserA.id,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MTIzNDU2Nzg5MDEy',
+      senderPublicKey: '{"kty":"EC","crv":"P-256"}',
+      attachmentUrl: 'https://storage.example.test/public/legacy.pdf',
+      isRead: false,
+    });
+    const history = await request(app)
+      .get('/api/conversations/' + conversationAId + '/messages')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(history.status).toBe(200);
+    const sentMessage = history.body.find((message: any) => message.id === sent.body.id);
+    expect(sentMessage.attachmentUrl).toBe(validUrl);
+    const legacyMessage = history.body.find((message: any) => String(message.id).startsWith('msg_legacy_'));
+    expect(legacyMessage.attachmentUrl).toBe('');
+  });
+
 });
