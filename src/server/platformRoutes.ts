@@ -185,6 +185,7 @@ platformRouter.get(['/platform-bootstrap/verify/:token', '/bootstrap/platform-ad
 
     return res.json({
       valid: true,
+      adminEmail: process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || '',
       expiresAt: tokenRecord.expiresAt,
     });
   } catch {
