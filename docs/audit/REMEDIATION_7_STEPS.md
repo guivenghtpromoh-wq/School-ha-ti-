@@ -44,7 +44,7 @@ Ce suivi distingue les changements de code déjà préparés des validations qui
 
 ## 7. Tests Android et ordinateur
 
-**Contrôles disponibles :** le dépôt possède des tests Vitest/Supertest, un contrôle TypeScript et un build Vite dans la CI. Des tests d'intégration ont été ajoutés pour les permissions médicales et de paie, ainsi que le masquage d'anciennes URL de pièces jointes. Une grille d'acceptation Android/ordinateur est ajoutée dans `docs/testing/ANDROID_DESKTOP_ACCEPTANCE.md`.
+**CI validée sur le code :** TypeScript réussi, 18 fichiers de test réussis et 170 tests réussis, puis build Vite réussi (workflow #289). Des tests d'intégration couvrent les permissions santé, discipline, RH et paie, la liaison de compte, la suppression des champs sensibles des réponses générales et le masquage d'anciennes URL de pièces jointes. Une grille d'acceptation Android/ordinateur est ajoutée dans `docs/testing/ANDROID_DESKTOP_ACCEPTANCE.md`. **Non effectué :** aucun test sur appareil Android physique ou ordinateur réel.
 
 **Non effectué :** aucun appareil Android physique ni navigateur de bureau n'a été piloté pendant ce chantier. La validation finale doit couvrir connexion, changement de rôle, navigation, formulaires, téléchargements, messagerie, appels audio/vidéo, responsive, clavier et accessibilité.
 
