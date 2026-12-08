@@ -2032,7 +2032,10 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
     const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
     const date = typeof req.query.date === 'string' ? req.query.date.trim() : '';
-    if (!classId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(\`\${date}T00:00:00.000Z\`) : null;
+    const isValidDate = parsedDate !== null && !Number.isNaN(parsedDate.getTime()) &&
+      parsedDate.toISOString().slice(0, 10) === date;
+    if (!classId || !isValidDate) {
       return res.status(400).json({ error: 'Classe et date valide requises.' });
     }
     const [classRow] = await db.select({ id: classes.id })
