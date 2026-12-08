@@ -89,12 +89,15 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
   if (!req.user) {
     return res.status(401).json({ error: 'Non authentifié.' });
   }
+  if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
+    return res.status(403).json({ error: 'Une session dédiée à l’administration de la plateforme est obligatoire.' });
+  }
 
   try {
     const platformIdentity = await db
       .select()
       .from(platformIdentities)
-      .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+      .where(and(eq(platformIdentities.id, req.user.platformIdentityId), eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
       .limit(1);
 
     if (platformIdentity.length === 0) {
@@ -117,12 +120,15 @@ export function requirePlatformPerm(permission: string) {
     if (!req.user) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
+    if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
+      return res.status(403).json({ error: 'Une session dédiée à l’administration de la plateforme est obligatoire.' });
+    }
 
     try {
       const platformIdentity = await db
         .select()
         .from(platformIdentities)
-        .where(and(eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .where(and(eq(platformIdentities.id, req.user.platformIdentityId), eq(platformIdentities.userId, req.user.id), eq(platformIdentities.status, 'ACTIVE')))
         .limit(1);
 
       if (platformIdentity.length === 0) {
