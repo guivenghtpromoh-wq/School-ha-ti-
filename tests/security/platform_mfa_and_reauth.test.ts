@@ -10,7 +10,7 @@ import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
   let app: any;
-  const platformAdminEmail = 'michelguiveng@gmail.com';
+  const platformAdminEmail = 'platform.admin@test.schoolhait.ht';
   const platformPassword = 'PlatformSecretPassword2026!';
   const mfaSecretHex = '***REMOVED FROM GIT HISTORY***';
   let platformUserId: string;
