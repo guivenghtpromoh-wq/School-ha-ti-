@@ -1,10 +1,11 @@
 # Contrôle des secrets
 
-Le workflow `.github/workflows/secret-scan.yml` utilise Gitleaks sur les événements push, pull request et selon un calendrier hebdomadaire.
+Le workflow `.github/workflows/secret-scan.yml` installe la version Gitleaks 8.24.3 et exécute directement le scanner CLI.
 
-- `fetch-depth: 0` récupère l'historique complet.
-- `GITLEAKS_LOG_OPTS: --all` demande à Gitleaks d'examiner toutes les références/commits accessibles plutôt que le seul commit courant.
-- `contents: read` et `pull-requests: read` donnent au scanner uniquement les lectures nécessaires.
-- Les rapports sont masqués par Gitleaks ; ne jamais publier une valeur de secret dans les logs ou les commentaires.
+- `actions/checkout` utilise `fetch-depth: 0` pour récupérer l'historique complet.
+- La commande `gitleaks detect --source . --redact --verbose --exit-code 2 --log-opts=--all` examine les commits accessibles sur toutes les références.
+- Le fichier `.gitleaks.toml` ajoute des règles ciblées pour les variables d'environnement de SCHOOL HAÏTI, en plus des règles par défaut.
+- Les rapports masquent les valeurs détectées ; ne jamais publier une valeur de secret dans les logs ou les commentaires.
+- Le workflow échoue volontairement en présence d'un secret historique non révoqué. Ne pas ajouter une allowlist pour faire passer le contrôle sans preuve de révocation.
 
-Une exécution en échec pour une raison de permission GitHub n'est pas une détection de secret. Toute détection réelle doit être triée, puis le secret révoqué chez le fournisseur avant toute tentative de nettoyage de l'historique.
+Une détection réelle impose la révocation du secret chez le fournisseur et son remplacement dans le coffre de secrets. Le nettoyage de l'historique Git ne remplace jamais la révocation.
