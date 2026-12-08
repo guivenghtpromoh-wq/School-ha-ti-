@@ -54,6 +54,18 @@ const generalLimiter = rateLimit({
 });
 app.use('/api', generalLimiter);
 
+// Keep the security response headers consistent with the persistent Express server.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), interest-cohort=()');
+  if (process.env.NODE_ENV === 'production' || _req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
 // Match the persistent server's brute-force protection for authentication endpoints.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -79,7 +91,12 @@ let databaseReady: Promise<void> | undefined;
 export default async function handler(req: express.Request, res: express.Response) {
   const incoming = new URL(req.url || '/', 'http://localhost');
   const forwardedPath = incoming.searchParams.get('__path');
-  req.url = forwardedPath ? `/api/${forwardedPath}` : '/api';
+  // Vercel carries the original API path in __path. Preserve every other query
+  // parameter so filters, pagination, and resource IDs are not silently dropped.
+  incoming.searchParams.delete('__path');
+  const remainingQuery = incoming.searchParams.toString();
+  const apiPath = forwardedPath ? `/api/${forwardedPath}` : '/api';
+  req.url = remainingQuery ? `${apiPath}?${remainingQuery}` : apiPath;
   try {
     databaseReady ??= initDatabase();
     await databaseReady;
