@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, activationCodes } from '../../src/db/schema.ts';
-import { hashPassword, createSession } from '../../src/server/auth.ts';
+import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -114,6 +114,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       'platform.requests.approve',
       'platform.requests.reject',
       'platform.users.read',
+      'platform.users.manage',
       'platform.personnel.read',
       'platform.personnel.manage',
       'platform.support.manage',
@@ -359,4 +360,52 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
     expect(suspendedDetail[0].status).toBe('SUSPENDED');
   });
+  it('7. Platform Admin can suspend and reactivate a school account only after reauthentication', async () => {
+    const suspended = await request(app)
+      .patch(`/api/platform-admin/users/${encodeURIComponent(directionUser.id)}/status`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
+      .send({ isActive: false });
+
+    expect(suspended.status).toBe(200);
+    expect(suspended.body.isActive).toBe(false);
+
+    const reactivated = await request(app)
+      .patch(`/api/platform-admin/users/${encodeURIComponent(directionUser.id)}/status`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
+      .send({ isActive: true });
+
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.body.isActive).toBe(true);
+  });
+
+  it('8. Platform Admin permission editor validates and persists only allow-listed permissions', async () => {
+    const list = await request(app)
+      .get('/api/platform-admin/identities')
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`);
+
+    expect(list.status).toBe(200);
+    expect(Array.isArray(list.body)).toBe(true);
+    const ownIdentity = list.body.find((identity: any) => identity.userId === platformAdminUser.id);
+    expect(ownIdentity).toBeDefined();
+
+    const update = await request(app)
+      .patch(`/api/platform-admin/identities/${encodeURIComponent(ownIdentity.id)}/permissions`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
+      .send({ permissions: ['platform.security.manage', 'platform.users.read', 'platform.users.manage'] });
+
+    expect(update.status).toBe(200);
+    expect(update.body.permissions).toContain('platform.security.manage');
+
+    const invalid = await request(app)
+      .patch(`/api/platform-admin/identities/${encodeURIComponent(ownIdentity.id)}/permissions`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
+      .send({ permissions: ['platform.superuser.root'] });
+
+    expect(invalid.status).toBe(400);
+  });
+
 });
