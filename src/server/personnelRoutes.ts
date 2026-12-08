@@ -825,9 +825,20 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
     }
     const staff = staffList[0];
 
-    // Determine target role: if teacher -> PROFESSEUR, otherwise generic institutional role
-    const isTeacher = staff.functionTitle.toLowerCase().includes('prof');
-    const targetRole = isTeacher ? 'PROFESSEUR' : 'DIRECTION';
+    // Only an explicitly linked teacher record may receive a school-teacher activation code.
+    // Never turn non-teaching staff into Direction accounts by default.
+    const teacherRecord = await db
+      .select({ id: teachers.id })
+      .from(teachers)
+      .where(and(
+        eq(teachers.organizationId, orgId),
+        eq(teachers.personnelId, id),
+      ))
+      .limit(1);
+    if (teacherRecord.length === 0) {
+      return res.status(400).json({ error: 'Cette fiche ne possède pas de profil enseignant. Aucun compte de Direction ne sera créé automatiquement.' });
+    }
+    const targetRole = 'PROFESSEUR';
 
     const invitation = generateActivationCode('PERS');
 
