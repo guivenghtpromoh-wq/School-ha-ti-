@@ -8,6 +8,7 @@ import {
   users,
   students,
   teachers,
+  teacherAssignments,
   guardians,
   studentGuardians,
   classes,
@@ -34,6 +35,7 @@ import { hashPassword, createSession, verifySessionToken, generateActivationCode
 import { eq, and } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
 import { uploadFile } from '../../src/server/storage.ts';
+import { requireParentChildAccess, requireTeacherClassAccess, requireTeacherSubjectAccess, getGuardianChildrenIds, getTeacherAssignedClassIds } from '../../src/server/authorization.ts';
 
 describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests)', () => {
   let app: any;
@@ -1026,6 +1028,49 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .set('Authorization', 'Bearer ' + dirTokenA);
     expect([200, 302]).toContain(personnelDownload.status);
 
+  });
+
+
+  it('27. Relationship helpers reject cross-tenant linked records', async () => {
+    const classBId = 'cls_rel_b_' + crypto.randomUUID().slice(0, 8);
+    const subjectAId = 'sub_rel_a_' + crypto.randomUUID().slice(0, 8);
+    const subjectBId = 'sub_rel_b_' + crypto.randomUUID().slice(0, 8);
+    const teacherAId = 'tch_rel_a_' + crypto.randomUUID().slice(0, 8);
+    const guardianAId = 'grd_rel_a_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(classes).values({
+      id: classBId, organizationId: schoolBId, name: 'Classe B relation', level: 'Test', section: 'B', room: '', capacity: 20,
+    });
+    await db.insert(subjects).values([
+      { id: subjectAId, organizationId: schoolAId, name: 'Matière A', code: 'REL-A', coefficient: 1 },
+      { id: subjectBId, organizationId: schoolBId, name: 'Matière B', code: 'REL-B', coefficient: 1 },
+    ]);
+    await db.insert(teachers).values({
+      id: teacherAId, organizationId: schoolAId, userId: teacherUserA.id, matricule: 'REL-' + crypto.randomUUID().slice(0, 8), specialty: 'Test', hireDate: '',
+    });
+    await db.insert(teacherAssignments).values([
+      { id: 'tas_valid_' + crypto.randomUUID().slice(0, 8), organizationId: schoolAId, teacherId: teacherAId, classId: attendanceClassAId, subjectId: subjectAId },
+      { id: 'tas_cross_' + crypto.randomUUID().slice(0, 8), organizationId: schoolAId, teacherId: teacherAId, classId: classBId, subjectId: subjectBId },
+    ]);
+    expect(await requireTeacherClassAccess(teacherUserA, attendanceClassAId)).toBe(true);
+    expect(await requireTeacherClassAccess(teacherUserA, classBId)).toBe(false);
+    expect(await requireTeacherSubjectAccess(teacherUserA, attendanceClassAId, subjectBId)).toBe(false);
+    expect(await getTeacherAssignedClassIds(teacherUserA.id, schoolAId)).toEqual([attendanceClassAId]);
+
+    await db.insert(guardians).values({
+      id: guardianAId, organizationId: schoolAId, userId: dirUserA.id, relationship: 'Parent',
+    });
+    await db.insert(studentGuardians).values({
+      id: 'sg_cross_' + crypto.randomUUID().slice(0, 8), organizationId: schoolAId, studentId: 'std_rec_mand_b_' + 'missing', guardianId: guardianAId,
+    }).catch(() => undefined);
+    const foreignStudent = await db.select({ id: students.id }).from(students).where(eq(students.organizationId, schoolBId)).limit(1);
+    if (foreignStudent[0]) {
+      await db.insert(studentGuardians).values({
+        id: 'sg_cross_real_' + crypto.randomUUID().slice(0, 8), organizationId: schoolAId, studentId: foreignStudent[0].id, guardianId: guardianAId,
+      });
+      const parentA = { ...dirUserA, role: 'PARENT' as const };
+      expect(await requireParentChildAccess(parentA, foreignStudent[0].id)).toBe(false);
+      expect(await getGuardianChildrenIds(dirUserA.id, schoolAId)).not.toContain(foreignStudent[0].id);
+    }
   });
 
 });
