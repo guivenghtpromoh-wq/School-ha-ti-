@@ -25,9 +25,9 @@ describe('Platform Admin Bootstrap Lifecycle & Invariants (Points 4, 5, 13, 14)'
 
   afterAll(async () => {
     await db.delete(platformBootstrapTokens);
+    await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(platformPermissions);
     await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
   });
 
