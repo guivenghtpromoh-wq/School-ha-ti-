@@ -20,7 +20,7 @@ export interface ServerCallSession {
 }
 
 export interface SignalingMessage {
-  type: 'CALL_OFFER' | 'CALL_ANSWER' | 'ICE_CANDIDATE' | 'CALL_HANGUP' | 'NEW_MESSAGE';
+  type: 'CALL_OFFER' | 'CALL_ANSWER' | 'ICE_CANDIDATE' | 'CALL_HANGUP';
   callId?: string;
   targetUserId?: string;
   recipientId?: string;
@@ -211,15 +211,6 @@ export class SignalingBroker {
     }
 
     // 5. Realtime Notification & Messaging
-    if (type === 'NEW_MESSAGE' && message.recipientId) {
-      const outboundMessage = {
-        ...message,
-        senderId,
-      };
-
-      await redisClient.sendSignaling(message.recipientId, outboundMessage);
-      return;
-    }
   }
 
   private sweepStaleSessions() {
