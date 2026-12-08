@@ -10,6 +10,9 @@ import {
   payments,
   receipts,
   idempotencyKeys,
+  documentSequences,
+  sessions,
+  auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
@@ -222,7 +225,14 @@ describe('Payment Idempotency & Concurrency Security', () => {
       await db.delete(payments).where(eq(payments.organizationId, orgId));
       await db.delete(invoices).where(eq(invoices.organizationId, orgId));
       await db.delete(students).where(eq(students.organizationId, orgId));
+      const orgUsers = await db.select({ id: users.id }).from(users).where(eq(users.organizationId, orgId));
+      for (const user of orgUsers) {
+        await db.delete(sessions).where(eq(sessions.userId, user.id));
+        await db.delete(auditLogs).where(eq(auditLogs.userId, user.id));
+      }
       await db.delete(users).where(eq(users.organizationId, orgId));
+      await db.delete(documentSequences).where(eq(documentSequences.organizationId, orgId));
+      await db.delete(idempotencyKeys).where(eq(idempotencyKeys.organizationId, orgId));
       await db.delete(organizations).where(eq(organizations.id, orgId));
     }
   });

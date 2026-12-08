@@ -23,7 +23,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     // 1. Provision test Platform Admin (Global Platform Identity with organizationId: null)
     const pwdHash = await hashPassword('AdminPass2026!Strong');
-    const existingPlat = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    const existingPlat = await db.select().from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht')).limit(1);
     
     if (existingPlat.length > 0) {
       platformAdminUser = {
@@ -48,7 +48,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         id: 'usr_plat_test_01',
         organizationId: null,
         institutionalId: null,
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         passwordHash: pwdHash,
         role: null,
         scope: 'PLATFORM',

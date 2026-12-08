@@ -129,6 +129,7 @@ import {
 } from './validation.ts';
 import { platformRouter } from './platformRoutes.ts';
 import { personnelRouter } from './personnelRoutes.ts';
+import { schoolOperationsRouter } from './schoolOperationsRoutes.ts';
 import {
   requireStudentAccess,
   requireParentChildAccess,
@@ -187,6 +188,7 @@ export const apiRouter = Router();
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
 apiRouter.use(personnelRouter);
+apiRouter.use(schoolOperationsRouter);
 
 // ============================================================
 // 1. AUTHENTICATION & INSTITUTIONAL AUTHORIZATION
@@ -4953,16 +4955,21 @@ apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION
     if (!req.user?.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     }
-    const { fileName, contentType, category } = req.body;
-    if (!fileName) {
-      return res.status(400).json({ error: 'Nom de fichier requis.' });
+    const { fileName, contentType, category, fileSize } = req.body || {};
+    if (typeof fileName !== 'string' || !fileName.trim() || typeof contentType !== 'string') {
+      return res.status(400).json({ error: 'Nom de fichier et type MIME requis.' });
+    }
+    const contentLength = Number(fileSize);
+    if (!Number.isInteger(contentLength) || contentLength < 1 || contentLength > 15 * 1024 * 1024) {
+      return res.status(400).json({ error: 'La taille du fichier doit être comprise entre 1 octet et 15 Mo.' });
     }
     const orgId = req.user.organizationId;
     const presigned = await getPresignedUploadUrl({
-      fileName,
-      contentType: contentType || 'application/octet-stream',
+      fileName: fileName.trim(),
+      contentType,
       organizationId: orgId,
       category,
+      contentLength,
     });
     res.json(presigned);
   } catch (err: any) {

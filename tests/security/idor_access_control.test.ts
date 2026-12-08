@@ -417,6 +417,7 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       await db.delete(classes).where(eq(classes.organizationId, orgId));
       await db.delete(subjects).where(eq(subjects.organizationId, orgId));
       await db.delete(terms).where(eq(terms.academicYearId, 'ay_idor_1'));
+      await db.delete(terms).where(eq(terms.academicYearId, 'ay_idor_a'));
       await db.delete(academicYears).where(eq(academicYears.organizationId, orgId));
       await db.delete(users).where(eq(users.organizationId, orgId));
       await db.delete(organizations).where(eq(organizations.id, orgId));

@@ -32,7 +32,12 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
     const name = parts[0]?.trim();
     if (!name) return;
     const value = parts.slice(1).join('=').trim();
-    list[name] = decodeURIComponent(value);
+    try {
+      list[name] = decodeURIComponent(value);
+    } catch {
+      // Ignore malformed cookie values rather than aborting the WebSocket handshake.
+      list[name] = value;
+    }
   });
   return list;
 }
@@ -275,7 +280,11 @@ async function startServer() {
             )
             .limit(1);
 
-          if (activeTokens.length === 0) {
+          if (activeTokens.length === 0 && process.env.NODE_ENV === 'production') {
+            // Never emit a live bootstrap credential into persistent production logs.
+            // Generate the one-time link manually from the protected operator console.
+            console.error('[BOOTSTRAP_REQUIRED] Aucun jeton actif. Exécutez scripts/generate_bootstrap_link.ts depuis un environnement opérateur sécurisé; aucun jeton brut ne sera journalisé.');
+          } else if (activeTokens.length === 0) {
             const rawToken = crypto.randomBytes(32).toString('hex');
             const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
             const tokenId = 'pbt_' + crypto.randomUUID();
@@ -300,17 +309,10 @@ async function startServer() {
 
             const baseUrl = process.env.APP_URL || `http://${process.env.HOST || 'localhost'}:${process.env.PORT || '3000'}`;
             const bootstrapUrl = `${baseUrl.replace(/\/$/, '')}/bootstrap/platform-admin/${rawToken}`;
-            const authorizedEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim();
-
             console.log('\n======================================================');
-            console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN :');
+            console.log('⚡ LIEN UNIQUE D’INITIALISATION DU PLATFORM ADMIN (DÉVELOPPEMENT) :');
             console.log(`🔗  ${bootstrapUrl}`);
             console.log(`⏳  Expiration : 24h (${expiresAt.toISOString()})`);
-            if (authorizedEmail) {
-              console.log(`👤  Email autorisé : ${authorizedEmail}`);
-            } else {
-              console.log('👤  Email autorisé : (défini par PLATFORM_ADMIN_EMAIL)');
-            }
             console.log('======================================================\n');
           }
         }
@@ -460,7 +462,10 @@ async function startServer() {
     });
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error('PORT doit être un entier compris entre 1 et 65535.');
+  }
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SCHOOL HAÏT en ligne sur http://0.0.0.0:${PORT}`);
   });
