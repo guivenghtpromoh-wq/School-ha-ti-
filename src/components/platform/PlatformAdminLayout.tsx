@@ -145,7 +145,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const handleRejectRequest = (reqId: string) => {
     executeWithReauth(async (reauthToken) => {
       try {
-        await apiFetch(`/platform-admin/school-requests/${reqId}/reject`, { method: 'POST' });
+        await apiFetch(`/platform-admin/school-requests/${reqId}/reject`, { method: 'POST', headers: { 'X-Reauth-Token': reauthToken } });
         showToast('Demande rejetée.', 'info');
         loadData();
       } catch (err: any) {
