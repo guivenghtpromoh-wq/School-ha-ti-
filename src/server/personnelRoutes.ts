@@ -42,7 +42,6 @@ const personnelCreateSchema = z.object({
   contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).default('CDI'),
   contractStartDate: z.string().optional().default(''),
   contractEndDate: z.string().optional().default(''),
-  salary: z.string().optional().default(''),
   notes: z.string().optional().default(''),
   // Teacher-specific if applicable
   specialty: z.string().optional().default(''),
@@ -61,7 +60,6 @@ const personnelUpdateSchema = z.object({
   contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).optional(),
   contractStartDate: z.string().optional(),
   contractEndDate: z.string().optional(),
-  salary: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -270,7 +268,6 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
         contractType: data.contractType,
         contractStartDate: data.contractStartDate || '',
         contractEndDate: data.contractEndDate || '',
-        salary: data.salary || '',
         status: 'ACTIVE',
         notes: data.notes || '',
       });
@@ -384,7 +381,6 @@ personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIREC
           contractType: data.contractType ?? current.contractType,
           contractStartDate: data.contractStartDate !== undefined ? data.contractStartDate : current.contractStartDate,
           contractEndDate: data.contractEndDate !== undefined ? data.contractEndDate : current.contractEndDate,
-          salary: data.salary !== undefined ? data.salary : current.salary,
           notes: data.notes !== undefined ? data.notes : current.notes,
           updatedAt: new Date(),
         })
