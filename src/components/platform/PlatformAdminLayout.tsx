@@ -63,18 +63,14 @@ export const PlatformAdminLayout: React.FC = () => {
         apiFetch<any>('/platform-admin/support').catch(() => ({ activeTickets: [] })),
         apiFetch<any>('/platform-admin/reports').catch(() => null),
       ]);
-      setStats(statsData);\n      setSchools(sData || []);
+      setStats(statsData);
+      setSchools(sData || []);
       setRequests(rData || []);
       setAuditLogs(aData || []);
       setGlobalUsers(uData || []);
       setGlobalPersonnel(pData || []);
       setSupportData(supData || { activeTickets: [] });
       setReportsData(repData);
-      setStats({
-        totalSchools: sData?.length || 0,
-        pendingRequests: rData?.filter((r) => r.status === 'PENDING').length || 0,
-        totalLogs: aData?.length || 0,
-      });
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données plateforme.', 'error');
     } finally {
@@ -196,6 +192,7 @@ export const PlatformAdminLayout: React.FC = () => {
       {/* Navigation Bar */}
       <div className="bg-white border-b border-[#E8ECEA] px-6 py-2.5 flex items-center justify-between">
         <div className="flex items-center gap-2 overflow-x-auto">
+          <button onClick={() => setActiveTab('OVERVIEW')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'OVERVIEW' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Vue générale</button>
           <button
             onClick={() => setActiveTab('INSTITUTIONS')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
@@ -278,7 +275,8 @@ export const PlatformAdminLayout: React.FC = () => {
             <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="text-sm font-bold">Activité administrative récente</h3>{(stats?.recentAuditLogs || []).length === 0 ? <p className="mt-3 text-xs text-[#69736D]">Aucune activité récente disponible.</p> : (stats.recentAuditLogs || []).map((log: any) => <div key={log.id} className="border-t border-[#E8ECEA] py-2 text-xs"><strong>{log.action}</strong><span className="ml-2 text-[#69736D]">{log.entity} · {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : ''}</span></div>)}</div>
           </section>
         )}
-\n        {activeTab === 'INSTITUTIONS' && (
+
+        {activeTab === 'INSTITUTIONS' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
