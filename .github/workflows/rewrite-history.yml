@@ -4,12 +4,28 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type the exact confirmation phrase to rewrite every branch and tag
+        description: Confirm that the history-cleanup workflow may run
         required: true
         type: choice
         options:
           - "NO"
-          - "REWRITE ALL BRANCHES AND TAGS"
+          - "RUN GITLEAKS HISTORY CLEANUP"
+        default: "NO"
+      operation:
+        description: First run a dry run; choose apply only after reviewing its result
+        required: true
+        type: choice
+        options:
+          - "DRY RUN ONLY"
+          - "APPLY REWRITTEN HISTORY"
+        default: "DRY RUN ONLY"
+      confirm_apply:
+        description: Separate confirmation required before any force-push
+        required: true
+        type: choice
+        options:
+          - "NO"
+          - "YES, FORCE-PUSH ALL BRANCHES AND TAGS"
         default: "NO"
 
 permissions:
@@ -21,7 +37,7 @@ concurrency:
 
 jobs:
   rewrite:
-    if: inputs.confirm == 'REWRITE ALL BRANCHES AND TAGS'
+    if: inputs.confirm == 'RUN GITLEAKS HISTORY CLEANUP'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -170,7 +186,21 @@ jobs:
             awk 'substr($2, length($2)-2) != "^{}" {print $1 " " $2}' | sort > "$RUNNER_TEMP/current-refs.txt"
           diff -u "$RUNNER_TEMP/original-refs.txt" "$RUNNER_TEMP/current-refs.txt"
 
+      - name: Report dry-run result without changing GitHub refs
+        if: success() && inputs.operation == 'DRY RUN ONLY'
+        shell: bash
+        run: |
+          echo "Dry run completed: the runner copy was rewritten and the post-rewrite Gitleaks scan passed."
+          echo "No branch or tag on GitHub was changed."
+
+      - name: Report missing force-push confirmation
+        if: success() && inputs.operation == 'APPLY REWRITTEN HISTORY' && inputs.confirm_apply != 'YES, FORCE-PUSH ALL BRANCHES AND TAGS'
+        shell: bash
+        run: |
+          echo "No remote refs were changed because the separate force-push confirmation was not selected."
+
       - name: Push rewritten branches and tags atomically
+        if: inputs.operation == 'APPLY REWRITTEN HISTORY' && inputs.confirm_apply == 'YES, FORCE-PUSH ALL BRANCHES AND TAGS'
         shell: bash
         env:
           WORK: ${{ steps.snapshot.outputs.work }}
@@ -184,7 +214,7 @@ jobs:
           git -C "$WORK" push --force --atomic origin "${refspecs[@]}"
 
       - name: Print post-cleanup instructions
-        if: success()
+        if: success() && inputs.operation == 'APPLY REWRITTEN HISTORY' && inputs.confirm_apply == 'YES, FORCE-PUSH ALL BRANCHES AND TAGS'
         shell: bash
         run: |
           echo "All fetched branch and tag refs were rewritten and pushed."
