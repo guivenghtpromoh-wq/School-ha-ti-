@@ -42,8 +42,13 @@ function positiveInt(value: unknown, label: string, max = 100000): number {
 
 function validDate(value: unknown, label: string): string {
   const v = requiredText(value, label, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
     throw new Error(`${label} doit respecter le format AAAA-MM-JJ.`);
+  }
+  const [year, month, day] = v.split('-').map(Number);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) {
+    throw new Error(`${label} n’est pas une date valide.`);
   }
   return v;
 }
@@ -255,7 +260,7 @@ schoolOperationsRouter.post('/operations/inventory/items', ...directionOnly, asy
     const b = req.body || {}; const quantity = Number(b.quantity ?? 0);
     if (!Number.isInteger(quantity) || quantity < 0 || quantity > 1000000) throw new Error('Quantité initiale invalide.');
     const id = 'item_' + crypto.randomUUID();
-    const [row] = await db.insert(inventoryItems).values({ id, organizationId: org, code: requiredText(b.code, 'Code article', 60), name: requiredText(b.name, 'Nom article', 160), category: requiredText(b.category, 'Catégorie', 80), quantity, unit: typeof b.unit === 'string' ? b.unit.slice(0, 30) : 'UNITÉ', minThreshold: Number.isInteger(Number(b.minThreshold)) && Number(b.minThreshold) >= 0 ? Number(b.minThreshold) : 5, unitValue: String(Math.max(0, Number(b.unitValue || 0))) }).returning();
+    const [row] = await db.insert(inventoryItems).values({ id, organizationId: org, code: requiredText(b.code, 'Code article', 60), name: requiredText(b.name, 'Nom article', 160), category: requiredText(b.category, 'Catégorie', 80), quantity, unit: typeof b.unit === 'string' ? b.unit.slice(0, 30) : 'UNITÉ', minThreshold: Number.isInteger(Number(b.minThreshold)) && Number(b.minThreshold) >= 0 ? Number(b.minThreshold) : 5, unitValue: (() => { const value = Number(b.unitValue || 0); if (!Number.isFinite(value) || value < 0) throw new Error('Valeur unitaire invalide.'); return value.toFixed(2); })() }).returning();
     await audit(req, org, 'INVENTORY_ITEM_CREATED', 'INVENTORY_ITEM', id, row.name);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -292,7 +297,7 @@ schoolOperationsRouter.post('/operations/maintenance', ...directionOnly, async (
     const b = req.body || {}; const priority = String(b.priority || 'MEDIUM');
     if (!['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(priority)) throw new Error('Priorité invalide.');
     const id = 'maint_' + crypto.randomUUID();
-    const [row] = await db.insert(maintenanceTickets).values({ id, organizationId: org, title: requiredText(b.title, 'Titre', 180), description: requiredText(b.description, 'Description', 3000), asset: requiredText(b.asset, 'Équipement/local', 160), priority, status: 'PENDING', assignedTo: typeof b.assignedTo === 'string' ? b.assignedTo.slice(0, 120) : '', cost: String(Math.max(0, Number(b.cost || 0))) }).returning();
+    const [row] = await db.insert(maintenanceTickets).values({ id, organizationId: org, title: requiredText(b.title, 'Titre', 180), description: requiredText(b.description, 'Description', 3000), asset: requiredText(b.asset, 'Équipement/local', 160), priority, status: 'PENDING', assignedTo: typeof b.assignedTo === 'string' ? b.assignedTo.slice(0, 120) : '', cost: (() => { const value = Number(b.cost || 0); if (!Number.isFinite(value) || value < 0) throw new Error('Coût estimé invalide.'); return value.toFixed(2); })() }).returning();
     await audit(req, org, 'MAINTENANCE_TICKET_CREATED', 'MAINTENANCE_TICKET', id, row.title);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
