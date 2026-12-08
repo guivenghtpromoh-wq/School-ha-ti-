@@ -21,6 +21,9 @@ keywords = [
 
 [allowlist]
 description = "Documented template placeholders only; never allowlist real provider credentials."
+paths = [
+  '''tests/security/platform_mfa_and_reauth\\.test\\.ts''',
+]
 regexes = [
   '''^REPLACE_WITH_[A-Z0-9_]+$''',
   '''^USER:PASSWORD@HOST.*$''',
