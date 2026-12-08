@@ -345,6 +345,7 @@ Les PR suivantes ont été fusionnées après contrôle CI :
 - **PR #17 — documents scolaires :** listes et réponses d'upload renvoient des URL de téléchargement protégées ; l'accès vérifie l'établissement et les droits avant de servir le fichier.
 - **PR #19 — relations multi-tenant :** vérification de l'établissement des élèves, classes et matières reliés aux liens parent-enfant et affectations enseignant.
 - **PR #21 — nettoyage des données de test :** suppression groupée protégée par réauthentification, en plus de la confirmation existante.
+- **PR #23 — pièces jointes de messagerie :** vérification du document, du tenant et des droits de lecture ; normalisation vers l'URL de téléchargement protégée et masquage des anciennes URL brutes dans l'historique.
 
 ### 18.2 Constats de déploiement actualisés
 
@@ -364,7 +365,7 @@ Le bot Vercel a signalé un blocage de quota de déploiements gratuits (« api-d
 
 ### 18.4 Travaux encore ouverts
 
-- Valider et protéger les pièces jointes de messagerie ; correction en revue dans la PR #23 au moment de cette mise à jour.
+- Vérifier le parcours réel des pièces jointes dans l'interface et contrôler les anciens messages historiques ; la validation serveur est fusionnée via la PR #23.
 - Déployer et tester le service WebSocket/WebRTC persistant.
 - Examiner les permissions fines sur les dossiers médicaux, disciplinaires, RH et salariaux ; le rôle DIRECTION seul reste trop large pour une séparation stricte des responsabilités.
 - Vérifier l'historique Git et les environnements de déploiement pour les secrets potentiellement exposés, puis révoquer les secrets concernés auprès des fournisseurs.
