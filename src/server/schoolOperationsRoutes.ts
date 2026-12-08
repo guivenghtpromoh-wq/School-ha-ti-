@@ -12,7 +12,7 @@ import {
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
   healthRecords, disciplineIncidents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
-import { type AuthenticatedRequest, requireAuth, requireRole } from './auth.ts';
+import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth } from './auth.ts';
 import { logAudit } from './audit.ts';
 
 export const schoolOperationsRouter = Router();
@@ -507,7 +507,7 @@ schoolOperationsRouter.post('/operations/demo-data/register', ...directionOnly, 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.delete('/operations/demo-data', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.delete('/operations/demo-data', ...directionOnly, requireReauth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   if (req.body?.confirmation !== 'SUPPRIMER DONNEES TEST') {
     return res.status(400).json({ error: 'Confirmation requise: SUPPRIMER DONNEES TEST.' });
