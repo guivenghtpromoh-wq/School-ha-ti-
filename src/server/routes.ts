@@ -5081,7 +5081,7 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
   }
 });
 
-// Point 13: Presigned up// Direct-to-S3 uploads are disabled until a server-side finalize-and-inspect
+// Direct-to-S3 uploads are disabled until a server-side finalize-and-inspect
 // workflow exists. Returning a presigned PUT URL alone cannot verify the actual
 // uploaded bytes before a document is made available. Use POST /documents, which
 // validates magic bytes before persisting the document record.
@@ -5092,7 +5092,7 @@ apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION
   });
 });
 
- for local files stored by uploadFile().
+// Authenticated delivery for local files stored by uploadFile().
 // A local filename is usable only when a same-tenant database record owns it.
 apiRouter.get('/documents/local/:filename', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
