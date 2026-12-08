@@ -7,6 +7,7 @@ import {
   studentGuardians,
   assessments,
   conversationMembers,
+  conversations,
   invoices,
   classes,
   subjects,
@@ -258,12 +259,16 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
  * Verify conversation membership for E2EE messaging
  */
 export async function requireConversationMembership(user: User, conversationId: string): Promise<boolean> {
+  if (!user.organizationId) return false;
+
   const member = await db
-    .select()
+    .select({ id: conversationMembers.id })
     .from(conversationMembers)
+    .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
     .where(and(
       eq(conversationMembers.conversationId, conversationId),
-      eq(conversationMembers.userId, user.id)
+      eq(conversationMembers.userId, user.id),
+      eq(conversations.organizationId, user.organizationId),
     ))
     .limit(1);
 
