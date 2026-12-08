@@ -451,6 +451,19 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect([400, 403, 404]).toContain(res.status);
   });
 
+  it('8b. Messaging tenant isolation: users from another school cannot post to a foreign conversation', async () => {
+    const res = await request(app)
+      .post(`/api/conversations/${conversationAId}/messages`)
+      .set('Authorization', `Bearer ${dirTokenB}`)
+      .send({
+        ciphertext: 'Y2lwaGVydGV4dA==',
+        iv: 'MTIzNDU2Nzg5MDEy',
+        senderPublicKey: '{"kty":"EC","crv":"P-256"}',
+      });
+
+    expect(res.status).toBe(404);
+  });
+
   // 9. PROTECTION DES OPÉRATIONS FINANCIÈRES
   it('9. Protection des opérations financières: Rejects overpayment and cross-tenant payments', async () => {
     // School B cashier attempts to process payment on School A invoice
