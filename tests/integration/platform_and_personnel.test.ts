@@ -359,4 +359,58 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
     expect(suspendedDetail[0].status).toBe('SUSPENDED');
   });
+  it('7. Confidential school records require explicit active personnel permissions', async () => {
+    const directionPersonnelId = 'pers_dir_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(personnel).values({
+      id: directionPersonnelId,
+      organizationId: approvedOrgId,
+      userId: directionUser.id,
+      matricule: 'DIR-CONF-' + crypto.randomUUID().slice(0, 6),
+      firstName: 'Direction',
+      lastName: 'Confidentielle',
+      gender: 'M',
+      functionTitle: 'Direction',
+      contractType: 'CDI',
+      status: 'ACTIVE',
+    });
+
+    const deniedHealth = await request(app)
+      .get('/api/operations/health')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedHealth.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission: 'student.health.read',
+      grantedByUserId: directionUser.id,
+    });
+
+    const allowedHealth = await request(app)
+      .get('/api/operations/health')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedHealth.status).toBe(200);
+    expect(Array.isArray(allowedHealth.body)).toBe(true);
+
+    const deniedPayroll = await request(app)
+      .get('/api/operations/hr/payroll')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPayroll.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission: 'hr.payroll.read',
+      grantedByUserId: directionUser.id,
+    });
+
+    const allowedPayroll = await request(app)
+      .get('/api/operations/hr/payroll')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedPayroll.status).toBe(200);
+    expect(Array.isArray(allowedPayroll.body)).toBe(true);
+  });
+
 });
