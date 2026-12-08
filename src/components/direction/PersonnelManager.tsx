@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { Plus, KeyRound, UserX, UserCheck } from 'lucide-react';
+import { Plus, KeyRound, UserX, UserCheck, ShieldCheck, Link2 } from 'lucide-react';
 
 type PersonnelRecord = {
   id: string;
@@ -27,6 +27,36 @@ type PersonnelForm = {
   contractType: 'CDI' | 'CDD' | 'TEMPORAIRE' | 'VACATAIRE' | 'STAGIAIRE';
 };
 
+const PERMISSION_GROUPS = [
+  { title: 'Ressources humaines', permissions: [
+    ['hr.records.read', 'Consulter les dossiers RH, contrats et congés'],
+    ['hr.records.manage', 'Créer et modifier les dossiers RH, contrats et congés'],
+  ] },
+  { title: 'Paie', permissions: [
+    ['hr.payroll.read', 'Consulter les salaires et la paie'],
+    ['hr.payroll.manage', 'Créer et modifier les éléments de paie'],
+  ] },
+  { title: 'Dossiers médicaux', permissions: [
+    ['student.health.read', 'Consulter les dossiers médicaux des élèves'],
+    ['student.health.manage', 'Créer et modifier les dossiers médicaux'],
+  ] },
+  { title: 'Discipline et protection des élèves', permissions: [
+    ['student.discipline.read', 'Consulter les incidents disciplinaires'],
+    ['student.discipline.manage', 'Enregistrer et modifier les incidents'],
+  ] },
+  { title: 'Fonctions scolaires', permissions: [
+    ['academic.grades.manage', 'Gérer les notes'],
+    ['academic.attendance.take', 'Effectuer les présences'],
+    ['academic.courses.manage', 'Gérer les cours'],
+    ['academic.timetables.manage', 'Gérer les emplois du temps'],
+    ['academic.report_cards.manage', 'Gérer les bulletins'],
+  ] },
+  { title: 'Finances', permissions: [
+    ['finance.cash.manage', 'Gérer la caisse'],
+    ['finance.invoices.manage', 'Gérer les factures'],
+  ] },
+] as const;
+
 const EMPTY_FORM: PersonnelForm = {
   matricule: '',
   firstName: '',
@@ -47,6 +77,10 @@ export const PersonnelManager: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState<PersonnelForm>(EMPTY_FORM);
   const [createdInvite, setCreatedInvite] = useState<{ code: string; recipient: string; role: string } | null>(null);
+  const [permissionsTarget, setPermissionsTarget] = useState<PersonnelRecord | null>(null);
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [permissionsLoading, setPermissionsLoading] = useState(false);
+  const [permissionsSaving, setPermissionsSaving] = useState(false);
 
   const loadPersonnel = async () => {
     setLoading(true);
@@ -63,6 +97,56 @@ export const PersonnelManager: React.FC = () => {
   useEffect(() => {
     loadPersonnel();
   }, []);
+
+  const handleLinkAccount = async (person: PersonnelRecord) => {
+    const email = window.prompt('Adresse email du compte scolaire existant à lier :');
+    if (email === null || !email.trim()) return;
+    try {
+      await apiFetch('/direction/personnel/' + person.id + '/link-account', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      showToast('Compte scolaire lié à la fiche.', 'success');
+      await loadPersonnel();
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de lier ce compte.', 'error');
+    }
+  };
+
+  const openPermissions = async (person: PersonnelRecord) => {
+    if (!person.userId) {
+      showToast('Liez d’abord un compte scolaire à cette fiche.', 'error');
+      return;
+    }
+    setPermissionsTarget(person);
+    setPermissionsLoading(true);
+    try {
+      const current = await apiFetch<Array<{ permission: string }>>('/direction/personnel/' + person.id + '/permissions');
+      setSelectedPermissions(Array.isArray(current) ? current.map((item) => item.permission) : []);
+    } catch (err: any) {
+      setPermissionsTarget(null);
+      showToast(err.message || 'Impossible de charger les permissions.', 'error');
+    } finally {
+      setPermissionsLoading(false);
+    }
+  };
+
+  const savePermissions = async () => {
+    if (!permissionsTarget || permissionsSaving) return;
+    setPermissionsSaving(true);
+    try {
+      await apiFetch('/direction/personnel/' + permissionsTarget.id + '/permissions', {
+        method: 'POST',
+        body: JSON.stringify({ permissions: selectedPermissions }),
+      });
+      showToast('Permissions enregistrées.', 'success');
+      setPermissionsTarget(null);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible d’enregistrer les permissions.', 'error');
+    } finally {
+      setPermissionsSaving(false);
+    }
+  };
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -230,7 +314,17 @@ export const PersonnelManager: React.FC = () => {
                       </span>
                     </td>
                     <td className="p-3.5 text-[#69736D]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</td>
-                    <td className="p-3.5 text-right">
+                    <td className="p-3.5 text-right whitespace-nowrap">
+                      {person.status === 'ACTIVE' && !person.userId && (
+                        <button onClick={() => handleLinkAccount(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Lier un compte scolaire" aria-label="Lier un compte scolaire">
+                          <Link2 className="w-4 h-4" />
+                        </button>
+                      )}
+                      {person.status === 'ACTIVE' && person.userId && (
+                        <button onClick={() => openPermissions(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Gérer les permissions" aria-label="Gérer les permissions">
+                          <ShieldCheck className="w-4 h-4" />
+                        </button>
+                      )}
                       {person.status === 'ACTIVE' && (
                         <button onClick={() => handleSuspend(person.id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer" title="Suspendre" aria-label="Suspendre">
                           <UserX className="w-4 h-4" />
@@ -249,6 +343,51 @@ export const PersonnelManager: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {permissionsTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div>
+              <h3 className="text-base font-bold text-[#0A0A0A]">Permissions de {permissionsTarget.firstName} {permissionsTarget.lastName}</h3>
+              <p className="text-xs text-[#69736D]">Attribuez uniquement les accès nécessaires à la fonction de cette personne. Les droits de paie, de santé et de discipline sont séparés.</p>
+            </div>
+            {permissionsLoading ? (
+              <p className="text-sm text-[#69736D]">Chargement des permissions...</p>
+            ) : (
+              <div className="space-y-4">
+                {PERMISSION_GROUPS.map((group) => (
+                  <section key={group.title} className="border border-[#E8ECEA] rounded-xl p-3">
+                    <h4 className="text-xs font-bold text-[#0A0A0A] mb-2">{group.title}</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {group.permissions.map(([permission, label]) => (
+                        <label key={permission} className="flex items-start gap-2 text-xs text-[#333E48]">
+                          <input
+                            type="checkbox"
+                            checked={selectedPermissions.includes(permission)}
+                            onChange={(event) => setSelectedPermissions((current) =>
+                              event.target.checked
+                                ? [...current, permission]
+                                : current.filter((value) => value !== permission)
+                            )}
+                            className="mt-0.5"
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
+              <button type="button" onClick={() => setPermissionsTarget(null)} className="px-4 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold">Annuler</button>
+              <button type="button" onClick={savePermissions} disabled={permissionsLoading || permissionsSaving} className="px-5 py-2 bg-[#0B3D2E] disabled:opacity-50 text-white text-xs font-bold rounded-xl">
+                {permissionsSaving ? 'Enregistrement...' : 'Enregistrer les droits'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
