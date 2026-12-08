@@ -104,6 +104,7 @@ export class SignalingBroker {
 
     // 1. Call Offer (Video / Audio WebRTC)
     if (type === 'CALL_OFFER' && message.targetUserId) {
+      if (message.callType !== undefined && message.callType !== 'AUDIO' && message.callType !== 'VIDEO') return;
       const serverCallId = message.callId || 'call_' + crypto.randomUUID();
       const sessionData: ServerCallSession = {
         callId: serverCallId,
@@ -162,9 +163,12 @@ export class SignalingBroker {
         if (!session) {
           session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
         }
-        if (!session || (session.callerId !== senderId && session.receiverId !== senderId)) {
+        if (!session || session.organizationId !== senderOrgId ||
+            (session.callerId !== senderId && session.receiverId !== senderId)) {
           return;
         }
+        const expectedPeerId = session.callerId === senderId ? session.receiverId : session.callerId;
+        if (message.targetUserId !== expectedPeerId) return;
         session.lastActivityAt = Date.now();
         this.callSessions.set(message.callId, session);
         await redisClient.set(`call:${message.callId}`, session, { ex: 7200 });
@@ -186,7 +190,8 @@ export class SignalingBroker {
         session = await redisClient.get<ServerCallSession>(`call:${message.callId}`) || undefined;
       }
 
-      if (session && (session.callerId === senderId || session.receiverId === senderId)) {
+      if (session && session.organizationId === senderOrgId &&
+          (session.callerId === senderId || session.receiverId === senderId)) {
         this.callSessions.delete(message.callId);
         await redisClient.del(`call:${message.callId}`);
 
