@@ -14,7 +14,7 @@ type FeatureField = {
   label: string;
   type?: 'text' | 'date' | 'number' | 'textarea' | 'select';
   required?: boolean;
-  options?: Array<{ value: string; label: string }>;
+  options?: readonly { value: string; label: string }[];
 };
 
 export const SCHOOL_FEATURES = [
