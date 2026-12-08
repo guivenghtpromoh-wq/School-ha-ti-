@@ -232,6 +232,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
       }
       await db.delete(users).where(eq(users.organizationId, orgId));
       await db.delete(documentSequences).where(eq(documentSequences.organizationId, orgId));
+      await db.delete(idempotencyKeys).where(eq(idempotencyKeys.organizationId, orgId));
       await db.delete(organizations).where(eq(organizations.id, orgId));
     }
   });
