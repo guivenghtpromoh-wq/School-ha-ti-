@@ -25,7 +25,6 @@ export const AttendanceManager: React.FC = () => {
         if (user?.role === 'DIRECTION') {
           const teacherData = await apiFetch<any[]>('/teachers');
           setTeachers(teacherData || []);
-          if (teacherData?.length) setSelectedTeacherId(teacherData[0].id);
         }
         if (data && data.length > 0) {
           setSelectedClassId(data[0].id);
