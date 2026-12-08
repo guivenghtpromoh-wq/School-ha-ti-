@@ -1076,4 +1076,14 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(await getGuardianChildrenIds(dirUserA.id, schoolAId)).not.toContain(foreignStudentId);
   });
 
+
+  it('28. Demo-data cleanup requires recent password reauthentication', async () => {
+    const response = await request(app)
+      .delete('/api/operations/demo-data')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({ confirmation: 'SUPPRIMER DONNEES TEST' });
+    expect(response.status).toBe(428);
+    expect(response.body.code).toBe('REAUTH_REQUIRED');
+  });
+
 });
