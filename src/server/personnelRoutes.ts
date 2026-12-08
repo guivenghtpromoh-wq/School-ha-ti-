@@ -165,7 +165,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
         authorName: users.fullName,
       })
       .from(personnelHistory)
-      .leftJoin(users, eq(users.id, personnelHistory.performedByUserId))
+      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId)))
       .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
       .orderBy(desc(personnelHistory.createdAt));
 
@@ -187,7 +187,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
           createdAt: users.createdAt,
         })
         .from(users)
-        .where(eq(users.id, staff.userId))
+        .where(and(eq(users.id, staff.userId), eq(users.organizationId, orgId)))
         .limit(1);
       linkedUser = u[0] || null;
     }
@@ -418,13 +418,13 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
         await tx
           .update(users)
           .set({ isActive: false })
-          .where(eq(users.id, staff.userId));
+          .where(and(eq(users.id, staff.userId), eq(users.organizationId, orgId)));
 
         // Revoke active sessions
         await tx
           .update(sessions)
           .set({ isRevoked: true })
-          .where(eq(sessions.userId, staff.userId));
+          .where(and(eq(sessions.userId, staff.userId), eq(sessions.organizationId, orgId)));
       }
 
       await tx.insert(personnelHistory).values({
@@ -470,7 +470,7 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
         await tx
           .update(users)
           .set({ isActive: true })
-          .where(eq(users.id, staff.userId));
+          .where(and(eq(users.id, staff.userId), eq(users.organizationId, orgId)));
       }
 
       await tx.insert(personnelHistory).values({
@@ -713,7 +713,7 @@ personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole
         authorName: users.fullName,
       })
       .from(personnelHistory)
-      .leftJoin(users, eq(users.id, personnelHistory.performedByUserId))
+      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId)))
       .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
       .orderBy(desc(personnelHistory.createdAt));
 
