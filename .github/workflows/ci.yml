@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -43,3 +43,17 @@ jobs:
         run: npm test
       - name: Build frontend
         run: npm run build
+      - name: Commit generated baseline migration to same-repository PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add migrations/0012_initial_schema.sql
+          if git diff --cached --quiet; then
+            echo "Baseline migration already present; nothing to commit."
+            exit 0
+          fi
+          git commit -m "db: add generated initial schema migration"
+          git push origin "HEAD:${HEAD_REF}"
