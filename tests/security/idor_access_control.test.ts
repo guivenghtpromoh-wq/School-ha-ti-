@@ -402,6 +402,16 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       const allowed = await requireConversationMembership(studentUserA2, 'conv_1');
       expect(allowed).toBe(false);
     });
+
+    it('should reject a foreign-tenant user even if a corrupt membership row exists', async () => {
+      await db.insert(conversationMembers).values({
+        id: 'cm_cross_tenant',
+        conversationId: 'conv_1',
+        userId: dirUserB.id,
+      });
+      const allowed = await requireConversationMembership(dirUserB, 'conv_1');
+      expect(allowed).toBe(false);
+    });
   });
 
   afterAll(async () => {
