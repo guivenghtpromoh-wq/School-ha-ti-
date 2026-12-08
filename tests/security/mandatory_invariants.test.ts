@@ -651,4 +651,30 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect([400, 401, 429]).toContain(res.status);
     expect(res.headers['ratelimit-limit'] || res.headers['x-ratelimit-limit']).toBeDefined();
   });
+
+  // 17. DATE DE NAISSANCE
+  it('17. Student creation rejects a missing or invented birth date', async () => {
+    const res = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${dirTokenA}`)
+      .send({ firstName: 'Test', lastName: 'Sans date', gender: 'M', matricule: 'NO-BIRTH-DATE' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('date de naissance réelle');
+  });
+
+  // 18. PRIVACY OF PLATFORM ADMIN USER LOOKUPS
+  it('18. Platform administrators receive only public messaging profiles for school users', async () => {
+    const res = await request(app)
+      .get(`/api/users/${studentUserA.id}`)
+      .set('Authorization', `Bearer ${platformAdminToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(studentUserA.id);
+    expect(res.body).not.toHaveProperty('email');
+    expect(res.body).not.toHaveProperty('phone');
+    expect(res.body).not.toHaveProperty('organizationId');
+    expect(res.body).not.toHaveProperty('institutionalId');
+  });
+
 });
