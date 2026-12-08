@@ -982,3 +982,20 @@ export const demoDataRegistry = pgTable('demo_data_registry', {
   registeredByUserId: text('registered_by_user_id').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+
+// 51. SCHOOL FEATURE RECORDS (tenant-scoped operational records for extended school modules)
+export const schoolFeatureRecords = pgTable('school_feature_records', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  featureKey: text('feature_key').notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  payloadJson: text('payload_json').default('{}').notNull(),
+  startDate: text('start_date'),
+  endDate: text('end_date'),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
