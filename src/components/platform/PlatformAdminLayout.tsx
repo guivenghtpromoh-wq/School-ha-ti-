@@ -21,7 +21,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'AUDIT'>('INSTITUTIONS');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'AUDIT'>('OVERVIEW');
 
   const [stats, setStats] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
@@ -53,7 +53,8 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [sData, rData, aData, uData, pData, supData, repData] = await Promise.all([
+      const [statsData, sData, rData, aData, uData, pData, supData, repData] = await Promise.all([
+        apiFetch<any>('/platform-admin/stats').catch(() => null),
         apiFetch<any[]>('/platform/schools').catch(() => []),
         apiFetch<any[]>('/platform-admin/school-requests').catch(() => []),
         apiFetch<any[]>('/platform-admin/audit').catch(() => []),
@@ -62,7 +63,7 @@ export const PlatformAdminLayout: React.FC = () => {
         apiFetch<any>('/platform-admin/support').catch(() => ({ activeTickets: [] })),
         apiFetch<any>('/platform-admin/reports').catch(() => null),
       ]);
-      setSchools(sData || []);
+      setStats(statsData);\n      setSchools(sData || []);
       setRequests(rData || []);
       setAuditLogs(aData || []);
       setGlobalUsers(uData || []);
@@ -261,7 +262,23 @@ export const PlatformAdminLayout: React.FC = () => {
 
       {/* Main Content Body */}
       <main className="flex-1 p-6 max-w-7xl mx-auto w-full">
-        {activeTab === 'INSTITUTIONS' && (
+
+        {activeTab === 'OVERVIEW' && (
+          <section className="space-y-5">
+            <div><h2 className="text-base font-bold">Vue générale de SCHOOL HAÏTI</h2><p className="text-xs text-[#69736D]">Indicateurs agrégés de la plateforme, sans données de démonstration.</p></div>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              {[
+                ['Établissements', stats?.totalSchools],
+                ['Établissements actifs', stats?.activeSchools],
+                ['Demandes en attente', stats?.pendingRequests],
+                ['Comptes utilisateurs', stats?.totalUsers],
+                ['Personnel', stats?.totalPersonnel],
+              ].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-[11px] text-[#69736D]">{label}</p><p className="mt-2 text-2xl font-bold text-[#0B3D2E]">{value == null ? '—' : Number(value).toLocaleString('fr-FR')}</p></div>)}
+            </div>
+            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="text-sm font-bold">Activité administrative récente</h3>{(stats?.recentAuditLogs || []).length === 0 ? <p className="mt-3 text-xs text-[#69736D]">Aucune activité récente disponible.</p> : (stats.recentAuditLogs || []).map((log: any) => <div key={log.id} className="border-t border-[#E8ECEA] py-2 text-xs"><strong>{log.action}</strong><span className="ml-2 text-[#69736D]">{log.entity} · {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : ''}</span></div>)}</div>
+          </section>
+        )}
+\n        {activeTab === 'INSTITUTIONS' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
