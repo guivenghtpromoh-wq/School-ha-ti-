@@ -332,7 +332,7 @@ async function startServer() {
   const signalingBroker = new SignalingBroker();
 
   // Cryptographically authenticated WebSocket Server
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   server.on('upgrade', async (request, socket, head) => {
     const host = request.headers.host || 'localhost';
@@ -413,10 +413,30 @@ async function startServer() {
     const currentOrgId = ws.organizationId;
     signalingBroker.registerSocket(currentUserId, ws);
 
-    ws.on('message', (messageRaw: string) => {
+    ws.on('message', async (messageRaw: Buffer) => {
       try {
-        const data = JSON.parse(messageRaw.toString());
-        signalingBroker.handleMessage(currentUserId, currentOrgId, data);
+        const data = JSON.parse(messageRaw.toString('utf8'));
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+
+        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE']);
+        if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
+
+        const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
+        if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
+          if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160) return;
+          const [recipient] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(and(
+              eq(users.id, recipientId),
+              eq(users.organizationId, currentOrgId),
+              eq(users.isActive, true),
+            ))
+            .limit(1);
+          if (!recipient) return;
+        }
+
+        await signalingBroker.handleMessage(currentUserId, currentOrgId, data);
       } catch (err) {
         console.error('WS message processing error:', err);
       }
