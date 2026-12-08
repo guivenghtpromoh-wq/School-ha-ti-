@@ -10,7 +10,7 @@ import {
   inventoryItems, inventoryTransactions,
   maintenanceTickets,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
-  healthRecords, disciplineIncidents, notifications,
+  healthRecords, disciplineIncidents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -476,4 +476,49 @@ schoolOperationsRouter.post('/operations/notifications/:id/read', requireAuth, a
     const [row] = await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning();
     return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' });
   } catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
+});
+
+
+// Safe demo-data cleanup: only records explicitly registered as demo/test may be deleted.
+// Financial ledgers, users, students, grades, attendance and audit logs are deliberately excluded.
+const demoTables = ['admissions', 'library_books', 'transport_vehicles', 'transport_routes', 'canteen_menus', 'inventory_items', 'maintenance_tickets'] as const;
+schoolOperationsRouter.get('/operations/demo-data', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try { return res.json(await db.select().from(demoDataRegistry).where(eq(demoDataRegistry.organizationId, org)).orderBy(desc(demoDataRegistry.createdAt))); }
+  catch { return res.status(500).json({ error: 'Impossible de charger le registre des données de démonstration.' }); }
+});
+schoolOperationsRouter.post('/operations/demo-data/register', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const tableName = String(req.body?.tableName || '');
+    if (!demoTables.includes(tableName as typeof demoTables[number])) throw new Error('Type de donnée non autorisé pour le nettoyage.');
+    const recordId = requiredText(req.body?.recordId, 'Identifiant de l’enregistrement', 180);
+    const label = requiredText(req.body?.label, 'Description', 180);
+    const id = 'demo_' + crypto.randomUUID();
+    const [row] = await db.insert(demoDataRegistry).values({ id, organizationId: org, tableName, recordId, label, registeredByUserId: req.user!.id }).returning();
+    await audit(req, org, 'DEMO_DATA_REGISTERED', 'DEMO_DATA', id, `${tableName}:${recordId}`);
+    return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.delete('/operations/demo-data', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  if (req.body?.confirmation !== 'SUPPRIMER DONNEES TEST') {
+    return res.status(400).json({ error: 'Confirmation requise: SUPPRIMER DONNEES TEST.' });
+  }
+  try {
+    const registered = await db.select().from(demoDataRegistry).where(eq(demoDataRegistry.organizationId, org));
+    if (!registered.length) return res.json({ deleted: 0, message: 'Aucune donnée de démonstration enregistrée.' });
+    await db.transaction(async (tx) => {
+      for (const item of registered) {
+        if (!demoTables.includes(item.tableName as typeof demoTables[number])) throw new Error('Une table du registre ne figure pas dans la liste autorisée.');
+        // Table identifiers come only from the strict allowlist; record/org values remain bound parameters.
+        await tx.execute(sql`DELETE FROM ${sql.raw(item.tableName)} WHERE id = ${item.recordId} AND organization_id = ${org}`);
+      }
+      await tx.delete(demoDataRegistry).where(eq(demoDataRegistry.organizationId, org));
+    });
+    await audit(req, org, 'DEMO_DATA_PURGED', 'DEMO_DATA', org, `${registered.length} enregistrement(s) marqué(s) comme données de démonstration supprimé(s).`);
+    return res.json({ deleted: registered.length, message: 'Nettoyage des données explicitement marquées comme démonstration terminé.' });
+  } catch (e) {
+    return res.status(409).json({ error: e instanceof Error ? e.message : 'Nettoyage impossible. Vérifiez les relations dépendantes avant de réessayer.' });
+  }
 });
