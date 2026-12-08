@@ -12,11 +12,19 @@ import {
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
   healthRecords, disciplineIncidents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
-import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth } from './auth.ts';
+import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
 
 export const schoolOperationsRouter = Router();
 const directionOnly = [requireAuth, requireRole(['DIRECTION'])] as const;
+const hrRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.read')] as const;
+const hrManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage')] as const;
+const payrollRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.payroll.read')] as const;
+const payrollManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.payroll.manage')] as const;
+const healthRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.read')] as const;
+const healthManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.manage')] as const;
+const disciplineRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.discipline.read')] as const;
+const disciplineManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.discipline.manage')] as const;
 
 function orgId(req: AuthenticatedRequest, res: Response): string | null {
   const id = req.user?.organizationId;
@@ -315,12 +323,12 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...directionO
 });
 
 // 7. Human resources: employee records, contracts, leave and payroll
-schoolOperationsRouter.get('/operations/hr/employees', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
-schoolOperationsRouter.post('/operations/hr/employees', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/hr/employees', ...hrManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const userId = requiredText(b.userId, 'Compte utilisateur', 100);
@@ -333,12 +341,12 @@ schoolOperationsRouter.post('/operations/hr/employees', ...directionOnly, async 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/hr/contracts', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/hr/contracts', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(hrContracts).where(eq(hrContracts.organizationId, org)); await audit(req, org, 'HR_CONTRACTS_VIEWED', 'HR_CONTRACT', org, `Consultation de ${rows.length} contrat(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les contrats.' }); }
 });
-schoolOperationsRouter.post('/operations/hr/contracts', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100); const type = String(b.contractType || '');
@@ -351,12 +359,12 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...directionOnly, async 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/hr/leaves', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/hr/leaves', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(hrLeaves).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les congés.' }); }
 });
-schoolOperationsRouter.post('/operations/hr/leaves', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100); const leaveType = String(b.leaveType || '');
@@ -369,7 +377,7 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...directionOnly, async (re
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const status = String(req.body?.status || '');
@@ -380,12 +388,12 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...directionOnl
     return res.json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/hr/payroll', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/hr/payroll', ...payrollRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(hrPayroll).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger la paie.' }); }
 });
-schoolOperationsRouter.post('/operations/hr/payroll', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100);
@@ -403,12 +411,12 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...directionOnly, async (r
 });
 
 // 8. Confidential student health records (direction only; never expose to parent/teacher lists)
-schoolOperationsRouter.get('/operations/health', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/health', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(healthRecords).where(eq(healthRecords.organizationId, org)).orderBy(desc(healthRecords.updatedAt)); await audit(req, org, 'STUDENT_HEALTH_RECORDS_VIEWED', 'HEALTH_RECORD', org, `Consultation de ${rows.length} dossier(s) médical(aux).`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers médicaux.' }); }
 });
-schoolOperationsRouter.get('/operations/health/:studentId', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/health/:studentId', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const [row] = await db.select().from(healthRecords).where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
@@ -417,7 +425,7 @@ schoolOperationsRouter.get('/operations/health/:studentId', ...directionOnly, as
     return res.json(row);
   } catch { return res.status(500).json({ error: 'Impossible de charger le dossier médical.' }); }
 });
-schoolOperationsRouter.put('/operations/health/:studentId', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.put('/operations/health/:studentId', ...healthManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const studentId = req.params.studentId;
@@ -435,12 +443,12 @@ schoolOperationsRouter.put('/operations/health/:studentId', ...directionOnly, as
 });
 
 // 9. Student discipline and safeguarding incidents
-schoolOperationsRouter.get('/operations/discipline', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/discipline', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(disciplineIncidents).where(eq(disciplineIncidents.organizationId, org)).orderBy(desc(disciplineIncidents.incidentDate)); await audit(req, org, 'DISCIPLINE_RECORDS_VIEWED', 'DISCIPLINE_INCIDENT', org, `Consultation de ${rows.length} incident(s) disciplinaires.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les incidents.' }); }
 });
-schoolOperationsRouter.post('/operations/discipline', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/discipline', ...disciplineManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100); const severity = String(b.severity || '');
