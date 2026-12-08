@@ -376,6 +376,7 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
       'platform.requests.approve',
       'platform.requests.reject',
       'platform.users.read',
+      'platform.users.manage',
       'platform.personnel.read',
       'platform.personnel.manage',
       'platform.support.manage',
@@ -1430,6 +1431,38 @@ platformRouter.get('/platform-admin/users', requireAuth, requirePlatformPerm('pl
     res.json(userList);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Suspend or reactivate a school user. Platform identities are deliberately excluded.
+platformRouter.patch('/platform-admin/users/:id/status', requireAuth, requirePlatformPerm('platform.users.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (typeof req.body?.isActive !== 'boolean') {
+      return res.status(400).json({ error: 'Le champ isActive doit être booléen.' });
+    }
+    const targetId = req.params.id;
+    const platformTarget = await db.select({ id: platformIdentities.id }).from(platformIdentities)
+      .where(eq(platformIdentities.userId, targetId)).limit(1);
+    if (platformTarget.length) {
+      return res.status(403).json({ error: 'La gestion du compte propriétaire de la plateforme exige une procédure de récupération dédiée.' });
+    }
+    const [target] = await db.update(users).set({ isActive: req.body.isActive })
+      .where(and(eq(users.id, targetId), sql`${users.organizationId} IS NOT NULL`))
+      .returning({ id: users.id, organizationId: users.organizationId, fullName: users.fullName, isActive: users.isActive });
+    if (!target) return res.status(404).json({ error: 'Compte scolaire introuvable.' });
+    if (!req.body.isActive) {
+      await db.update(sessions).set({ isRevoked: true }).where(eq(sessions.userId, targetId));
+    }
+    await logAudit({
+      organizationId: null, userId: req.user!.id,
+      action: req.body.isActive ? 'PLATFORM_USER_REACTIVATED' : 'PLATFORM_USER_SUSPENDED',
+      entity: 'USER', entityId: targetId,
+      details: `Compte scolaire ${target.fullName} (${target.organizationId}) ${req.body.isActive ? 'réactivé' : 'suspendu'} par le Platform Admin.`,
+      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+    });
+    return res.json(target);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Impossible de modifier le statut du compte.' });
   }
 });
 
