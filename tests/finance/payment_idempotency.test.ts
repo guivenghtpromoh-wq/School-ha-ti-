@@ -10,6 +10,7 @@ import {
   payments,
   receipts,
   idempotencyKeys,
+  documentSequences,
   sessions,
   auditLogs,
 } from '../../src/db/schema.ts';
@@ -230,6 +231,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
         await db.delete(auditLogs).where(eq(auditLogs.userId, user.id));
       }
       await db.delete(users).where(eq(users.organizationId, orgId));
+      await db.delete(documentSequences).where(eq(documentSequences.organizationId, orgId));
       await db.delete(organizations).where(eq(organizations.id, orgId));
     }
   });
