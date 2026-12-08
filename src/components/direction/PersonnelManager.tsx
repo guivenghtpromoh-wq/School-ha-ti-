@@ -121,8 +121,8 @@ export const PersonnelManager: React.FC = () => {
     setPermissionsTarget(person);
     setPermissionsLoading(true);
     try {
-      const current = await apiFetch<string[]>('/direction/personnel/' + person.id + '/permissions');
-      setSelectedPermissions(Array.isArray(current) ? current : []);
+      const current = await apiFetch<Array<{ permission: string }>>('/direction/personnel/' + person.id + '/permissions');
+      setSelectedPermissions(Array.isArray(current) ? current.map((item) => item.permission) : []);
     } catch (err: any) {
       setPermissionsTarget(null);
       showToast(err.message || 'Impossible de charger les permissions.', 'error');
