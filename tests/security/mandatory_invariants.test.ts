@@ -870,6 +870,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   });
 
 
+  // Missing compensation and employment dates remain unknown, not fabricated defaults.
   it('23. Personnel creation does not invent salary or hire dates', async () => {
     const matricule = 'PROF-NODATE-' + crypto.randomUUID().slice(0, 8);
     const response = await request(app)
