@@ -40,7 +40,7 @@ const personnelCreateSchema = z.object({
   contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).default('CDI'),
   contractStartDate: z.string().optional().default(''),
   contractEndDate: z.string().optional().default(''),
-  salary: z.string().optional().default('0.00'),
+  salary: z.string().optional().default(''),
   notes: z.string().optional().default(''),
   // Teacher-specific if applicable
   specialty: z.string().optional().default(''),
@@ -253,7 +253,7 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
         contractType: data.contractType,
         contractStartDate: data.contractStartDate || '',
         contractEndDate: data.contractEndDate || '',
-        salary: data.salary || '0.00',
+        salary: data.salary || '',
         status: 'ACTIVE',
         notes: data.notes || '',
       });
@@ -278,7 +278,7 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
           personnelId,
           matricule: cleanMatricule,
           specialty: data.specialty || data.functionTitle,
-          hireDate: data.contractStartDate || new Date().toISOString().slice(0, 10),
+          hireDate: data.contractStartDate || '',
         });
       }
 
