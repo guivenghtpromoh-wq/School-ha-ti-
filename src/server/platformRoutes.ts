@@ -40,6 +40,26 @@ import { z } from 'zod';
 
 export const platformRouter = Router();
 
+export const ALL_PLATFORM_PERMISSIONS = [
+  'platform.schools.read',
+  'platform.schools.create',
+  'platform.schools.update',
+  'platform.schools.suspend',
+  'platform.schools.archive',
+  'platform.requests.read',
+  'platform.requests.review',
+  'platform.requests.approve',
+  'platform.requests.reject',
+  'platform.users.read',
+  'platform.users.manage',
+  'platform.personnel.read',
+  'platform.personnel.manage',
+  'platform.support.manage',
+  'platform.reports.read',
+  'platform.audit.read',
+  'platform.security.manage',
+] as const;
+
 // Server-side cryptographically secure Base32 secret generator for MFA enrollment
 function generateSecureBase32Secret(byteLength = 20): string {
   const buf = crypto.randomBytes(byteLength);
@@ -365,25 +385,7 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
     const platformId = 'pid_' + crypto.randomUUID();
     const pwdHash = await hashPassword(password);
 
-    const ALL_PERMISSIONS = [
-      'platform.schools.read',
-      'platform.schools.create',
-      'platform.schools.update',
-      'platform.schools.suspend',
-      'platform.schools.archive',
-      'platform.requests.read',
-      'platform.requests.review',
-      'platform.requests.approve',
-      'platform.requests.reject',
-      'platform.users.read',
-      'platform.users.manage',
-      'platform.personnel.read',
-      'platform.personnel.manage',
-      'platform.support.manage',
-      'platform.reports.read',
-      'platform.audit.read',
-      'platform.security.manage',
-    ];
+    const ALL_PERMISSIONS = ALL_PLATFORM_PERMISSIONS;
 
     // Transaction with atomic lock to prevent race conditions (Directives 18 & 19)
     await db.transaction(async (tx: any) => {
@@ -1435,7 +1437,7 @@ platformRouter.get('/platform-admin/users', requireAuth, requirePlatformPerm('pl
 });
 
 // Suspend or reactivate a school user. Platform identities are deliberately excluded.
-platformRouter.patch('/platform-admin/users/:id/status', requireAuth, requirePlatformPerm('platform.users.manage'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.patch('/platform-admin/users/:id/status', requireAuth, requirePlatformPerm('platform.users.manage'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (typeof req.body?.isActive !== 'boolean') {
       return res.status(400).json({ error: 'Le champ isActive doit être booléen.' });
@@ -1463,6 +1465,76 @@ platformRouter.patch('/platform-admin/users/:id/status', requireAuth, requirePla
     return res.json(target);
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Impossible de modifier le statut du compte.' });
+  }
+});
+
+// Platform identities and explicit permission management
+platformRouter.get('/platform-admin/identities', requireAuth, requirePlatformPerm('platform.security.manage'), async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const identities = await db.select({
+      id: platformIdentities.id,
+      userId: platformIdentities.userId,
+      status: platformIdentities.status,
+      mfaEnabled: platformIdentities.mfaEnabled,
+      createdAt: platformIdentities.createdAt,
+      lastLoginAt: platformIdentities.lastLoginAt,
+      fullName: users.fullName,
+      email: users.email,
+    }).from(platformIdentities).innerJoin(users, eq(users.id, platformIdentities.userId))
+      .orderBy(desc(platformIdentities.createdAt));
+    const permissions = await db.select().from(platformPermissions);
+    const permissionMap = new Map<string, string[]>();
+    for (const permission of permissions) {
+      const list = permissionMap.get(permission.platformIdentityId) || [];
+      list.push(permission.permission);
+      permissionMap.set(permission.platformIdentityId, list);
+    }
+    return res.json(identities.map((identity) => ({
+      ...identity,
+      permissions: permissionMap.get(identity.id) || [],
+    })));
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Impossible de charger les identités plateforme.' });
+  }
+});
+
+platformRouter.patch('/platform-admin/identities/:id/permissions', requireAuth, requirePlatformPerm('platform.security.manage'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const requested = req.body?.permissions;
+    if (!Array.isArray(requested) || requested.some((permission) => typeof permission !== 'string' || !ALL_PLATFORM_PERMISSIONS.includes(permission as any))) {
+      return res.status(400).json({ error: 'La liste contient une permission invalide.' });
+    }
+    const identityRows = await db.select().from(platformIdentities)
+      .where(eq(platformIdentities.id, req.params.id)).limit(1);
+    const identity = identityRows[0];
+    if (!identity) return res.status(404).json({ error: 'Identité plateforme introuvable.' });
+    if (identity.status !== 'ACTIVE') return res.status(409).json({ error: 'Réactivez cette identité avant de modifier ses permissions.' });
+    if (identity.userId === req.user!.id && !requested.includes('platform.security.manage')) {
+      return res.status(400).json({ error: 'Vous ne pouvez pas retirer votre propre accès à la gestion de sécurité.' });
+    }
+    const normalized = [...new Set(requested as string[])];
+    await db.transaction(async (tx: any) => {
+      await tx.delete(platformPermissions).where(eq(platformPermissions.platformIdentityId, identity.id));
+      for (const permission of normalized) {
+        await tx.insert(platformPermissions).values({
+          id: 'perm_' + crypto.randomUUID(),
+          platformIdentityId: identity.id,
+          permission,
+        });
+      }
+    });
+    await logAudit({
+      organizationId: null,
+      userId: req.user!.id,
+      action: 'PLATFORM_PERMISSIONS_UPDATED',
+      entity: 'PLATFORM_IDENTITY',
+      entityId: identity.id,
+      details: `Permissions de l’identité ${identity.userId} mises à jour (${normalized.length} permission(s)).`,
+      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+    });
+    return res.json({ success: true, identityId: identity.id, permissions: normalized });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Impossible de modifier les permissions.' });
   }
 });
 
