@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, activationCodes, users } from '../../src/db/schema.ts';
+import { organizations, activationCodes, users, sessions, auditLogs } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -11,6 +11,14 @@ describe('Concurrent Activation & Row Locking Security', () => {
   const testOrgId = 'org_conc_test';
   const rawCode = 'SCH-TEST-ACT-999';
   const codeHash = crypto.createHash('sha256').update(rawCode).digest('hex');
+  const cleanupTestUsers = async () => {
+    const rows = await db.select({ id: users.id }).from(users).where(eq(users.organizationId, testOrgId));
+    for (const row of rows) {
+      await db.delete(sessions).where(eq(sessions.userId, row.id));
+      await db.delete(auditLogs).where(eq(auditLogs.userId, row.id));
+    }
+    await db.delete(users).where(eq(users.organizationId, testOrgId));
+  };
 
   beforeAll(async () => {
     await initDatabase();
@@ -26,7 +34,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     // Clean up any activation codes or users created in previous runs for this test organization
     await db.delete(activationCodes).where(eq(activationCodes.organizationId, testOrgId));
-    await db.delete(users).where(eq(users.organizationId, testOrgId));
+    await cleanupTestUsers();
 
     await db.insert(activationCodes).values({
       id: 'act_conc_1',
@@ -210,7 +218,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
   afterAll(async () => {
     await db.delete(activationCodes).where(eq(activationCodes.organizationId, testOrgId));
-    await db.delete(users).where(eq(users.organizationId, testOrgId));
+    await cleanupTestUsers();
     await db.delete(organizations).where(eq(organizations.id, testOrgId));
   });
 });
