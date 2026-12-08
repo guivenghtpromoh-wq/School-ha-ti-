@@ -620,10 +620,50 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
-    const { title, documentType, fileUrl } = req.body;
+    const { title, documentType, fileUrl } = req.body || {};
 
-    if (!title || !documentType || !fileUrl) {
-      return res.status(400).json({ error: 'Titre, type de document et lien requis.' });
+    if (!orgId) {
+      return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    }
+    const [targetPersonnel] = await db
+      .select({ id: personnel.id })
+      .from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
+      .limit(1);
+    if (!targetPersonnel) {
+      return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
+    }
+
+    const allowedDocumentTypes = ['CONTRAT', 'DIPLOME', 'IDENTITE', 'CERTIFICAT', 'CV', 'AUTRE'];
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 180 ||
+        typeof documentType !== 'string' || !allowedDocumentTypes.includes(documentType) ||
+        typeof fileUrl !== 'string' || !fileUrl.trim() || fileUrl.length > 2048) {
+      return res.status(400).json({ error: 'Titre, type de document ou fichier invalide.' });
+    }
+
+    // Accept only URLs produced by this application's configured storage, never arbitrary external URLs.
+    let isOwnedStorageUrl = false;
+    if (fileUrl.startsWith('/api/documents/local/')) {
+      try {
+        const localName = decodeURIComponent(fileUrl.slice('/api/documents/local/'.length));
+        isOwnedStorageUrl = !localName.includes('/') && !localName.includes('\\') &&
+          !localName.includes('..') && localName.startsWith(`${orgId}_`);
+      } catch {
+        isOwnedStorageUrl = false;
+      }
+    } else if (process.env.S3_ENDPOINT && process.env.S3_BUCKET) {
+      try {
+        const candidate = new URL(fileUrl);
+        const storageOrigin = new URL(process.env.S3_ENDPOINT).origin;
+        const expectedPrefix = `/${process.env.S3_BUCKET}/organizations/${orgId}/files/`;
+        isOwnedStorageUrl = candidate.origin === storageOrigin &&
+          candidate.pathname.startsWith(expectedPrefix) && !candidate.search;
+      } catch {
+        isOwnedStorageUrl = false;
+      }
+    }
+    if (!isOwnedStorageUrl) {
+      return res.status(400).json({ error: 'Le fichier doit provenir du stockage sécurisé de cet établissement.' });
     }
 
     const docId = 'pdoc_' + crypto.randomUUID();
@@ -633,7 +673,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
         id: docId,
         organizationId: orgId,
         personnelId: id,
-        title,
+        title: title.trim(),
         documentType,
         fileUrl,
         uploadedByUserId: req.user!.id,
