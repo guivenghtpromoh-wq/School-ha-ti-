@@ -302,7 +302,7 @@ export const DashboardLayout: React.FC = () => {
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
-            {activeTab === 'NEW_FEATURES' && <SchoolFeaturesHub />}
+            {activeTab === 'NEW_FEATURES' && <SchoolFeaturesHub onNavigate={setActiveTab} />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}
