@@ -4341,9 +4341,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       if (!attachmentDocument) {
         return res.status(404).json({ error: 'Pièce jointe introuvable dans votre établissement.' });
       }
-      const canReadAttachment = attachmentDocument.studentId
-        ? await requireStudentAccess(req.user!, attachmentDocument.studentId)
-        : await requireDocumentAccess(req.user!, attachmentDocument.id);
+      const canReadAttachment = await requireDocumentAccess(req.user!, attachmentDocument.id);
       if (!canReadAttachment) {
         return res.status(403).json({ error: 'Accès refusé à cette pièce jointe.' });
       }
