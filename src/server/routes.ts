@@ -4293,20 +4293,45 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
 // Send Message (Ciphertext payload for E2EE)
 const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const conversationId = req.params.id || req.body.conversationId;
-    const { ciphertext, iv, senderPublicKey, attachmentUrl } = req.body;
-    if (!conversationId || !ciphertext || !iv || !senderPublicKey) {
-      return res.status(400).json({ error: 'Payload E2EE complet requis (ciphertext, iv, clé publique).' });
+    const conversationId = req.params.id || req.body?.conversationId;
+    const { ciphertext, iv, senderPublicKey, attachmentUrl } = req.body || {};
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
+    if (typeof conversationId !== 'string' || !conversationId || conversationId.length > 160 ||
+        typeof ciphertext !== 'string' || !ciphertext || ciphertext.length > 200000 ||
+        typeof iv !== 'string' || !iv || iv.length > 256 ||
+        typeof senderPublicKey !== 'string' || !senderPublicKey || senderPublicKey.length > 12000 ||
+        (attachmentUrl !== undefined && (typeof attachmentUrl !== 'string' || attachmentUrl.length > 2048))) {
+      return res.status(400).json({ error: 'Payload E2EE invalide ou trop volumineux.' });
     }
 
-    // Verify user is a member of this conversation
-    const membership = await db
-      .select()
+    // Resolve the conversation inside the authenticated user's tenant before checking membership.
+    const [conversation] = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, organizationId)))
+      .limit(1);
+    if (!conversation) {
+      return res.status(404).json({ error: 'Conversation introuvable.' });
+    }
+
+    const [sender] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, req.user!.id), eq(users.organizationId, organizationId)))
+      .limit(1);
+    if (!sender) {
+      return res.status(403).json({ error: 'Compte utilisateur hors de cet établissement.' });
+    }
+
+    const [membership] = await db
+      .select({ id: conversationMembers.id })
       .from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, req.user!.id)))
       .limit(1);
-
-    if (membership.length === 0) {
+    if (!membership) {
       return res.status(403).json({ error: 'Accès non autorisé à cette conversation.' });
     }
 
@@ -4322,9 +4347,9 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       isRead: false,
     });
 
-    res.status(201).json({ id, conversationId, senderId: req.user!.id, createdAt: new Date().toISOString() });
+    return res.status(201).json({ id, conversationId, senderId: req.user!.id, createdAt: new Date().toISOString() });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'SEND_MESSAGE');
   }
 };
 
