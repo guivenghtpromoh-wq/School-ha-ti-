@@ -5168,6 +5168,7 @@ apiRouter.get('/documents/:id/download', requireAuth, async (req: AuthenticatedR
       }
     }
 
+    res.setHeader('Cache-Control', 'private, no-store');
     await logAudit({
       organizationId: orgId,
       userId: user.id,
