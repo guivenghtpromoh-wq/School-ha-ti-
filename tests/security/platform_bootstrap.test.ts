@@ -65,11 +65,11 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   });
 
   beforeEach(async () => {
-    // Clean platform bootstrap state for isolated test execution
+    // Delete dependent permission rows before their parent platform identities.
     await db.delete(bootstrapState);
+    await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(platformPermissions);
     await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(users).where(eq(users.role, 'PLATFORM_ADMIN'));
