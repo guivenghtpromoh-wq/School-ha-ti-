@@ -452,6 +452,22 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect([400, 403, 404]).toContain(res.status);
   });
 
+  it('8a. Platform Admin cannot create a school conversation', async () => {
+    const res = await request(app)
+      .post('/api/conversations')
+      .set('Authorization', 'Bearer ' + platformAdminToken)
+      .send({ recipientId: studentUserA.id });
+    expect(res.status).toBe(403);
+  });
+
+  it('8a2. Conversation creation rejects malformed recipient identifiers', async () => {
+    const res = await request(app)
+      .post('/api/conversations')
+      .set('Authorization', 'Bearer ' + dirTokenA)
+      .send({ recipientId: { id: studentUserA.id } });
+    expect(res.status).toBe(400);
+  });
+
   it('8b. Messaging tenant isolation: users from another school cannot post to a foreign conversation', async () => {
     const res = await request(app)
       .post(`/api/conversations/${conversationAId}/messages`)
