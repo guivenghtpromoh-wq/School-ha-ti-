@@ -4322,6 +4322,34 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(400).json({ error: 'Payload E2EE invalide ou trop volumineux.' });
     }
 
+    let safeAttachmentUrl = '';
+    if (typeof attachmentUrl === 'string' && attachmentUrl.trim()) {
+      const prefix = '/api/documents/';
+      const suffix = '/download';
+      const protectedId = attachmentUrl.startsWith(prefix) && attachmentUrl.endsWith(suffix)
+        ? attachmentUrl.slice(prefix.length, -suffix.length)
+        : '';
+      const isProtectedId = /^[A-Za-z0-9_-]+$/.test(protectedId);
+      const [attachmentDocument] = await db
+        .select({ id: documents.id, studentId: documents.studentId })
+        .from(documents)
+        .where(and(
+          eq(documents.organizationId, organizationId),
+          isProtectedId ? eq(documents.id, protectedId) : eq(documents.fileUrl, attachmentUrl),
+        ))
+        .limit(1);
+      if (!attachmentDocument) {
+        return res.status(404).json({ error: 'Pièce jointe introuvable dans votre établissement.' });
+      }
+      const canReadAttachment = attachmentDocument.studentId
+        ? await requireStudentAccess(req.user!, attachmentDocument.studentId)
+        : await requireDocumentAccess(req.user!, attachmentDocument.id);
+      if (!canReadAttachment) {
+        return res.status(403).json({ error: 'Accès refusé à cette pièce jointe.' });
+      }
+      safeAttachmentUrl = prefix + attachmentDocument.id + suffix;
+    }
+
     // Resolve the conversation inside the authenticated user's tenant before checking membership.
     const [conversation] = await db
       .select({ id: conversations.id })
@@ -4358,7 +4386,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       ciphertext,
       iv,
       senderPublicKey,
-      attachmentUrl: attachmentUrl || '',
+      attachmentUrl: safeAttachmentUrl,
       isRead: false,
     });
 
@@ -4433,6 +4461,17 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
+    // Never return legacy raw storage URLs or arbitrary external links to clients.
+    const safeMsgList = msgList.map((message) => {
+      const value = typeof message.attachmentUrl === 'string' ? message.attachmentUrl : '';
+      const prefix = '/api/documents/';
+      const suffix = '/download';
+      const documentId = value.startsWith(prefix) && value.endsWith(suffix)
+        ? value.slice(prefix.length, -suffix.length)
+        : '';
+      const isProtectedDocumentPath = /^[A-Za-z0-9_-]+$/.test(documentId);
+      return { ...message, attachmentUrl: isProtectedDocumentPath ? value : '' };
+    });
 
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
@@ -4441,12 +4480,12 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
 
     if (req.query.paginated === 'true' || req.query.page !== undefined) {
       return res.json({
-        data: msgList,
+        data: safeMsgList,
         pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
       });
     }
 
-    res.json(msgList);
+    res.json(safeMsgList);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_MESSAGES');
   }
