@@ -60,7 +60,7 @@ jobs:
             exit 0
           fi
           git commit -m "db: add generated initial schema migration"
-          git fetch origin "${HEAD_REF}"
+          git fetch origin "refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
           if git cat-file -e "origin/${HEAD_REF}:migrations/0012_initial_schema.sql" 2>/dev/null; then
             echo "Baseline migration was committed by another successful CI run."
             exit 0
