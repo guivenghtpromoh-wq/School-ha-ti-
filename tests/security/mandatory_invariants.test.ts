@@ -501,7 +501,17 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(conversation.members.some((member: any) => member.id === dirUserB.id)).toBe(false);
   });
 
-  it('8d. Conversation history excludes messages attributed to another school', async () => {
+  it('8d. Conversation history excludes cross-tenant messages and masks legacy raw attachment URLs', async () => {
+    await db.insert(messages).values({
+      id: 'msg_legacy_attachment_' + crypto.randomUUID().slice(0, 8),
+      conversationId: conversationAId,
+      senderId: dirUserA.id,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MTIzNDU2Nzg5MDEy',
+      senderPublicKey: '{"kty":"EC","crv":"P-256"}',
+      attachmentUrl: 'https://legacy-storage.example/private/student-record.pdf',
+      isRead: false,
+    });
     await db.insert(messages).values({
       id: 'msg_cross_' + crypto.randomUUID().slice(0, 8),
       conversationId: conversationAId,
@@ -519,6 +529,9 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     expect(res.status).toBe(200);
     expect(res.body.some((message: any) => message.senderId === dirUserB.id)).toBe(false);
+    const legacyAttachment = res.body.find((message: any) => message.attachmentUrl === '');
+    expect(legacyAttachment).toBeDefined();
+    expect(res.body.some((message: any) => message.attachmentUrl?.startsWith('https://'))).toBe(false);
   });
 
   // 9. PROTECTION DES OPÉRATIONS FINANCIÈRES
