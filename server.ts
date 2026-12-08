@@ -10,8 +10,8 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
-import { eq, count, isNull, and, gt } from 'drizzle-orm';
+import { users, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
+import { eq, count, isNull, and, gt, inArray } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
@@ -425,7 +425,7 @@ async function startServer() {
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
         if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
-          if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160) return;
+          if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === currentUserId) return;
           const [recipient] = await db
             .select({ id: users.id })
             .from(users)
@@ -438,6 +438,21 @@ async function startServer() {
           if (!recipient) return;
         }
 
+        if (data.type === 'NEW_MESSAGE') {
+          if (typeof data.conversationId !== 'string' || data.conversationId.length > 160) return;
+          const members = await db
+            .select({ userId: conversationMembers.userId })
+            .from(conversationMembers)
+            .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+            .where(and(
+              eq(conversationMembers.conversationId, data.conversationId),
+              eq(conversations.organizationId, currentOrgId),
+              inArray(conversationMembers.userId, [currentUserId, recipientId]),
+            ));
+          const memberIds = new Set(members.map((member) => member.userId));
+          if (!memberIds.has(currentUserId) || !memberIds.has(recipientId)) return;
+        }
+
         await signalingBroker.handleMessage(currentUserId, currentOrgId, data);
       } catch (err) {
         console.error('WS message processing error:', err);
@@ -445,7 +460,7 @@ async function startServer() {
     });
 
     ws.on('close', () => {
-      signalingBroker.unregisterSocket(currentUserId);
+      signalingBroker.unregisterSocket(currentUserId, ws);
     });
   });
 
