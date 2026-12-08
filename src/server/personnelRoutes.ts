@@ -655,7 +655,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
       try {
         const candidate = new URL(fileUrl);
         const storageOrigin = new URL(process.env.S3_ENDPOINT).origin;
-        const expectedPrefix = `/${process.env.S3_BUCKET}/files/`;
+        const expectedPrefix = `/${process.env.S3_BUCKET}/organizations/${orgId}/files/`;
         isOwnedStorageUrl = candidate.origin === storageOrigin &&
           candidate.pathname.startsWith(expectedPrefix) && !candidate.search;
       } catch {
