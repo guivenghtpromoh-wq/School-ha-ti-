@@ -126,6 +126,21 @@ export const PlatformAdminLayout: React.FC = () => {
     });
   };
 
+  const handleToggleUser = (target: any) => {
+    if (!target?.organizationId) return;
+    executeWithReauth(async () => {
+      try {
+        await apiFetch(`/platform-admin/users/${encodeURIComponent(target.id)}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: !target.isActive }),
+        });
+        showToast(target.isActive ? 'Compte suspendu et sessions révoquées.' : 'Compte réactivé.', 'success');
+        await loadData();
+      } catch (err: any) {
+        showToast(err.message || 'Impossible de modifier le compte.', 'error');
+      }
+    });
+  };
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
     executeWithReauth(async () => {
@@ -410,7 +425,7 @@ export const PlatformAdminLayout: React.FC = () => {
         {activeTab === 'USERS' && (
           <section className="space-y-4">
             <div><h2 className="text-base font-bold">Utilisateurs de toute la plateforme</h2><p className="text-xs text-[#69736D]">Consultation globale. Les mots de passe et secrets ne sont jamais exposés.</p></div>
-            <div className="overflow-x-auto rounded-xl border border-[#E8ECEA] bg-white"><table className="w-full text-left text-xs"><thead className="bg-[#F7F8F7]"><tr><th className="p-3">Nom</th><th className="p-3">Identifiant</th><th className="p-3">Rôle</th><th className="p-3">Établissement</th><th className="p-3">État</th></tr></thead><tbody>{globalUsers.map((item) => <tr key={item.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{item.fullName}</td><td className="p-3">{item.email || item.institutionalId || '—'}</td><td className="p-3">{item.role || 'PLATFORM'}</td><td className="p-3">{item.organizationName || 'Plateforme'}</td><td className="p-3">{item.isActive ? 'Actif' : 'Inactif'}</td></tr>)}{globalUsers.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-[#69736D]">Aucun utilisateur accessible ou permission manquante.</td></tr>}</tbody></table></div>
+            <div className="overflow-x-auto rounded-xl border border-[#E8ECEA] bg-white"><table className="w-full text-left text-xs"><thead className="bg-[#F7F8F7]"><tr><th className="p-3">Nom</th><th className="p-3">Identifiant</th><th className="p-3">Rôle</th><th className="p-3">Établissement</th><th className="p-3">État</th><th className="p-3">Action</th></tr></thead><tbody>{globalUsers.map((item) => <tr key={item.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{item.fullName}</td><td className="p-3">{item.email || item.institutionalId || '—'}</td><td className="p-3">{item.role || 'PLATFORM'}</td><td className="p-3">{item.organizationName || 'Plateforme'}</td><td className="p-3">{item.isActive ? 'Actif' : 'Inactif'}</td><td className="p-3">{item.organizationId ? <button type="button" onClick={() => handleToggleUser(item)} className="rounded-md border border-[#E8ECEA] px-2 py-1 text-[11px] font-semibold">{item.isActive ? 'Suspendre' : 'Réactiver'}</button> : '—'}</td></tr>)}{globalUsers.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-[#69736D]">Aucun utilisateur accessible ou permission manquante.</td></tr>}</tbody></table></div>
           </section>
         )}
 
