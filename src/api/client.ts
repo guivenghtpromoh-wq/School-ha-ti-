@@ -242,7 +242,7 @@ export async function decryptE2EEMessage(ciphertext: string, iv: string, myPriva
     const aesKey = await deriveSharedAesKey(myPrivateKey, peerPublicKeyJwk);
     const ivBuf = base64ToBuffer(iv);
     const cipherBuf = base64ToBuffer(ciphertext);
-    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBuf }, aesKey, cipherBuf);
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBuf as unknown as BufferSource }, aesKey, cipherBuf as unknown as BufferSource);
     return new TextDecoder().decode(decrypted);
   } catch (err) {
     console.error('Decryption failed:', err);
