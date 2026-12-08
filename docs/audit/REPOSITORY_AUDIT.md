@@ -331,3 +331,46 @@ Cette matrice permettra de transformer les risques P0 en tâches précises, vér
 ## Audit détaillé des autorisations API
 
 La matrice exhaustive des routes, les constats par handler et les scénarios de tests inter-établissements sont documentés dans [`API_AUTHORIZATION_MATRIX.md`](./API_AUTHORIZATION_MATRIX.md).
+
+## 18. Mise à jour des constats après les correctifs du 8 décembre 2026
+
+Cette section complète l'audit initial du 7 décembre. Elle ne transforme pas l'audit en certification de sécurité ou en validation de production.
+
+### 18.1 Correctifs intégrés dans `main`
+
+Les PR suivantes ont été fusionnées après contrôle CI :
+- **PR #6 — journalisation des consultations sensibles :** consultations RH, médicales, disciplinaires et administratives journalisées sans enregistrer le contenu confidentiel dans les détails d'audit.
+- **PR #7 — isolation des messages :** vérification de l'établissement, de l'identité de l'expéditeur, de la conversation et de l'appartenance avant insertion d'un message.
+- **PR #15 — signalisation WebRTC :** identifiant de session partagé, offre/réponse SDP, validation des candidats ICE et vérification du participant attendu.
+- **PR #17 — documents scolaires :** listes et réponses d'upload renvoient des URL de téléchargement protégées ; l'accès vérifie l'établissement et les droits avant de servir le fichier.
+- **PR #19 — relations multi-tenant :** vérification de l'établissement des élèves, classes et matières reliés aux liens parent-enfant et affectations enseignant.
+- **PR #21 — nettoyage des données de test :** suppression groupée protégée par réauthentification, en plus de la confirmation existante.
+
+### 18.2 Constats de déploiement actualisés
+
+L'inspection actuelle de `api/index.ts` et de `server.ts` montre que le handler Vercel :
+- appelle `validateEnvironment()` en production ;
+- applique une CSP en production ;
+- applique les limites générales et les limites dédiées aux routes d'authentification ;
+- reprend les principaux en-têtes de sécurité du serveur persistant.
+
+Les anciennes observations de la section 8 relatives à l'absence de validation d'environnement, de CSP et de limite spécifique d'authentification dans le handler Vercel ne décrivent donc plus l'état actuel du code.
+
+**Le point WebSocket reste distinct :** le handler Vercel HTTP ne démarre pas le serveur persistant de signalisation. Le besoin d'un hôte Node persistant ou d'un routage WebSocket dédié est documenté dans `docs/deployment/REALTIME_WEBSOCKET_REQUIREMENT.md`. Les appels ne doivent pas être considérés comme validés en production tant que cette architecture n'est pas déployée et testée.
+
+### 18.3 Limite de déploiement observée
+
+Le bot Vercel a signalé un blocage de quota de déploiements gratuits (« api-deployments-free-per-day », plus de 100 déploiements sur la période). Ce message ne constitue pas une erreur de compilation du projet. Le déploiement réel et les parcours en environnement hébergé restent à vérifier une fois le quota rétabli ou la limite de l'offre adaptée.
+
+### 18.4 Travaux encore ouverts
+
+- Valider et protéger les pièces jointes de messagerie ; correction en revue dans la PR #23 au moment de cette mise à jour.
+- Déployer et tester le service WebSocket/WebRTC persistant.
+- Examiner les permissions fines sur les dossiers médicaux, disciplinaires, RH et salariaux ; le rôle DIRECTION seul reste trop large pour une séparation stricte des responsabilités.
+- Vérifier l'historique Git et les environnements de déploiement pour les secrets potentiellement exposés, puis révoquer les secrets concernés auprès des fournisseurs.
+- Valider sauvegardes, restauration et migrations sur des copies représentatives, sans toucher aux données réelles non sauvegardées.
+- Réaliser la recette fonctionnelle de bout en bout sur Android et sur écran large.
+
+### 18.5 Statut de validation
+
+La CI GitHub des PR fusionnées #15, #17, #19 et #21 a réussi les étapes de contrôle TypeScript, tests automatisés et build frontend. Cette réussite ne prouve pas l'absence de défauts, ne remplace pas les tests sur appareils physiques et ne confirme pas la disponibilité de la configuration de production.
