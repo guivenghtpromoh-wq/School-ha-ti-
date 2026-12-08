@@ -71,7 +71,7 @@ export const PlatformAdminLayout: React.FC = () => {
   // Reauth modal
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
-  const [pendingAction, setPendingAction] = useState<(() => Promise<void>) | null>(null);
+  const [pendingAction, setPendingAction] = useState<((reauthToken: string) => Promise<void>) | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -110,7 +110,7 @@ export const PlatformAdminLayout: React.FC = () => {
     loadData();
   }, []);
 
-  const executeWithReauth = (action: () => Promise<void>) => {
+  const executeWithReauth = (action: (reauthToken: string) => Promise<void>) => {
     setPendingAction(() => action);
     setReauthOpen(true);
   };
@@ -118,11 +118,11 @@ export const PlatformAdminLayout: React.FC = () => {
   const handleReauthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await reauthenticate(reauthPassword);
+      const reauthToken = await reauthenticate(reauthPassword);
       setReauthOpen(false);
       setReauthPassword('');
       if (pendingAction) {
-        await pendingAction();
+        await pendingAction(reauthToken);
         setPendingAction(null);
       }
     } catch (err: any) {
@@ -131,9 +131,9 @@ export const PlatformAdminLayout: React.FC = () => {
   };
 
   const handleApproveRequest = (reqId: string) => {
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
-        await apiFetch(`/platform-admin/school-requests/${reqId}/approve`, { method: 'POST' });
+        await apiFetch(`/platform-admin/school-requests/${reqId}/approve`, { method: 'POST', headers: { 'X-Reauth-Token': reauthToken } });
         showToast('Demande approuvée et établissement provisionné !', 'success');
         loadData();
       } catch (err: any) {
@@ -143,7 +143,7 @@ export const PlatformAdminLayout: React.FC = () => {
   };
 
   const handleRejectRequest = (reqId: string) => {
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
         await apiFetch(`/platform-admin/school-requests/${reqId}/reject`, { method: 'POST' });
         showToast('Demande rejetée.', 'info');
@@ -156,10 +156,11 @@ export const PlatformAdminLayout: React.FC = () => {
 
   const handleToggleUser = (target: any) => {
     if (!target?.organizationId) return;
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
         await apiFetch(`/platform-admin/users/${encodeURIComponent(target.id)}/status`, {
           method: 'PATCH',
+          headers: { 'X-Reauth-Token': reauthToken },
           body: JSON.stringify({ isActive: !target.isActive }),
         });
         showToast(target.isActive ? 'Compte suspendu et sessions révoquées.' : 'Compte réactivé.', 'success');
@@ -170,10 +171,11 @@ export const PlatformAdminLayout: React.FC = () => {
     });
   };
   const handleSavePlatformSettings = () => {
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
         await apiFetch('/platform-admin/settings', {
           method: 'PATCH',
+          headers: { 'X-Reauth-Token': reauthToken },
           body: JSON.stringify(platformSettings),
         });
         showToast('Paramètres globaux enregistrés.', 'success');
@@ -185,11 +187,12 @@ export const PlatformAdminLayout: React.FC = () => {
   };
 
   const handleSavePlatformPermissions = (identity: any) => {
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
         const permissions = permissionDrafts[identity.id] || [];
         await apiFetch(`/platform-admin/identities/${encodeURIComponent(identity.id)}/permissions`, {
           method: 'PATCH',
+          headers: { 'X-Reauth-Token': reauthToken },
           body: JSON.stringify({ permissions }),
         });
         showToast('Permissions de la console plateforme mises à jour.', 'success');
@@ -202,10 +205,11 @@ export const PlatformAdminLayout: React.FC = () => {
 
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
         await apiFetch('/platform-admin/schools', {
           method: 'POST',
+          headers: { 'X-Reauth-Token': reauthToken },
           body: JSON.stringify({ ...newSchoolData, responsibleName: newSchoolData.adminName, responsibleEmail: newSchoolData.adminEmail }),
         });
         showToast('Nouvelle école provisionnée avec succès !', 'success');
