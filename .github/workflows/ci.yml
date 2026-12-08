@@ -31,6 +31,7 @@ jobs:
           test -n "$GENERATED_SQL"
           cp "$GENERATED_SQL" migrations/0012_initial_schema.sql
           rm "$GENERATED_SQL"
+          mv migrations/meta/0000_snapshot.json migrations/meta/0012_snapshot.json
           node -e "const fs=require('fs'); const p='migrations/meta/_journal.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.entries[0].idx=12; j.entries[0].tag='0012_initial_schema'; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\\n');"
       - name: Upload generated baseline migration
         uses: actions/upload-artifact@v4
