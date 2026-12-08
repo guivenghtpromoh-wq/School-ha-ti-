@@ -10,7 +10,7 @@ Ce suivi distingue les changements de code déjà préparés des validations qui
 
 **Code préparé :** `student.health.read` et `student.health.manage`. Le serveur vérifie une fiche de personnel active, le compte utilisateur lié, l'organisation et la permission demandée. Le rôle DIRECTION seul ne suffit plus.
 
-**À valider :** attribuer ces permissions aux personnes expressément habilitées et vérifier les refus/acceptations en test automatisé et en environnement réel.
+**Test ajouté :** un test d'intégration crée une fiche liée au compte Direction, vérifie le refus sans permission puis l'accès après attribution. **À valider :** exécuter la CI et confirmer les refus/acceptations en environnement réel.
 
 ## 2. Permissions des dossiers disciplinaires
 
@@ -20,7 +20,7 @@ Ce suivi distingue les changements de code déjà préparés des validations qui
 
 ## 3. Séparation RH et paie
 
-**Code préparé :** `hr.records.read/manage` et `hr.payroll.read/manage`. Le gestionnaire de personnel permet maintenant de lier un compte scolaire existant à une fiche, puis d'attribuer les permissions. Les API générales ne renvoient plus le salaire, l'adresse, le CIN/NIF ou les notes administratives ; les écritures salariales sont retirées des formulaires généraux. La lecture de la liste RH masque le salaire et la création d'un employé exige aussi le droit de paie. Les autorisations de paie sont séparées des dossiers RH généraux.
+**Code préparé :** `hr.records.read/manage` et `hr.payroll.read/manage`. Le module Gestion du personnel permet de lier un compte scolaire actif à une fiche par email et d'attribuer les permissions dans une interface dédiée. Les API générales ne renvoient plus le salaire, le CIN/NIF, l'adresse ni les notes administratives. Les formulaires généraux ne peuvent plus modifier le salaire. La liste RH masque le salaire ; créer un employé RH exige aussi le droit de gestion de paie. Le gestionnaire de personnel permet maintenant de lier un compte scolaire existant à une fiche, puis d'attribuer les permissions. Les API générales ne renvoient plus le salaire, l'adresse, le CIN/NIF ou les notes administratives ; les écritures salariales sont retirées des formulaires généraux. La lecture de la liste RH masque le salaire et la création d'un employé exige aussi le droit de paie. Les autorisations de paie sont séparées des dossiers RH généraux.
 
 **À valider :** examiner aussi les anciennes routes de gestion du personnel qui peuvent renvoyer salaire, adresse ou numéro d'identification ; la séparation des nouveaux endpoints opérationnels ne suffit pas à elle seule à sécuriser tous les champs RH.
 
@@ -34,17 +34,17 @@ Ce suivi distingue les changements de code déjà préparés des validations qui
 
 **Contrôles déjà présents dans le code :** à l'envoi, le serveur résout la pièce jointe dans les documents du même établissement, vérifie l'accès au document et stocke une URL de téléchargement protégée. À la lecture de l'historique, les anciennes URL brutes ou externes sont masquées ; seules les URL protégées conformes sont renvoyées.
 
-**À valider :** effectuer un test sur des messages historiques contenant des URL brutes, des documents supprimés, des documents d'un autre établissement et des liens externes. Ne pas réécrire ou supprimer les anciens messages sans sauvegarde, audit et règle de conservation approuvée.
+**Test ajouté :** le test d'intégration vérifie qu'une URL externe héritée est masquée et que les messages d'un autre établissement restent exclus. **À valider :** exécuter la CI et tester aussi des documents supprimés et des téléchargements de pièces jointes réelles. Ne pas réécrire ou supprimer les anciens messages sans sauvegarde, audit et règle de conservation approuvée.
 
 ## 6. Secrets potentiellement exposés
 
 **Code préparé :** workflow Gitleaks avec historique Git complet, déclenché sur pull request, branches de sécurité et exécution planifiée.
 
-**Non effectué :** l'analyse n'a pas encore été exécutée dans GitHub Actions et aucune conclusion sur l'absence de secrets ne peut être donnée. Si un secret est détecté, le révoquer chez le fournisseur et le remplacer ; supprimer le secret de l'historique Git ne remplace jamais sa révocation.
+**Résultat partiel :** Gitleaks 8.24.3 a terminé avec succès et n'a trouvé aucune fuite dans le commit qu'il a scanné. Les logs indiquent toutefois que cette première exécution n'a scanné qu'un commit. Le workflow est maintenant configuré avec `GITLEAKS_LOG_OPTS: --all` pour parcourir l'historique complet ; cette exécution complète reste à déclencher et vérifier. Aucune conclusion d'absence de secrets dans tout l'historique ne doit être tirée avant ce résultat. Si un secret est détecté, le révoquer chez le fournisseur et le remplacer ; supprimer le secret de l'historique Git ne remplace jamais sa révocation.
 
 ## 7. Tests Android et ordinateur
 
-**Contrôles disponibles :** le dépôt possède des tests Vitest/Supertest, un contrôle TypeScript et un build Vite dans la CI. Un test d'intégration a été ajouté pour vérifier les refus et autorisations explicites des dossiers médicaux et de la paie.
+**Contrôles disponibles :** le dépôt possède des tests Vitest/Supertest, un contrôle TypeScript et un build Vite dans la CI. Des tests d'intégration ont été ajoutés pour les permissions médicales et de paie, ainsi que le masquage d'anciennes URL de pièces jointes. Une grille d'acceptation Android/ordinateur est ajoutée dans `docs/testing/ANDROID_DESKTOP_ACCEPTANCE.md`.
 
 **Non effectué :** aucun appareil Android physique ni navigateur de bureau n'a été piloté pendant ce chantier. La validation finale doit couvrir connexion, changement de rôle, navigation, formulaires, téléchargements, messagerie, appels audio/vidéo, responsive, clavier et accessibilité.
 
