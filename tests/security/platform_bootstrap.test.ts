@@ -10,6 +10,7 @@ import {
   bootstrapState,
   platformSystemSettings,
   platformPermissions,
+  auditLogs,
 } from '../../src/db/schema.ts';
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../src/server/auth.ts';
@@ -26,11 +27,11 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
   beforeAll(async () => {
     process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
-    process.env.PLATFORM_ADMIN_EMAIL = 'michelguiveng@gmail.com';
+    process.env.PLATFORM_ADMIN_EMAIL = 'platform.admin@test.schoolhait.ht';
     await initDatabase();
     app = await createExpressApp();
 
-    const u = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    const u = await db.select().from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
     if (u.length > 0) {
       realAdminUser = u[0];
       const pi = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, u[0].id));
@@ -48,7 +49,9 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    const testAdminRows = await db.select({ id: users.id }).from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
+    for (const row of testAdminRows) await db.delete(auditLogs).where(eq(auditLogs.userId, row.id));
+    await db.delete(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(organizations).where(eq(organizations.id, 'org_normal_school_1'));
 
@@ -70,7 +73,9 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     await db.delete(platformPermissions);
     await db.delete(platformIdentities);
     await db.delete(platformSystemSettings);
-    await db.delete(users).where(eq(users.email, 'michelguiveng@gmail.com'));
+    const testAdminRows = await db.select({ id: users.id }).from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
+    for (const row of testAdminRows) await db.delete(auditLogs).where(eq(auditLogs.userId, row.id));
+    await db.delete(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht'));
     await db.delete(users).where(eq(users.id, 'usr_normal_school_user'));
     await db.delete(users).where(eq(users.role, 'PLATFORM_ADMIN'));
   });
@@ -110,7 +115,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         phone: '+509 3700-0000',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
@@ -123,7 +128,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     expect(submitRes.body.recoveryCodes.length).toBe(8);
 
     // Verify user and platform identity were created in DB
-    const adminUser = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    const adminUser = await db.select().from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht')).limit(1);
     expect(adminUser.length).toBe(1);
     expect(adminUser[0].role).toBeNull();
     expect(adminUser[0].organizationId).toBeNull();
@@ -154,7 +159,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
       });
@@ -165,7 +170,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
         totpCode: '000000',
@@ -188,7 +193,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
         mfaSecret: attackerSecret,
@@ -205,7 +210,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Michel Guiveng Owner',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
         mfaSecret: attackerSecret, // even if attacker sends a secret in body, it is IGNORED
@@ -216,7 +221,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     expect(legitimateRes.body.success).toBe(true);
 
     // Verify the stored MFA secret in DB matches the server secret, NOT the attacker secret
-    const adminUser = await db.select().from(users).where(eq(users.email, 'michelguiveng@gmail.com')).limit(1);
+    const adminUser = await db.select().from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht')).limit(1);
     const adminIdentity = await db.select().from(platformIdentities).where(eq(platformIdentities.userId, adminUser[0].id)).limit(1);
     expect(adminIdentity.length).toBe(1);
     expect(decryptBootstrapMfaSecret(adminIdentity[0].mfaSecret)).toBe(testMfaSecret);
@@ -302,7 +307,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'First Platform Admin',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
         totpCode: validTotp,
@@ -314,7 +319,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .send({
         fullName: 'Attacker Impersonator',
-        email: 'michelguiveng@gmail.com',
+        email: 'platform.admin@test.schoolhait.ht',
         password: 'ValidPlatformPassword2026!#',
         confirmPassword: 'ValidPlatformPassword2026!#',
         totpCode: validTotp,
@@ -332,7 +337,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         .post(`/api/bootstrap/platform-admin/submit/${token}`)
         .send({
           fullName: 'Race Admin A',
-          email: 'michelguiveng@gmail.com',
+          email: 'platform.admin@test.schoolhait.ht',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
           totpCode: validTotp,
@@ -341,7 +346,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         .post(`/api/bootstrap/platform-admin/submit/${token}`)
         .send({
           fullName: 'Race Admin B',
-          email: 'michelguiveng@gmail.com',
+          email: 'platform.admin@test.schoolhait.ht',
           password: 'ValidPlatformPassword2026!#',
           confirmPassword: 'ValidPlatformPassword2026!#',
           totpCode: validTotp,
@@ -426,7 +431,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   it('10. email-only admin bypass denied → platform authorization strictly backed by platform_identities', async () => {
     // Seed a standard school user who happens to have the configuration email
     const pwd = await hashPassword('NormalUserPwd123!');
-    const schoolUserEmail = 'michelguiveng@gmail.com';
+    const schoolUserEmail = 'platform.admin@test.schoolhait.ht';
     const schoolUserId = 'usr_normal_school_user';
 
     await db.insert(organizations).values({
