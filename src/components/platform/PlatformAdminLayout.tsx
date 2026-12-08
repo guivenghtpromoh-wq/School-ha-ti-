@@ -26,7 +26,11 @@ export const PlatformAdminLayout: React.FC = () => {
   const [stats, setStats] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);\n  const [globalUsers, setGlobalUsers] = useState<any[]>([]);\n  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);\n  const [supportData, setSupportData] = useState<any>({ activeTickets: [] });\n  const [reportsData, setReportsData] = useState<any>(null);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [globalUsers, setGlobalUsers] = useState<any[]>([]);
+  const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);
+  const [supportData, setSupportData] = useState<any>({ activeTickets: [] });
+  const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   // New school modal
@@ -51,12 +55,20 @@ export const PlatformAdminLayout: React.FC = () => {
     try {
       const [sData, rData, aData, uData, pData, supData, repData] = await Promise.all([
         apiFetch<any[]>('/platform/schools').catch(() => []),
-        apiFetch<any[]>('/platform/school-requests').catch(() => []),
+        apiFetch<any[]>('/platform-admin/school-requests').catch(() => []),
         apiFetch<any[]>('/platform-admin/audit').catch(() => []),
+        apiFetch<any[]>('/platform-admin/users').catch(() => []),
+        apiFetch<any[]>('/platform-admin/personnel').catch(() => []),
+        apiFetch<any>('/platform-admin/support').catch(() => ({ activeTickets: [] })),
+        apiFetch<any>('/platform-admin/reports').catch(() => null),
       ]);
       setSchools(sData || []);
       setRequests(rData || []);
-      setAuditLogs(aData || []);\n      setGlobalUsers(uData || []);\n      setGlobalPersonnel(pData || []);\n      setSupportData(supData || { activeTickets: [] });\n      setReportsData(repData);
+      setAuditLogs(aData || []);
+      setGlobalUsers(uData || []);
+      setGlobalPersonnel(pData || []);
+      setSupportData(supData || { activeTickets: [] });
+      setReportsData(repData);
       setStats({
         totalSchools: sData?.length || 0,
         pendingRequests: rData?.filter((r) => r.status === 'PENDING').length || 0,
@@ -407,7 +419,8 @@ export const PlatformAdminLayout: React.FC = () => {
               </div>}
           </section>
         )}
-\n        {activeTab === 'SECURITY' && (
+
+        {activeTab === 'SECURITY' && (
           <div className="space-y-6 max-w-2xl">
             <div>
               <h2 className="text-base font-bold text-[#0A0A0A]">Invariants et Sécurité Plateforme</h2>
