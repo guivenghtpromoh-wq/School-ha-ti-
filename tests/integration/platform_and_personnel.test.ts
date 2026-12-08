@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, activationCodes } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, activationCodes } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
