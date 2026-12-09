@@ -103,7 +103,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const verifyMfa = async (data: { challengeToken: string; code: string; recoveryCode?: string }) => {
     const res = await apiFetch<any>('/auth/mfa-verify', {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        mfaChallengeToken: data.challengeToken,
+        mfaCode: data.code || '',
+        recoveryCode: data.recoveryCode || '',
+      }),
     });
     setUser(res.user);
     setOrganization(res.organization || null);
