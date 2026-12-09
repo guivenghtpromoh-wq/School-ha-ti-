@@ -19,6 +19,10 @@ describe('student update validation', () => {
     expect(() => studentUpdateSchema.parse({ status: 'DELETED' })).toThrow();
   });
 
+  it('accepts a valid calendar date', () => {
+    expect(studentUpdateSchema.parse({ birthDate: '2010-05-21' })).toEqual({ birthDate: '2010-05-21' });
+  });
+
   it('rejects impossible calendar dates', () => {
     expect(() => studentUpdateSchema.parse({ birthDate: '2026-02-30' })).toThrow();
   });
