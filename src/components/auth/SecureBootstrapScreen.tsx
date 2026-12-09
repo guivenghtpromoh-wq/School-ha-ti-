@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
-import { firebaseSignUp, firebaseDeleteCurrentAccount } from '../../firebaseAuth';
+import { firebaseSignUp, firebaseDeleteCurrentAccount, firebaseSendEmailVerification } from '../../firebaseAuth';
 import { useToast } from '../../context/ToastContext';
 import { ShieldCheck, Key, Lock, CheckCircle2, Copy, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -81,6 +81,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
     setSubmitting(true);
     try {
       const firebaseAccount = await firebaseSignUp(adminEmail.trim(), password);
+      await firebaseSendEmailVerification(firebaseAccount.idToken);
       let result: any;
       try {
         result = await apiFetch<any>(`/platform-bootstrap/submit/${encodeURIComponent(token)}`, {
