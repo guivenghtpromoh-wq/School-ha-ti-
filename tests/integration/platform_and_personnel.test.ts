@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, activationCodes } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, activationCodes } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -382,7 +382,51 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     directionSessionToken = await createSession(directionUser);
   });
 
-  it('8. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
+  it('8. Confidential health and payroll endpoints require explicit active personnel permissions', async () => {
+    const personnelId = 'pers_conf_' + crypto.randomUUID().slice(0, 10);
+    await db.insert(personnel).values({
+      id: personnelId, organizationId: approvedOrgId, userId: null,
+      matricule: 'DIR-CONF-' + crypto.randomUUID().slice(0, 6),
+      firstName: 'Direction', lastName: 'Confidentielle', gender: 'M',
+      functionTitle: 'Direction', contractType: 'CDI', status: 'ACTIVE',
+    });
+
+    const linked = await request(app)
+      .post(`/api/direction/personnel/${personnelId}/link-account`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ email: directionUser.email });
+    expect(linked.status).toBe(200);
+
+    const deniedHealth = await request(app)
+      .get('/api/operations/health')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedHealth.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
+    });
+    const allowedHealth = await request(app)
+      .get('/api/operations/health')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedHealth.status).toBe(200);
+
+    const deniedPayroll = await request(app)
+      .get('/api/operations/hr/payroll')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPayroll.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId, permission: 'hr.payroll.read', grantedByUserId: directionUser.id,
+    });
+    const allowedPayroll = await request(app)
+      .get('/api/operations/hr/payroll')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedPayroll.status).toBe(200);
+  });
+
+  it('9. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
     const created = await request(app)
       .post('/api/support/tickets')
       .set('Authorization', `Bearer ${directionSessionToken}`)
@@ -428,7 +472,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(closedReply.status).toBe(409);
   });
 
-  it('9. Student and parent activation codes can be safely reissued before first use', async () => {
+  it('10. Student and parent activation codes can be safely reissued before first use', async () => {
     const suffix = crypto.randomUUID().slice(0, 8);
     const student = await request(app)
       .post('/api/students')
@@ -471,7 +515,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(guardianCodes.some((code: any) => !code.isRevoked && !code.isUsed)).toBe(true);
   });
 
-  it('10. Platform Admin permission editor validates and persists only allow-listed permissions', async () => {
+  it('11. Platform Admin permission editor validates and persists only allow-listed permissions', async () => {
     const list = await request(app)
       .get('/api/platform-admin/identities')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`);
@@ -499,7 +543,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(invalid.status).toBe(400);
   });
 
-  it('11. Direction can create typed complementary module records without duplicating existing school modules', async () => {
+  it('12. Direction can create typed complementary module records without duplicating existing school modules', async () => {
     const features = await request(app)
       .get('/api/operations/features')
       .set('Authorization', `Bearer ${directionSessionToken}`);
