@@ -1145,7 +1145,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
 
     const conditions = [eq(teachers.organizationId, orgId)];
     if (search) {
-      conditions.push(sql`(lower(${users.fullName}) LIKE ${'%' + search + '%'} OR lower(${teachers.matricule}) LIKE ${'%' + search + '%'})`);
+      conditions.push(sql`(lower(COALESCE(${users.fullName}, CONCAT(${personnel.firstName}, ' ', ${personnel.lastName}), '')) LIKE ${'%' + search + '%'} OR lower(${teachers.matricule}) LIKE ${'%' + search + '%'})`);
     }
     if (specialty) {
       conditions.push(eq(teachers.specialty, specialty));
@@ -1153,40 +1153,35 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
 
     if (userRole === 'DIRECTION') {
       const [countResult, teacherList] = await Promise.all([
-        db
-          .select({ count: count() })
-          .from(teachers)
-          .innerJoin(users, eq(users.id, teachers.userId))
+        db.select({ count: count() }).from(teachers)
+          .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+          .leftJoin(personnel, and(eq(personnel.id, teachers.personnelId), eq(personnel.organizationId, orgId)))
           .where(and(...conditions)),
-        db
-          .select({
-            id: teachers.id,
-            organizationId: teachers.organizationId,
-            userId: teachers.userId,
-            matricule: teachers.matricule,
-            specialty: teachers.specialty,
-            hireDate: teachers.hireDate,
-            fullName: users.fullName,
-            email: users.email,
-            phone: users.phone,
-            isActive: users.isActive,
-            activationCode: activationCodes.codeMasked,
-          })
-          .from(teachers)
-          .innerJoin(users, eq(users.id, teachers.userId))
-          .leftJoin(
-            activationCodes,
-            and(
-              eq(activationCodes.organizationId, teachers.organizationId),
-              eq(activationCodes.targetIdentifier, teachers.matricule),
-              eq(activationCodes.isUsed, false),
-              eq(activationCodes.isRevoked, false)
-            )
-          )
+        db.select({
+          id: teachers.id,
+          organizationId: teachers.organizationId,
+          userId: teachers.userId,
+          personnelId: teachers.personnelId,
+          matricule: teachers.matricule,
+          specialty: teachers.specialty,
+          hireDate: teachers.hireDate,
+          fullName: sql<string>`COALESCE(${users.fullName}, NULLIF(CONCAT(${personnel.firstName}, ' ', ${personnel.lastName}), ' '), ${teachers.matricule})`,
+          email: users.email,
+          phone: users.phone,
+          isActive: users.isActive,
+          activationCode: activationCodes.codeMasked,
+        }).from(teachers)
+          .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+          .leftJoin(personnel, and(eq(personnel.id, teachers.personnelId), eq(personnel.organizationId, orgId)))
+          .leftJoin(activationCodes, and(
+            eq(activationCodes.organizationId, teachers.organizationId),
+            eq(activationCodes.targetIdentifier, teachers.matricule),
+            eq(activationCodes.isUsed, false),
+            eq(activationCodes.isRevoked, false),
+          ))
           .where(and(...conditions))
-          .orderBy(users.fullName)
-          .limit(limit)
-          .offset(offset),
+          .orderBy(sql`COALESCE(${users.fullName}, ${personnel.lastName}, ${teachers.matricule})`)
+          .limit(limit).offset(offset),
       ]);
 
       const total = Number(countResult[0]?.count || 0);
@@ -1197,13 +1192,10 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
       res.setHeader('X-Total-Pages', totalPages);
 
       if (req.query.paginated === 'true' || req.query.page !== undefined) {
-        return res.json({
-          data: teacherList,
-          pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
-        });
+        return res.json({ data: teacherList, pagination: { total, page, limit, totalPages, hasMore: page * limit < total } });
       }
-
       return res.json(teacherList);
+
     } else {
       // Non-direction users: only public profile information (strictly no private phone, email, hireDate, matricule, activationCode)
       const publicConditions = [...conditions, eq(users.isActive, true)];
