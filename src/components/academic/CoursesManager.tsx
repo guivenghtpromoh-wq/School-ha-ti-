@@ -58,8 +58,8 @@ export const CoursesManager: React.FC = () => {
     try {
       const requests = await Promise.all([
         apiFetch<Course[]>('/courses'),
-        apiFetch<SubjectOption[]>('/subjects'),
-        apiFetch<ClassOption[]>('/classes?limit=100'),
+        canManage ? apiFetch<SubjectOption[]>('/subjects') : Promise.resolve([]),
+        canManage ? apiFetch<ClassOption[]>('/classes?limit=100') : Promise.resolve([]),
         isDirection ? apiFetch<TeacherOption[]>('/teachers?limit=100') : Promise.resolve([]),
       ]);
       setCourses(Array.isArray(requests[0]) ? requests[0] : []);
@@ -73,7 +73,7 @@ export const CoursesManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [isDirection]);
+  useEffect(() => { void loadData(); }, [canManage, isDirection]);
 
   const resetCourseForm = () => {
     setTitle('');
