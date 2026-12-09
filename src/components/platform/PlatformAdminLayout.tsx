@@ -44,6 +44,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
 
   const [stats, setStats] = useState<any>(null);
+  const [securityData, setSecurityData] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -84,7 +85,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData, settingsData, ticketData] = await Promise.all([
+      const [statsData, sData, rData, aData, uData, pData, supData, repData, iData, settingsData, ticketData, secData] = await Promise.all([
         apiFetch<any>('/platform-admin/stats').catch(() => null),
         apiFetch<any[]>('/platform/schools').catch(() => []),
         apiFetch<any[]>('/platform-admin/school-requests').catch(() => []),
@@ -96,8 +97,10 @@ export const PlatformAdminLayout: React.FC = () => {
         apiFetch<any[]>('/platform-admin/identities').catch(() => []),
         apiFetch<any>('/platform-admin/settings').catch(() => null),
         apiFetch<any[]>('/platform-admin/support/tickets?limit=100').catch(() => []),
+        apiFetch<any>('/platform-admin/security').catch(() => null),
       ]);
       setStats(statsData);
+      setSecurityData(secData);
       setSchools(sData || []);
       setRequests(rData || []);
       setAuditLogs(aData || []);
@@ -708,44 +711,29 @@ export const PlatformAdminLayout: React.FC = () => {
         )}
 
         {activeTab === 'SECURITY' && (
-          <div className="space-y-6 max-w-2xl">
+          <section className="max-w-3xl space-y-5">
             <div>
-              <h2 className="text-base font-bold text-[#0A0A0A]">Invariants et Sécurité Plateforme</h2>
-              <p className="text-xs text-[#69736D]">Contrôles cryptographiques et durcissement des accès</p>
+              <h2 className="text-base font-bold text-[#0A0A0A]">Indicateurs de sécurité observés</h2>
+              <p className="text-xs text-[#69736D]">Mesures calculées à partir des sessions et identités réellement enregistrées.</p>
             </div>
-
-            <div className="bg-white rounded-2xl border border-[#E8ECEA] p-6 space-y-4 shadow-xs">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-[#18A66A] shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="text-xs font-bold text-[#0A0A0A]">MFA Obligatoire pour Platform Admin</h4>
-                  <p className="text-xs text-[#69736D] mt-0.5">
-                    Chiffrement AES-256-GCM au repos des secrets TOTP. Zero plaintext dans les bases ou journaux.
-                  </p>
+            {securityData ? (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#69736D]">Sessions actives</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0A0A0A]">{securityData.activeSessions ?? '—'}</p><p className="mt-1 text-[10px] text-[#69736D]">Sur {securityData.totalSessions ?? '—'} sessions enregistrées</p></div>
+                  <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#69736D]">Identités plateforme actives</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0A0A0A]">{securityData.activePlatformIdentityCount ?? '—'}</p></div>
+                  <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#69736D]">Adoption MFA</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0A0A0A]">{securityData.mfaAdoptionRate === null || securityData.mfaAdoptionRate === undefined ? '—' : `${securityData.mfaAdoptionRate}%`}</p><p className="mt-1 text-[10px] text-[#69736D]">{securityData.mfaAdoptionUsers ?? 0} identité(s) avec MFA activée</p></div>
                 </div>
-              </div>
-
-              <div className="flex items-start gap-3 pt-3 border-t border-[#E8ECEA]">
-                <CheckCircle2 className="w-5 h-5 text-[#18A66A] shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="text-xs font-bold text-[#0A0A0A]">Isolation Multi-Tenant Complète</h4>
-                  <p className="text-xs text-[#69736D] mt-0.5">
-                    Toutes les requêtes institutionnelles sont strictement scoped par organizationId côté serveur.
-                  </p>
+                <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
+                  <h3 className="text-xs font-bold text-[#0A0A0A]">Contrôles à vérifier dans l’hébergement</h3>
+                  <p className="mt-2 text-xs leading-5 text-[#69736D]">La console peut mesurer les comptes et sessions applicatifs. Elle ne peut pas confirmer seule la configuration TLS du reverse proxy, le pare-feu, les sauvegardes, les protections réseau ni l’exécution d’un audit externe.</p>
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#E8ECEA] pt-3"><span className="text-xs text-[#46534B]">Vérification TLS / proxy</span><span className="rounded-md bg-[#F5F0E5] px-2 py-1 text-[10px] font-semibold text-[#775A16]">À vérifier côté hébergeur</span></div>
                 </div>
-              </div>
-
-              <div className="flex items-start gap-3 pt-3 border-t border-[#E8ECEA]">
-                <CheckCircle2 className="w-5 h-5 text-[#18A66A] shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="text-xs font-bold text-[#0A0A0A]">Messagerie Chiffrée E2EE (P-256 / AES-GCM)</h4>
-                  <p className="text-xs text-[#69736D] mt-0.5">
-                    Stockage local des clés privées dans IndexedDB. Empreintes cryptographiques vérifiées.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+                <p className="text-[10px] text-[#69736D]">Données générées le {securityData.generatedAt ? new Date(securityData.generatedAt).toLocaleString('fr-FR') : '—'}. Ces indicateurs ne remplacent pas un audit de sécurité indépendant.</p>
+              </>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#D8DED9] bg-white p-8 text-center text-xs text-[#69736D]">Les indicateurs de sécurité ne sont pas disponibles pour cette identité.</div>
+            )}
+          </section>
         )}
 
         {activeTab === 'AUDIT' && (
