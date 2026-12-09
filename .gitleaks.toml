@@ -21,10 +21,13 @@ keywords = [
 
 [allowlist]
 description = "Documented template placeholders only; never allowlist real provider credentials."
-paths = [
-  '''tests/security/platform_mfa_and_reauth.test.ts''',
-]
 regexes = [
-  '''^REPLACE_WITH_[A-Z0-9_]+$''',
-  '''^USER:PASSWORD@HOST.*$''',
+  '''^REPLACE_WITH_[A-Z0-9_]+
+'',
+  '''^USER:PASSWORD@HOST.*
+'',
+  '''^TEST_MFA_SECRET_BASE32
+'',
+  '''^test_session_secret_for_vitest_isolated_runs_32_chars
+'',
 ]
