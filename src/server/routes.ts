@@ -4698,6 +4698,10 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
     res.status(404).json({ error: 'Cours introuvable dans votre établissement.' });
     return null;
   }
+  if ((req.user!.role === 'ELEVE' || req.user!.role === 'PARENT') && course.status !== 'PUBLISHED') {
+    res.status(404).json({ error: 'Cours introuvable ou non publié.' });
+    return null;
+  }
   if (req.user!.role === 'DIRECTION') return course;
   if (req.user!.role === 'PROFESSEUR') {
     const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
