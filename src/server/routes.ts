@@ -623,6 +623,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
     } catch {
       return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' });
     }
+    if (process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true' && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
     if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
       return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
     }
