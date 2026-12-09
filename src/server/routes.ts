@@ -4594,7 +4594,7 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
       if (!childIds.length) return res.json([]);
       const children = await db.select({ classId: students.classId }).from(students)
         .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId)));
-      const classIds = [...new Set(children.map((child) => child.classId).filter((id): id is string => Boolean(id)))];
+      const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
       conditions.push(inArray(courses.classId, classIds));
     } else if (req.user!.role !== 'DIRECTION') {
@@ -4797,7 +4797,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       const children = await db.select({ classId: students.classId }).from(students).where(and(
         inArray(students.id, childIds), eq(students.organizationId, orgId),
       ));
-      const classIds = [...new Set(children.map((child) => child.classId).filter((id): id is string => Boolean(id)))];
+      const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
       if (requestedClassId && !classIds.includes(requestedClassId)) return res.status(403).json({ error: 'Cette classe n’est pas associée à votre compte parent.' });
       conditions.push(requestedClassId ? eq(assignments.classId, requestedClassId) : inArray(assignments.classId, classIds));
