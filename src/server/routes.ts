@@ -548,18 +548,15 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
 // Critical operations re-authentication endpoint
 apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { password } = z.object({
-      password: z.string().min(1, 'Mot de passe requis pour la réauthentification.'),
-    }).parse(req.body);
-
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
-    if (!user) {
-      return res.status(401).json({ error: 'Utilisateur introuvable.' });
-    }
-
-    const match = await comparePassword(password, user.passwordHash);
-    if (!match) {
+    if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
+    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
+    let firebaseIdentity;
+    try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+    catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+    if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
       await logAudit({
         organizationId: req.user!.organizationId,
         userId: req.user!.id,
@@ -569,7 +566,7 @@ apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedReq
         details: 'Échec de réauthentification par mot de passe.',
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
       });
-      return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+      return res.status(401).json({ error: 'Identité Firebase non associée à cette session.' });
     }
 
     const reauthToken = createReauthToken(req.user!.id);
