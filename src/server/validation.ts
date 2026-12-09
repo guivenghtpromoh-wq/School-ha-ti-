@@ -11,7 +11,7 @@ export const loginSchema = z.object({
 export const activateSchema = z.object({
   code: z.string().min(4, 'Code d’activation requis.'),
   password: z.string().min(8, 'Le mot de passe doit comporter au moins 8 caractères.'),
-  email: z.string().email('Une adresse e-mail valide est requise pour Firebase.'),
+  email: z.string().email().optional().or(z.literal('')),
   phone: z.string().optional().or(z.literal('')),
 });
 
