@@ -61,6 +61,19 @@ export async function firebaseConfirmPasswordReset(oobCode: string, newPassword:
   await firebaseRequest('accounts:resetPassword', { oobCode, newPassword });
 }
 
+
+export async function firebaseCreateOrSignIn(email: string, password: string): Promise<FirebaseAuthResult & { isNewUser: boolean }> {
+  try {
+    const created = await firebaseSignUp(email, password);
+    await firebaseSendEmailVerification(created.idToken);
+    return { ...created, isNewUser: true };
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('possède déjà un compte Firebase')) throw error;
+    const existing = await firebaseSignIn(email, password);
+    return { ...existing, isNewUser: false };
+  }
+}
+
 export async function firebaseDeleteCurrentAccount(idToken: string): Promise<void> {
   await firebaseRequest('accounts:delete', { idToken });
 }
