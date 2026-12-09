@@ -73,7 +73,7 @@ export const CoursesManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [canManage, isDirection]);
+  useEffect(() => { void loadData(); }, [user?.role]);
 
   const resetCourseForm = () => {
     setTitle('');
