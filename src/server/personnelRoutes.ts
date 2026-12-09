@@ -965,7 +965,7 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
     // Only an explicitly linked teacher record may receive a school-teacher activation code.
     // Never turn non-teaching staff into Direction accounts by default.
     const teacherRecord = await db
-      .select({ id: teachers.id })
+      .select({ id: teachers.id, userId: teachers.userId })
       .from(teachers)
       .where(and(
         eq(teachers.organizationId, orgId),
@@ -975,12 +975,31 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
     if (teacherRecord.length === 0) {
       return res.status(400).json({ error: 'Cette fiche ne possède pas de profil enseignant. Aucun compte de Direction ne sera créé automatiquement.' });
     }
+    if (staff.userId || teacherRecord[0].userId) {
+      return res.status(409).json({ error: 'Cette fiche possède déjà un compte lié. Utilisez la récupération de mot de passe au lieu de créer une nouvelle invitation.' });
+    }
+    const [consumedInvitation] = await db.select({ id: activationCodes.id }).from(activationCodes).where(and(
+      eq(activationCodes.organizationId, orgId),
+      eq(activationCodes.targetIdentifier, staff.matricule),
+      eq(activationCodes.role, 'PROFESSEUR'),
+      eq(activationCodes.isUsed, true),
+    )).limit(1);
+    if (consumedInvitation) {
+      return res.status(409).json({ error: 'Un code a déjà été utilisé pour ce matricule. Vérifiez le compte avant de créer une autre invitation.' });
+    }
     const targetRole = 'PROFESSEUR';
 
     const invitation = generateActivationCode('PERS');
 
     await db.transaction(async (tx: any) => {
-      // Insert activation code
+      await tx.update(activationCodes).set({ isRevoked: true }).where(and(
+        eq(activationCodes.organizationId, orgId),
+        eq(activationCodes.targetIdentifier, staff.matricule),
+        eq(activationCodes.role, targetRole),
+        eq(activationCodes.isUsed, false),
+        eq(activationCodes.isRevoked, false),
+      ));
+      // Insert the new single-use activation code.
       await tx.insert(activationCodes).values({
         id: 'act_' + crypto.randomUUID(),
         organizationId: orgId,
