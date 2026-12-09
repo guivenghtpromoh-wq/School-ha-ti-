@@ -1,0 +1,123 @@
+import { Router, type Request, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import { organizations, platformIdentities, users } from '../db/schema.ts';
+import type { User } from '../types/index.ts';
+import { createMfaChallengeToken, createSession, setCsrfCookie } from './auth.ts';
+import { logAudit } from './audit.ts';
+import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
+
+export const firebaseAuthRouter = Router();
+
+const firebaseSessionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de connexion. Réessayez plus tard.' },
+});
+
+const firebaseSessionSchema = z.object({
+  schoolCode: z.string().trim().max(80).optional(),
+  category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN']).optional(),
+});
+
+firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async (req: Request, res: Response) => {
+  try {
+    const body = firebaseSessionSchema.parse(req.body ?? {});
+    const match = (req.headers.authorization || '').match(/^Bearer ([^\s]+)$/i);
+    if (!match) return res.status(401).json({ error: 'Jeton Firebase manquant.' });
+
+    let decoded;
+    try {
+      decoded = await getFirebaseAdminAuth().verifyIdToken(match[1], true);
+    } catch (error: any) {
+      if (error?.message?.includes('FIREBASE_') || error?.message?.includes('compte de service')) {
+        console.error('[FIREBASE_AUTH_CONFIG]', error.message);
+        return res.status(503).json({ error: 'Authentification Firebase non configurée sur le serveur.' });
+      }
+      return res.status(401).json({ error: 'Jeton Firebase invalide, expiré ou révoqué.' });
+    }
+
+    if (!decoded.uid || !decoded.email) return res.status(401).json({ error: 'Le compte Firebase doit posséder une adresse e-mail.' });
+
+    // The migration script preserves the PostgreSQL user ID as Firebase UID.
+    const userRows = await db.select().from(users).where(eq(users.id, decoded.uid)).limit(1);
+    const user = userRows[0];
+    if (!user || !user.isActive || user.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
+      return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
+    }
+    if (process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true' && decoded.email_verified !== true) {
+      return res.status(403).json({ error: 'Veuillez vérifier votre adresse e-mail avant de vous connecter.' });
+    }
+
+    if (user.organizationId === null) {
+      const identityRows = await db.select().from(platformIdentities).where(and(
+        eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE'),
+      )).limit(1);
+      const identity = identityRows[0];
+      if (!identity || (body.category && body.category !== 'PERSONNEL')) {
+        return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme.' });
+      }
+
+      const platformUser: User = {
+        id: user.id, organizationId: null, scope: 'PLATFORM', platformIdentityId: identity.id,
+        institutionalId: null, email: user.email, role: null, fullName: user.fullName,
+        phone: user.phone || '', avatarUrl: user.avatarUrl || '', bio: user.bio || '',
+        publicKeyE2ee: user.publicKeyE2ee || '', keyVersion: user.keyVersion || 1,
+        keyFingerprint: user.keyFingerprint || '', mfaEnabled: identity.mfaEnabled,
+        isActive: user.isActive, createdAt: user.createdAt.toISOString(),
+      };
+      const mfaChallengeToken = createMfaChallengeToken(platformUser);
+      await logAudit({
+        organizationId: null, userId: user.id, action: 'MFA_CHALLENGE_ISSUED',
+        entity: 'USER', entityId: user.id,
+        details: 'Défi MFA émis après authentification Firebase du Platform Admin.',
+        ip: req.ip || req.socket.remoteAddress,
+      });
+      return res.json({ mfaRequired: true, mfaChallengeToken, message: 'Authentification à deux facteurs requise pour le Platform Admin.' });
+    }
+
+    const orgRows = await db.select().from(organizations).where(eq(organizations.id, user.organizationId)).limit(1);
+    const organization = orgRows[0];
+    if (!organization || organization.status !== 'ACTIVE') return res.status(403).json({ error: 'Établissement inactif ou suspendu.' });
+    if (body.schoolCode && organization.code.toUpperCase() !== body.schoolCode.toUpperCase()) {
+      return res.status(403).json({ error: 'Le code établissement ne correspond pas à ce compte.' });
+    }
+    if (body.category === 'PERSONNEL' && !['DIRECTION', 'PROFESSEUR'].includes(user.role || '')) {
+      return res.status(403).json({ error: 'Ce compte n’est pas autorisé pour l’espace Personnel.' });
+    }
+    if (body.category === 'STUDENT_GUARDIAN' && !['ELEVE', 'PARENT'].includes(user.role || '')) {
+      return res.status(403).json({ error: 'Ce compte n’est pas autorisé pour l’espace Élève / Parent.' });
+    }
+
+    const schoolUser: User = {
+      id: user.id, organizationId: user.organizationId, institutionalId: user.institutionalId,
+      email: user.email, role: user.role as any, scope: 'SCHOOL', fullName: user.fullName,
+      phone: user.phone || '', avatarUrl: user.avatarUrl || '', bio: user.bio || '',
+      publicKeyE2ee: user.publicKeyE2ee || '', keyVersion: user.keyVersion || 1,
+      keyFingerprint: user.keyFingerprint || '', isActive: user.isActive,
+      createdAt: user.createdAt.toISOString(),
+    };
+
+    const sessionToken = await createSession(schoolUser, req);
+    res.cookie('sh_session', sessionToken, {
+      httpOnly: true, secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    setCsrfCookie(res);
+    await logAudit({
+      organizationId: user.organizationId, userId: user.id, action: 'LOGIN_FIREBASE',
+      entity: 'USER', entityId: user.id,
+      details: 'Connexion réussie via Firebase (' + (user.role || 'SCHOOL') + ').',
+      ip: req.ip || req.socket.remoteAddress,
+    });
+    return res.json({ user: schoolUser, organization });
+  } catch (error: any) {
+    if (error?.name === 'ZodError') return res.status(400).json({ error: error.issues?.[0]?.message || 'Données invalides.' });
+    console.error('[FIREBASE_SESSION_EXCHANGE]', error);
+    return res.status(500).json({ error: 'Impossible de finaliser la session sécurisée.' });
+  }
+});
