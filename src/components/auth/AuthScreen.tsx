@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
@@ -35,6 +35,16 @@ export const AuthScreen: React.FC = () => {
   const [resetSchoolCode, setResetSchoolCode] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
+
+  useEffect(() => {
+    const tokenFromEmail = new URLSearchParams(window.location.search).get('resetToken');
+    if (tokenFromEmail) {
+      setResetToken(tokenFromEmail);
+      setAuthMode('FORGOT_PASSWORD');
+      setForgotStep('SUBMIT');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
 
   // Modal
   const [requestModalOpen, setRequestModalOpen] = useState(false);
@@ -105,11 +115,8 @@ export const AuthScreen: React.FC = () => {
           schoolCode: resetSchoolCode.trim() || undefined,
         }),
       });
-      showToast(res.message || 'Jeton de réinitialisation généré.', 'success');
-      if (res.resetToken) {
-        setResetToken(res.resetToken);
-      }
-      setForgotStep('SUBMIT');
+      showToast(res.message || 'Si cette adresse est enregistrée, les instructions seront envoyées par email.', 'success');
+      setForgotStep('REQUEST');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la demande de réinitialisation.', 'error');
     } finally {
@@ -411,7 +418,7 @@ export const AuthScreen: React.FC = () => {
                       onClick={() => setForgotStep('SUBMIT')}
                       className="text-[#18A66A] hover:underline cursor-pointer"
                     >
-                      J’ai déjà un jeton de réinitialisation
+                      J’ai déjà reçu un lien ou un jeton
                     </button>
                   </div>
                   <button
@@ -426,12 +433,12 @@ export const AuthScreen: React.FC = () => {
                 <form onSubmit={handleForgotSubmit} className="space-y-4">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-                      Jeton de réinitialisation *
+                      Jeton reçu par email *
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Collez le jeton reçu"
+                      placeholder="Le jeton est rempli depuis le lien reçu par email"
                       value={resetToken}
                       onChange={(e) => setResetToken(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-xs focus:border-[#18A66A] focus:outline-none"
