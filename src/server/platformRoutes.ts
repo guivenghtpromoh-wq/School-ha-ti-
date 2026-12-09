@@ -735,6 +735,97 @@ platformRouter.get('/platform-admin/schools/:id', requireAuth, requirePlatformPe
   }
 });
 
+// Generate or replace the single-use invitation for the initial school Director.
+// The raw activation code is returned once and is never stored in plaintext.
+platformRouter.post('/platform-admin/schools/:id/direction-invitation', requireAuth, requirePlatformPerm('platform.schools.update'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const schoolId = req.params.id;
+    const input = z.object({
+      fullName: z.string().trim().min(2, 'Le nom complet du Directeur est requis.').max(160),
+      email: z.string().trim().email('Adresse email invalide.').max(254),
+      phone: z.string().trim().max(40).optional().default(''),
+    }).parse(req.body);
+    const cleanEmail = input.email.toLowerCase();
+
+    const schoolRows = await db.select().from(organizations).where(eq(organizations.id, schoolId)).limit(1);
+    if (!schoolRows[0]) return res.status(404).json({ error: 'Établissement introuvable.' });
+    if (schoolRows[0].status !== 'ACTIVE') return res.status(409).json({ error: 'Réactivez l’établissement avant d’inviter son Directeur.' });
+
+    const existingDirector = await db.select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.organizationId, schoolId), eq(users.role, 'DIRECTION')))
+      .limit(1);
+    if (existingDirector.length) {
+      return res.status(409).json({ error: 'Un compte Direction existe déjà pour cet établissement.' });
+    }
+
+    const duplicateEmail = await db.select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${cleanEmail}`)
+      .limit(1);
+    if (duplicateEmail.length) {
+      return res.status(409).json({ error: 'Cette adresse email est déjà associée à un compte. Utilisez une autre adresse.' });
+    }
+
+    const invitation = generateActivationCode('DIR');
+    const identifier = 'DIR-001';
+    await db.transaction(async (tx: any) => {
+      // Revoke any previous unused Direction invitation before issuing a replacement.
+      await tx.update(activationCodes)
+        .set({ isRevoked: true })
+        .where(and(
+          eq(activationCodes.organizationId, schoolId),
+          eq(activationCodes.role, 'DIRECTION'),
+          eq(activationCodes.isUsed, false),
+          eq(activationCodes.isRevoked, false),
+        ));
+
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(),
+        organizationId: schoolId,
+        codeHash: invitation.codeHash,
+        codeMasked: invitation.codeMasked,
+        role: 'DIRECTION',
+        targetIdentifier: identifier,
+        targetName: input.fullName,
+        expiresAt: invitation.expiresAt,
+        isRevoked: false,
+        isUsed: false,
+      });
+
+      await tx.insert(auditLogs).values({
+        id: 'aud_' + crypto.randomUUID(),
+        organizationId: schoolId,
+        userId: req.user!.id,
+        action: 'PLATFORM_DIRECTION_INVITATION_CREATED',
+        entity: 'ACTIVATION_CODE',
+        entityId: identifier,
+        details: `Invitation Direction générée pour ${input.fullName} (${cleanEmail}). Les invitations précédentes non utilisées ont été révoquées.`,
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+      });
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Invitation Directeur générée. Copiez le code maintenant : il ne sera plus affiché.',
+      invitation: {
+        rawCode: invitation.rawCode,
+        maskedCode: invitation.codeMasked,
+        expiresAt: invitation.expiresAt.toISOString(),
+        recipient: input.fullName,
+        email: cleanEmail,
+        institutionalId: identifier,
+      },
+    });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: err.issues?.[0]?.message || 'Données invalides.' });
+    }
+    console.error('Direction invitation generation failed', err);
+    return res.status(500).json({ error: 'Impossible de générer l’invitation du Directeur.' });
+  }
+});
+
 // Create school manually
 const manualSchoolCreateSchema = z.object({
   name: z.string().min(2, 'Le nom de l’établissement est requis.'),
