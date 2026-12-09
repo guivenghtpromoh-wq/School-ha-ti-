@@ -545,7 +545,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
       .limit(1);
     if (!targetUser) return res.status(404).json({ error: 'Aucun compte actif correspondant dans cet établissement.' });
 
-    const [teacherProfile] = await db.select({ id: teachers.id }).from(teachers).where(and(
+    const [teacherProfile] = await db.select({ id: teachers.id, userId: teachers.userId }).from(teachers).where(and(
       eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
     )).limit(1);
     const expectedRole = teacherProfile ? 'PROFESSEUR' : 'DIRECTION';
@@ -561,8 +561,8 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
     if (existingLinks.some((row) => row.id !== id)) {
       return res.status(409).json({ error: 'Ce compte est déjà lié à une autre fiche de personnel.' });
     }
-    if (staff.userId && staff.userId !== targetUser.id) {
-      return res.status(409).json({ error: 'Cette fiche est déjà liée à un autre compte.' });
+    if ((staff.userId && staff.userId !== targetUser.id) || (teacherProfile?.userId && teacherProfile.userId !== targetUser.id)) {
+      return res.status(409).json({ error: 'Cette fiche ou son profil enseignant est déjà lié à un autre compte.' });
     }
 
     await db.transaction(async (tx: any) => {
