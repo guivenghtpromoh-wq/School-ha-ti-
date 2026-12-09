@@ -861,12 +861,23 @@ apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req,
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // A raw reset token may only be exposed in an explicit automated-test environment.
-      const exposeTestToken = process.env.NODE_ENV === 'test' && process.env.EXPOSE_PASSWORD_RESET_TOKEN === 'true';
+      // Deliver the one-time token through Resend. Never return it to the browser in production.
+      const appBaseUrl = process.env.APP_BASE_URL?.trim();
+      if (!appBaseUrl) {
+        console.error('[EMAIL_CONFIG] APP_BASE_URL is missing; password reset email was not sent.');
+      } else {
+        const resetUrl = new URL('/auth/personnel', appBaseUrl);
+        resetUrl.searchParams.set('resetToken', rawToken);
+        const { sendTransactionalEmail } = await import('./email.ts');
+        await sendTransactionalEmail({
+          to: user.email,
+          subject: 'Réinitialisation de votre mot de passe — SCHOOL HAÏTI',
+          html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#14213d"><h2>SCHOOL HAÏTI</h2><p>Une demande de réinitialisation du mot de passe de votre compte a été reçue.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#14213d;color:#fff;text-decoration:none">Réinitialiser mon mot de passe</a></p><p>Ce lien expire dans une heure et ne peut être utilisé qu'une seule fois.</p><p>Si vous n'avez pas demandé cette opération, ignorez cet email.</p></div>`,
+        });
+      }
       return res.json({
         success: true,
-        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
-        ...(exposeTestToken ? { resetToken: rawToken } : {}),
+        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été envoyées.',
       });
     }
 
