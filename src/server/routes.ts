@@ -4663,19 +4663,24 @@ apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'])
       teacherId = teacher.id;
     }
 
+    const rawResourceUrl = typeof resourceUrl === 'string' ? resourceUrl.trim() : '';
+    if (rawResourceUrl && !/^https:\/\//i.test(rawResourceUrl) && !rawResourceUrl.startsWith('/api/documents/')) {
+      return res.status(400).json({ error: 'Le lien de ressource doit être une URL HTTPS ou un lien de document interne autorisé.' });
+    }
+    const safeResourceUrl = rawResourceUrl.slice(0, 1000);
     const id = 'crs_' + crypto.randomUUID();
     await db.transaction(async (tx: any) => {
       await tx.insert(courses).values({
         id, organizationId: orgId, classId, subjectId, teacherId,
         title: title.trim(),
         description: typeof description === 'string' ? description.trim() : (typeof content === 'string' ? content.slice(0, 100) : ''),
-        coverUrl: typeof coverUrl === 'string' ? coverUrl.trim().slice(0, 1000) : (typeof resourceUrl === 'string' ? resourceUrl.trim().slice(0, 1000) : ''),
+        coverUrl: typeof coverUrl === 'string' ? coverUrl.trim().slice(0, 1000) : safeResourceUrl,
         status: 'PUBLISHED',
       });
       if (typeof content === 'string' && content.trim()) {
         await tx.insert(lessons).values({
           id: 'lsn_' + crypto.randomUUID(), courseId: id, title: 'Support principal',
-          content: content.trim(), videoUrl: typeof resourceUrl === 'string' ? resourceUrl.trim().slice(0, 1000) : '', orderIndex: 1,
+          content: content.trim(), videoUrl: safeResourceUrl, orderIndex: 1,
         });
       }
     });
