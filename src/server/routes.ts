@@ -4575,125 +4575,189 @@ apiRouter.get('/messaging/conversations/:id/messages', requireAuth, handleGetMes
 // Get Courses
 apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const list = await db
-      .select({
-        id: courses.id,
-        organizationId: courses.organizationId,
-        classId: courses.classId,
-        subjectId: courses.subjectId,
-        teacherId: courses.teacherId,
-        title: courses.title,
-        description: courses.description,
-        coverUrl: courses.coverUrl,
-        status: courses.status,
-        createdAt: courses.createdAt,
-        className: classes.name,
-        subjectName: subjects.name,
-        teacherName: users.fullName,
-      })
-      .from(courses)
-      .innerJoin(classes, eq(classes.id, courses.classId))
-      .innerJoin(subjects, eq(subjects.id, courses.subjectId))
-      .innerJoin(teachers, eq(teachers.id, courses.teacherId))
-      .innerJoin(users, eq(users.id, teachers.userId))
-      .where(eq(courses.organizationId, req.user!.organizationId))
-      .orderBy(desc(courses.createdAt));
+    const orgId = req.user!.organizationId;
+    if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const conditions: any[] = [eq(courses.organizationId, orgId)];
 
-    res.json(list);
+    if (req.user!.role === 'PROFESSEUR') {
+      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
+        .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
+      if (!teacher) return res.json([]);
+      conditions.push(eq(courses.teacherId, teacher.id));
+    } else if (req.user!.role === 'ELEVE') {
+      const [student] = await db.select({ classId: students.classId }).from(students)
+        .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId))).limit(1);
+      if (!student?.classId) return res.json([]);
+      conditions.push(eq(courses.classId, student.classId));
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      const children = await db.select({ classId: students.classId }).from(students)
+        .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId)));
+      const classIds = [...new Set(children.map((child) => child.classId).filter((id): id is string => Boolean(id)))];
+      if (!classIds.length) return res.json([]);
+      conditions.push(inArray(courses.classId, classIds));
+    } else if (req.user!.role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Accès non autorisé aux supports pédagogiques.' });
+    }
+
+    const list = await db.select({
+      id: courses.id,
+      organizationId: courses.organizationId,
+      classId: courses.classId,
+      subjectId: courses.subjectId,
+      teacherId: courses.teacherId,
+      title: courses.title,
+      description: courses.description,
+      coverUrl: courses.coverUrl,
+      status: courses.status,
+      createdAt: courses.createdAt,
+      className: classes.name,
+      subjectName: subjects.name,
+      teacherName: users.fullName,
+    }).from(courses)
+      .innerJoin(classes, and(eq(classes.id, courses.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, courses.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, courses.teacherId), eq(teachers.organizationId, orgId)))
+      .innerJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(desc(courses.createdAt));
+    return res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_COURSES');
   }
 });
 
-// Create Course
+// Create Course — tenant-checked class, subject and teacher relations.
 apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, title, description, content, resourceUrl, coverUrl } = req.body;
-    if (!classId || !subjectId || !title) {
+    const orgId = req.user!.organizationId;
+    if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const { classId, subjectId, title, description, content, resourceUrl, coverUrl, teacherId: requestedTeacherId } = req.body || {};
+    if (typeof classId !== 'string' || !classId || typeof subjectId !== 'string' || !subjectId || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'Classe, matière et titre du cours requis.' });
     }
-
-    const orgId = req.user!.organizationId;
+    if (title.trim().length > 180 || (description !== undefined && (typeof description !== 'string' || description.length > 3000)) ||
+        (content !== undefined && (typeof content !== 'string' || content.length > 30000))) {
+      return res.status(400).json({ error: 'Le titre, la description ou le contenu dépasse la longueur autorisée.' });
+    }
+    const [schoolClass] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    const [schoolSubject] = await db.select({ id: subjects.id }).from(subjects)
+      .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
+    if (!schoolClass || !schoolSubject) return res.status(400).json({ error: 'La classe ou la matière ne correspond pas à cet établissement.' });
 
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
-      const t = await db.select().from(teachers).where(eq(teachers.userId, req.user!.id)).limit(1);
-      if (t[0]) teacherId = t[0].id;
+      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
+        .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
+      if (teacher && await requireTeacherClassAccess(req.user!, classId)) teacherId = teacher.id;
+      if (!teacherId) return res.status(403).json({ error: 'Vous ne pouvez publier un cours que dans une classe qui vous est attribuée.' });
     } else {
-      const t = await db.select().from(teachers).where(eq(teachers.organizationId, orgId)).limit(1);
-      if (t[0]) teacherId = t[0].id;
-    }
-
-    if (!teacherId) {
-      return res.status(400).json({ error: 'Un enseignant enregistré est requis pour publier un cours.' });
+      if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) {
+        return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du cours.' });
+      }
+      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
+        .where(and(eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId))).limit(1);
+      if (!teacher) return res.status(400).json({ error: 'L’enseignant sélectionné ne fait pas partie de cet établissement.' });
+      teacherId = teacher.id;
     }
 
     const id = 'crs_' + crypto.randomUUID();
-    await db.insert(courses).values({
-      id,
-      organizationId: orgId,
-      classId,
-      subjectId,
-      teacherId,
-      title,
-      description: description || (content ? content.slice(0, 100) : ''),
-      coverUrl: coverUrl || resourceUrl || '',
-      status: 'PUBLISHED',
-    });
-
-    if (content) {
-      await db.insert(lessons).values({
-        id: 'lsn_' + crypto.randomUUID(),
-        courseId: id,
-        title: 'Support principal',
-        content,
-        videoUrl: resourceUrl || '',
-        orderIndex: 1,
+    await db.transaction(async (tx: any) => {
+      await tx.insert(courses).values({
+        id, organizationId: orgId, classId, subjectId, teacherId,
+        title: title.trim(),
+        description: typeof description === 'string' ? description.trim() : (typeof content === 'string' ? content.slice(0, 100) : ''),
+        coverUrl: typeof coverUrl === 'string' ? coverUrl.trim().slice(0, 1000) : (typeof resourceUrl === 'string' ? resourceUrl.trim().slice(0, 1000) : ''),
+        status: 'PUBLISHED',
       });
-    }
-
-    res.status(201).json({ id, title, description, classId, subjectId });
+      if (typeof content === 'string' && content.trim()) {
+        await tx.insert(lessons).values({
+          id: 'lsn_' + crypto.randomUUID(), courseId: id, title: 'Support principal',
+          content: content.trim(), videoUrl: typeof resourceUrl === 'string' ? resourceUrl.trim().slice(0, 1000) : '', orderIndex: 1,
+        });
+      }
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COURSE_CREATED', entity: 'COURSE', entityId: id, details: 'Support pédagogique publié.' });
+    return res.status(201).json({ id, title: title.trim(), description: description || '', classId, subjectId, teacherId });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_COURSE');
   }
 });
 
-// Get Lessons for Course
+async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
+  const orgId = req.user!.organizationId;
+  if (!orgId || req.user!.scope !== 'SCHOOL') {
+    res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    return null;
+  }
+  const [course] = await db.select().from(courses).where(and(
+    eq(courses.id, req.params.id), eq(courses.organizationId, orgId),
+  )).limit(1);
+  if (!course) {
+    res.status(404).json({ error: 'Cours introuvable dans votre établissement.' });
+    return null;
+  }
+  if (req.user!.role === 'DIRECTION') return course;
+  if (req.user!.role === 'PROFESSEUR') {
+    const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
+      eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
+    )).limit(1);
+    if (teacher && teacher.id === course.teacherId) return course;
+  } else if (req.user!.role === 'ELEVE') {
+    const [student] = await db.select({ classId: students.classId }).from(students).where(and(
+      eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
+    )).limit(1);
+    if (student?.classId && student.classId === course.classId) return course;
+  } else if (req.user!.role === 'PARENT') {
+    const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+    if (childIds.length) {
+      const [child] = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds), eq(students.classId, course.classId), eq(students.organizationId, orgId),
+      )).limit(1);
+      if (child) return course;
+    }
+  }
+  res.status(403).json({ error: 'Vous n’êtes pas autorisé à consulter ce cours.' });
+  return null;
+}
+
+// Get Lessons for Course — course membership is verified before returning lesson content.
 apiRouter.get('/courses/:id/lessons', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const courseId = req.params.id;
-    const lessonList = await db
-      .select()
-      .from(lessons)
-      .where(eq(lessons.courseId, courseId))
-      .orderBy(lessons.orderIndex);
-
-    res.json(lessonList);
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const lessonList = await db.select().from(lessons)
+      .where(eq(lessons.courseId, course.id)).orderBy(lessons.orderIndex);
+    return res.json(lessonList);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_COURSE_LESSONS');
   }
 });
 
-// Create Lesson
+// Create Lesson — only the course owner or Direction can publish lessons.
 apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const courseId = req.params.id;
-    const { title, content, videoUrl, orderIndex } = req.body;
-    if (!title) return res.status(400).json({ error: 'Titre de la leçon requis.' });
-
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const { title, content, videoUrl, orderIndex } = req.body || {};
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 180 ||
+        (content !== undefined && (typeof content !== 'string' || content.length > 30000))) {
+      return res.status(400).json({ error: 'Un titre valide et un contenu de leçon valide sont requis.' });
+    }
+    const order = orderIndex === undefined ? 1 : Number(orderIndex);
+    if (!Number.isInteger(order) || order < 1 || order > 10000) return res.status(400).json({ error: 'Ordre de leçon invalide.' });
+    const safeVideoUrl = typeof videoUrl === 'string' && (/^https:\/\//i.test(videoUrl.trim()) || videoUrl.trim().startsWith('/api/documents/')) ? videoUrl.trim().slice(0, 1000) : '';
     const id = 'lsn_' + crypto.randomUUID();
     await db.insert(lessons).values({
-      id,
-      courseId,
-      title,
-      content: content || '',
-      videoUrl: videoUrl || '',
-      orderIndex: orderIndex ? parseInt(orderIndex) : 1,
+      id, courseId: course.id, title: title.trim(), content: typeof content === 'string' ? content.trim() : '',
+      videoUrl: safeVideoUrl, orderIndex: order,
     });
-
-    res.status(201).json({ id, title, content, videoUrl, orderIndex });
+    await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'LESSON_CREATED', entity: 'COURSE', entityId: course.id, details: 'Leçon ajoutée à un cours.' });
+    return res.status(201).json({ id, title: title.trim(), content: typeof content === 'string' ? content.trim() : '', videoUrl: safeVideoUrl, orderIndex: order });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_COURSE_LESSON');
   }
 });
 
