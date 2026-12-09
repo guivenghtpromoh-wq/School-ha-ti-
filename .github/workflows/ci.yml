@@ -54,6 +54,10 @@ jobs:
           # The test database already applies the committed baseline and incremental migrations.
           # Keeping the transient full snapshot would recreate existing tables.
           find migrations -maxdepth 1 -type f -name '*_baseline.sql' -delete
+          # drizzle-kit also writes a transient journal entry and snapshot; restore the
+          # committed migration history before tests and the production image are built.
+          git checkout -- migrations/meta/_journal.json
+          git clean -f migrations/meta/
       - name: Check TypeScript types
         run: npm run typecheck
       - name: Run automated tests
