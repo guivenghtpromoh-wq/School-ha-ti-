@@ -20,14 +20,10 @@ keywords = [
 ]
 
 [allowlist]
-description = "Documented template placeholders only; never allowlist real provider credentials."
+description = "Documented test and template placeholders only; never allowlist real provider credentials."
 regexes = [
-  '''^REPLACE_WITH_[A-Z0-9_]+
-'',
-  '''^USER:PASSWORD@HOST.*
-'',
-  '''^TEST_MFA_SECRET_BASE32
-'',
-  '''^test_session_secret_for_vitest_isolated_runs_32_chars
-'',
+  '''^REPLACE_WITH_[A-Z0-9_]+$''',
+  '''^USER:PASSWORD@HOST.*$''',
+  '''^TEST_MFA_SECRET_BASE32$''',
+  '''^test_session_secret_for_vitest_isolated_runs_32_chars$''',
 ]
