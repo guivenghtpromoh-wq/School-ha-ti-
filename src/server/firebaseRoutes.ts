@@ -42,6 +42,9 @@ firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async 
     }
 
     if (!decoded.uid || !decoded.email) return res.status(401).json({ error: 'Le compte Firebase doit posséder une adresse e-mail.' });
+    if (!Number.isFinite(decoded.auth_time) || Date.now() / 1000 - decoded.auth_time > 5 * 60) {
+      return res.status(401).json({ error: 'Authentification trop ancienne. Veuillez vous reconnecter à Firebase.' });
+    }
 
     // The migration script preserves the PostgreSQL user ID as Firebase UID.
     const userRows = await db.select().from(users).where(eq(users.id, decoded.uid)).limit(1);
