@@ -28,8 +28,6 @@ const MainRoutes: React.FC = () => {
     }
   });
 
-  if (window.location.pathname === '/sandbox') return <DemoSandbox />;
-
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#F7F8F7] flex items-center justify-center">
@@ -92,6 +90,9 @@ const MainRoutes: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  // Keep the demo sandbox completely outside authentication and application providers.
+  if (window.location.pathname === '/sandbox') return <DemoSandbox />;
+
   return (
     <BrowserRouter>
       <LanguageProvider>
