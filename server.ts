@@ -242,7 +242,9 @@ export function verifyWebSocketOrigin(
     return { allowed: true };
   }
 
-  return { allowed: true };
+  // Deny unknown origins by default in development too. Local tools without an
+  // Origin header remain supported above; browser origins must be explicitly trusted.
+  return { allowed: false, reason: 'Origin is not permitted in development' };
 }
 
 async function startServer() {
