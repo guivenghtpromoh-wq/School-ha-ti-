@@ -49,6 +49,7 @@ export const users = pgTable('users', {
   organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
   institutionalId: text('institutional_id'), // Nullable for Platform Admin; Mandatory & Unique per tenant for school users
   email: text('email').notNull(),
+  firebaseUid: text('firebase_uid').unique(), // Firebase Authentication UID; PostgreSQL remains authorization source
   passwordHash: text('password_hash').notNull(),
   role: text('role'), // Nullable for Platform Admin; 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' for school users
   fullName: text('full_name').notNull(),
