@@ -34,6 +34,9 @@ export const PlatformAdminLayout: React.FC = () => {
   const [security, setSecurity] = useState<any>(null);
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
+  const [schoolDetail, setSchoolDetail] = useState<any>(null);
+  const [schoolDetailLoading, setSchoolDetailLoading] = useState(false);
 
   // New school modal
   const [newSchoolModal, setNewSchoolModal] = useState(false);
@@ -87,6 +90,26 @@ export const PlatformAdminLayout: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const openSchoolDetails = async (schoolId: string) => {
+    setSelectedSchoolId(schoolId);
+    setSchoolDetail(null);
+    setSchoolDetailLoading(true);
+    try {
+      const detail = await apiFetch<any>(`/platform-admin/schools/${encodeURIComponent(schoolId)}`);
+      setSchoolDetail(detail);
+    } catch (err: any) {
+      showToast(err.message || "Impossible de charger les détails de cet établissement.", "error");
+      setSelectedSchoolId(null);
+    } finally {
+      setSchoolDetailLoading(false);
+    }
+  };
+
+  const closeSchoolDetails = () => {
+    setSelectedSchoolId(null);
+    setSchoolDetail(null);
+  };
 
   const executeWithReauth = (action: () => Promise<void>) => {
     setPendingAction(() => action);
@@ -333,7 +356,110 @@ export const PlatformAdminLayout: React.FC = () => {
             <div className="bg-white border border-[#E8ECEA] rounded-xl p-5 grid md:grid-cols-2 gap-4 text-sm">{Object.entries(settings||{}).map(([key,value])=><div key={key} className="border-b border-[#E8ECEA] py-2"><p className="text-xs text-[#69736D]">{key}</p><p className="font-semibold break-words">{String(value)}</p></div>)}</div>
           </div>
         )}
-        {activeTab === 'INSTITUTIONS' && (
+        {activeTab === 'INSTITUTIONS' && selectedSchoolId && (
+          <section className="space-y-5">
+            <button
+              type="button"
+              onClick={closeSchoolDetails}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#DDE4E0] bg-white px-4 py-2 text-xs font-semibold text-[#0B3D2E] hover:bg-[#F3F7F5]"
+            >
+              ← Retour aux établissements
+            </button>
+
+            {schoolDetailLoading ? (
+              <div className="rounded-xl border border-[#E8ECEA] bg-white p-8 text-center text-sm text-[#69736D]">
+                Chargement des informations de l’établissement…
+              </div>
+            ) : schoolDetail ? (
+              <>
+                <div className="rounded-2xl border border-[#E8ECEA] bg-white p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#69736D]">Fiche établissement</p>
+                      <h2 className="mt-1 text-xl font-bold text-[#0A0A0A]">{schoolDetail.school?.name || "Établissement"}</h2>
+                      <p className="mt-1 text-xs text-[#69736D]">Code : <strong className="font-mono text-[#0B3D2E]">{schoolDetail.school?.code || "—"}</strong></p>
+                    </div>
+                    <span className="rounded-full bg-[#E5F5EC] px-3 py-1 text-xs font-bold text-[#0B3D2E]">
+                      {schoolDetail.school?.status || "Statut inconnu"}
+                    </span>
+                  </div>
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {[
+                      ["Comptes utilisateurs", schoolDetail.totalUsers ?? 0],
+                      ["Personnel", schoolDetail.totalPersonnel ?? 0],
+                      ["Campus", schoolDetail.campuses?.length ?? 0],
+                      ["Années scolaires", schoolDetail.academicYears?.length ?? 0],
+                    ].map(([label, value]) => (
+                      <div key={String(label)} className="rounded-xl bg-[#F7F8F7] p-4">
+                        <p className="text-xs text-[#69736D]">{label}</p>
+                        <p className="mt-1 text-xl font-bold">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+                    <div><p className="text-xs text-[#69736D]">Email</p><p className="font-medium break-all">{schoolDetail.school?.email || "Non renseigné"}</p></div>
+                    <div><p className="text-xs text-[#69736D]">Téléphone</p><p className="font-medium">{schoolDetail.school?.phone || "Non renseigné"}</p></div>
+                    <div className="sm:col-span-2"><p className="text-xs text-[#69736D]">Adresse</p><p className="font-medium">{schoolDetail.school?.address || "Non renseignée"}</p></div>
+                    <div><p className="text-xs text-[#69736D]">Date de création</p><p className="font-medium">{schoolDetail.school?.createdAt ? new Date(schoolDetail.school.createdAt).toLocaleDateString("fr-FR") : "—"}</p></div>
+                    <div><p className="text-xs text-[#69736D]">Devise configurée</p><p className="font-medium">{schoolDetail.school?.currency || "—"}</p></div>
+                  </div>
+                </div>
+
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <div className="rounded-xl border border-[#E8ECEA] bg-white p-5">
+                    <h3 className="text-sm font-bold">Compte(s) Direction</h3>
+                    {(schoolDetail.directionUsers || []).length === 0 ? (
+                      <p className="mt-3 text-xs text-[#69736D]">Aucun compte Direction actif ou enregistré.</p>
+                    ) : (
+                      <div className="mt-3 space-y-3">
+                        {schoolDetail.directionUsers.map((director: any) => (
+                          <div key={director.id} className="border-t border-[#E8ECEA] pt-3">
+                            <p className="text-sm font-semibold">{director.fullName}</p>
+                            <p className="text-xs text-[#69736D] break-all">{director.email}</p>
+                            <p className="text-xs text-[#69736D]">{director.phone || "Téléphone non renseigné"} · {director.isActive ? "Actif" : "Inactif"}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-[#E8ECEA] bg-white p-5">
+                    <h3 className="text-sm font-bold">Campus</h3>
+                    {(schoolDetail.campuses || []).length === 0 ? (
+                      <p className="mt-3 text-xs text-[#69736D]">Aucun campus enregistré.</p>
+                    ) : (
+                      <ul className="mt-3 space-y-2">
+                        {schoolDetail.campuses.map((campus: any) => (
+                          <li key={campus.id} className="border-t border-[#E8ECEA] pt-2 text-xs">
+                            <strong>{campus.name || campus.code || "Campus"}</strong>
+                            <span className="text-[#69736D]"> · {campus.status || "Statut non précisé"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E8ECEA] bg-white p-5">
+                  <h3 className="text-sm font-bold">Années scolaires</h3>
+                  {(schoolDetail.academicYears || []).length === 0 ? (
+                    <p className="mt-3 text-xs text-[#69736D]">Aucune année scolaire configurée.</p>
+                  ) : (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {schoolDetail.academicYears.map((year: any) => (
+                        <div key={year.id} className="rounded-lg bg-[#F7F8F7] p-3 text-xs">
+                          <strong>{year.name || year.label || "Année scolaire"}</strong>
+                          <span className="block text-[#69736D]">{year.status || (year.isActive ? "Active" : "Non active")}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : null}
+          </section>
+        )}
+
+        {activeTab === 'INSTITUTIONS' && !selectedSchoolId && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
@@ -371,7 +497,17 @@ export const PlatformAdminLayout: React.FC = () => {
                     ) : (
                       schools.map((s) => (
                         <tr key={s.id} className="hover:bg-[#F7F8F7]/50">
-                          <td className="p-3.5 font-bold text-[#0A0A0A]">{s.name}</td>
+                          <td className="p-3.5">
+                            <button
+                              type="button"
+                              onClick={() => openSchoolDetails(s.id)}
+                              className="text-left font-bold text-[#0B3D2E] underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-[#18A66A] rounded"
+                              aria-label={`Voir les détails de ${s.name}`}
+                            >
+                              {s.name}
+                              <span className="mt-1 block text-[10px] font-medium text-[#69736D]">Voir les détails</span>
+                            </button>
+                          </td>
                           <td className="p-3.5 font-mono text-[#0B3D2E] font-semibold">{s.code}</td>
                           <td className="p-3.5 text-[#69736D]">{s.email || s.phone || 'Non renseigné'}</td>
                           <td className="p-3.5">
