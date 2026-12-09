@@ -596,7 +596,7 @@ export const PlatformAdminLayout: React.FC = () => {
                     <div>
                       <h3 className="text-sm font-bold">{selectedSupportTicket.ticket.subject}</h3>
                       <p className="mt-1 text-[11px] text-[#69736D]">{selectedSupportTicket.ticket.organizationName} · {selectedSupportTicket.ticket.requesterName} · {selectedSupportTicket.ticket.requesterEmail}</p>
-                      <p className="mt-2 whitespace-pre-wrap rounded-lg bg-[#F7F8F7] p-3 text-xs">{selectedSupportTicket.ticket.description}</p>
+                      
                     </div>
                     <div className="max-h-72 space-y-3 overflow-y-auto border-y border-[#E8ECEA] py-3">
                       {(selectedSupportTicket.messages || []).map((message: any) => (
