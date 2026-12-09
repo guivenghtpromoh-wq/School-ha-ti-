@@ -4589,7 +4589,7 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
       const [student] = await db.select({ classId: students.classId }).from(students)
         .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId))).limit(1);
       if (!student?.classId) return res.json([]);
-      conditions.push(eq(courses.classId, student.classId));
+      conditions.push(eq(courses.classId, student.classId), eq(courses.status, 'PUBLISHED'));
     } else if (req.user!.role === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
@@ -4597,7 +4597,7 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
         .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId)));
       const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
-      conditions.push(inArray(courses.classId, classIds));
+      conditions.push(inArray(courses.classId, classIds), eq(courses.status, 'PUBLISHED'));
     } else if (req.user!.role !== 'DIRECTION') {
       return res.status(403).json({ error: 'Accès non autorisé aux supports pédagogiques.' });
     }
@@ -4793,7 +4793,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       )).limit(1);
       if (!student?.classId) return res.json([]);
       if (requestedClassId && requestedClassId !== student.classId) return res.status(403).json({ error: 'Vous ne pouvez consulter que les devoirs de votre classe.' });
-      conditions.push(eq(assignments.classId, student.classId));
+      conditions.push(eq(assignments.classId, student.classId), eq(assignments.status, 'PUBLISHED'));
     } else if (req.user!.role === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
@@ -4803,7 +4803,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
       if (requestedClassId && !classIds.includes(requestedClassId)) return res.status(403).json({ error: 'Cette classe n’est pas associée à votre compte parent.' });
-      conditions.push(requestedClassId ? eq(assignments.classId, requestedClassId) : inArray(assignments.classId, classIds));
+      conditions.push(requestedClassId ? eq(assignments.classId, requestedClassId) : inArray(assignments.classId, classIds), eq(assignments.status, 'PUBLISHED'));
     } else if (req.user!.role === 'DIRECTION') {
       if (requestedClassId) {
         const [schoolClass] = await db.select({ id: classes.id }).from(classes).where(and(
