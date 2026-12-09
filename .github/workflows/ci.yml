@@ -48,6 +48,12 @@ jobs:
           path: |
             migrations/*.sql
             migrations/meta/
+      - name: Remove transient schema diff before integration tests
+        run: |
+          # db:generate creates a full 0017_baseline.sql from the current schema.
+          # The test database already applies 0012 plus the incremental 0013+ migrations.
+          # Keeping the transient full snapshot would recreate existing tables.
+          rm -f migrations/0017_baseline.sql
       - name: Check TypeScript types
         run: npm run typecheck
       - name: Run automated tests
