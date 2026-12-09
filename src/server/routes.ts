@@ -384,15 +384,7 @@ apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
       return res.status(403).json({ error: `Ce compte n'est pas autorisé pour l'espace ${role}.` });
     }
 
-    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
-    if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
-    let firebaseIdentity;
-    try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
-    catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
-    if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
-      return res.status(401).json({ error: 'Identité Firebase non associée à cette session.' });
-    }
-    const match = true;
+    const match = await comparePassword(password, user.passwordHash);
     if (!match) {
       return res.status(401).json({ error: 'Identifiants invalides.' });
     }
