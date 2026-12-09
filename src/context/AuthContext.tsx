@@ -117,9 +117,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const reauthenticate = async (password: string): Promise<string> => {
+    if (!user?.email) throw new Error('Utilisateur non connecté.');
+    const firebaseResult = await firebaseSignIn(user.email, password);
     const res = await apiFetch<{ reauthToken: string }>('/auth/reauthenticate', {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+      body: JSON.stringify({}),
     });
     return res.reauthToken;
   };
