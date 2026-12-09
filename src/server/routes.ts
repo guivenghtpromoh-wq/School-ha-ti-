@@ -149,6 +149,7 @@ import {
   getGuardianChildrenIds,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
+import { firebaseAuthRouter } from './firebaseRoutes.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -188,6 +189,9 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 
 export const apiRouter = Router();
+
+// Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
+apiRouter.use(firebaseAuthRouter);
 
 // Apply dedicated throttling to credential and recovery endpoints.
 // The limiter is intentionally IP-based and in-memory; production deployments
