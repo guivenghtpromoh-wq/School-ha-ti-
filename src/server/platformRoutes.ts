@@ -92,7 +92,7 @@ export async function requirePlatformAdmin(req: AuthenticatedRequest, res: Respo
     return res.status(401).json({ error: 'Non authentifié.' });
   }
   if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
-    return res.status(403).json({ error: 'Une session dédiée à l’administration de la plateforme est obligatoire.' });
+    return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme. Une session dédiée à la plateforme est obligatoire.' });
   }
 
   try {
@@ -123,7 +123,7 @@ export function requirePlatformPerm(permission: string) {
       return res.status(401).json({ error: 'Non authentifié.' });
     }
     if (req.user.scope !== 'PLATFORM' || req.user.organizationId !== null || !req.user.platformIdentityId) {
-      return res.status(403).json({ error: 'Une session dédiée à l’administration de la plateforme est obligatoire.' });
+      return res.status(403).json({ error: 'Accès réservé exclusivement à l’administration de la plateforme. Une session dédiée à la plateforme est obligatoire.' });
     }
 
     try {
