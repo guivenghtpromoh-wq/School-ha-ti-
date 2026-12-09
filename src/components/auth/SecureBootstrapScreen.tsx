@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
-import { firebaseSignUp, firebaseDeleteCurrentAccount, firebaseSendEmailVerification } from '../../firebaseAuth';
+import { firebaseCreateOrSignIn } from '../../firebaseAuth';
 import { useToast } from '../../context/ToastContext';
 import { ShieldCheck, Key, Lock, CheckCircle2, Copy, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -80,11 +80,9 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
 
     setSubmitting(true);
     try {
-      const firebaseAccount = await firebaseSignUp(adminEmail.trim(), password);
-      await firebaseSendEmailVerification(firebaseAccount.idToken);
-      let result: any;
-      try {
-        result = await apiFetch<any>(`/platform-bootstrap/submit/${encodeURIComponent(token)}`, {
+      const firebaseAccount = await firebaseCreateOrSignIn(adminEmail.trim(), password);
+      if (firebaseAccount.isNewUser) throw new Error('Un e-mail de vérification vient d’être envoyé. Vérifiez-le puis revenez sur ce lien pour terminer le bootstrap.');
+      const result = await apiFetch<any>(`/platform-bootstrap/submit/${encodeURIComponent(token)}`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${firebaseAccount.idToken}` },
           body: JSON.stringify({
@@ -95,11 +93,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
             confirmPassword,
             totpCode: totpCode.trim(),
           }),
-        });
-      } catch (error) {
-        try { await firebaseDeleteCurrentAccount(firebaseAccount.idToken); } catch { /* best-effort cleanup of an unlinked Firebase account */ }
-        throw error;
-      }
+      });
       setRecoveryCodes(Array.isArray(result.recoveryCodes) ? result.recoveryCodes : []);
       setSavedCodes(false);
       setCompleted(true);
