@@ -608,6 +608,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const approveRes = await request(app)
       .post(`/api/platform-admin/school-requests/${reqId}/approve`)
       .set('Authorization', `Bearer ${platformAdminToken}`)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({});
 
     expect(approveRes.status).toBe(200);
