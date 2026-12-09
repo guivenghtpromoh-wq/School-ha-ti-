@@ -19,6 +19,15 @@ describe('WebSocket Origin Security & Invariants (Section 3)', () => {
       expect(res127.allowed).toBe(true);
     });
 
+    it('should reject unknown external origins in development', () => {
+      const resUnknown = verifyWebSocketOrigin('https://malicious-attacker.example', 'localhost:3000', {
+        isProd: false,
+        allowedOrigins: allowedOriginsConfig,
+      });
+      expect(resUnknown.allowed).toBe(false);
+      expect(resUnknown.reason).toMatch(/not permitted in development/i);
+    });
+
     it('should permit explicitly allowed origins in development', () => {
       const resAllowed = verifyWebSocketOrigin('https://app.schoolhait.ht', 'localhost:3000', {
         isProd: false,
