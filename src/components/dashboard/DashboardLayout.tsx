@@ -32,6 +32,7 @@ const GradesManager = React.lazy(() => import('../academic/GradesManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
+const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
 const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
@@ -73,6 +74,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'GRADES', label: t('grades_exams'), icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
+          { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
           { id: 'FINANCE', label: t('cash_finance'), icon: Banknote },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: t('social_network'), icon: Globe },
@@ -84,6 +86,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_entry'), icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
+          { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
@@ -94,6 +97,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
           { id: 'ATTENDANCE', label: language === 'ht' ? 'Swivi Prezans' : 'Suivi des Présences', icon: UserCheck },
           { id: 'GRADES', label: t('my_grades'), icon: Award },
+          { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'FINANCE', label: language === 'ht' ? 'Peman & Fakti' : 'Frais de Scolarité', icon: Banknote },
@@ -104,6 +108,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
+          { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'GRADES', label: t('my_grades'), icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -316,6 +321,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'GRADES' && <GradesManager />}
             {activeTab === 'BULLETINS' && <ReportCardsManager />}
             {activeTab === 'COURSES' && <CoursesManager />}
+            {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
             {activeTab === 'MESSAGES' && <MessagingCenter />}
             {activeTab === 'SOCIAL' && <SocialFeed />}
