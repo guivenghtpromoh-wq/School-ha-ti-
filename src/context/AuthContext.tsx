@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
+import { firebaseSignIn, firebaseSignUp, firebaseDeleteCurrentAccount } from '../firebaseAuth';
 
 export interface User {
   id: string;
@@ -82,10 +83,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (credentials: any) => {
-    const { email, identifier, ...loginOptions } = credentials || {};
-    const res = await apiFetch<any>('/auth/login', {
+    const { email, identifier, password, schoolCode, category } = credentials || {};
+    const firebaseResult = await firebaseSignIn(String(identifier ?? email ?? '').trim(), String(password || ''));
+    const res = await apiFetch<any>('/auth/firebase/session', {
       method: 'POST',
-      body: JSON.stringify({ ...loginOptions, identifier: String(identifier ?? email ?? '').trim() }),
+      headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+      body: JSON.stringify({ schoolCode, category }),
     });
     if (res.mfaRequired && res.mfaChallengeToken) {
       return {
@@ -122,14 +125,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const activate = async (data: any) => {
-    const res = await apiFetch<any>('/auth/activate', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-    setUser(res.user);
-    setOrganization(res.organization || null);
-    if (res.user) {
-      await checkE2EEKeys(res.user);
+    const firebaseResult = await firebaseSignUp(String(data.email || ''), String(data.password || ''));
+    try {
+      const res = await apiFetch<any>('/auth/activate', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+        body: JSON.stringify({ ...data, phone: data.phone || data.telephone || '' }),
+      });
+      setUser(res.user);
+      setOrganization(res.organization || null);
+      if (res.user) await checkE2EEKeys(res.user);
+    } catch (error) {
+      try { await firebaseDeleteCurrentAccount(firebaseResult.idToken); } catch { /* best-effort cleanup of an unlinked identity */ }
+      throw error;
     }
   };
 
