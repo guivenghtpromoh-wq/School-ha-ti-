@@ -31,7 +31,7 @@ import {
   personnel,
   personnelDocuments,
 } from '../../src/db/schema.ts';
-import { hashPassword, createSession, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
+import { hashPassword, createSession, createReauthToken, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
 import { eq, and } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
 import { uploadFile } from '../../src/server/storage.ts';
