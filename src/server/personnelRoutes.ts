@@ -978,6 +978,7 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
       return res.status(404).json({ error: 'Membre du personnel introuvable.' });
     }
     const staff = staffList[0];
+    if (staff.status !== 'ACTIVE') return res.status(409).json({ error: 'Réactivez cette fiche de personnel avant de générer une invitation.' });
 
     // Only an explicitly linked teacher record may receive a school-teacher activation code.
     // Never turn non-teaching staff into Direction accounts by default.
