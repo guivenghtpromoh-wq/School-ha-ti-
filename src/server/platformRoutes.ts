@@ -311,7 +311,7 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
 
     const { fullName, email, phone, password, totpCode } = bootstrapSubmitSchema.parse(req.body);
     let firebaseUid: string | null = null;
-    if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
       const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
       if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour initialiser le compte.' });
       let firebaseIdentity;
