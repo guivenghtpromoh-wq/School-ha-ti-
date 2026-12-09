@@ -590,7 +590,7 @@ platformRouter.post('/school-requests', publicRequestLimiter, async (req, res: R
 // ============================================================
 
 // 1. STATS OVERVIEW
-platformRouter.get('/platform-admin/stats', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.get('/platform-admin/stats', requireAuth, requirePlatformPerm('platform.reports.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     // Total schools
     const schoolCountRes = await db
@@ -765,7 +765,7 @@ const manualSchoolCreateSchema = z.object({
   responsiblePhone: z.string().optional().default(''),
 });
 
-platformRouter.post('/platform-admin/schools', requireAuth, requirePlatformPerm('platform.schools.create'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.post('/platform-admin/schools', requireAuth, requirePlatformPerm('platform.schools.create'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const data = manualSchoolCreateSchema.parse(req.body);
     const cleanCode = data.code.trim().toUpperCase();
@@ -936,7 +936,7 @@ platformRouter.post('/platform-admin/schools', requireAuth, requirePlatformPerm(
 });
 
 // Update school
-platformRouter.patch('/platform-admin/schools/:id', requireAuth, requirePlatformPerm('platform.schools.update'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.patch('/platform-admin/schools/:id', requireAuth, requirePlatformPerm('platform.schools.update'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const schoolId = req.params.id;
     const { name, address, phone, email, currency } = req.body;
@@ -1045,7 +1045,7 @@ platformRouter.post('/platform-admin/schools/:id/archive', requireAuth, requireP
 });
 
 // Reactivate school
-platformRouter.post('/platform-admin/schools/:id/reactivate', requireAuth, requirePlatformPerm('platform.schools.update'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.post('/platform-admin/schools/:id/reactivate', requireAuth, requirePlatformPerm('platform.schools.update'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const schoolId = req.params.id;
 
@@ -1121,7 +1121,7 @@ platformRouter.get('/platform-admin/school-requests/:id', requireAuth, requirePl
 });
 
 // Change request status (UNDER_REVIEW, CONTACTED, NEEDS_INFORMATION, CANCELLED)
-platformRouter.patch('/platform-admin/school-requests/:id/status', requireAuth, requirePlatformPerm('platform.requests.review'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.patch('/platform-admin/school-requests/:id/status', requireAuth, requirePlatformPerm('platform.requests.review'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { status, reviewNotes } = req.body;
     const allowed = ['PENDING', 'UNDER_REVIEW', 'CONTACTED', 'NEEDS_INFORMATION', 'CANCELLED'];
@@ -1152,7 +1152,7 @@ platformRouter.patch('/platform-admin/school-requests/:id/status', requireAuth, 
 });
 
 // Reject request
-platformRouter.post('/platform-admin/school-requests/:id/reject', requireAuth, requirePlatformPerm('platform.requests.reject'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.post('/platform-admin/school-requests/:id/reject', requireAuth, requirePlatformPerm('platform.requests.reject'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { reviewNotes } = req.body;
     const targetList = await db.select().from(schoolRequests).where(eq(schoolRequests.id, req.params.id)).limit(1);
@@ -1198,7 +1198,7 @@ platformRouter.post('/platform-admin/school-requests/:id/reject', requireAuth, r
  * 6. Enregistrer dans l'audit
  * 7. Rollback automatique en cas d'échec
  */
-platformRouter.post('/platform-admin/school-requests/:id/approve', requireAuth, requirePlatformPerm('platform.requests.approve'), async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.post('/platform-admin/school-requests/:id/approve', requireAuth, requirePlatformPerm('platform.requests.approve'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const requestId = req.params.id;
     const { customSchoolCode } = req.body;
