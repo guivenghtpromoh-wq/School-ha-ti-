@@ -244,6 +244,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const approveRes = await request(app)
       .post(`/api/platform-admin/school-requests/${createdSchoolRequestId}/approve`)
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({});
 
     expect(approveRes.status).toBe(200);
