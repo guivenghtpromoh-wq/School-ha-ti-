@@ -615,7 +615,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       let existingUser: any;
       if (actCode.role === 'PARENT') {
         const guardianUserRows = await tx.execute(
-          sql`SELECT u.id, u.organization_id, u.institutional_id, u.email, u.full_name, u.phone, u.role
+          sql`SELECT u.id, u.organization_id, u.institutional_id, u.email, u.full_name, u.phone, u.role, u.is_active
               FROM guardians g
               INNER JOIN users u ON u.id = g.user_id AND u.organization_id = g.organization_id
               WHERE g.organization_id = ${actCode.organization_id} AND g.id = ${actCode.target_identifier}
@@ -625,11 +625,18 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         if (!existingUser || existingUser.role !== 'PARENT') {
           throw { status: 400, message: 'Le compte parent associé à ce code est introuvable ou invalide.' };
         }
+        if (!existingUser.is_active) throw { status: 403, message: 'Ce compte parent est suspendu. Contactez la Direction de l’établissement.' };
       } else {
         const existingUserRows = await tx.execute(
-          sql`SELECT id, organization_id, institutional_id, email, full_name, phone, role FROM users WHERE organization_id = ${actCode.organization_id} AND institutional_id = ${actCode.target_identifier} LIMIT 1`
+          sql`SELECT id, organization_id, institutional_id, email, full_name, phone, role, is_active FROM users WHERE organization_id = ${actCode.organization_id} AND institutional_id = ${actCode.target_identifier} LIMIT 1`
         );
         existingUser = (existingUserRows.rows || existingUserRows)[0];
+        if (existingUser && existingUser.role !== actCode.role) {
+          throw { status: 409, message: 'Le matricule correspond déjà à un compte d’un autre rôle. Contactez la Direction.' };
+        }
+        if (existingUser && !existingUser.is_active) {
+          throw { status: 403, message: 'Ce compte est suspendu. Contactez la Direction de l’établissement.' };
+        }
       }
 
       const userId = existingUser ? existingUser.id : 'usr_' + crypto.randomUUID();
@@ -674,6 +681,15 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           eq(teachers.organizationId, actCode.organization_id),
           eq(teachers.matricule, actCode.target_identifier),
         )).limit(1);
+        if (teacherLink?.personnelId) {
+          const [staff] = await tx.select({ status: personnel.status }).from(personnel).where(and(
+            eq(personnel.id, teacherLink.personnelId),
+            eq(personnel.organizationId, actCode.organization_id),
+          )).limit(1);
+          if (!staff || staff.status !== 'ACTIVE') {
+            throw { status: 403, message: 'Cette fiche de personnel est suspendue ou inactive. Contactez la Direction.' };
+          }
+        }
         await tx.update(teachers).set({ userId }).where(and(
           eq(teachers.organizationId, actCode.organization_id),
           eq(teachers.matricule, actCode.target_identifier),
