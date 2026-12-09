@@ -424,24 +424,37 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
       return res.status(404).json({ error: 'Membre du personnel introuvable.' });
     }
     const staff = existing[0];
+    const [teacherLink] = await db.select({ userId: teachers.userId }).from(teachers).where(and(
+      eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
+    )).limit(1);
+    const linkedUserId = staff.userId || teacherLink?.userId || null;
 
     await db.transaction(async (tx: any) => {
       await tx
         .update(personnel)
         .set({ status: 'SUSPENDED', updatedAt: new Date() })
-        .where(eq(personnel.id, id));
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
 
-      if (staff.userId) {
+      // Revoke all unused teacher invitations so a suspended staff member cannot activate later.
+      await tx.update(activationCodes).set({ isRevoked: true }).where(and(
+        eq(activationCodes.organizationId, orgId),
+        eq(activationCodes.targetIdentifier, staff.matricule),
+        eq(activationCodes.role, 'PROFESSEUR'),
+        eq(activationCodes.isUsed, false),
+        eq(activationCodes.isRevoked, false),
+      ));
+
+      if (linkedUserId) {
         await tx
           .update(users)
           .set({ isActive: false })
-          .where(and(eq(users.id, staff.userId), eq(users.organizationId, orgId)));
+          .where(and(eq(users.id, linkedUserId), eq(users.organizationId, orgId)));
 
         // Revoke active sessions
         await tx
           .update(sessions)
           .set({ isRevoked: true })
-          .where(and(eq(sessions.userId, staff.userId), eq(sessions.organizationId, orgId)));
+          .where(and(eq(sessions.userId, linkedUserId), eq(sessions.organizationId, orgId)));
       }
 
       await tx.insert(personnelHistory).values({
