@@ -489,18 +489,22 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
       return res.status(404).json({ error: 'Membre du personnel introuvable.' });
     }
     const staff = existing[0];
+    const [teacherLink] = await db.select({ userId: teachers.userId }).from(teachers).where(and(
+      eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
+    )).limit(1);
+    const linkedUserId = staff.userId || teacherLink?.userId || null;
 
     await db.transaction(async (tx: any) => {
       await tx
         .update(personnel)
         .set({ status: 'ACTIVE', updatedAt: new Date() })
-        .where(eq(personnel.id, id));
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
 
-      if (staff.userId) {
+      if (linkedUserId) {
         await tx
           .update(users)
           .set({ isActive: true })
-          .where(and(eq(users.id, staff.userId), eq(users.organizationId, orgId)));
+          .where(and(eq(users.id, linkedUserId), eq(users.organizationId, orgId)));
       }
 
       await tx.insert(personnelHistory).values({
