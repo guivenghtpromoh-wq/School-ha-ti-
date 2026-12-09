@@ -1,75 +1,72 @@
-# Migration de l'authentification vers Firebase
+# Authentification Firebase — SCHOOL HAÏTI
 
-## État
+## Décision de migration
 
-Cette branche ajoute le socle serveur Firebase et un outil de précontrôle/import BCRYPT. Elle ne bascule pas encore l'interface de connexion et ne supprime pas l'authentification actuelle.
+Aucun compte utilisateur n'a encore été créé dans l'application. Il n'y a donc pas de migration d'anciens comptes ou de mots de passe à exécuter.
 
-## Architecture cible
+La nouvelle authentification utilise Firebase Authentication pour les identifiants, les e-mails de vérification et la récupération de mot de passe. PostgreSQL reste la source de vérité des profils, des rôles, des établissements, des relations métier, des permissions et des sessions SCHOOL HAÏTI.
 
-- Firebase Authentication : vérification des identifiants et émission des ID tokens.
-- Firebase Admin SDK : vérification serveur des ID tokens et import des comptes.
-- PostgreSQL : source de vérité des utilisateurs, établissements, rôles, états de compte et autorisations.
-- Sessions SCHOOL HAÏTI : cookies HttpOnly existants, conservés après échange du jeton Firebase.
-- MFA TOTP Platform Admin : conservé et exigé avant émission d'une session plateforme.
+## Flux prévus
 
-Ne jamais utiliser les custom claims Firebase comme source d'autorité pour les rôles ou les organisations.
+### Premier compte Platform Admin
 
-## Secrets et variables
+1. Le lien de bootstrap à usage unique est vérifié côté serveur.
+2. Le formulaire crée une identité Firebase avec l'adresse autorisée et le mot de passe choisi.
+3. Firebase envoie un e-mail de vérification.
+4. Le serveur vérifie le jeton Firebase et l'adresse, puis crée le profil PostgreSQL et l'identité Platform Admin dans une transaction.
+5. Le MFA TOTP et les codes de récupération restent obligatoires.
+6. Le bootstrap est scellé définitivement après succès.
 
-Configurer dans l'environnement privé du serveur, jamais dans Git :
+L'adresse du premier administrateur reste strictement contrôlée par `PLATFORM_ADMIN_EMAIL` côté serveur. Ne jamais autoriser une inscription publique à obtenir le rôle Platform Admin.
 
+### Personnel, élèves et parents
+
+1. La Direction crée le profil et l'invitation dans l'établissement.
+2. L'utilisateur ouvre le lien et saisit son code à usage unique, son adresse e-mail et son mot de passe.
+3. Firebase crée l'identité et envoie le lien de vérification.
+4. Le serveur vérifie le jeton Firebase, consomme le code sous verrou transactionnel, rattache le Firebase UID au profil et crée la session sécurisée.
+5. Les rôles, l'établissement et les autorisations proviennent exclusivement de PostgreSQL.
+
+Aucune inscription publique ne peut choisir librement son rôle ou son établissement.
+
+## Paramètres d'environnement
+
+Configurer côté serveur comme secrets privés :
 - `FIREBASE_PROJECT_ID=schoolhaiti-75008`
-- `FIREBASE_SERVICE_ACCOUNT_JSON` : JSON complet du compte de service, stocké comme secret. Ne pas le coller dans le dépôt, le frontend ou une conversation.
-- `FIREBASE_REQUIRE_VERIFIED_EMAIL` : optionnel, à activer seulement après mise en place et test du parcours de vérification d'adresse.
+- `FIREBASE_SERVICE_ACCOUNT_JSON` : JSON du compte de service Firebase Admin. Ne jamais l'ajouter au dépôt ni au frontend.
+- `FIREBASE_AUTH_ONLY=true`
+- `FIREBASE_REQUIRE_VERIFIED_EMAIL=true`
+- `PLATFORM_ADMIN_EMAIL` : adresse unique autorisée pour le bootstrap.
+- `SESSION_SECRET` : secret aléatoire d'au moins 32 caractères.
 
-Le serveur peut aussi utiliser l'identité de charge de travail du fournisseur d'hébergement via Application Default Credentials. Dans ce cas, attribuer au compte de service uniquement les rôles IAM nécessaires.
+Configurer côté build frontend :
+- `VITE_FIREBASE_API_KEY` : clé web publique Firebase du projet. Ce n'est pas un compte de service. Restreindre son usage dans Google Cloud/Firebase selon les API nécessaires.
 
-## Précontrôle des comptes
+Dans Firebase Console :
+- Activer le fournisseur **Adresse e-mail/Mot de passe**.
+- Configurer les modèles d'e-mails de vérification et de réinitialisation.
+- Ajouter les domaines réels de préproduction/production aux domaines autorisés.
+- Vérifier les quotas et les protections anti-abus disponibles pour le projet.
 
-1. Faire une sauvegarde PostgreSQL restaurable.
-2. Configurer les variables serveur ci-dessus.
-3. Exécuter `npm run auth:firebase:import`.
-4. Le mode par défaut est une simulation sans écriture.
-5. Examiner les compteurs avant toute importation.
+## Contrôles techniques ajoutés
 
-Le script :
-- conserve l'identifiant PostgreSQL comme UID Firebase ;
-- importe les empreintes BCRYPT existantes sans connaître les mots de passe en clair ;
-- importe les comptes inactifs comme comptes désactivés ;
-- ignore les adresses en double entre établissements, les adresses d'activation locales, les e-mails invalides et les conflits avec des UID/e-mails déjà présents dans Firebase ;
-- n'affiche ni les adresses e-mail ni les empreintes de mots de passe.
+- Vérification serveur des ID tokens Firebase via Firebase Admin, avec contrôle de révocation.
+- Association unique `users.firebase_uid` vers le profil PostgreSQL.
+- Vérification de correspondance UID/e-mail et contrôle du compte actif.
+- Contrôle serveur du rôle, de l'organisation, du statut de l'établissement et de l'espace demandé.
+- MFA TOTP conservé pour le Platform Admin.
+- Jetons de session SCHOOL HAÏTI conservés dans un cookie HttpOnly.
+- Limitation des tentatives sur l'échange de session.
+- Récupération de mot de passe par les liens d'action Firebase.
+- Migration additive `0018_firebase_uid.sql`; elle ajoute une colonne nullable et un index unique, sans supprimer les profils ni les relations.
 
-Ne pas utiliser `--apply` tant que les doublons et conflits ne sont pas résolus et que la sauvegarde n'a pas été vérifiée.
+## À terminer et vérifier avant production
 
-## Import réel
+- Adapter le changement de mot de passe dans les paramètres du compte pour mettre à jour Firebase Admin et révoquer toutes les sessions.
+- Vérifier les parcours de vérification e-mail sur appareils mobiles et les liens de retour vers l'application.
+- Ajouter des tests d'intégration pour activation, premier bootstrap, e-mail non vérifié, UID non associé, compte suspendu, mauvais établissement, révocation Firebase et MFA.
+- Vérifier que les fournisseurs de connexion non utilisés sont désactivés dans Firebase.
+- Vérifier les variables d'environnement sur l'hébergement, sans exposer le JSON de service.
+- Exécuter la suite CI complète et tester sur un environnement de préproduction.
 
-Après validation du rapport de simulation :
-
-```bash
-npm run auth:firebase:import -- --apply
-```
-
-Le SDK Firebase accepte l'import des empreintes BCRYPT sans paramètres de hachage supplémentaires. Chaque lot est limité à 1 000 comptes.
-
-## Échange de session
-
-L'endpoint `POST /api/auth/firebase/session` :
-- exige un ID token Firebase Bearer ;
-- vérifie le token côté serveur et vérifie sa révocation ;
-- associe le UID au compte PostgreSQL ;
-- contrôle l'adresse e-mail, l'état actif, l'établissement et l'espace demandé ;
-- exige le MFA TOTP pour le Platform Admin ;
-- émet le cookie de session SCHOOL HAÏTI existant, HttpOnly et suivi en base.
-
-La connexion frontend ne doit pas être basculée avant l'import des comptes, la résolution des doublons et les tests sur un environnement de préproduction.
-
-## Points bloquants avant bascule complète
-
-- Résoudre les e-mails partagés par plusieurs comptes/établissements : Firebase email/password requiert une identité e-mail non ambiguë pour le parcours standard.
-- Définir la synchronisation Firebase pour les nouvelles activations, changements d'e-mail et changements de mot de passe.
-- Mettre en place et tester les e-mails de vérification et de récupération via Firebase.
-- Tester les comptes Super Admin avec TOTP, les comptes scolaires et l'isolation multi-tenant.
-- Tester révocation, fermeture de session, réinitialisation, compte désactivé et jeton expiré/révoqué.
-- Après validation, seulement alors désactiver l'ancien endpoint mot de passe et le mécanisme de récupération PostgreSQL.
-
-Aucune donnée PostgreSQL n'est supprimée par cette étape. Aucun déploiement n'est effectué.
+Aucun compte n'a été créé par ces changements. Aucune migration de comptes n'a été exécutée. Aucun déploiement n'a été effectué.
