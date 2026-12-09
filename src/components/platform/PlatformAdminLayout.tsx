@@ -121,11 +121,27 @@ export const PlatformAdminLayout: React.FC = () => {
     e.preventDefault();
     executeWithReauth(async () => {
       try {
-        await apiFetch('/platform/schools', {
+        const created = await apiFetch<any>('/platform-admin/schools', {
           method: 'POST',
-          body: JSON.stringify(newSchoolData),
+          body: JSON.stringify({
+            name: newSchoolData.name,
+            code: newSchoolData.code,
+            address: newSchoolData.address,
+            phone: newSchoolData.phone,
+            email: newSchoolData.email,
+            responsibleName: newSchoolData.adminName,
+            responsibleEmail: newSchoolData.adminEmail,
+            responsiblePhone: newSchoolData.phone,
+            currency: 'HTG',
+          }),
         });
-        showToast('Nouvelle école provisionnée avec succès !', 'success');
+        const invitationCode = created?.invitation?.rawCode;
+        showToast(
+          invitationCode
+            ? `École créée. Code d’activation Direction (à usage unique) : ${invitationCode}`
+            : 'Nouvelle école créée. Vérifiez les détails de l’invitation.',
+          'success'
+        );
         setNewSchoolModal(false);
         setNewSchoolData({
           name: '',
