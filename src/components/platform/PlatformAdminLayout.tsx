@@ -37,6 +37,8 @@ export const PlatformAdminLayout: React.FC = () => {
   const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
   const [schoolDetail, setSchoolDetail] = useState<any>(null);
   const [schoolDetailLoading, setSchoolDetailLoading] = useState(false);
+  const [directorInviteData, setDirectorInviteData] = useState({ fullName: '', email: '', phone: '' });
+  const [directorInvitation, setDirectorInvitation] = useState<any>(null);
 
   // New school modal
   const [newSchoolModal, setNewSchoolModal] = useState(false);
@@ -109,6 +111,24 @@ export const PlatformAdminLayout: React.FC = () => {
   const closeSchoolDetails = () => {
     setSelectedSchoolId(null);
     setSchoolDetail(null);
+  };
+
+  const handleCreateDirectorInvitation = () => {
+    if (!selectedSchoolId) return;
+    executeWithReauth(async () => {
+      try {
+        const result = await apiFetch<any>(`/platform-admin/schools/${encodeURIComponent(selectedSchoolId)}/direction-invitation`, {
+          method: 'POST',
+          body: JSON.stringify(directorInviteData),
+        });
+        setDirectorInvitation(result.invitation);
+        setDirectorInviteData({ fullName: '', email: '', phone: '' });
+        showToast('Invitation du Directeur générée. Copiez le code avant de quitter cette page.', 'success');
+        await openSchoolDetails(selectedSchoolId);
+      } catch (err: any) {
+        showToast(err.message || 'Impossible de générer l’invitation du Directeur.', 'error');
+      }
+    });
   };
 
   const executeWithReauth = (action: () => Promise<void>) => {
@@ -409,7 +429,57 @@ export const PlatformAdminLayout: React.FC = () => {
                   <div className="rounded-xl border border-[#E8ECEA] bg-white p-5">
                     <h3 className="text-sm font-bold">Compte(s) Direction</h3>
                     {(schoolDetail.directionUsers || []).length === 0 ? (
-                      <p className="mt-3 text-xs text-[#69736D]">Aucun compte Direction actif ou enregistré.</p>
+                      <>
+                        <p className="mt-3 text-xs text-[#69736D]">Aucun compte Direction enregistré. Créez une invitation sécurisée pour le Directeur.</p>
+                        <form
+                          className="mt-4 space-y-3"
+                          onSubmit={(e) => { e.preventDefault(); handleCreateDirectorInvitation(); }}
+                        >
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold">Nom complet du Directeur *</label>
+                            <input
+                              required
+                              minLength={2}
+                              value={directorInviteData.fullName}
+                              onChange={(e) => setDirectorInviteData({ ...directorInviteData, fullName: e.target.value })}
+                              className="w-full rounded-lg border border-[#DDE4E0] px-3 py-2 text-xs"
+                              placeholder="Nom et prénom"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold">Adresse email du Directeur *</label>
+                            <input
+                              required
+                              type="email"
+                              value={directorInviteData.email}
+                              onChange={(e) => setDirectorInviteData({ ...directorInviteData, email: e.target.value })}
+                              className="w-full rounded-lg border border-[#DDE4E0] px-3 py-2 text-xs"
+                              placeholder="directeur@ecole.ht"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold">Téléphone (facultatif)</label>
+                            <input
+                              value={directorInviteData.phone}
+                              onChange={(e) => setDirectorInviteData({ ...directorInviteData, phone: e.target.value })}
+                              className="w-full rounded-lg border border-[#DDE4E0] px-3 py-2 text-xs"
+                              placeholder="+509 ..."
+                            />
+                          </div>
+                          <button type="submit" className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white hover:bg-[#18A66A]">
+                            Générer l’invitation sécurisée
+                          </button>
+                        </form>
+                        {directorInvitation && (
+                          <div className="mt-4 rounded-xl border border-[#E5B13D] bg-[#FFF9E8] p-4">
+                            <p className="text-xs font-bold text-[#704D00]">Code d’activation — à usage unique</p>
+                            <p className="mt-2 break-all font-mono text-lg font-bold tracking-wider text-[#14213D]">{directorInvitation.rawCode}</p>
+                            <p className="mt-2 text-xs text-[#704D00]">Destinataire : {directorInvitation.recipient} · {directorInvitation.email}</p>
+                            <p className="mt-1 text-xs text-[#704D00]">Expiration : {new Date(directorInvitation.expiresAt).toLocaleString('fr-FR')}</p>
+                            <p className="mt-2 text-xs text-[#704D00]">Notez ou copiez ce code maintenant. Il ne sera plus affiché après avoir quitté cette fiche.</p>
+                          </div>
+                        )}
+                      </>
                     ) : (
                       <div className="mt-3 space-y-3">
                         {schoolDetail.directionUsers.map((director: any) => (
