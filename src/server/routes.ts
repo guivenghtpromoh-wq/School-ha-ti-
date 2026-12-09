@@ -609,10 +609,28 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         throw { status: 400, message: 'Ce code d’activation a expiré.' };
       }
 
-      const existingUserRows = await tx.execute(
-        sql`SELECT id, organization_id, institutional_id, email, full_name, phone, role FROM users WHERE organization_id = ${actCode.organization_id} AND institutional_id = ${actCode.target_identifier} LIMIT 1`
-      );
-      const existingUser = (existingUserRows.rows || existingUserRows)[0];
+      // Parent accounts are provisioned with a generated institutional ID before activation.
+      // Resolve the existing user through the tenant-scoped guardian relation, not the guardian ID
+      // as a users.institutional_id, otherwise activation would collide with the existing email.
+      let existingUser: any;
+      if (actCode.role === 'PARENT') {
+        const guardianUserRows = await tx.execute(
+          sql`SELECT u.id, u.organization_id, u.institutional_id, u.email, u.full_name, u.phone, u.role
+              FROM guardians g
+              INNER JOIN users u ON u.id = g.user_id AND u.organization_id = g.organization_id
+              WHERE g.organization_id = ${actCode.organization_id} AND g.id = ${actCode.target_identifier}
+              LIMIT 1`
+        );
+        existingUser = (guardianUserRows.rows || guardianUserRows)[0];
+        if (!existingUser || existingUser.role !== 'PARENT') {
+          throw { status: 400, message: 'Le compte parent associé à ce code est introuvable ou invalide.' };
+        }
+      } else {
+        const existingUserRows = await tx.execute(
+          sql`SELECT id, organization_id, institutional_id, email, full_name, phone, role FROM users WHERE organization_id = ${actCode.organization_id} AND institutional_id = ${actCode.target_identifier} LIMIT 1`
+        );
+        existingUser = (existingUserRows.rows || existingUserRows)[0];
+      }
 
       const userId = existingUser ? existingUser.id : 'usr_' + crypto.randomUUID();
       const pwdHash = await hashPassword(password);
@@ -660,7 +678,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       createdUser = {
         id: userId,
         organizationId: actCode.organization_id,
-        institutionalId: actCode.target_identifier,
+        institutionalId: existingUser?.institutional_id || actCode.target_identifier,
         email: userEmail,
         role: actCode.role,
         fullName: actCode.target_name,
