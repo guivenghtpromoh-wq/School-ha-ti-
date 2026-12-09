@@ -483,7 +483,19 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       createdAt: user.createdAt.toISOString(),
     };
 
-    const session = await createSession(userPayload, req, res);
+    const token = await createSession(userPayload, req, {
+      scope: 'PLATFORM',
+      platformIdentityId: platIdentity.id,
+    });
+
+    res.cookie('sh_session', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    setCsrfCookie(res);
+
     await logAudit({
       organizationId: null,
       userId: user.id,
@@ -493,7 +505,11 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       details: 'Connexion Platform Admin réussie avec validation MFA.',
       ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
     });
-    return res.json({ success: true, user: userPayload, organization: null, session });
+
+    res.json({
+      user: userPayload,
+      organization: null,
+    });
   } catch (err: any) {
     return sendError(res, err, undefined, 'MFA_VERIFY');
   }
