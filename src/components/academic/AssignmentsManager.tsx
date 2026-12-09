@@ -1,0 +1,171 @@
+import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
+import { ClipboardList, Plus, CalendarDays } from 'lucide-react';
+
+type Assignment = {
+  id: string;
+  title: string;
+  description?: string;
+  classId: string;
+  className?: string;
+  subjectId: string;
+  subjectName?: string;
+  dueDate: string;
+  status: string;
+};
+type ClassOption = { id: string; name: string; level?: string };
+type SubjectOption = { id: string; name: string; code: string };
+type TeacherOption = { id: string; fullName: string };
+
+const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
+
+export const AssignmentsManager: React.FC = () => {
+  const { showToast } = useToast();
+  const { user } = useAuth();
+  const isDirection = user?.role === 'DIRECTION';
+  const canCreate = isDirection || user?.role === 'PROFESSEUR';
+
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [classFilter, setClassFilter] = useState('');
+
+  const [classId, setClassId] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [teacherId, setTeacherId] = useState('');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [assignmentRows, classRows, subjectRows, teacherRows] = await Promise.all([
+        apiFetch<Assignment[]>(classFilter ? `/assignments?classId=${encodeURIComponent(classFilter)}` : '/assignments'),
+        apiFetch<ClassOption[]>('/classes?limit=100'),
+        apiFetch<SubjectOption[]>('/subjects'),
+        isDirection ? apiFetch<TeacherOption[]>('/teachers?limit=100') : Promise.resolve([]),
+      ]);
+      setAssignments(Array.isArray(assignmentRows) ? assignmentRows : []);
+      setClasses(Array.isArray(classRows) ? classRows : []);
+      setSubjects(Array.isArray(subjectRows) ? subjectRows : []);
+      setTeachers(Array.isArray(teacherRows) ? teacherRows.map((item: any) => ({ id: item.id, fullName: item.fullName || item.name || '' })) : []);
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de charger les devoirs.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadData(); }, [classFilter]);
+
+  const resetForm = () => {
+    setClassId('');
+    setSubjectId('');
+    setTeacherId('');
+    setTitle('');
+    setDescription('');
+    setDueDate('');
+  };
+
+  const createAssignment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await apiFetch('/assignments', {
+        method: 'POST',
+        body: JSON.stringify({
+          classId, subjectId, title: title.trim(), description: description.trim(), dueDate,
+          ...(isDirection ? { teacherId } : {}),
+        }),
+      });
+      showToast('Devoir publié pour la classe sélectionnée.', 'success');
+      setModalOpen(false);
+      resetForm();
+      await loadData();
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de publier ce devoir.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-base font-bold text-[#0A0A0A]">Devoirs et travaux scolaires</h2>
+          <p className="mt-1 text-xs text-[#69736D]">Publication des consignes, classe, matière, enseignant responsable et date limite.</p>
+        </div>
+        {canCreate && <button type="button" onClick={() => { resetForm(); setModalOpen(true); }} className="flex items-center gap-2 self-start rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white"><Plus className="h-4 w-4" />Publier un devoir</button>}
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label className="max-w-sm flex-1 text-xs font-semibold">Filtrer par classe
+          <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)} className={inputClass}><option value="">Toutes les classes autorisées</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.level ? ` — ${item.level}` : ''}</option>)}</select>
+        </label>
+        <button type="button" onClick={() => void loadData()} disabled={loading} className="self-end rounded-lg border border-[#D8DED9] px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Actualiser</button>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-xs">
+            <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]"><tr><th className="p-3.5">Devoir</th><th className="p-3.5">Classe</th><th className="p-3.5">Matière</th><th className="p-3.5">Date limite</th><th className="p-3.5">État</th></tr></thead>
+            <tbody className="divide-y divide-[#E8ECEA]">
+              {assignments.map((item) => (
+                <tr key={item.id}>
+                  <td className="p-3.5"><p className="font-bold text-[#0A0A0A]">{item.title}</p>{item.description && <p className="mt-1 max-w-md whitespace-pre-wrap text-[11px] text-[#69736D]">{item.description}</p>}</td>
+                  <td className="p-3.5">{item.className || '—'}</td>
+                  <td className="p-3.5">{item.subjectName || '—'}</td>
+                  <td className="p-3.5"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3 text-[#69736D]" />{item.dueDate ? new Date(item.dueDate).toLocaleDateString('fr-FR') : '—'}</span></td>
+                  <td className="p-3.5"><span className="rounded-md bg-[#EFF5F1] px-2 py-1 text-[10px] font-semibold text-[#0B3D2E]">{item.status}</span></td>
+                </tr>
+              ))}
+              {assignments.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="assignment-modal-title">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
+            <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#69736D]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69736D]">×</button></div>
+            <form onSubmit={createAssignment} className="mt-4 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold">Classe *
+                  <select required value={classId} onChange={(event) => setClassId(event.target.value)} className={inputClass}><option value="">Choisir une classe</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                </label>
+                <label className="text-xs font-semibold">Matière *
+                  <select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)} className={inputClass}><option value="">Choisir une matière</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}</select>
+                </label>
+                {isDirection && <label className="text-xs font-semibold sm:col-span-2">Enseignant responsable *
+                  <select required value={teacherId} onChange={(event) => setTeacherId(event.target.value)} className={inputClass}><option value="">Choisir un enseignant</option>{teachers.map((item) => <option key={item.id} value={item.id}>{item.fullName}</option>)}</select>
+                </label>}
+                <label className="text-xs font-semibold sm:col-span-2">Titre du devoir *
+                  <input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} className={inputClass} />
+                </label>
+                <label className="text-xs font-semibold sm:col-span-2">Consignes
+                  <textarea rows={4} maxLength={3000} value={description} onChange={(event) => setDescription(event.target.value)} className={inputClass} />
+                </label>
+                <label className="text-xs font-semibold sm:col-span-2">Date limite de remise *
+                  <input required type="date" min={new Date().toISOString().slice(0, 10)} value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || !dueDate || (isDirection && !teacherId)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le devoir'}</button></div>
+            </form>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default AssignmentsManager;
