@@ -255,12 +255,14 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       'platform.requests.approve',
       'platform.requests.reject',
       'platform.users.read',
+      'platform.users.manage',
       'platform.personnel.read',
       'platform.personnel.manage',
       'platform.support.manage',
       'platform.reports.read',
       'platform.audit.read',
       'platform.security.manage',
+      'platform.settings.manage',
     ];
     for (const perm of ALL_PERMISSIONS) {
       await db
