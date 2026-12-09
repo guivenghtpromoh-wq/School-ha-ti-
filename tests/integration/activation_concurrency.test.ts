@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, activationCodes, users, sessions, auditLogs } from '../../src/db/schema.ts';
+import { organizations, activationCodes, users, sessions, auditLogs, students } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -17,6 +17,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       await db.delete(sessions).where(eq(sessions.userId, row.id));
       await db.delete(auditLogs).where(eq(auditLogs.userId, row.id));
     }
+    await db.delete(students).where(eq(students.organizationId, testOrgId));
     await db.delete(users).where(eq(users.organizationId, testOrgId));
   };
 
@@ -35,6 +36,11 @@ describe('Concurrent Activation & Row Locking Security', () => {
     // Clean up any activation codes or users created in previous runs for this test organization
     await db.delete(activationCodes).where(eq(activationCodes.organizationId, testOrgId));
     await cleanupTestUsers();
+
+    await db.insert(students).values([
+      { id: 'stu_conc_1', organizationId: testOrgId, matricule: 'ELV-CONC-001', firstName: 'Eleve', lastName: 'Concurrence', gender: 'M', birthDate: '2008-01-01', status: 'ENROLLED' },
+      { id: 'stu_valid_1', organizationId: testOrgId, matricule: 'ELV-VALID-001', firstName: 'Eleve', lastName: 'Valide', gender: 'F', birthDate: '2009-02-02', status: 'ENROLLED' },
+    ]);
 
     await db.insert(activationCodes).values({
       id: 'act_conc_1',
