@@ -38,6 +38,7 @@ import { logAudit } from './audit.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
 import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from './crypto.ts';
 import { generateRecoveryCodes } from '../utils/recoveryCodes.ts';
+import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { z } from 'zod';
 
 export const platformRouter = Router();
@@ -309,6 +310,17 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
     }
 
     const { fullName, email, phone, password, totpCode } = bootstrapSubmitSchema.parse(req.body);
+    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour initialiser le compte.' });
+    let firebaseIdentity;
+    try {
+      firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true);
+    } catch {
+      return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' });
+    }
+    if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      return res.status(403).json({ error: 'L’adresse e-mail Firebase ne correspond pas à l’adresse autorisée.' });
+    }
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
@@ -441,6 +453,7 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
         organizationId: null,
         institutionalId: null,
         email: cleanEmail,
+        firebaseUid: firebaseIdentity.uid,
         passwordHash: pwdHash,
         role: null, // Platform Admin has NO school role
         fullName: fullName.trim(),
