@@ -814,6 +814,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
 
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
 apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
+  if (process.env.FIREBASE_AUTH_ONLY === 'true') return res.status(410).json({ error: 'La récupération du mot de passe est gérée par Firebase.' });
   try {
     const { email, schoolCode } = z.object({
       email: z.string().email(),
@@ -914,6 +915,7 @@ apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req,
 
 // Reset Password - Validates token hash, updates password, revokes sessions
 apiRouter.post('/auth/reset-password', passwordResetRateLimiter, async (req, res: Response) => {
+  if (process.env.FIREBASE_AUTH_ONLY === 'true') return res.status(410).json({ error: 'La réinitialisation du mot de passe est gérée par Firebase.' });
   try {
     const body = z.object({
       token: z.string().min(10),
@@ -1059,17 +1061,21 @@ apiRouter.post('/auth/update-public-key', requireAuth, async (req: Authenticated
 // Change Password
 apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
-
+    const { newPassword } = changePasswordSchema.parse(req.body);
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
-    if (!user) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-
-    const match = await comparePassword(currentPassword, user.passwordHash);
-    if (!match) {
-      return res.status(401).json({ error: 'Le mot de passe actuel est incorrect.' });
+    if (!user?.firebaseUid) return res.status(404).json({ error: 'Compte Firebase associé introuvable.' });
+    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    if (!bearer) return res.status(401).json({ error: 'Une réauthentification Firebase récente est requise.' });
+    let firebaseIdentity;
+    try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+    catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+    if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase() ||
+        !Number.isFinite(firebaseIdentity.auth_time) || Date.now() / 1000 - firebaseIdentity.auth_time > 5 * 60) {
+      return res.status(401).json({ error: 'Veuillez vous reconnecter avant de modifier le mot de passe.' });
     }
 
+    await getFirebaseAdminAuth().updateUser(user.firebaseUid, { password: newPassword });
     const newHash = await hashPassword(newPassword);
     await db.update(users).set({ passwordHash: newHash }).where(eq(users.id, req.user!.id));
 
