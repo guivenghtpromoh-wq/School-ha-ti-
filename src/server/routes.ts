@@ -627,6 +627,15 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         }
         if (!existingUser.is_active) throw { status: 403, message: 'Ce compte parent est suspendu. Contactez la Direction de l’établissement.' };
       } else {
+        if (actCode.role === 'ELEVE') {
+          const [studentRecord] = await tx.select({ status: students.status }).from(students).where(and(
+            eq(students.organizationId, actCode.organization_id),
+            eq(students.matricule, actCode.target_identifier),
+          )).limit(1);
+          if (!studentRecord || studentRecord.status !== 'ENROLLED') {
+            throw { status: 403, message: 'Ce dossier élève n’est pas actif pour une première activation. Contactez la Direction.' };
+          }
+        }
         const existingUserRows = await tx.execute(
           sql`SELECT id, organization_id, institutional_id, email, full_name, phone, role, is_active FROM users WHERE organization_id = ${actCode.organization_id} AND institutional_id = ${actCode.target_identifier} LIMIT 1`
         );
