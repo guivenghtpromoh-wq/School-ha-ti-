@@ -4935,6 +4935,203 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
   return res.json({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.relay.metered.ca:80' }], turnUnavailable: true });
 });
 
+apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.user!;
+    if (!user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
+    const orgId = user.organizationId;
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const offset = (page - 1) * limit;
+    const categoryFilter = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const requestedStudentId = typeof req.query.studentId === 'string' && req.query.studentId.trim() ? req.query.studentId.trim() : undefined;
+
+    let baseDocConditions: any[] = [eq(documents.organizationId, orgId)];
+
+    // If ?studentId is supplied, verify access before returning any data
+    if (requestedStudentId) {
+      const hasAccess = await requireStudentAccess(user, requestedStudentId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: 'Accès non autorisé aux documents de cet élève.' });
+      }
+      baseDocConditions.push(eq(documents.studentId, requestedStudentId));
+    } else if (user.role === 'DIRECTION') {
+      // Direction sees all in tenant
+    } else if (user.role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(user.id, orgId);
+      let allowedStudentIds: string[] = [];
+      if (assignedClassIds.length > 0) {
+        const classStudents = await db
+          .select({ id: students.id })
+          .from(students)
+          .where(and(inArray(students.classId, assignedClassIds), eq(students.organizationId, orgId)));
+        allowedStudentIds = classStudents.map((s: { id: string }) => s.id);
+      }
+
+      const profConditions = [
+        eq(documents.uploadedByUserId, user.id),
+        sql`${documents.studentId} IS NULL`,
+      ];
+      if (allowedStudentIds.length > 0) {
+        profConditions.push(inArray(documents.studentId, allowedStudentIds));
+      }
+      baseDocConditions.push(or(...profConditions));
+    } else if (user.role === 'ELEVE') {
+      const student = await getStudentForUser(user.id, orgId);
+      if (!student) {
+        res.setHeader('X-Total-Count', 0);
+        return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
+      }
+      baseDocConditions.push(eq(documents.studentId, student.id));
+    } else if (user.role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(user.id, orgId);
+      if (childrenIds.length === 0) {
+        res.setHeader('X-Total-Count', 0);
+        return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
+      }
+      baseDocConditions.push(inArray(documents.studentId, childrenIds));
+    } else {
+      return res.status(403).json({ error: 'Rôle non autorisé pour lister les documents.' });
+    }
+
+    if (categoryFilter) {
+      baseDocConditions.push(eq(documents.category, categoryFilter));
+    }
+    if (search) {
+      baseDocConditions.push(sql`lower(${documents.title}) LIKE ${'%' + search + '%'}`);
+    }
+
+    const [countResult, docList] = await Promise.all([
+      db
+        .select({ count: count() })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(...baseDocConditions)),
+      db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          category: documents.category,
+          fileUrl: documents.fileUrl,
+          studentId: documents.studentId,
+          createdAt: documents.createdAt,
+          uploaderName: users.fullName,
+          uploaderRole: users.role,
+        })
+        .from(documents)
+        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .where(and(...baseDocConditions))
+        .orderBy(desc(documents.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const totalPages = Math.ceil(total / limit);
+    const safeDocList = docList.map((doc) => ({
+      ...doc,
+      fileUrl: '/api/documents/' + doc.id + '/download',
+    }));
+
+    res.setHeader('X-Total-Count', total);
+    res.setHeader('X-Page', page);
+    res.setHeader('X-Limit', limit);
+    res.setHeader('X-Total-Pages', totalPages);
+
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: safeDocList,
+        pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
+      });
+    }
+
+    return res.json(safeDocList);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_DOCUMENTS');
+  }
+});
+
+// Point 4 & 12: Secure Document Upload with MIME/Magic Bytes validation & Student authorization
+apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { title, category, fileData, fileName, mimeType, studentId } = req.body;
+    if (!title || !category || !fileData || !fileName) {
+      return res.status(400).json({ error: 'Titre, catégorie, fichier et nom de fichier requis.' });
+    }
+
+    const user = req.user!;
+    if (!user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    }
+    const orgId = user.organizationId;
+
+    // Student authorization check
+    if (studentId) {
+      const stdList = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+      const targetStudent = stdList[0];
+      if (!targetStudent) {
+        return res.status(404).json({ error: 'Élève introuvable.' });
+      }
+
+      if (targetStudent.organizationId !== orgId) {
+        return res.status(403).json({ error: 'Accès refusé : cet élève n’appartient pas à votre établissement.' });
+      }
+
+      if (user.role === 'PROFESSEUR') {
+        const hasAccess = await requireStudentAccess(user, studentId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: 'Accès refusé : vous n’avez pas accès aux documents de cet élève.' });
+        }
+      }
+    }
+
+    // Point 12: Validate file extension, MIME, size, magic bytes & filename sanitization
+    const fileBuffer = Buffer.from(fileData, 'base64');
+    const { safeFileName, verifiedMime } = validateSchoolDocumentFile(fileName, fileBuffer, mimeType);
+
+    const uploadResult = await uploadFile({
+      fileName: safeFileName,
+      buffer: fileBuffer,
+      contentType: verifiedMime,
+      organizationId: orgId,
+      category,
+    });
+
+    const docId = 'doc_' + crypto.randomUUID();
+    await db.insert(documents).values({
+      id: docId,
+      organizationId: orgId,
+      title,
+      category,
+      fileUrl: uploadResult.fileUrl,
+      studentId: studentId || null,
+      uploadedByUserId: user.id,
+    });
+
+    await logAudit({
+      organizationId: orgId,
+      userId: user.id,
+      action: 'UPLOAD_DOCUMENT',
+      entity: 'DOCUMENT',
+      entityId: docId,
+      details: `Document ${title} (${category}) téléversé via ${uploadResult.storageType}`,
+    });
+
+    res.status(201).json({
+      id: docId,
+      title,
+      category,
+      fileUrl: '/api/documents/' + docId + '/download',
+      storageType: uploadResult.storageType,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPLOAD_DOCUMENT');
+  }
+});
+
 // Direct-to-S3 uploads remain disabled until a server-side finalize-and-inspect
 // workflow can validate uploaded bytes. Use POST /documents instead.
 apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (_req: AuthenticatedRequest, res: Response) => {
