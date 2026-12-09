@@ -76,7 +76,7 @@ export const studentUpdateSchema = z.object({
   firstName: z.string().trim().min(1, 'Prénom requis.').max(100).optional(),
   lastName: z.string().trim().min(1, 'Nom requis.').max(100).optional(),
   gender: z.enum(['M', 'F']).optional(),
-  birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/, 'La date de naissance doit respecter le format AAAA-MM-JJ.').refine((value) => {
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'La date de naissance doit respecter le format AAAA-MM-JJ.').refine((value) => {
     const date = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }, 'La date de naissance indiquée est invalide.').optional(),
