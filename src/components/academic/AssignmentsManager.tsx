@@ -67,7 +67,7 @@ export const AssignmentsManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [classFilter, canCreate, isDirection]);
+  useEffect(() => { void loadData(); }, [classFilter, user?.role]);
 
   const resetForm = () => {
     setClassId('');
