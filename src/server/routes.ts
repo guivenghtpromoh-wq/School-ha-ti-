@@ -1790,6 +1790,7 @@ apiRouter.post('/students/:id/activation-code', requireAuth, requireRole(['DIREC
   try {
     const [student] = await db.select().from(students).where(and(eq(students.id, req.params.id), eq(students.organizationId, orgId))).limit(1);
     if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement.' });
+    if (student.status !== 'ENROLLED') return res.status(409).json({ error: 'Seuls les dossiers élèves inscrits peuvent recevoir un code d’activation.' });
     if (student.userId) return res.status(409).json({ error: 'Ce compte élève est déjà activé. Utilisez la procédure de récupération de mot de passe.' });
     const [usedCode] = await db.select({ id: activationCodes.id }).from(activationCodes).where(and(
       eq(activationCodes.organizationId, orgId), eq(activationCodes.targetIdentifier, student.matricule), eq(activationCodes.isUsed, true),
