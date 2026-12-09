@@ -51,7 +51,11 @@ export async function firebaseSignUp(email: string, password: string): Promise<F
   });
 }
 
-export async function firebaseSendEmailVerification(idToken: string): Promise<void> {\n  await firebaseRequest('accounts:sendOobCode', { requestType: 'VERIFY_EMAIL', idToken });\n}\n\nexport async function firebaseSendPasswordReset(email: string): Promise<void> {
+export async function firebaseSendEmailVerification(idToken: string): Promise<void> {
+  await firebaseRequest('accounts:sendOobCode', { requestType: 'VERIFY_EMAIL', idToken });
+}
+
+export async function firebaseSendPasswordReset(email: string): Promise<void> {
   await firebaseRequest('accounts:sendOobCode', {
     requestType: 'PASSWORD_RESET', email: email.trim().toLowerCase(),
   });
