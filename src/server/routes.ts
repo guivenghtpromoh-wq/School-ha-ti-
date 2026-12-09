@@ -4651,8 +4651,8 @@ apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'])
     if (req.user!.role === 'PROFESSEUR') {
       const [teacher] = await db.select({ id: teachers.id }).from(teachers)
         .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
-      if (teacher && await requireTeacherClassAccess(req.user!, classId)) teacherId = teacher.id;
-      if (!teacherId) return res.status(403).json({ error: 'Vous ne pouvez publier un cours que dans une classe qui vous est attribuée.' });
+      if (teacher && await requireTeacherClassAccess(req.user!, classId) && await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
+      if (!teacherId) return res.status(403).json({ error: 'Vous devez être affecté à cette classe et à cette matière pour publier le cours.' });
     } else {
       if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) {
         return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du cours.' });
@@ -4870,8 +4870,8 @@ const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) 
       const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
         eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
       )).limit(1);
-      if (teacher && await requireTeacherClassAccess(req.user!, classId)) teacherId = teacher.id;
-      if (!teacherId) return res.status(403).json({ error: 'Vous ne pouvez créer un devoir que dans une classe qui vous est attribuée.' });
+      if (teacher && await requireTeacherClassAccess(req.user!, classId) && await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
+      if (!teacherId) return res.status(403).json({ error: 'Vous devez être affecté à cette classe et à cette matière pour créer le devoir.' });
     } else {
       if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du devoir.' });
       const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
