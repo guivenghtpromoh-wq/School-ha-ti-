@@ -12,6 +12,7 @@ type Assignment = {
   className?: string;
   subjectId: string;
   subjectName?: string;
+  teacherName?: string;
   dueDate: string;
   status: string;
 };
@@ -119,19 +120,20 @@ export const AssignmentsManager: React.FC = () => {
 
       <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-xs">
-            <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]"><tr><th className="p-3.5">Devoir</th><th className="p-3.5">Classe</th><th className="p-3.5">Matière</th><th className="p-3.5">Date limite</th><th className="p-3.5">État</th></tr></thead>
+          <table className="w-full min-w-[820px] text-left text-xs">
+            <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]"><tr><th className="p-3.5">Devoir</th><th className="p-3.5">Classe</th><th className="p-3.5">Matière</th><th className="p-3.5">Enseignant</th><th className="p-3.5">Date limite</th><th className="p-3.5">État</th></tr></thead>
             <tbody className="divide-y divide-[#E8ECEA]">
               {assignments.map((item) => (
                 <tr key={item.id}>
                   <td className="p-3.5"><p className="font-bold text-[#0A0A0A]">{item.title}</p>{item.description && <p className="mt-1 max-w-md whitespace-pre-wrap text-[11px] text-[#69736D]">{item.description}</p>}</td>
                   <td className="p-3.5">{item.className || '—'}</td>
                   <td className="p-3.5">{item.subjectName || '—'}</td>
+                  <td className="p-3.5">{item.teacherName || '—'}</td>
                   <td className="p-3.5"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3 text-[#69736D]" />{item.dueDate ? formatDate(item.dueDate) : '—'}</span></td>
                   <td className="p-3.5"><span className="rounded-md bg-[#EFF5F1] px-2 py-1 text-[10px] font-semibold text-[#0B3D2E]">{item.status}</span></td>
                 </tr>
               ))}
-              {assignments.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</td></tr>}
+              {assignments.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</td></tr>}
             </tbody>
           </table>
         </div>
