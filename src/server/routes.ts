@@ -150,6 +150,7 @@ import {
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
 import { firebaseAuthRouter } from './firebaseRoutes.ts';
+import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -614,6 +615,17 @@ apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, re
 apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
     const { code, password, email, phone } = activateSchema.parse(req.body);
+    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour activer ce compte.' });
+    let firebaseIdentity;
+    try {
+      firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true);
+    } catch {
+      return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' });
+    }
+    if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
+    }
     const cleanCode = code.trim().toUpperCase();
     const enteredHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
@@ -690,6 +702,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           .update(users)
           .set({
             passwordHash: pwdHash,
+            firebaseUid: firebaseIdentity.uid,
             email: userEmail,
             phone: phone || existingUser.phone || '',
             isActive: true,
@@ -701,6 +714,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           organizationId: actCode.organization_id,
           institutionalId: actCode.target_identifier,
           email: userEmail,
+          firebaseUid: firebaseIdentity.uid,
           passwordHash: pwdHash,
           role: actCode.role,
           fullName: actCode.target_name,
