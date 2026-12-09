@@ -33,6 +33,7 @@ const platformPermissionOptions = [
   ['platform.reports.read', 'Consulter les rapports'],
   ['platform.audit.read', 'Consulter les journaux d’audit'],
   ['platform.security.manage', 'Gérer la sécurité et les permissions'],
+  ['platform.settings.manage', 'Gérer les paramètres globaux'],
 ] as const;
 
 
