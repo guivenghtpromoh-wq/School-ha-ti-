@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { schoolFeatureRecords } from '../db/schema.ts';
+import { schoolFeatureRecords, students } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole } from './auth.ts';
 import { logAudit } from './audit.ts';
 
@@ -15,17 +15,19 @@ type FeatureField = {
   type?: 'text' | 'date' | 'number' | 'textarea' | 'select';
   required?: boolean;
   options?: readonly { value: string; label: string }[];
+  min?: number;
+  max?: number;
 };
 
 export const SCHOOL_FEATURES = [
   { key: 'lesson-planning', title: 'Planification pédagogique', description: 'Préparation structurée des leçons, objectifs, ressources et durées par classe.', group: 'PEDAGOGY', fields: [
-    { name: 'className', label: 'Classe concernée' }, { name: 'subject', label: 'Matière' }, { name: 'teacherName', label: 'Enseignant responsable' }, { name: 'unitTitle', label: 'Chapitre ou unité' }, { name: 'learningObjectives', label: 'Objectifs pédagogiques', type: 'textarea' }, { name: 'lessonContent', label: 'Contenu et déroulement', type: 'textarea' }, { name: 'teachingMethod', label: 'Méthode pédagogique' }, { name: 'materials', label: 'Ressources nécessaires', type: 'textarea', required: false }, { name: 'plannedDate', label: 'Date prévue', type: 'date' }, { name: 'durationMinutes', label: 'Durée en minutes', type: 'number' },
+    { name: 'className', label: 'Classe concernée' }, { name: 'subject', label: 'Matière' }, { name: 'teacherName', label: 'Enseignant responsable' }, { name: 'unitTitle', label: 'Chapitre ou unité' }, { name: 'learningObjectives', label: 'Objectifs pédagogiques', type: 'textarea' }, { name: 'lessonContent', label: 'Contenu et déroulement', type: 'textarea' }, { name: 'teachingMethod', label: 'Méthode pédagogique' }, { name: 'materials', label: 'Ressources nécessaires', type: 'textarea', required: false }, { name: 'plannedDate', label: 'Date prévue', type: 'date' }, { name: 'durationMinutes', label: 'Durée en minutes', type: 'number', min: 1, max: 600 },
   ] },
   { key: 'assignments', title: 'Devoirs et travaux scolaires', description: 'Préparation des consignes, affectation par classe et suivi des échéances.', group: 'PEDAGOGY', fields: [
-    { name: 'className', label: 'Classe concernée' }, { name: 'subject', label: 'Matière' }, { name: 'assignmentType', label: 'Type de travail', type: 'select', options: [{ value: 'HOMEWORK', label: 'Devoir à domicile' }, { value: 'PROJECT', label: 'Projet' }, { value: 'RESEARCH', label: 'Recherche' }, { value: 'READING', label: 'Lecture' }, { value: 'PRACTICE', label: 'Exercices pratiques' }] }, { name: 'instructions', label: 'Consignes détaillées', type: 'textarea' }, { name: 'assignedDate', label: 'Date de publication', type: 'date' }, { name: 'dueDate', label: 'Date limite de remise', type: 'date' }, { name: 'maxScore', label: 'Note maximale (facultative)', type: 'number', required: false }, { name: 'gradingCriteria', label: 'Critères d’évaluation', type: 'textarea', required: false },
+    { name: 'className', label: 'Classe concernée' }, { name: 'subject', label: 'Matière' }, { name: 'assignmentType', label: 'Type de travail', type: 'select', options: [{ value: 'HOMEWORK', label: 'Devoir à domicile' }, { value: 'PROJECT', label: 'Projet' }, { value: 'RESEARCH', label: 'Recherche' }, { value: 'READING', label: 'Lecture' }, { value: 'PRACTICE', label: 'Exercices pratiques' }] }, { name: 'instructions', label: 'Consignes détaillées', type: 'textarea' }, { name: 'assignedDate', label: 'Date de publication', type: 'date' }, { name: 'dueDate', label: 'Date limite de remise', type: 'date' }, { name: 'maxScore', label: 'Note maximale (facultative)', type: 'number', required: false, min: 1, max: 1000 }, { name: 'gradingCriteria', label: 'Critères d’évaluation', type: 'textarea', required: false },
   ] },
   { key: 'digital-lab', title: 'Laboratoire numérique', description: 'Équipements, salles, ateliers et responsables.', group: 'PEDAGOGY', fields: [
-    { name: 'labName', label: 'Nom du laboratoire' }, { name: 'location', label: 'Salle ou emplacement' }, { name: 'supervisor', label: 'Responsable' }, { name: 'equipment', label: 'Équipements disponibles', type: 'textarea' }, { name: 'capacity', label: 'Capacité', type: 'number' }, { name: 'availability', label: 'Disponibilité', type: 'select', options: [{ value: 'AVAILABLE', label: 'Disponible' }, { value: 'LIMITED', label: 'Disponibilité limitée' }, { value: 'UNAVAILABLE', label: 'Indisponible' }] },
+    { name: 'labName', label: 'Nom du laboratoire' }, { name: 'location', label: 'Salle ou emplacement' }, { name: 'supervisor', label: 'Responsable' }, { name: 'equipment', label: 'Équipements disponibles', type: 'textarea' }, { name: 'capacity', label: 'Capacité', type: 'number', min: 1, max: 1000 }, { name: 'availability', label: 'Disponibilité', type: 'select', options: [{ value: 'AVAILABLE', label: 'Disponible' }, { value: 'LIMITED', label: 'Disponibilité limitée' }, { value: 'UNAVAILABLE', label: 'Indisponible' }] },
   ] },
   { key: 'competitions', title: 'Concours et olympiades', description: 'Événements, catégories, inscriptions et échéances.', group: 'PEDAGOGY', fields: [
     { name: 'competitionName', label: 'Nom du concours' }, { name: 'category', label: 'Matière ou catégorie' }, { name: 'level', label: 'Niveau concerné' }, { name: 'eventDate', label: 'Date du concours', type: 'date' }, { name: 'registrationDeadline', label: 'Date limite d’inscription', type: 'date' }, { name: 'organizer', label: 'Organisateur' }, { name: 'location', label: 'Lieu', required: false },
@@ -44,7 +46,7 @@ export const SCHOOL_FEATURES = [
     { name: 'visitorName', label: 'Nom du visiteur' }, { name: 'organization', label: 'Organisation', required: false }, { name: 'phone', label: 'Téléphone', required: false }, { name: 'purpose', label: 'Motif de la visite' }, { name: 'hostName', label: 'Personne visitée' }, { name: 'checkIn', label: 'Heure d’arrivée' }, { name: 'checkOut', label: 'Heure de départ', required: false },
   ] },
   { key: 'student-clubs', title: 'Clubs et activités extrascolaires', description: 'Clubs, encadrants, horaires et capacités.', group: 'COMMUNITY', fields: [
-    { name: 'clubName', label: 'Nom du club' }, { name: 'supervisor', label: 'Encadrant' }, { name: 'activity', label: 'Activité principale' }, { name: 'meetingSchedule', label: 'Jour et horaire des rencontres' }, { name: 'location', label: 'Lieu' }, { name: 'capacity', label: 'Nombre maximal de membres', type: 'number' },
+    { name: 'clubName', label: 'Nom du club' }, { name: 'supervisor', label: 'Encadrant' }, { name: 'activity', label: 'Activité principale' }, { name: 'meetingSchedule', label: 'Jour et horaire des rencontres' }, { name: 'location', label: 'Lieu' }, { name: 'capacity', label: 'Nombre maximal de membres', type: 'number', min: 1, max: 1000 },
   ] },
   { key: 'career-guidance', title: 'Orientation professionnelle', description: 'Entretiens, domaines d’intérêt et actions de suivi.', group: 'COMMUNITY', fields: [
     { name: 'studentMatricule', label: 'Matricule de l’élève' }, { name: 'careerField', label: 'Domaine professionnel envisagé' }, { name: 'counselor', label: 'Conseiller ou responsable' }, { name: 'sessionDate', label: 'Date de l’entretien', type: 'date' }, { name: 'studentInterests', label: 'Intérêts et objectifs', type: 'textarea' }, { name: 'nextStep', label: 'Prochaine étape', type: 'textarea' },
@@ -89,7 +91,11 @@ function parsePayload(value: unknown, featureKey: string): string {
     }
     if (field.type === 'number') {
       const numberValue = typeof raw === 'number' ? raw : Number(raw);
-      if (!Number.isFinite(numberValue) || numberValue < 0 || numberValue > 1000000) throw new Error(`${field.label} doit être un nombre positif valide.`);
+      const minimum = field.min ?? 0;
+      const maximum = field.max ?? 1000000;
+      if (!Number.isFinite(numberValue) || numberValue < minimum || numberValue > maximum) {
+        throw new Error(`${field.label} doit être compris entre ${minimum} et ${maximum}.`);
+      }
       output[field.name] = numberValue;
       continue;
     }
@@ -109,6 +115,21 @@ function parsePayload(value: unknown, featureKey: string): string {
   const serialized = JSON.stringify(output);
   if (Buffer.byteLength(serialized, 'utf8') > 24000) throw new Error('Les détails dépassent la taille maximale autorisée.');
   return serialized;
+}
+
+async function validateFeaturePayloadReferences(organizationId: string, payloadJson: string): Promise<void> {
+  const payload = JSON.parse(payloadJson) as Record<string, unknown>;
+  const matricules = ['studentMatricule'].filter((key) => typeof payload[key] === 'string').map((key) => String(payload[key]).trim());
+  for (const matricule of matricules) {
+    const [student] = await db.select({ id: students.id }).from(students).where(and(
+      eq(students.organizationId, organizationId),
+      eq(students.matricule, matricule.toUpperCase()),
+    )).limit(1);
+    if (!student) throw new Error('Le matricule indiqué ne correspond à aucun élève de cet établissement.');
+  }
+  if (typeof payload.assignedDate === 'string' && typeof payload.dueDate === 'string' && payload.dueDate < payload.assignedDate) {
+    throw new Error('La date limite du devoir doit être égale ou postérieure à la date de publication.');
+  }
 }
 
 function requiredString(value: unknown, label: string, max = 180): string {
@@ -166,6 +187,7 @@ schoolFeatureRouter.post('/operations/features/:featureKey/records', ...directio
     const status = body.status === undefined ? 'ACTIVE' : body.status;
     if (typeof status !== 'string' || !allowedStatuses.includes(status)) throw new Error('Statut invalide.');
     const payloadJson = parsePayload(body.payload, featureKey);
+    await validateFeaturePayloadReferences(org, payloadJson);
     const startDate = dateOrNull(body.startDate, 'Date de début');
     const endDate = dateOrNull(body.endDate, 'Date de fin');
     if (startDate && endDate && endDate < startDate) throw new Error('La date de fin doit être postérieure à la date de début.');
