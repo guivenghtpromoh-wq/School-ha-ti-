@@ -8,6 +8,34 @@
       "when": 1796694249014,
       "tag": "0012_initial_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796774640000,
+      "tag": "0013_school_feature_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796774641000,
+      "tag": "0014_platform_user_management_permission",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796774642000,
+      "tag": "0015_personnel_salary_unknown_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796774643000,
+      "tag": "0016_support_tickets",
+      "breakpoints": true
     }
   ]
 }
