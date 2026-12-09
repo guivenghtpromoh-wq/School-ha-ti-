@@ -8,6 +8,7 @@ import { CallProvider, CallModal } from './components/CallModal';
 import AuthScreen from './components/auth/AuthScreen';
 import ActivateAccount from './components/auth/ActivateAccount';
 import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
+import DemoSandbox from './components/demo/DemoSandbox';
 import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
@@ -26,6 +27,8 @@ const MainRoutes: React.FC = () => {
       return false;
     }
   });
+
+  if (window.location.pathname === '/sandbox') return <DemoSandbox />;
 
   if (isLoading) {
     return (
