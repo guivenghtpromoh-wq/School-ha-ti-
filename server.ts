@@ -462,7 +462,11 @@ async function startServer() {
   } else if (!isTest) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        // Permit only this isolated Railway preview hostname; keep Vite host validation enabled.
+        allowedHosts: ['school-demo-sandbox-production.up.railway.app'],
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
