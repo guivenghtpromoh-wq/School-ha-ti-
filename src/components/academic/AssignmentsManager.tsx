@@ -51,8 +51,8 @@ export const AssignmentsManager: React.FC = () => {
     try {
       const [assignmentRows, classRows, subjectRows, teacherRows] = await Promise.all([
         apiFetch<Assignment[]>(classFilter ? `/assignments?classId=${encodeURIComponent(classFilter)}` : '/assignments'),
-        apiFetch<ClassOption[]>('/classes?limit=100'),
-        apiFetch<SubjectOption[]>('/subjects'),
+        canCreate ? apiFetch<ClassOption[]>('/classes?limit=100') : Promise.resolve([]),
+        canCreate ? apiFetch<SubjectOption[]>('/subjects') : Promise.resolve([]),
         isDirection ? apiFetch<TeacherOption[]>('/teachers?limit=100') : Promise.resolve([]),
       ]);
       setAssignments(Array.isArray(assignmentRows) ? assignmentRows : []);
@@ -66,7 +66,7 @@ export const AssignmentsManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [classFilter, isDirection]);
+  useEffect(() => { void loadData(); }, [classFilter, canCreate, isDirection]);
 
   const resetForm = () => {
     setClassId('');
@@ -111,7 +111,7 @@ export const AssignmentsManager: React.FC = () => {
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <label className="max-w-sm flex-1 text-xs font-semibold">Filtrer par classe
+        {canCreate && <label className="max-w-sm flex-1 text-xs font-semibold">Filtrer par classe
           <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)} className={inputClass}><option value="">Toutes les classes autorisées</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.level ? ` — ${item.level}` : ''}</option>)}</select>
         </label>
         <button type="button" onClick={() => void loadData()} disabled={loading} className="self-end rounded-lg border border-[#D8DED9] px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Actualiser</button>
