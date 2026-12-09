@@ -114,6 +114,7 @@ import {
   subjectCreateSchema,
   teacherCreateSchema,
   studentCreateSchema,
+  studentUpdateSchema,
   guardianCreateSchema,
   attendanceSessionSchema,
   timetableCreateSchema,
@@ -1610,35 +1611,44 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION']), async (r
   try {
     const studentId = req.params.id;
     const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Accès réservé à un établissement scolaire.' });
 
-    const existing = await db
-      .select()
+    const [existing] = await db
+      .select({ id: students.id })
       .from(students)
       .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
       .limit(1);
 
-    if (existing.length === 0) {
+    if (!existing) {
       return res.status(404).json({ error: 'Élève introuvable dans votre établissement.' });
     }
 
-    const { firstName, lastName, gender, classId, status, birthDate } = req.body;
-
-    if (classId) {
-      const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
-      if (cls.length === 0) {
+    const update = studentUpdateSchema.parse(req.body);
+    if (update.classId) {
+      const [schoolClass] = await db
+        .select({ id: classes.id })
+        .from(classes)
+        .where(and(eq(classes.id, update.classId), eq(classes.organizationId, orgId)))
+        .limit(1);
+      if (!schoolClass) {
         return res.status(400).json({ error: 'Classe introuvable ou non autorisée dans cet établissement.' });
       }
     }
 
-    const updateData: any = {};
-    if (firstName) updateData.firstName = firstName;
-    if (lastName) updateData.lastName = lastName;
-    if (gender) updateData.gender = gender;
-    if (classId !== undefined) updateData.classId = classId || null;
-    if (status) updateData.status = status;
-    if (birthDate) updateData.birthDate = birthDate;
+    const updateData: Record<string, unknown> = {};
+    if (update.firstName !== undefined) updateData.firstName = update.firstName;
+    if (update.lastName !== undefined) updateData.lastName = update.lastName;
+    if (update.gender !== undefined) updateData.gender = update.gender;
+    if (update.classId !== undefined) updateData.classId = update.classId;
+    if (update.status !== undefined) updateData.status = update.status;
+    if (update.birthDate !== undefined) updateData.birthDate = update.birthDate;
 
-    await db.update(students).set(updateData).where(eq(students.id, studentId));
+    const [updated] = await db.update(students)
+      .set(updateData)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
+      .returning({ id: students.id });
+
+    if (!updated) return res.status(404).json({ error: 'Élève introuvable dans votre établissement.' });
 
     await logAudit({
       organizationId: orgId,
@@ -1646,10 +1656,10 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION']), async (r
       action: 'UPDATE_STUDENT',
       entity: 'STUDENT',
       entityId: studentId,
-      details: `Mise à jour élève ${studentId}`,
+      details: 'Dossier élève mis à jour.',
     });
 
-    res.json({ success: true, message: 'Élève mis à jour avec succès.' });
+    return res.json({ success: true, message: 'Élève mis à jour avec succès.' });
   } catch (err: any) {
     return sendError(res, err, req, 'UPDATE_STUDENT');
   }
