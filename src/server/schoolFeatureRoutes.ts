@@ -18,8 +18,12 @@ type FeatureField = {
 };
 
 export const SCHOOL_FEATURES = [
-  { key: 'lesson-planning', title: 'Planification pédagogique', description: 'Plans de cours, objectifs, chapitres et calendrier.', group: 'PEDAGOGY', existingTab: 'COURSES' },
-  { key: 'assignments', title: 'Devoirs et travaux scolaires', description: 'Création et suivi des devoirs via le module pédagogique existant.', group: 'PEDAGOGY', existingTab: 'COURSES' },
+  { key: 'lesson-planning', title: 'Planification pédagogique', description: 'Préparation structurée des leçons, objectifs, ressources et durées par classe.', group: 'PEDAGOGY', fields: [
+    { name: 'className', label: 'Classe concernée' }, { name: 'subject', label: 'Matière' }, { name: 'teacherName', label: 'Enseignant responsable' }, { name: 'unitTitle', label: 'Chapitre ou unité' }, { name: 'learningObjectives', label: 'Objectifs pédagogiques', type: 'textarea' }, { name: 'lessonContent', label: 'Contenu et déroulement', type: 'textarea' }, { name: 'teachingMethod', label: 'Méthode pédagogique' }, { name: 'materials', label: 'Ressources nécessaires', type: 'textarea', required: false }, { name: 'plannedDate', label: 'Date prévue', type: 'date' }, { name: 'durationMinutes', label: 'Durée en minutes', type: 'number' },
+  ] },
+  { key: 'assignments', title: 'Devoirs et travaux scolaires', description: 'Préparation des consignes, affectation par classe et suivi des échéances.', group: 'PEDAGOGY', fields: [
+    { name: 'className', label: 'Classe concernée' }, { name: 'subject', label: 'Matière' }, { name: 'assignmentType', label: 'Type de travail', type: 'select', options: [{ value: 'HOMEWORK', label: 'Devoir à domicile' }, { value: 'PROJECT', label: 'Projet' }, { value: 'RESEARCH', label: 'Recherche' }, { value: 'READING', label: 'Lecture' }, { value: 'PRACTICE', label: 'Exercices pratiques' }] }, { name: 'instructions', label: 'Consignes détaillées', type: 'textarea' }, { name: 'assignedDate', label: 'Date de publication', type: 'date' }, { name: 'dueDate', label: 'Date limite de remise', type: 'date' }, { name: 'maxScore', label: 'Note maximale (facultative)', type: 'number', required: false }, { name: 'gradingCriteria', label: 'Critères d’évaluation', type: 'textarea', required: false },
+  ] },
   { key: 'digital-lab', title: 'Laboratoire numérique', description: 'Équipements, salles, ateliers et responsables.', group: 'PEDAGOGY', fields: [
     { name: 'labName', label: 'Nom du laboratoire' }, { name: 'location', label: 'Salle ou emplacement' }, { name: 'supervisor', label: 'Responsable' }, { name: 'equipment', label: 'Équipements disponibles', type: 'textarea' }, { name: 'capacity', label: 'Capacité', type: 'number' }, { name: 'availability', label: 'Disponibilité', type: 'select', options: [{ value: 'AVAILABLE', label: 'Disponible' }, { value: 'LIMITED', label: 'Disponibilité limitée' }, { value: 'UNAVAILABLE', label: 'Indisponible' }] },
   ] },
