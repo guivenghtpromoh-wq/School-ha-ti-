@@ -14,6 +14,7 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
   const navigate = useNavigate();
 
   const [code, setCode] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [telephone, setTelephone] = useState('');
@@ -34,6 +35,7 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
     try {
       await activate({
         code: code.trim().toUpperCase(),
+        email: email.trim().toLowerCase(),
         password,
         telephone: telephone.trim() || undefined,
       });
@@ -85,6 +87,21 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
               value={code}
               onChange={(e) => setCode(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono uppercase text-sm tracking-widest text-center focus:border-[#18A66A] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+              Adresse e-mail *
+            </label>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="nom@exemple.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
             />
           </div>
 
