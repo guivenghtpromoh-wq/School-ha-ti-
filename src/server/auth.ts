@@ -65,7 +65,7 @@ export async function createSession(
       const plat = await db
         .select()
         .from(platformIdentities)
-        .where(and(eq(platformIdentities.id, sessionPayload.platformIdentityId!), eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
         .limit(1);
       if (plat.length > 0) {
         platId = plat[0].id;
@@ -363,7 +363,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
       const platIdentityList = await db
         .select()
         .from(platformIdentities)
-        .where(and(eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
+        .where(and(eq(platformIdentities.id, sessionPayload.platformIdentityId!), eq(platformIdentities.userId, user.id), eq(platformIdentities.status, 'ACTIVE')))
         .limit(1);
 
       if (platIdentityList.length === 0) {
