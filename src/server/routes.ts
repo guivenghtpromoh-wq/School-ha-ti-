@@ -615,17 +615,19 @@ apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, re
 apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
     const { code, password, email, phone } = activateSchema.parse(req.body);
-    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
-    if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour activer ce compte.' });
-    let firebaseIdentity;
-    try {
-      firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true);
-    } catch {
-      return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' });
-    }
-    if (process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true' && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
-    if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
-      return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
+    let firebaseUid: string | null = null;
+    if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+      if (!email) return res.status(400).json({ error: 'Une adresse e-mail est requise pour Firebase.' });
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour activer ce compte.' });
+      let firebaseIdentity;
+      try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+      catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+      if (process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true' && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
+      if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+        return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
+      }
+      firebaseUid = firebaseIdentity.uid;
     }
     const cleanCode = code.trim().toUpperCase();
     const enteredHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
@@ -703,7 +705,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           .update(users)
           .set({
             passwordHash: pwdHash,
-            firebaseUid: firebaseIdentity.uid,
+            firebaseUid,
             email: userEmail,
             phone: phone || existingUser.phone || '',
             isActive: true,
