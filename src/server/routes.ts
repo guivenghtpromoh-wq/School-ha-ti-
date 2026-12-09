@@ -186,7 +186,36 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
   }
 }
 
+
 export const apiRouter = Router();
+
+// Apply dedicated throttling to credential and recovery endpoints.
+// The limiter is intentionally IP-based and in-memory; production deployments
+// with multiple instances should additionally configure a shared rate-limit store.
+const loginRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de connexion. Réessayez plus tard.' },
+});
+
+const passwordRecoveryRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes de récupération. Réessayez plus tard.' },
+});
+
+const passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
+});
+
 
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
@@ -210,7 +239,7 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
 });
 
 // Login endpoint with credentials verification and cookie session (Directives 6, 7, 8)
-apiRouter.post('/auth/login', async (req, res: Response) => {
+apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
   try {
     const { schoolCode, identifier, password, role, category } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
@@ -765,7 +794,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
 });
 
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
-apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
+apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
   try {
     const { email, schoolCode } = z.object({
       email: z.string().email(),
@@ -774,11 +803,38 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // Query user
-    let userQuery = db.select().from(users).where(sql`lower(${users.email}) = ${cleanEmail}`);
-    const matchedUsers = await userQuery;
 
-    if (matchedUsers.length > 0) {
+    // Resolve the account inside the requested school. If the email exists in
+    // multiple schools and no school code is supplied, do not pick an arbitrary account.
+    const cleanSchoolCode = schoolCode?.trim().toUpperCase();
+    let matchedUsers: typeof users.$inferSelect[] = [];
+
+    if (cleanSchoolCode) {
+      const [organization] = await db
+        .select({ id: organizations.id })
+        .from(organizations)
+        .where(eq(organizations.code, cleanSchoolCode))
+        .limit(1);
+
+      if (organization) {
+        matchedUsers = await db
+          .select()
+          .from(users)
+          .where(and(
+            eq(users.organizationId, organization.id),
+            sql`lower(${users.email}) = ${cleanEmail}`
+          ))
+          .limit(1);
+      }
+    } else {
+      matchedUsers = await db
+        .select()
+        .from(users)
+        .where(sql`lower(${users.email}) = ${cleanEmail}`)
+        .limit(2);
+    }
+
+    if (matchedUsers.length === 1) {
       const user = matchedUsers[0];
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -805,12 +861,12 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // In development / test mode, include resetToken for verification
-      const isDevOrTest = process.env.NODE_ENV !== 'production';
+      // A raw reset token may only be exposed in an explicit automated-test environment.
+      const exposeTestToken = process.env.NODE_ENV === 'test' && process.env.EXPOSE_PASSWORD_RESET_TOKEN === 'true';
       return res.json({
         success: true,
         message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
-        ...(isDevOrTest ? { resetToken: rawToken } : {}),
+        ...(exposeTestToken ? { resetToken: rawToken } : {}),
       });
     }
 
@@ -825,7 +881,7 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 });
 
 // Reset Password - Validates token hash, updates password, revokes sessions
-apiRouter.post('/auth/reset-password', async (req, res: Response) => {
+apiRouter.post('/auth/reset-password', passwordResetRateLimiter, async (req, res: Response) => {
   try {
     const body = z.object({
       token: z.string().min(10),
