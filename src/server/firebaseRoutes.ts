@@ -52,7 +52,7 @@ firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async 
     if (!user || !user.isActive || user.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
       return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
     }
-    if (process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true' && decoded.email_verified !== true) {
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && decoded.email_verified !== true) {
       return res.status(403).json({ error: 'Veuillez vérifier votre adresse e-mail avant de vous connecter.' });
     }
 
