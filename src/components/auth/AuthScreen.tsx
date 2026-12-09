@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
+import { firebaseSendPasswordReset, firebaseConfirmPasswordReset } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
 import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -37,7 +38,7 @@ export const AuthScreen: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
 
   useEffect(() => {
-    const tokenFromEmail = new URLSearchParams(window.location.search).get('resetToken');
+    const tokenFromEmail = new URLSearchParams(window.location.search).get('oobCode') || new URLSearchParams(window.location.search).get('resetToken');
     if (tokenFromEmail) {
       setResetToken(tokenFromEmail);
       setAuthMode('FORGOT_PASSWORD');
@@ -108,14 +109,8 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await apiFetch<any>('/auth/forgot-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: resetEmail.trim(),
-          schoolCode: resetSchoolCode.trim() || undefined,
-        }),
-      });
-      showToast(res.message || 'Si cette adresse est enregistrée, les instructions seront envoyées par email.', 'success');
+      await firebaseSendPasswordReset(resetEmail.trim());
+      showToast('Si cette adresse est associée à un compte, un lien de réinitialisation Firebase sera envoyé.', 'success');
       setForgotStep('REQUEST');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la demande de réinitialisation.', 'error');
@@ -128,13 +123,7 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      await apiFetch('/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          token: resetToken.trim(),
-          newPassword,
-        }),
-      });
+      await firebaseConfirmPasswordReset(resetToken.trim(), newPassword);
       showToast('Mot de passe mis à jour avec succès ! Vous pouvez vous connecter.', 'success');
       setAuthMode('LOGIN');
       setForgotStep('REQUEST');
