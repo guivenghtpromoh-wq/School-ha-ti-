@@ -21,12 +21,18 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'INSTITUTIONS' | 'REQUESTS' | 'SECURITY' | 'AUDIT'>('INSTITUTIONS');
+  const [activeTab, setActiveTab] = useState<'DASHBOARD' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'AUDIT' | 'SETTINGS'>('DASHBOARD');
 
   const [stats, setStats] = useState<any>(null);
   const [schools, setSchools] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [usersList, setUsersList] = useState<any[]>([]);
+  const [personnelList, setPersonnelList] = useState<any[]>([]);
+  const [supportData, setSupportData] = useState<any>({ activeTickets: [] });
+  const [reports, setReports] = useState<any>(null);
+  const [security, setSecurity] = useState<any>(null);
+  const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   // New school modal
@@ -49,19 +55,28 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [sData, rData, aData] = await Promise.all([
-        apiFetch<any[]>('/platform/schools').catch(() => []),
-        apiFetch<any[]>('/platform/school-requests').catch(() => []),
-        apiFetch<any[]>('/platform/audit-logs').catch(() => []),
+      const [statsData, sData, rData, aData, uData, pData, support, reportData, securityData, settingsData] = await Promise.all([
+        apiFetch<any>('/platform-admin/stats'),
+        apiFetch<any[]>('/platform-admin/schools'),
+        apiFetch<any[]>('/platform-admin/school-requests'),
+        apiFetch<any[]>('/platform-admin/audit'),
+        apiFetch<any[]>('/platform-admin/users'),
+        apiFetch<any[]>('/platform-admin/personnel'),
+        apiFetch<any>('/platform-admin/support'),
+        apiFetch<any>('/platform-admin/reports'),
+        apiFetch<any>('/platform-admin/security'),
+        apiFetch<any>('/platform-admin/settings'),
       ]);
+      setStats(statsData || null);
       setSchools(sData || []);
       setRequests(rData || []);
       setAuditLogs(aData || []);
-      setStats({
-        totalSchools: sData?.length || 0,
-        pendingRequests: rData?.filter((r) => r.status === 'PENDING').length || 0,
-        totalLogs: aData?.length || 0,
-      });
+      setUsersList(uData || []);
+      setPersonnelList(pData || []);
+      setSupportData(support || { activeTickets: [] });
+      setReports(reportData || null);
+      setSecurity(securityData || null);
+      setSettings(settingsData || null);
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données plateforme.', 'error');
     } finally {
@@ -199,6 +214,7 @@ export const PlatformAdminLayout: React.FC = () => {
       {/* Navigation Bar */}
       <div className="bg-white border-b border-[#E8ECEA] px-6 py-2.5 flex items-center justify-between">
         <div className="flex items-center gap-2 overflow-x-auto">
+          <button onClick={() => setActiveTab('DASHBOARD')} className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${activeTab === 'DASHBOARD' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Vue générale</button>
           <button
             onClick={() => setActiveTab('INSTITUTIONS')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
@@ -246,6 +262,15 @@ export const PlatformAdminLayout: React.FC = () => {
             <ShieldAlert className="w-4 h-4" />
             <span>Audit Système ({auditLogs.length})</span>
           </button>
+          {([
+            ['USERS', 'Comptes'],
+            ['PERSONNEL', 'Personnel'],
+            ['SUPPORT', 'Assistance'],
+            ['REPORTS', 'Rapports'],
+            ['SETTINGS', 'Paramètres'],
+          ] as const).map(([tab, label]) => (
+            <button key={tab} onClick={() => setActiveTab(tab)} className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${activeTab === tab ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>{label}</button>
+          ))}
         </div>
 
         <button
@@ -260,6 +285,54 @@ export const PlatformAdminLayout: React.FC = () => {
 
       {/* Main Content Body */}
       <main className="flex-1 p-6 max-w-7xl mx-auto w-full">
+        {activeTab === 'DASHBOARD' && (
+          <div className="space-y-6">
+            <div><h2 className="text-xl font-bold">Vue générale de SCHOOL HAÏTI</h2><p className="text-sm text-[#69736D]">Indicateurs consolidés issus de la base de données de la plateforme.</p></div>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              {[
+                ['Établissements', stats?.totalSchools ?? 0],
+                ['Écoles actives', stats?.activeSchools ?? 0],
+                ['Demandes en attente', stats?.pendingRequests ?? 0],
+                ['Comptes utilisateurs', stats?.totalUsers ?? 0],
+                ['Personnel', stats?.totalPersonnel ?? 0],
+              ].map(([label, value]) => <div key={String(label)} className="bg-white border border-[#E8ECEA] rounded-xl p-4"><p className="text-xs text-[#69736D]">{label}</p><p className="text-2xl font-bold mt-2">{value}</p></div>)}
+            </div>
+            <div className="bg-white border border-[#E8ECEA] rounded-xl p-5"><h3 className="font-bold text-sm mb-3">Dernières activités</h3>
+              {(stats?.recentAuditLogs || []).length === 0 ? <p className="text-sm text-[#69736D]">Aucune activité enregistrée.</p> : (stats.recentAuditLogs || []).map((log:any) => <div key={log.id} className="py-2 border-t border-[#E8ECEA] text-xs"><strong>{log.action}</strong><span className="text-[#69736D]"> — {log.details} — {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : ''}</span></div>)}
+            </div>
+          </div>
+        )}
+        {activeTab === 'USERS' && (
+          <div className="space-y-4"><div><h2 className="text-base font-bold">Comptes de la plateforme</h2><p className="text-xs text-[#69736D]">Vue globale des comptes et de leur établissement.</p></div>
+            <div className="bg-white border border-[#E8ECEA] rounded-xl overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-[#F7F8F7]"><tr>{['Nom','Email','Rôle','Établissement','Statut','Création'].map(x=><th key={x} className="p-3">{x}</th>)}</tr></thead><tbody>{usersList.length===0?<tr><td colSpan={6} className="p-6 text-center text-[#69736D]">Aucun compte trouvé.</td></tr>:usersList.map(u=><tr key={u.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{u.fullName}</td><td className="p-3">{u.email}</td><td className="p-3">{u.role || 'Plateforme'}</td><td className="p-3">{u.organizationName || 'Plateforme'}</td><td className="p-3">{u.isActive?'Actif':'Inactif'}</td><td className="p-3">{u.createdAt?new Date(u.createdAt).toLocaleDateString('fr-FR'):'—'}</td></tr>)}</tbody></table></div>
+          </div>
+        )}
+        {activeTab === 'PERSONNEL' && (
+          <div className="space-y-4"><div><h2 className="text-base font-bold">Personnel des établissements</h2><p className="text-xs text-[#69736D]">Consultation transversale du personnel enregistré.</p></div>
+            <div className="bg-white border border-[#E8ECEA] rounded-xl overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-[#F7F8F7]"><tr>{['Matricule','Nom','Fonction','Département','Établissement','Statut'].map(x=><th key={x} className="p-3">{x}</th>)}</tr></thead><tbody>{personnelList.length===0?<tr><td colSpan={6} className="p-6 text-center text-[#69736D]">Aucun personnel trouvé.</td></tr>:personnelList.map(p=><tr key={p.id} className="border-t border-[#E8ECEA]"><td className="p-3">{p.matricule}</td><td className="p-3 font-semibold">{p.firstName} {p.lastName}</td><td className="p-3">{p.functionTitle}</td><td className="p-3">{p.departmentName}</td><td className="p-3">{p.organizationName}</td><td className="p-3">{p.status}</td></tr>)}</tbody></table></div>
+          </div>
+        )}
+        {activeTab === 'SUPPORT' && (
+          <div className="space-y-4"><div><h2 className="text-base font-bold">Assistance et demandes de suivi</h2><p className="text-xs text-[#69736D]">Demandes nécessitant un contact ou des informations complémentaires.</p></div>
+            <div className="bg-white border border-[#E8ECEA] rounded-xl overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-[#F7F8F7]"><tr>{['Établissement','Contact','Ville','Statut','Dernière mise à jour'].map(x=><th key={x} className="p-3">{x}</th>)}</tr></thead><tbody>{(supportData?.activeTickets||[]).length===0?<tr><td colSpan={5} className="p-6 text-center text-[#69736D]">Aucun dossier d’assistance actif.</td></tr>:(supportData.activeTickets||[]).map((t:any)=><tr key={t.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{t.institutionName}</td><td className="p-3">{t.email}<br/>{t.phone}</td><td className="p-3">{t.city}</td><td className="p-3">{t.status}</td><td className="p-3">{t.updatedAt?new Date(t.updatedAt).toLocaleString('fr-FR'):'—'}</td></tr>)}</tbody></table></div>
+            <p className="text-xs text-[#69736D]">Contact assistance : {supportData?.supportEmail || 'Non configuré'} · État : {supportData?.systemSupportStatus || '—'}</p>
+          </div>
+        )}
+        {activeTab === 'REPORTS' && (
+          <div className="space-y-4"><div><h2 className="text-base font-bold">Rapports de la plateforme</h2><p className="text-xs text-[#69736D]">Répartition calculée à partir des données disponibles.</p></div>
+            <div className="grid md:grid-cols-3 gap-4">{[
+              ['Établissements par statut', reports?.schoolsByStatus || [], 'status'],
+              ['Comptes par rôle', reports?.usersByRole || [], 'role'],
+              ['Demandes par département', reports?.schoolsByDepartment || [], 'department'],
+            ].map(([title, rows, key]:any)=><div key={title} className="bg-white border border-[#E8ECEA] rounded-xl p-4"><h3 className="font-bold text-sm mb-3">{title}</h3>{rows.length===0?<p className="text-xs text-[#69736D]">Aucune donnée.</p>:rows.map((row:any,i:number)=><div key={i} className="flex justify-between py-2 border-t border-[#E8ECEA] text-xs"><span>{row[key]}</span><strong>{row.count}</strong></div>)}</div>)}</div>
+            <p className="text-[11px] text-[#69736D]">Généré le {reports?.generatedAt?new Date(reports.generatedAt).toLocaleString('fr-FR'):'—'}</p>
+          </div>
+        )}
+        {activeTab === 'SETTINGS' && (
+          <div className="space-y-4"><div><h2 className="text-base font-bold">Paramètres de la plateforme</h2><p className="text-xs text-[#69736D]">Configuration actuellement exposée par le serveur.</p></div>
+            <div className="bg-white border border-[#E8ECEA] rounded-xl p-5 grid md:grid-cols-2 gap-4 text-sm">{Object.entries(settings||{}).map(([key,value])=><div key={key} className="border-b border-[#E8ECEA] py-2"><p className="text-xs text-[#69736D]">{key}</p><p className="font-semibold break-words">{String(value)}</p></div>)}</div>
+          </div>
+        )}
         {activeTab === 'INSTITUTIONS' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
@@ -392,6 +465,12 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'SECURITY' && (
           <div className="space-y-6 max-w-2xl">
+            <div className="grid grid-cols-2 gap-3">{[
+              ['Sessions totales', security?.totalSessions ?? '—'],
+              ['Sessions actives', security?.activeSessions ?? '—'],
+              ['Comptes MFA', security?.mfaAdoptionUsers ?? '—'],
+              ['Comptes utilisateurs', security?.totalUsers ?? '—'],
+            ].map(([label,value])=><div key={String(label)} className="bg-white border border-[#E8ECEA] rounded-xl p-4"><p className="text-xs text-[#69736D]">{label}</p><p className="text-xl font-bold mt-2">{value}</p></div>)}</div>
             <div>
               <h2 className="text-base font-bold text-[#0A0A0A]">Invariants et Sécurité Plateforme</h2>
               <p className="text-xs text-[#69736D]">Contrôles cryptographiques et durcissement des accès</p>
@@ -461,11 +540,11 @@ export const PlatformAdminLayout: React.FC = () => {
                       auditLogs.map((log) => (
                         <tr key={log.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
                           <td className="p-3.5 font-bold text-[#0B3D2E]">{log.action}</td>
-                          <td className="p-3.5">{log.actorEmail || log.actorId}</td>
+                          <td className="p-3.5">{log.userEmail || log.userFullName || log.userId}</td>
                           <td className="p-3.5 text-[#69736D]">
                             {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details}
                           </td>
-                          <td className="p-3.5">{log.ipAddress || '—'}</td>
+                          <td className="p-3.5">{log.ip || '—'}</td>
                           <td className="p-3.5 text-[#69736D]">
                             {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : '—'}
                           </td>
