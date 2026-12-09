@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
-import { firebaseSignIn, firebaseSignUp, firebaseDeleteCurrentAccount } from '../firebaseAuth';
+import { firebaseSignIn, firebaseSignUp, firebaseDeleteCurrentAccount, firebaseSendEmailVerification } from '../firebaseAuth';
 
 export interface User {
   id: string;
@@ -127,6 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activate = async (data: any) => {
     const firebaseResult = await firebaseSignUp(String(data.email || ''), String(data.password || ''));
     try {
+      await firebaseSendEmailVerification(firebaseResult.idToken);
       const res = await apiFetch<any>('/auth/activate', {
         method: 'POST',
         headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
