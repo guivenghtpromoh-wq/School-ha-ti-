@@ -670,7 +670,20 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       if (actCode.role === 'ELEVE') {
         await tx.update(students).set({ userId }).where(and(eq(students.organizationId, actCode.organization_id), eq(students.matricule, actCode.target_identifier)));
       } else if (actCode.role === 'PROFESSEUR') {
-        await tx.update(teachers).set({ userId }).where(and(eq(teachers.organizationId, actCode.organization_id), eq(teachers.matricule, actCode.target_identifier)));
+        const [teacherLink] = await tx.select({ personnelId: teachers.personnelId }).from(teachers).where(and(
+          eq(teachers.organizationId, actCode.organization_id),
+          eq(teachers.matricule, actCode.target_identifier),
+        )).limit(1);
+        await tx.update(teachers).set({ userId }).where(and(
+          eq(teachers.organizationId, actCode.organization_id),
+          eq(teachers.matricule, actCode.target_identifier),
+        ));
+        if (teacherLink?.personnelId) {
+          await tx.update(personnel).set({ userId, updatedAt: new Date() }).where(and(
+            eq(personnel.id, teacherLink.personnelId),
+            eq(personnel.organizationId, actCode.organization_id),
+          ));
+        }
       } else if (actCode.role === 'PARENT') {
         await tx.update(guardians).set({ userId }).where(and(eq(guardians.organizationId, actCode.organization_id), eq(guardians.id, actCode.target_identifier)));
       }
