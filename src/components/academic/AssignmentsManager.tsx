@@ -19,6 +19,9 @@ type ClassOption = { id: string; name: string; level?: string };
 type SubjectOption = { id: string; name: string; code: string };
 type TeacherOption = { id: string; fullName: string };
 
+const localToday = (() => { const date = new Date(); return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-'); })();
+const formatDate = (value: string) => { const [year, month, day] = String(value).slice(0, 10).split('-'); return year && month && day ? `${day}/${month}/${year}` : '—'; };
+
 const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
 
 export const AssignmentsManager: React.FC = () => {
@@ -63,7 +66,7 @@ export const AssignmentsManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [classFilter]);
+  useEffect(() => { void loadData(); }, [classFilter, isDirection]);
 
   const resetForm = () => {
     setClassId('');
@@ -124,7 +127,7 @@ export const AssignmentsManager: React.FC = () => {
                   <td className="p-3.5"><p className="font-bold text-[#0A0A0A]">{item.title}</p>{item.description && <p className="mt-1 max-w-md whitespace-pre-wrap text-[11px] text-[#69736D]">{item.description}</p>}</td>
                   <td className="p-3.5">{item.className || '—'}</td>
                   <td className="p-3.5">{item.subjectName || '—'}</td>
-                  <td className="p-3.5"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3 text-[#69736D]" />{item.dueDate ? new Date(item.dueDate).toLocaleDateString('fr-FR') : '—'}</span></td>
+                  <td className="p-3.5"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3 text-[#69736D]" />{item.dueDate ? formatDate(item.dueDate) : '—'}</span></td>
                   <td className="p-3.5"><span className="rounded-md bg-[#EFF5F1] px-2 py-1 text-[10px] font-semibold text-[#0B3D2E]">{item.status}</span></td>
                 </tr>
               ))}
@@ -156,7 +159,7 @@ export const AssignmentsManager: React.FC = () => {
                   <textarea rows={4} maxLength={3000} value={description} onChange={(event) => setDescription(event.target.value)} className={inputClass} />
                 </label>
                 <label className="text-xs font-semibold sm:col-span-2">Date limite de remise *
-                  <input required type="date" min={new Date().toISOString().slice(0, 10)} value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} />
+                  <input required type="date" min={localToday} value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} />
                 </label>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || !dueDate || (isDirection && !teacherId)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le devoir'}</button></div>
