@@ -169,7 +169,7 @@ export const StudentsManager: React.FC = () => {
                   <td className="p-3 font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</td>
                   <td className="p-3 font-mono text-[#46534B]">{student.matricule}</td>
                   <td className="p-3">{student.className || 'Non affecté'}</td>
-                  <td className="p-3">{student.birthDate ? new Date(student.birthDate).toLocaleDateString('fr-FR') : '—'}</td>
+                  <td className="p-3">{student.birthDate ? String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : '—'}</td>
                   <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">Compte activé</span> : <span className="text-[#9A6415]">{student.activationCode ? 'Activation en attente' : 'Code à générer'}</span>}</td>
                   <td className="p-3">{student.status}</td>
                   <td className="p-3">
