@@ -121,6 +121,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       'platform.reports.read',
       'platform.audit.read',
       'platform.security.manage',
+      'platform.settings.manage',
     ];
 
     for (const perm of ALL_PERMISSIONS) {
