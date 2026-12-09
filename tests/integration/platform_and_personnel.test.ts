@@ -458,6 +458,13 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.messages.length).toBe(3);
 
+    const otherSchoolUser = await db.select().from(users).where(eq(users.id, 'usr_dummy_dir')).limit(1);
+    const otherSchoolToken = await createSession(otherSchoolUser[0]);
+    const crossTenant = await request(app)
+      .get(`/api/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${otherSchoolToken}`);
+    expect(crossTenant.status).toBe(404);
+
     const resolved = await request(app)
       .patch(`/api/platform-admin/support/tickets/${ticketId}`)
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
