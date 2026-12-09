@@ -382,7 +382,96 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     directionSessionToken = await createSession(directionUser);
   });
 
-  it('8. Platform Admin permission editor validates and persists only allow-listed permissions', async () => {
+  it('8. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
+    const created = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ subject: 'Impossible de consulter un bulletin', description: 'Le module bulletin affiche une erreur lors de l’ouverture.', category: 'TECHNICAL', priority: 'HIGH' });
+    expect(created.status).toBe(201);
+    const ticketId = created.body.id;
+
+    const queue = await request(app)
+      .get('/api/platform-admin/support/tickets')
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`);
+    expect(queue.status).toBe(200);
+    expect(queue.body.some((ticket: any) => ticket.id === ticketId)).toBe(true);
+
+    const reply = await request(app)
+      .post(`/api/platform-admin/support/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .send({ body: 'Nous avons bien reçu votre demande. Merci de préciser le navigateur utilisé.' });
+    expect(reply.status).toBe(201);
+
+    const schoolReply = await request(app)
+      .post(`/api/support/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ body: 'Le problème apparaît sur Android et sur ordinateur.' });
+    expect(schoolReply.status).toBe(201);
+
+    const detail = await request(app)
+      .get(`/api/platform-admin/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.messages.length).toBe(3);
+
+    const resolved = await request(app)
+      .patch(`/api/platform-admin/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`)
+      .send({ status: 'RESOLVED', priority: 'HIGH', resolution: 'Parcours vérifié et solution communiquée.' });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.ticket.status).toBe('RESOLVED');
+
+    const closedReply = await request(app)
+      .post(`/api/support/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ body: 'Nouvelle réponse après résolution.' });
+    expect(closedReply.status).toBe(409);
+  });
+
+  it('9. Student and parent activation codes can be safely reissued before first use', async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const student = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ firstName: 'Élève', lastName: 'Activation', gender: 'F', birthDate: '2012-04-15', matricule: `ACT-${suffix}` });
+    expect(student.status).toBe(201);
+    expect(student.body.activationCode).toBeTruthy();
+
+    const renewedStudent = await request(app)
+      .post(`/api/students/${student.body.id}/activation-code`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(renewedStudent.status).toBe(201);
+    expect(renewedStudent.body.activationCode).toBeTruthy();
+    expect(renewedStudent.body.activationCode).not.toBe(student.body.activationCode);
+
+    const studentCodes = await db.select().from(activationCodes).where(eq(activationCodes.targetIdentifier, student.body.matricule));
+    expect(studentCodes.some((code: any) => code.isRevoked && !code.isUsed)).toBe(true);
+    expect(studentCodes.some((code: any) => !code.isRevoked && !code.isUsed)).toBe(true);
+
+    const guardian = await request(app)
+      .post('/api/guardians')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        fullName: 'Parent Activation Test', email: `parent.${suffix}@test.schoolhait.ht`,
+        phone: '+50930000011', relationship: 'Parent', studentIds: [student.body.id],
+        isPrimary: true, isFinancial: true, emergencyContact: false,
+      });
+    expect(guardian.status).toBe(201);
+    expect(guardian.body.activationCode).toBeTruthy();
+
+    const renewedGuardian = await request(app)
+      .post(`/api/guardians/${guardian.body.id}/activation-code`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(renewedGuardian.status).toBe(201);
+    expect(renewedGuardian.body.activationCode).toBeTruthy();
+    expect(renewedGuardian.body.activationCode).not.toBe(guardian.body.activationCode);
+
+    const guardianCodes = await db.select().from(activationCodes).where(eq(activationCodes.targetIdentifier, guardian.body.id));
+    expect(guardianCodes.some((code: any) => code.isRevoked && !code.isUsed)).toBe(true);
+    expect(guardianCodes.some((code: any) => !code.isRevoked && !code.isUsed)).toBe(true);
+  });
+
+  it('10. Platform Admin permission editor validates and persists only allow-listed permissions', async () => {
     const list = await request(app)
       .get('/api/platform-admin/identities')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`);
@@ -410,7 +499,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(invalid.status).toBe(400);
   });
 
-  it('9. Direction can create typed complementary module records without duplicating existing school modules', async () => {
+  it('11. Direction can create typed complementary module records without duplicating existing school modules', async () => {
     const features = await request(app)
       .get('/api/operations/features')
       .set('Authorization', `Bearer ${directionSessionToken}`);
