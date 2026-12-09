@@ -717,7 +717,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           organizationId: actCode.organization_id,
           institutionalId: actCode.target_identifier,
           email: userEmail,
-          firebaseUid: firebaseIdentity.uid,
+          firebaseUid,
           passwordHash: pwdHash,
           role: actCode.role,
           fullName: actCode.target_name,
