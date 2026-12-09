@@ -659,6 +659,16 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   // 13. TOKEN SINGLE-USE
   it('13. Token single-use: An activation code cannot be consumed more than once', async () => {
     const invitation = generateActivationCode('SINGLE');
+    await db.insert(students).values({
+      id: 'stu_single_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      matricule: 'ELV-SINGLE-01',
+      firstName: 'Élève',
+      lastName: 'Unique',
+      gender: 'F',
+      birthDate: '2009-01-01',
+      status: 'ENROLLED',
+    });
 
     await db.insert(activationCodes).values({
       id: 'act_' + crypto.randomUUID(),
