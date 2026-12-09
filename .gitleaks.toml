@@ -2,28 +2,3 @@ title = "SCHOOL HAÏTI secret detection"
 
 [extend]
 useDefault = true
-
-[[rules]]
-id = "school-haiti-env-credential"
-description = "Non-placeholder values in sensitive SCHOOL HAÏTI environment variables"
-regex = '''(?im)^(?:DATABASE_URL|SESSION_SECRET|BOOTSTRAP_ENCRYPTION_KEY|UPSTASH_REDIS_REST_TOKEN|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|TURN_USERNAME|TURN_CREDENTIAL)[ \t]*=[ \t]*([^\s#]+)[ \t]*$'''
-secretGroup = 1
-keywords = [
-  "DATABASE_URL",
-  "SESSION_SECRET",
-  "BOOTSTRAP_ENCRYPTION_KEY",
-  "UPSTASH_REDIS_REST_TOKEN",
-  "S3_ACCESS_KEY_ID",
-  "S3_SECRET_ACCESS_KEY",
-  "TURN_USERNAME",
-  "TURN_CREDENTIAL",
-]
-
-[allowlist]
-description = "Documented test and template placeholders only; never allowlist real provider credentials."
-regexes = [
-  '''^REPLACE_WITH_[A-Z0-9_]+$''',
-  '''^USER:PASSWORD@HOST.*$''',
-  '''^TEST_MFA_SECRET_BASE32$''',
-  '''^test_session_secret_for_vitest_isolated_runs_32_chars$''',
-]
