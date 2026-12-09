@@ -361,6 +361,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
     expect(suspendedDetail[0].status).toBe('SUSPENDED');
+    const revokedInvitations = await db.select().from(activationCodes).where(eq(activationCodes.targetIdentifier, 'ENS-MATH-01'));
+    expect(revokedInvitations.some((code) => code.isRevoked && !code.isUsed)).toBe(true);
   });
   it('7. Platform Admin can suspend and reactivate a school account only after reauthentication', async () => {
     const suspended = await request(app)
