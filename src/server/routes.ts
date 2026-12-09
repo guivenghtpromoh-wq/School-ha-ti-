@@ -4825,9 +4825,12 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       createdAt: assignments.createdAt,
       className: classes.name,
       subjectName: subjects.name,
+      teacherName: users.fullName,
     }).from(assignments)
       .innerJoin(classes, and(eq(classes.id, assignments.classId), eq(classes.organizationId, orgId)))
       .innerJoin(subjects, and(eq(subjects.id, assignments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, assignments.teacherId), eq(teachers.organizationId, orgId)))
+      .innerJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
       .where(and(...conditions))
       .orderBy(desc(assignments.dueDate));
     return res.json(list);
