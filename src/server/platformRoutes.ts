@@ -1699,6 +1699,7 @@ platformRouter.patch('/platform-admin/support/tickets/:id', requireAuth, require
     if (!allowedPriorities.includes(priority)) return res.status(400).json({ error: 'Priorité de support invalide.' });
     const resolution = req.body?.resolution === undefined ? ticket.resolution : req.body.resolution;
     if (typeof resolution !== 'string' || resolution.length > 2000) return res.status(400).json({ error: 'La résolution ne peut pas dépasser 2 000 caractères.' });
+    if ((status === 'RESOLVED' || status === 'CLOSED') && !resolution.trim()) return res.status(400).json({ error: 'Une note de résolution est obligatoire pour clôturer le ticket.' });
     const [updated] = await db.update(supportTickets).set({
       status, priority, resolution: resolution.trim(),
       assignedPlatformIdentityId: ticket.assignedPlatformIdentityId || req.user!.platformIdentityId || null,
