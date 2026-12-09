@@ -1790,21 +1790,29 @@ platformRouter.get('/platform-admin/security', requireAuth, requirePlatformPerm(
       .from(sessions)
       .where(and(eq(sessions.isRevoked, false), sql`${sessions.expiresAt} > NOW()`));
 
-    const mfaUsers = await db
-      .select({ count: count() })
-      .from(platformIdentities)
-      .where(eq(platformIdentities.mfaEnabled, true));
-
+    const [mfaUsers, platformUsers] = await Promise.all([
+      db.select({ count: count() }).from(platformIdentities).where(and(
+        eq(platformIdentities.mfaEnabled, true), eq(platformIdentities.status, 'ACTIVE'),
+      )),
+      db.select({ count: count() }).from(platformIdentities).where(eq(platformIdentities.status, 'ACTIVE')),
+    ]);
     const totalUsers = await db.select({ count: count() }).from(users);
+    const mfaEnabledCount = Number(mfaUsers[0]?.count || 0);
+    const activePlatformIdentityCount = Number(platformUsers[0]?.count || 0);
 
+    // These are observed database metrics, not a claim that an external TLS,
+    // penetration-test or infrastructure scan has been completed.
     res.json({
       totalSessions: Number(totalSessions[0]?.count || 0),
       activeSessions: Number(activeSessions[0]?.count || 0),
-      mfaAdoptionUsers: Number(mfaUsers[0]?.count || 0),
+      mfaAdoptionUsers: mfaEnabledCount,
+      activePlatformIdentityCount,
+      mfaAdoptionRate: activePlatformIdentityCount > 0
+        ? Math.round((mfaEnabledCount / activePlatformIdentityCount) * 100)
+        : null,
       totalUsers: Number(totalUsers[0]?.count || 0),
-      securityStatus: 'SECURE',
-      tlsEnforced: true,
-      lastSecurityScan: new Date().toISOString(),
+      tlsVerification: 'NOT_VERIFIED_BY_APPLICATION',
+      generatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
