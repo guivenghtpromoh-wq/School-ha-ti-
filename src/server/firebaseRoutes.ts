@@ -46,8 +46,8 @@ firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async 
       return res.status(401).json({ error: 'Authentification trop ancienne. Veuillez vous reconnecter à Firebase.' });
     }
 
-    // The migration script preserves the PostgreSQL user ID as Firebase UID.
-    const userRows = await db.select().from(users).where(eq(users.id, decoded.uid)).limit(1);
+    // Firebase UID is linked to a PostgreSQL user only after a verified institutional activation or the one-time platform bootstrap.
+    const userRows = await db.select().from(users).where(eq(users.firebaseUid, decoded.uid)).limit(1);
     const user = userRows[0];
     if (!user || !user.isActive || user.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
       return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
