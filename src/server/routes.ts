@@ -245,6 +245,9 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
 
 // Login endpoint with credentials verification and cookie session (Directives 6, 7, 8)
 apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
+  if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+    return res.status(410).json({ error: 'La connexion par mot de passe local est désactivée. Utilisez Firebase Authentication.' });
+  }
   try {
     const { schoolCode, identifier, password, role, category } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
@@ -381,7 +384,15 @@ apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
       return res.status(403).json({ error: `Ce compte n'est pas autorisé pour l'espace ${role}.` });
     }
 
-    const match = await comparePassword(password, user.passwordHash);
+    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
+    let firebaseIdentity;
+    try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+    catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+    if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+      return res.status(401).json({ error: 'Identité Firebase non associée à cette session.' });
+    }
+    const match = true;
     if (!match) {
       return res.status(401).json({ error: 'Identifiants invalides.' });
     }
