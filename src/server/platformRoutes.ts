@@ -60,6 +60,7 @@ export const ALL_PLATFORM_PERMISSIONS = [
   'platform.reports.read',
   'platform.audit.read',
   'platform.security.manage',
+  'platform.settings.manage',
 ] as const;
 
 // Server-side cryptographically secure Base32 secret generator for MFA enrollment
@@ -1820,7 +1821,7 @@ platformRouter.get('/platform-admin/security', requireAuth, requirePlatformPerm(
 });
 
 // Platform settings
-platformRouter.get('/platform-admin/settings', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.get('/platform-admin/settings', requireAuth, requirePlatformPerm('platform.settings.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const rows = await db.select().from(platformSystemSettings);
     const settings = new Map(rows.map((row) => [row.key, row.value]));
@@ -1834,7 +1835,7 @@ platformRouter.get('/platform-admin/settings', requireAuth, requirePlatformAdmin
   }
 });
 
-platformRouter.patch('/platform-admin/settings', requireAuth, requirePlatformAdmin, requireReauth, async (req: AuthenticatedRequest, res: Response) => {
+platformRouter.patch('/platform-admin/settings', requireAuth, requirePlatformPerm('platform.settings.manage'), requireReauth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const data = z.object({
       platformName: z.string().trim().min(2).max(80).optional(),
