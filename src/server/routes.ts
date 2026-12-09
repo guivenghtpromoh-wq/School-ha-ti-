@@ -543,22 +543,22 @@ apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedReq
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
     if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
-    const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
-    if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
-    let firebaseIdentity;
-    try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
-    catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
-    if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
-      await logAudit({
-        organizationId: req.user!.organizationId,
-        userId: req.user!.id,
-        action: 'REAUTH_FAILED',
-        entity: 'USER',
-        entityId: req.user!.id,
-        details: 'Échec de réauthentification par mot de passe.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
-      });
-      return res.status(401).json({ error: 'Identité Firebase non associée à cette session.' });
+
+    if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
+      let firebaseIdentity;
+      try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+      catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+      if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase() ||
+          !Number.isFinite(firebaseIdentity.auth_time) || Date.now() / 1000 - firebaseIdentity.auth_time > 5 * 60) {
+        return res.status(401).json({ error: 'Veuillez vous reconnecter pour confirmer votre identité.' });
+      }
+    } else {
+      const { password } = z.object({ password: z.string().min(1) }).parse(req.body);
+      if (!await comparePassword(password, user.passwordHash)) {
+        return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+      }
     }
 
     const reauthToken = createReauthToken(req.user!.id);
