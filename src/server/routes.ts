@@ -4761,88 +4761,131 @@ apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'P
   }
 });
 
-// Get Assignments / Homework
+// Get Assignments / Homework — role-scoped and tenant-scoped.
 const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (!req.user?.organizationId) {
-      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
-    }
-    const orgId = req.user.organizationId;
-    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
-    const list = await db
-      .select({
-        id: assignments.id,
-        organizationId: assignments.organizationId,
-        classId: assignments.classId,
-        subjectId: assignments.subjectId,
-        title: assignments.title,
-        description: assignments.description,
-        dueDate: assignments.dueDate,
-        status: assignments.status,
-        createdAt: assignments.createdAt,
-        className: classes.name,
-        subjectName: subjects.name,
-      })
-      .from(assignments)
-      .innerJoin(classes, eq(classes.id, assignments.classId))
-      .innerJoin(subjects, eq(subjects.id, assignments.subjectId))
-      .where(and(
-        eq(assignments.organizationId, orgId),
-        classId ? eq(assignments.classId, classId) : sql`1=1`
-      ))
-      .orderBy(desc(assignments.dueDate));
+    const orgId = req.user!.organizationId;
+    if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    const conditions: any[] = [eq(assignments.organizationId, orgId)];
+    const requestedClassId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
 
-    res.json(list);
+    if (req.user!.role === 'PROFESSEUR') {
+      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
+        eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
+      )).limit(1);
+      if (!teacher) return res.json([]);
+      conditions.push(eq(assignments.teacherId, teacher.id));
+      if (requestedClassId) {
+        if (!(await requireTeacherClassAccess(req.user!, requestedClassId))) return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
+        conditions.push(eq(assignments.classId, requestedClassId));
+      }
+    } else if (req.user!.role === 'ELEVE') {
+      const [student] = await db.select({ classId: students.classId }).from(students).where(and(
+        eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
+      )).limit(1);
+      if (!student?.classId) return res.json([]);
+      if (requestedClassId && requestedClassId !== student.classId) return res.status(403).json({ error: 'Vous ne pouvez consulter que les devoirs de votre classe.' });
+      conditions.push(eq(assignments.classId, student.classId));
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      const children = await db.select({ classId: students.classId }).from(students).where(and(
+        inArray(students.id, childIds), eq(students.organizationId, orgId),
+      ));
+      const classIds = [...new Set(children.map((child) => child.classId).filter((id): id is string => Boolean(id)))];
+      if (!classIds.length) return res.json([]);
+      if (requestedClassId && !classIds.includes(requestedClassId)) return res.status(403).json({ error: 'Cette classe n’est pas associée à votre compte parent.' });
+      conditions.push(requestedClassId ? eq(assignments.classId, requestedClassId) : inArray(assignments.classId, classIds));
+    } else if (req.user!.role === 'DIRECTION') {
+      if (requestedClassId) {
+        const [schoolClass] = await db.select({ id: classes.id }).from(classes).where(and(
+          eq(classes.id, requestedClassId), eq(classes.organizationId, orgId),
+        )).limit(1);
+        if (!schoolClass) return res.status(404).json({ error: 'Classe introuvable dans cet établissement.' });
+        conditions.push(eq(assignments.classId, requestedClassId));
+      }
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé aux devoirs.' });
+    }
+
+    const list = await db.select({
+      id: assignments.id,
+      organizationId: assignments.organizationId,
+      classId: assignments.classId,
+      subjectId: assignments.subjectId,
+      title: assignments.title,
+      description: assignments.description,
+      dueDate: assignments.dueDate,
+      status: assignments.status,
+      createdAt: assignments.createdAt,
+      className: classes.name,
+      subjectName: subjects.name,
+    }).from(assignments)
+      .innerJoin(classes, and(eq(classes.id, assignments.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, assignments.subjectId), eq(subjects.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(desc(assignments.dueDate));
+    return res.json(list);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_ASSIGNMENTS');
   }
 };
 
 apiRouter.get('/assignments', requireAuth, handleGetAssignments);
 apiRouter.get('/homework', requireAuth, handleGetAssignments);
 
-// Create Assignment / Homework
+// Create Assignment / Homework — validate all linked records before writing.
 const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (!req.user?.organizationId) {
-      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    const orgId = req.user!.organizationId;
+    if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    const { classId, subjectId, title, description, dueDate, teacherId: requestedTeacherId } = req.body || {};
+    if (typeof classId !== 'string' || !classId || typeof subjectId !== 'string' || !subjectId ||
+        typeof title !== 'string' || !title.trim() || typeof dueDate !== 'string') {
+      return res.status(400).json({ error: 'Classe, matière, titre et date limite du devoir sont requis.' });
     }
-    const { classId, subjectId, title, description, dueDate } = req.body;
-    if (!classId || !subjectId || !title || !dueDate) {
-      return res.status(400).json({ error: 'Tous les champs du devoir sont requis.' });
+    const parsedDueDate = new Date(`${dueDate}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || Number.isNaN(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== dueDate) {
+      return res.status(400).json({ error: 'La date limite du devoir est invalide.' });
+    }
+    if (title.trim().length > 180 || (description !== undefined && (typeof description !== 'string' || description.length > 3000))) {
+      return res.status(400).json({ error: 'Le titre ou la description dépasse la longueur autorisée.' });
     }
 
-    const orgId = req.user.organizationId;
+    const [schoolClass] = await db.select({ id: classes.id }).from(classes).where(and(
+      eq(classes.id, classId), eq(classes.organizationId, orgId),
+    )).limit(1);
+    const [schoolSubject] = await db.select({ id: subjects.id }).from(subjects).where(and(
+      eq(subjects.id, subjectId), eq(subjects.organizationId, orgId),
+    )).limit(1);
+    if (!schoolClass || !schoolSubject) return res.status(400).json({ error: 'La classe ou la matière ne correspond pas à cet établissement.' });
 
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
-      const t = await db.select().from(teachers).where(eq(teachers.userId, req.user!.id)).limit(1);
-      if (t[0]) teacherId = t[0].id;
+      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
+        eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
+      )).limit(1);
+      if (teacher && await requireTeacherClassAccess(req.user!, classId)) teacherId = teacher.id;
+      if (!teacherId) return res.status(403).json({ error: 'Vous ne pouvez créer un devoir que dans une classe qui vous est attribuée.' });
     } else {
-      const t = await db.select().from(teachers).where(eq(teachers.organizationId, orgId)).limit(1);
-      if (t[0]) teacherId = t[0].id;
-    }
-
-    if (!teacherId) {
-      return res.status(400).json({ error: 'Un enseignant enregistré est requis pour créer un devoir.' });
+      if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du devoir.' });
+      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
+        eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId),
+      )).limit(1);
+      if (!teacher) return res.status(400).json({ error: 'L’enseignant sélectionné ne fait pas partie de cet établissement.' });
+      teacherId = teacher.id;
     }
 
     const id = 'asg_' + crypto.randomUUID();
     await db.insert(assignments).values({
-      id,
-      organizationId: orgId,
-      classId,
-      subjectId,
-      teacherId,
-      title,
-      description: description || '',
-      dueDate,
-      status: 'PUBLISHED',
+      id, organizationId: orgId, classId, subjectId, teacherId,
+      title: title.trim(), description: typeof description === 'string' ? description.trim() : '',
+      dueDate, status: 'PUBLISHED',
     });
-
-    res.status(201).json({ id, title, dueDate });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'ASSIGNMENT_CREATED', entity: 'ASSIGNMENT', entityId: id, details: 'Devoir publié pour une classe de l’établissement.' });
+    return res.status(201).json({ id, title: title.trim(), dueDate, classId, subjectId, teacherId });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CREATE_ASSIGNMENT');
   }
 };
 
