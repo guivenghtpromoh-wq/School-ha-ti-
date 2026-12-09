@@ -55,7 +55,7 @@ export const PlatformAdminLayout: React.FC = () => {
   // Reauth modal
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
-  const [pendingAction, setPendingAction] = useState<(() => Promise<void>) | null>(null);
+  const [pendingAction, setPendingAction] = useState<((reauthToken: string) => Promise<void>) | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -115,10 +115,11 @@ export const PlatformAdminLayout: React.FC = () => {
 
   const handleCreateDirectorInvitation = () => {
     if (!selectedSchoolId) return;
-    executeWithReauth(async () => {
+    executeWithReauth(async (reauthToken) => {
       try {
         const result = await apiFetch<any>(`/platform-admin/schools/${encodeURIComponent(selectedSchoolId)}/direction-invitation`, {
           method: 'POST',
+          headers: { 'X-Reauth-Token': reauthToken },
           body: JSON.stringify(directorInviteData),
         });
         setDirectorInvitation(result.invitation);
@@ -131,7 +132,7 @@ export const PlatformAdminLayout: React.FC = () => {
     });
   };
 
-  const executeWithReauth = (action: () => Promise<void>) => {
+  const executeWithReauth = (action: (reauthToken: string) => Promise<void>) => {
     setPendingAction(() => action);
     setReauthOpen(true);
   };
@@ -139,11 +140,11 @@ export const PlatformAdminLayout: React.FC = () => {
   const handleReauthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await reauthenticate(reauthPassword);
+      const reauthToken = await reauthenticate(reauthPassword);
       setReauthOpen(false);
       setReauthPassword('');
       if (pendingAction) {
-        await pendingAction();
+        await pendingAction(reauthToken);
         setPendingAction(null);
       }
     } catch (err: any) {
