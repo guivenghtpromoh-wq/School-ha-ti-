@@ -98,6 +98,7 @@ import {
 } from './auth.ts';
 import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
+import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
 import {
   uploadFile,
@@ -401,9 +402,12 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
 // MFA Verification for Platform Admin
 apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
   try {
-    const { mfaChallengeToken, mfaCode } = z.object({
+    const { mfaChallengeToken, mfaCode, recoveryCode } = z.object({
       mfaChallengeToken: z.string().min(10, 'Jeton de défi MFA requis.'),
-      mfaCode: z.string().min(6, 'Code MFA requis.'),
+      mfaCode: z.string().optional().default(''),
+      recoveryCode: z.string().optional().default(''),
+    }).refine((data) => Boolean(data.mfaCode.trim()) !== Boolean(data.recoveryCode.trim()), {
+      message: 'Fournissez soit un code TOTP, soit un code de récupération.',
     }).parse(req.body);
 
     const payload = verifyMfaChallengeToken(mfaChallengeToken);
@@ -417,7 +421,6 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       return res.status(401).json({ error: 'Compte utilisateur introuvable ou inactif.' });
     }
 
-    // Verify user has an active Platform Identity
     const platIdentityList = await db
       .select()
       .from(platformIdentities)
@@ -429,9 +432,24 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     }
     const platIdentity = platIdentityList[0];
 
-    // Strict TOTP verification (Directive 14 & 48) - platformIdentities is the sole authoritative source
-    const platformMfaSecret = platIdentity.mfaSecret || user.mfaSecret || '';
-    const isValid = verifyTotpCode(platformMfaSecret, mfaCode);
+    let isValid = false;
+    if (recoveryCode.trim()) {
+      const consumed = verifyAndConsumeRecoveryCode(recoveryCode, platIdentity.recoveryCodesHash || '[]');
+      if (consumed.valid) {
+        const updatedRows = await db.update(platformIdentities)
+          .set({ recoveryCodesHash: consumed.remainingHashesJson, updatedAt: new Date() })
+          .where(and(
+            eq(platformIdentities.id, platIdentity.id),
+            eq(platformIdentities.recoveryCodesHash, platIdentity.recoveryCodesHash || '[]')
+          ))
+          .returning({ id: platformIdentities.id });
+        isValid = updatedRows.length === 1;
+      }
+    } else {
+      const platformMfaSecret = platIdentity.mfaSecret || user.mfaSecret || '';
+      isValid = verifyTotpCode(platformMfaSecret, mfaCode);
+    }
+
     if (!isValid) {
       await logAudit({
         organizationId: null,
@@ -442,7 +460,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
         details: 'Échec de saisie du code MFA Platform Admin.',
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
       });
-      return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
+      return res.status(401).json({ error: 'Code MFA ou code de récupération incorrect ou déjà utilisé.' });
     }
 
     const userPayload: User = {
@@ -452,7 +470,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       platformIdentityId: platIdentity.id,
       institutionalId: null,
       email: user.email,
-      role: null, // Platform Admin has NO school role
+      role: null,
       fullName: user.fullName,
       phone: user.phone || '',
       avatarUrl: user.avatarUrl || '',
@@ -465,19 +483,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       createdAt: user.createdAt.toISOString(),
     };
 
-    const token = await createSession(userPayload, req, {
-      scope: 'PLATFORM',
-      platformIdentityId: platIdentity.id,
-    });
-
-    res.cookie('sh_session', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    setCsrfCookie(res);
-
+    const session = await createSession(userPayload, req, res);
     await logAudit({
       organizationId: null,
       userId: user.id,
@@ -487,16 +493,11 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       details: 'Connexion Platform Admin réussie avec validation MFA.',
       ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
     });
-
-    res.json({
-      user: userPayload,
-      organization: null,
-    });
+    return res.json({ success: true, user: userPayload, organization: null, session });
   } catch (err: any) {
     return sendError(res, err, undefined, 'MFA_VERIFY');
   }
 });
-
 // Critical operations re-authentication endpoint
 apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
