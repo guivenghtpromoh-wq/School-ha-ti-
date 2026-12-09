@@ -58,6 +58,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const [supportReply, setSupportReply] = useState('');
   const [supportStatus, setSupportStatus] = useState('OPEN');
   const [supportPriority, setSupportPriority] = useState('NORMAL');
+  const [supportResolution, setSupportResolution] = useState('');
   const [supportLoading, setSupportLoading] = useState(false);
   const [platformSettings, setPlatformSettings] = useState<any>({ platformName: 'SCHOOL HAÏT', allowPublicSchoolRequests: true });
   const [reportsData, setReportsData] = useState<any>(null);
@@ -127,6 +128,7 @@ export const PlatformAdminLayout: React.FC = () => {
       setSelectedSupportTicket(data);
       setSupportStatus(data.ticket?.status || 'OPEN');
       setSupportPriority(data.ticket?.priority || 'NORMAL');
+      setSupportResolution(data.ticket?.resolution || '');
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger cette demande.', 'error');
     } finally {
@@ -161,7 +163,7 @@ export const PlatformAdminLayout: React.FC = () => {
         method: 'PATCH',
         body: JSON.stringify({
           status: supportStatus, priority: supportPriority,
-          resolution: selectedSupportTicket.ticket.resolution || '',
+          resolution: supportResolution,
         }),
       });
       await loadSupportTicket(selectedSupportTicketId);
@@ -620,7 +622,10 @@ export const PlatformAdminLayout: React.FC = () => {
                         <select value={supportPriority} onChange={(event) => setSupportPriority(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs"><option value="LOW">Basse</option><option value="NORMAL">Normale</option><option value="HIGH">Haute</option><option value="URGENT">Urgente</option></select>
                       </label>
                     </div>
-                    <div className="flex justify-end"><button type="button" onClick={updateSupportTicket} disabled={supportLoading} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-xs font-semibold disabled:opacity-50">Enregistrer le suivi</button></div>
+                    <label className="block text-xs font-semibold sm:col-span-2">Note de résolution
+                        <textarea rows={2} maxLength={2000} value={supportResolution} onChange={(event) => setSupportResolution(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] p-2 text-xs" placeholder="Obligatoire pour marquer le ticket comme résolu ou clôturé." />
+                      </label>
+                      <div className="flex justify-end sm:col-span-2"><button type="button" onClick={updateSupportTicket} disabled={supportLoading} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-xs font-semibold disabled:opacity-50">Enregistrer le suivi</button></div>
                   </div>
                 )}
               </div>
