@@ -107,6 +107,17 @@ export const GuardiansList: React.FC = () => {
     }
   };
 
+  const renewCode = async (item: GuardianRecord) => {
+    try {
+      const result = await apiFetch<{ activationCode: string }>('/guardians/' + encodeURIComponent(item.guardian.id) + '/activation-code', { method: 'POST' });
+      setCreatedCode({ code: result.activationCode, name: item.user.fullName, email: item.user.email });
+      showToast('Nouveau code généré. Le code précédent non utilisé est révoqué.', 'success');
+      await load();
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de renouveler le code de ce parent.', 'error');
+    }
+  };
+
   const copyCode = async () => {
     if (!createdCode) return;
     try {
@@ -158,7 +169,7 @@ export const GuardiansList: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]">
-              <tr><th className="p-3.5">Parent / Tuteur</th><th className="p-3.5">Élèves associés</th><th className="p-3.5">Téléphone</th><th className="p-3.5">Lien</th><th className="p-3.5">Responsabilités</th><th className="p-3.5">Compte</th></tr>
+              <tr><th className="p-3.5">Parent / Tuteur</th><th className="p-3.5">Élèves associés</th><th className="p-3.5">Téléphone</th><th className="p-3.5">Lien</th><th className="p-3.5">Responsabilités</th><th className="p-3.5">Compte</th><th className="p-3.5">Action</th></tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
               {filteredGuardians.map((item) => (
@@ -182,13 +193,14 @@ export const GuardiansList: React.FC = () => {
                     </div>
                   </td>
                   <td className="p-3.5">
-                    <span className={item.status === 'ACTIVE' ? 'font-semibold text-[#0B3D2E]' : 'font-semibold text-[#9A5A12]'}>{item.status === 'ACTIVE' ? 'Actif' : 'Inactif'}</span>
+                    <span className={item.status === 'ACTIVE' ? 'font-semibold text-[#0B3D2E]' : 'font-semibold text-[#9A5A12]'}>{item.activationCode ? 'Activation en attente' : item.status === 'ACTIVE' ? 'Compte actif' : 'Inactif'}</span>
                     {!item.user?.isActive && <p className="mt-1 text-[10px] text-[#69736D]">Accès désactivé</p>}
-                    {item.activationCode && <p className="mt-1 text-[10px] text-[#69736D]">Activation en attente · code masqué</p>}
+                    {item.activationCode && <p className="mt-1 text-[10px] text-[#69736D]">Code masqué · non activé</p>}
                   </td>
+                  <td className="p-3.5">{item.activationCode ? <button type="button" onClick={() => void renewCode(item)} className="rounded-md border border-[#D8DED9] px-2 py-1.5 text-[10px] font-semibold text-[#0B3D2E]">Renouveler code</button> : '—'}</td>
                 </tr>
               ))}
-              {filteredGuardians.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun parent ou tuteur correspondant.'}</td></tr>}
+              {filteredGuardians.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun parent ou tuteur correspondant.'}</td></tr>}
             </tbody>
           </table>
         </div>
