@@ -245,7 +245,7 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
 
 // Login endpoint with credentials verification and cookie session (Directives 6, 7, 8)
 apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
-  if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
     return res.status(410).json({ error: 'La connexion par mot de passe local est désactivée. Utilisez Firebase Authentication.' });
   }
   try {
@@ -544,7 +544,7 @@ apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedReq
     const user = userList[0];
     if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
 
-    if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
       const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
       if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
       let firebaseIdentity;
@@ -616,14 +616,14 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
     const { code, password, email, phone } = activateSchema.parse(req.body);
     let firebaseUid: string | null = null;
-    if (process.env.FIREBASE_AUTH_ONLY === 'true') {
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
       if (!email) return res.status(400).json({ error: 'Une adresse e-mail est requise pour Firebase.' });
       const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
       if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour activer ce compte.' });
       let firebaseIdentity;
       try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
       catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
-      if (process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true' && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
+      if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
       if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
         return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
       }
@@ -816,7 +816,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
 
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
 apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
-  if (process.env.FIREBASE_AUTH_ONLY === 'true') return res.status(410).json({ error: 'La récupération du mot de passe est gérée par Firebase.' });
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La récupération du mot de passe est gérée par Firebase.' });
   try {
     const { email, schoolCode } = z.object({
       email: z.string().email(),
@@ -917,7 +917,7 @@ apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req,
 
 // Reset Password - Validates token hash, updates password, revokes sessions
 apiRouter.post('/auth/reset-password', passwordResetRateLimiter, async (req, res: Response) => {
-  if (process.env.FIREBASE_AUTH_ONLY === 'true') return res.status(410).json({ error: 'La réinitialisation du mot de passe est gérée par Firebase.' });
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La réinitialisation du mot de passe est gérée par Firebase.' });
   try {
     const body = z.object({
       token: z.string().min(10),
