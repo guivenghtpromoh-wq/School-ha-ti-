@@ -50,10 +50,10 @@ jobs:
             migrations/meta/
       - name: Remove transient schema diff before integration tests
         run: |
-          # db:generate creates a full 0017_baseline.sql from the current schema.
-          # The test database already applies 0012 plus the incremental 0013+ migrations.
+          # db:generate creates a full *_baseline.sql snapshot after the latest migration.
+          # The test database already applies the committed baseline and incremental migrations.
           # Keeping the transient full snapshot would recreate existing tables.
-          rm -f migrations/0017_baseline.sql
+          find migrations -maxdepth 1 -type f -name '*_baseline.sql' -delete
       - name: Check TypeScript types
         run: npm run typecheck
       - name: Run automated tests
