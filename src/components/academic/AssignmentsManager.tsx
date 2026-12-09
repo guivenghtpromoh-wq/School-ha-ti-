@@ -113,7 +113,7 @@ export const AssignmentsManager: React.FC = () => {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         {canCreate && <label className="max-w-sm flex-1 text-xs font-semibold">Filtrer par classe
           <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)} className={inputClass}><option value="">Toutes les classes autorisées</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.level ? ` — ${item.level}` : ''}</option>)}</select>
-        </label>
+        </label>}
         <button type="button" onClick={() => void loadData()} disabled={loading} className="self-end rounded-lg border border-[#D8DED9] px-3 py-2.5 text-xs font-semibold disabled:opacity-50">Actualiser</button>
       </div>
 
