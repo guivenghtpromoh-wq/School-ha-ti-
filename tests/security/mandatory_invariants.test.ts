@@ -1145,4 +1145,58 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect(legacyMessage.attachmentUrl).toBe('');
   });
 
+  it('30. Parent activation reuses the pre-provisioned guardian account', async () => {
+    const guardianId = 'grd_activation_' + crypto.randomUUID().slice(0, 8);
+    const guardianUserId = 'usr_guardian_activation_' + crypto.randomUUID().slice(0, 8);
+    const institutionalId = 'PAR-ACT-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+    const email = 'guardian.activation.' + crypto.randomUUID().slice(0, 8) + '@test.ht';
+    await db.insert(users).values({
+      id: guardianUserId,
+      organizationId: schoolAId,
+      institutionalId,
+      email,
+      passwordHash: await hashPassword('TemporaryPassword2026!'),
+      role: 'PARENT',
+      fullName: 'Parent Activation Test',
+      phone: '',
+      isActive: true,
+    });
+    await db.insert(guardians).values({
+      id: guardianId,
+      organizationId: schoolAId,
+      userId: guardianUserId,
+      relationship: 'Parent',
+    });
+    const invitation = generateActivationCode('ACT-PAR');
+    await db.insert(activationCodes).values({
+      id: 'act_guardian_activation_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      codeHash: invitation.codeHash,
+      codeMasked: invitation.codeMasked,
+      role: 'PARENT',
+      targetIdentifier: guardianId,
+      targetName: 'Parent Activation Test',
+      expiresAt: invitation.expiresAt,
+      isRevoked: false,
+      isUsed: false,
+    });
+
+    const activated = await request(app)
+      .post('/api/auth/activate')
+      .send({ code: invitation.rawCode, password: 'NewGuardianPassword2026!' });
+
+    expect(activated.status).toBe(201);
+    expect(activated.body.user.id).toBe(guardianUserId);
+    expect(activated.body.user.institutionalId).toBe(institutionalId);
+
+    const [guardianAfter] = await db.select().from(guardians).where(eq(guardians.id, guardianId)).limit(1);
+    const [userAfter] = await db.select().from(users).where(eq(users.id, guardianUserId)).limit(1);
+    expect(guardianAfter.userId).toBe(guardianUserId);
+    expect(userAfter.email).toBe(email);
+    expect(userAfter.institutionalId).toBe(institutionalId);
+
+    const duplicateEmailUsers = await db.select().from(users).where(and(eq(users.organizationId, schoolAId), eq(users.email, email)));
+    expect(duplicateEmailUsers).toHaveLength(1);
+  });
+
 });
