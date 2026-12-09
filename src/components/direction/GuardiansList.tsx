@@ -75,6 +75,16 @@ export const GuardiansList: React.FC = () => {
       .some((value) => value.toLowerCase().includes(studentSearch.trim().toLowerCase())),
   ), [students, studentSearch]);
 
+  const searchStudentOptions = async () => {
+    try {
+      const query = studentSearch.trim();
+      const rows = await apiFetch<StudentOption[]>(`/students?limit=100${query ? `&search=${encodeURIComponent(query)}` : ''}`);
+      setStudents(Array.isArray(rows) ? rows : []);
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de rechercher les élèves.', 'error');
+    }
+  };
+
   const createGuardian = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
@@ -232,7 +242,7 @@ export const GuardiansList: React.FC = () => {
               </div>
               <fieldset className="rounded-lg border border-[#E8ECEA] p-3">
                 <legend className="px-1 text-xs font-bold">Élèves associés * ({form.studentIds.length} sélectionné(s))</legend>
-                <input value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Filtrer par nom, matricule ou classe…" className="mb-3 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-xs" />
+                <div className="mb-3 flex gap-2"><input value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Nom, matricule ou classe…" className="min-w-0 flex-1 rounded-lg border border-[#D8DED9] px-3 py-2 text-xs" /><button type="button" onClick={() => void searchStudentOptions()} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Rechercher</button></div>
                 <div className="max-h-48 space-y-2 overflow-y-auto">
                   {filteredStudents.map((student) => (
                     <label key={student.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-[#F7F8F7]">
