@@ -4582,8 +4582,9 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
     if (req.user!.role === 'PROFESSEUR') {
       const [teacher] = await db.select({ id: teachers.id }).from(teachers)
         .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
-      if (!teacher) return res.json([]);
-      conditions.push(eq(courses.teacherId, teacher.id));
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!teacher || !assignedClassIds.length) return res.json([]);
+      conditions.push(eq(courses.teacherId, teacher.id), inArray(courses.classId, assignedClassIds));
     } else if (req.user!.role === 'ELEVE') {
       const [student] = await db.select({ classId: students.classId }).from(students)
         .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId))).limit(1);
@@ -4779,10 +4780,11 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
         eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
       )).limit(1);
-      if (!teacher) return res.json([]);
-      conditions.push(eq(assignments.teacherId, teacher.id));
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!teacher || !assignedClassIds.length) return res.json([]);
+      conditions.push(eq(assignments.teacherId, teacher.id), inArray(assignments.classId, assignedClassIds));
       if (requestedClassId) {
-        if (!(await requireTeacherClassAccess(req.user!, requestedClassId))) return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
+        if (!assignedClassIds.includes(requestedClassId)) return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
         conditions.push(eq(assignments.classId, requestedClassId));
       }
     } else if (req.user!.role === 'ELEVE') {
