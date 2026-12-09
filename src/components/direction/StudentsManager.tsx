@@ -119,6 +119,8 @@ export const StudentsManager: React.FC = () => {
     catch { showToast('Copie impossible. Recopiez le code affiché.', 'error'); }
   };
 
+  const statusLabel: Record<string, string> = { ENROLLED: 'Inscrit', ACTIVE: 'Actif', SUSPENDED: 'Suspendu', TRANSFERRED: 'Transféré', GRADUATED: 'Diplômé', ARCHIVED: 'Archivé' };
+
   const applySearch = (event: React.FormEvent) => {
     event.preventDefault();
     setSearch(searchInput);
@@ -171,7 +173,7 @@ export const StudentsManager: React.FC = () => {
                   <td className="p-3">{student.className || 'Non affecté'}</td>
                   <td className="p-3">{student.birthDate ? String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : '—'}</td>
                   <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">Compte activé</span> : <span className="text-[#9A6415]">{student.activationCode ? 'Activation en attente' : 'Code à générer'}</span>}</td>
-                  <td className="p-3">{student.status}</td>
+                  <td className="p-3">{statusLabel[student.status] || student.status}</td>
                   <td className="p-3">
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>
