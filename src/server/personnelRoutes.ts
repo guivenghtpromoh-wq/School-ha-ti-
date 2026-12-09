@@ -545,6 +545,16 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
       .limit(1);
     if (!targetUser) return res.status(404).json({ error: 'Aucun compte actif correspondant dans cet établissement.' });
 
+    const [teacherProfile] = await db.select({ id: teachers.id }).from(teachers).where(and(
+      eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
+    )).limit(1);
+    const expectedRole = teacherProfile ? 'PROFESSEUR' : 'DIRECTION';
+    if (targetUser.role !== expectedRole) {
+      return res.status(403).json({ error: teacherProfile
+        ? 'Seul un compte enseignant peut être lié à cette fiche de professeur.'
+        : 'Pour une fiche non enseignante, seul un compte de Direction peut être lié. Les rôles parent et élève ne peuvent pas être associés au personnel.' });
+    }
+
     const existingLinks = await db.select({ id: personnel.id, userId: personnel.userId })
       .from(personnel)
       .where(and(eq(personnel.organizationId, orgId), eq(personnel.userId, targetUser.id)));
