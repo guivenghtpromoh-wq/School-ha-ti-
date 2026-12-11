@@ -209,6 +209,12 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `POST` | `'/courses'` | `src/server/routes.ts:4376` | Session + rôle ['DIRECTION', 'PROFESSEUR'] |
 | `GET` | `'/courses/:id/lessons'` | `src/server/routes.ts:4429` | Session; autorisation objet/tenant à vérifier dans handler |
 | `POST` | `'/courses/:id/lessons'` | `src/server/routes.ts:4445` | Session + rôle ['DIRECTION', 'PROFESSEUR'] |
+| `GET` | `'/courses/:id/virtual-sessions'` | `src/server/routes.ts` | Session + appartenance au cours + isolation de l’établissement |
+| `POST` | `'/courses/:id/virtual-sessions'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + contrôle d’accès au cours + validation des dates, durée et URL HTTPS |
+| `GET` | `'/courses/:id/virtual-sessions/:sessionId/attendance'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + appartenance au cours |
+| `POST` | `'/courses/:id/virtual-sessions/:sessionId/join'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR/ELEVE + appartenance au cours + séance active |
+| `POST` | `'/courses/:id/virtual-sessions/:sessionId/leave'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR/ELEVE + appartenance au cours + présence active |
+| `PATCH` | `'/courses/:id/virtual-sessions/:sessionId/status'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + appartenance au cours |
 | `GET` | `'/assignments'` | `src/server/routes.ts:4504` | Session; autorisation objet/tenant à vérifier dans handler |
 | `GET` | `'/homework'` | `src/server/routes.ts:4505` | Session; autorisation objet/tenant à vérifier dans handler |
 | `POST` | `'/assignments'` | `src/server/routes.ts:4552` | Session + rôle ['DIRECTION', 'PROFESSEUR'] |
