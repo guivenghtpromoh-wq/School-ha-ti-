@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import crypto from 'crypto';
+import { createExpressApp } from '../../server.ts';
+import { initDatabase, db } from '../../src/db/index.ts';
+import { createSession } from '../../src/server/auth.ts';
+import {
+  organizations, users, sessions, classes, subjects, teachers, courses, students,
+  virtualClassSessions, virtualClassAttendance, auditLogs,
+} from '../../src/db/schema.ts';
+import { eq } from 'drizzle-orm';
+
+describe('Virtual classroom sessions and attendance', () => {
+  let app: any;
+  const orgId = 'org_virtual_class_test';
+  const directionId = 'usr_virtual_direction';
+  const studentUserId = 'usr_virtual_student';
+  const classId = 'cls_virtual_test';
+  const subjectId = 'sub_virtual_test';
+  const teacherId = 'tch_virtual_test';
+  const courseId = 'crs_virtual_test';
+  const studentId = 'std_virtual_test';
+  const csrf = 'virtual_class_csrf_test_token';
+  let directionToken: string;
+  let studentToken: string;
+  let sessionId: string;
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+
+    await db.insert(organizations).values({
+      id: orgId, name: 'Établissement de test virtuel', code: 'VCLASS-TEST', status: 'ACTIVE',
+    }).onConflictDoNothing();
+
+    await db.insert(users).values([
+      {
+        id: directionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-TEST',
+        email: 'direction.virtual.test@example.invalid', passwordHash: 'not-used',
+        role: 'DIRECTION', fullName: 'Direction Test Virtuel', phone: '', isActive: true,
+      },
+      {
+        id: studentUserId, organizationId: orgId, institutionalId: 'ELV-VCLASS-TEST',
+        email: 'student.virtual.test@example.invalid', passwordHash: 'not-used',
+        role: 'ELEVE', fullName: 'Élève Test Virtuel', phone: '', isActive: true,
+      },
+    ]).onConflictDoNothing();
+
+    directionToken = await createSession({
+      id: directionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-TEST',
+      email: 'direction.virtual.test@example.invalid', role: 'DIRECTION',
+      fullName: 'Direction Test Virtuel', phone: '', isActive: true,
+    } as any);
+    studentToken = await createSession({
+      id: studentUserId, organizationId: orgId, institutionalId: 'ELV-VCLASS-TEST',
+      email: 'student.virtual.test@example.invalid', role: 'ELEVE',
+      fullName: 'Élève Test Virtuel', phone: '', isActive: true,
+    } as any);
+
+    await db.insert(classes).values({
+      id: classId, organizationId: orgId, name: 'Classe virtuelle test', level: 'Secondaire',
+    }).onConflictDoNothing();
+    await db.insert(subjects).values({
+      id: subjectId, organizationId: orgId, name: 'Sciences', code: 'SCI-VCLASS',
+    }).onConflictDoNothing();
+    await db.insert(teachers).values({
+      id: teacherId, organizationId: orgId, userId: directionId, matricule: 'TCH-VCLASS',
+    }).onConflictDoNothing();
+    await db.insert(courses).values({
+      id: courseId, organizationId: orgId, classId, subjectId, teacherId,
+      title: 'Cours virtuel de test', description: '', status: 'PUBLISHED',
+    }).onConflictDoNothing();
+    await db.insert(students).values({
+      id: studentId, organizationId: orgId, userId: studentUserId, matricule: 'ELV-VCLASS',
+      firstName: 'Élève', lastName: 'Test', gender: 'M', birthDate: '2010-01-01',
+      classId, status: 'ENROLLED',
+    }).onConflictDoNothing();
+  });
+
+  it('creates a course-scoped session and records a student participation once', async () => {
+    const create = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({
+        title: 'Séance de sciences',
+        description: 'Séance d’intégration de test.',
+        scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        durationMinutes: 45,
+        meetingUrl: 'https://meet.example.invalid/virtual-test',
+      });
+
+    expect(create.status).toBe(201);
+    sessionId = create.body.id;
+    expect(create.body.status).toBe('SCHEDULED');
+
+    const studentList = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions')
+      .set('Cookie', [`sh_session=${studentToken}`]);
+    expect(studentList.status).toBe(200);
+    expect(studentList.body[0].myAttendance).toBeNull();
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const join = await request(app)
+        .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
+        .set('Cookie', [`sh_session=${studentToken}`, `sh_csrf=${csrf}`])
+        .set('x-csrf-token', csrf);
+      expect(join.status).toBe(200);
+    }
+
+    const records = await db.select().from(virtualClassAttendance).where(eq(virtualClassAttendance.sessionId, sessionId));
+    expect(records).toHaveLength(1);
+    expect(records[0].userId).toBe(studentUserId);
+    expect(records[0].status).toBe('PRESENT');
+
+    const register = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance')
+      .set('Cookie', [`sh_session=${directionToken}`]);
+    expect(register.status).toBe(200);
+    expect(register.body).toHaveLength(1);
+    expect(register.body[0].fullName).toBe('Élève Test Virtuel');
+  });
+
+  it('prevents students from reading the full attendance register and rejects invalid schedule data', async () => {
+    const register = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance')
+      .set('Cookie', [`sh_session=${studentToken}`]);
+    expect(register.status).toBe(403);
+
+    const invalid = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ title: 'Séance invalide', scheduledAt: 'not-a-date', durationMinutes: 45 });
+    expect(invalid.status).toBe(400);
+  });
+
+  it('allows the student to leave and the teacher-facing control to close the session', async () => {
+    const leave = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/leave')
+      .set('Cookie', [`sh_session=${studentToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(leave.status).toBe(200);
+    expect(leave.body.status).toBe('LEFT');
+
+    const close = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/status')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'COMPLETED' });
+    expect(close.status).toBe(200);
+    expect(close.body.status).toBe('COMPLETED');
+  });
+
+  afterAll(async () => {
+    await db.delete(virtualClassAttendance).where(eq(virtualClassAttendance.sessionId, sessionId || ''));
+    await db.delete(virtualClassSessions).where(eq(virtualClassSessions.courseId, courseId));
+    await db.delete(courses).where(eq(courses.id, courseId));
+    await db.delete(students).where(eq(students.id, studentId));
+    await db.delete(teachers).where(eq(teachers.id, teacherId));
+    await db.delete(subjects).where(eq(subjects.id, subjectId));
+    await db.delete(classes).where(eq(classes.id, classId));
+    for (const userId of [directionId, studentUserId]) {
+      await db.delete(sessions).where(eq(sessions.userId, userId));
+      await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
+    }
+    await db.delete(users).where(eq(users.organizationId, orgId));
+    await db.delete(organizations).where(eq(organizations.id, orgId));
+  });
+});
