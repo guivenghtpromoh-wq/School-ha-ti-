@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 
 type StudentOption = { id: string; firstName: string; lastName: string; matricule: string; className?: string | null };
 type GuardianRecord = {
@@ -34,6 +35,12 @@ const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3
 
 export const GuardiansList: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const canReadGuardians = user?.role === 'DIRECTION' || permissions.includes('guardians.read');
+  const canManageGuardians = user?.role === 'DIRECTION' || permissions.includes('guardians.manage');
+  const canCreateGuardians = canManageGuardians && (user?.role === 'DIRECTION' || permissions.includes('students.read'));
   const [guardians, setGuardians] = useState<GuardianRecord[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [loading, setLoading] = useState(false);
@@ -47,12 +54,14 @@ export const GuardiansList: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const [guardianRows, studentRows] = await Promise.all([
-        apiFetch<GuardianRecord[]>('/guardians'),
-        apiFetch<StudentOption[]>('/students?limit=100'),
-      ]);
+      const guardianRows = await apiFetch<GuardianRecord[]>('/guardians');
       setGuardians(Array.isArray(guardianRows) ? guardianRows : []);
-      setStudents(Array.isArray(studentRows) ? studentRows : []);
+      if (canCreateGuardians) {
+        const studentRows = await apiFetch<StudentOption[]>('/students?limit=100');
+        setStudents(Array.isArray(studentRows) ? studentRows : []);
+      } else {
+        setStudents([]);
+      }
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les parents et les élèves.', 'error');
     } finally {
@@ -60,7 +69,16 @@ export const GuardiansList: React.FC = () => {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); })
+      .finally(() => { if (!cancelled) setPermissionsLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => { if (permissionsLoaded && canReadGuardians) void load(); }, [permissionsLoaded, canReadGuardians, canCreateGuardians]);
 
   const filteredGuardians = useMemo(() => guardians.filter((item) => {
     const query = search.trim().toLowerCase();
@@ -145,6 +163,9 @@ export const GuardiansList: React.FC = () => {
       : [...current.studentIds, studentId],
   }));
 
+  if (!permissionsLoaded) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Chargement des autorisations...</div>;
+  if (!canReadGuardians) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Votre compte n’a pas l’autorisation de consulter les dossiers des parents et tuteurs.</div>;
+
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -152,7 +173,7 @@ export const GuardiansList: React.FC = () => {
           <h2 className="text-base font-bold text-[#0A0A0A]">Parents et tuteurs légaux</h2>
           <p className="text-xs text-[#69736D]">Comptes responsables, liens avec les élèves et rôles de contact.</p>
         </div>
-        <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">Ajouter un parent</button>
+        {canCreateGuardians && <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">Ajouter un parent</button>}
       </div>
 
       {createdCode && (
@@ -216,7 +237,7 @@ export const GuardiansList: React.FC = () => {
         </div>
       </div>
 
-      {modalOpen && (
+      {modalOpen && canCreateGuardians && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="guardian-modal-title">
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
             <div className="flex items-start justify-between gap-4">
