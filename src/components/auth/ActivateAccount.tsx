@@ -77,7 +77,7 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-              Code d’activation (6 caractères) *
+              Code d’activation *
             </label>
             <input
               type="text"
