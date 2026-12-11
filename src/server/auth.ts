@@ -570,6 +570,28 @@ export function requireOperationalPermission(permission: string) {
   };
 }
 
+// Directory reads are shared with their established owner roles. Administration
+// staff require an explicit tenant-scoped grant before seeing full student records.
+export function requireStudentDirectoryPermission(permission: string) {
+  const staffPermission = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
+    if (['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(req.user.role || '')) return next();
+    return res.status(403).json({ error: 'Accès aux dossiers élèves non autorisé.' });
+  };
+}
+
+export function requireGuardianDirectoryPermission(permission: string) {
+  const staffPermission = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
+    if (req.user.role === 'DIRECTION' || req.user.role === 'PARENT') return next();
+    return res.status(403).json({ error: 'Accès aux dossiers des parents non autorisé.' });
+  };
+}
+
 // Finance routes are shared with parents and students. This guard preserves their
 // object-scoped access while requiring explicit finance capabilities for accounting staff.
 export function requireFinanceStaffPermission(permission: string) {
