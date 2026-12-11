@@ -81,8 +81,8 @@ export const CashFinance: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Caisse & Finances Scolaires</h2>
-          <p className="text-xs text-[#69736D]">Guichet d'encaissement espèces (Cash) et journal comptable</p>
+          <h2 className="text-base font-bold text-[#0A0A0A]">{canManageCash ? 'Caisse & Finances scolaires' : 'Mes frais de scolarité'}</h2>
+          <p className="text-xs text-[#69736D]">{canManageCash ? 'Encaissements en espèces, factures et quittances.' : 'Consultez vos factures et les reçus de paiement de votre famille.'}</p>
         </div>
         <div className="flex gap-2 text-xs font-semibold">
           <button
@@ -195,7 +195,7 @@ export const CashFinance: React.FC = () => {
 
                   <div className="space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-[#69736D]">Payeur :</span>
+                      <span className="text-[#69736D]">Élève :</span>
                       <span className="font-bold">{lastReceipt.studentName || 'Élève'}</span>
                     </div>
                     <div className="flex justify-between">
@@ -243,7 +243,7 @@ export const CashFinance: React.FC = () => {
               <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
                 <tr>
                   <th className="p-3.5">Numéro Reçu</th>
-                  <th className="p-3.5">Payeur</th>
+                  <th className="p-3.5">Élève</th>
                   <th className="p-3.5">Montant</th>
                   <th className="p-3.5">Mode</th>
                   <th className="p-3.5">Date</th>
