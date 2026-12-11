@@ -60,7 +60,6 @@ export const ALL_PLATFORM_PERMISSIONS = [
   'platform.users.manage',
   'platform.personnel.read',
   'platform.personnel.manage',
-  'platform.school-users.create',
   'platform.support.manage',
   'platform.reports.read',
   'platform.audit.read',
@@ -1584,7 +1583,7 @@ const platformPersonnelCreateSchema = z.object({
 });
 
 platformRouter.get('/platform-admin/schools/:organizationId/classes',
-  requireAuth, requirePlatformPerm('platform.school-users.create'),
+  requireAuth, requirePlatformPerm('platform.users.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const organizationId = req.params.organizationId;
@@ -1602,7 +1601,7 @@ platformRouter.get('/platform-admin/schools/:organizationId/classes',
 );
 
 platformRouter.post('/platform-admin/schools/:organizationId/students',
-  requireAuth, requirePlatformPerm('platform.school-users.create'), requireReauth,
+  requireAuth, requirePlatformPerm('platform.users.manage'), requireReauth,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const organizationId = req.params.organizationId;
@@ -1663,7 +1662,7 @@ platformRouter.post('/platform-admin/schools/:organizationId/students',
 );
 
 platformRouter.post('/platform-admin/schools/:organizationId/personnel',
-  requireAuth, requirePlatformPerm('platform.school-users.create'), requireReauth,
+  requireAuth, requirePlatformPerm('platform.users.manage'), requireReauth,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const organizationId = req.params.organizationId;
