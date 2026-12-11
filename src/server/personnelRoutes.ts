@@ -647,6 +647,8 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'inventory.manage',
   'maintenance.read',
   'maintenance.manage',
+  'boarding.read',
+  'boarding.manage',
   'hr.records.read',
   'hr.records.manage',
   'hr.payroll.read',
