@@ -119,7 +119,7 @@ Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas 
 - `af62c3b` et `8a869dd` : liste de classes tenant-scoped pour sélectionner une classe dans un dossier d’admission.
 - `ba2b5fd` et `8d83754` : sélection des comptes actifs du personnel depuis une route protégée par les permissions RH, sans exposer courriel ni téléphone.
 - `b537a8d` : extension des tests d’accès non authentifiés aux listes de classes, mouvements de stock et comptes du personnel.
-- `3c1c144` : registre de présence étendu à tous les élèves inscrits de la classe, avec statut initial absent lorsque aucune présence n’est enregistrée.
+- `3c1c144` : registre de présence étendu à tous les élèves inscrits de la classe, avec statut « à confirmer » lorsque aucune présence ou absence n’a encore été enregistrée.
 - `61cda3d` : actions de validation de présence et de déclaration d’absence pour la Direction et le professeur.
 - `1b257bd` et `972eabe` : tests de confirmation/absence, d’unicité de présence et de refus d’accès aux élèves pour la gestion du registre.
 
