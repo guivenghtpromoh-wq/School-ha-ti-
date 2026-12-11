@@ -100,6 +100,8 @@ import {
   requireOperationalPermission,
   requireStudentDirectoryPermission,
   requireGuardianDirectoryPermission,
+  requireDocumentDirectoryPermission,
+  requireDocumentUploadPermission,
 } from './auth.ts';
 import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
@@ -5142,7 +5144,7 @@ apiRouter.get('/webrtc/ice-servers', requireAuth, async (_req: AuthenticatedRequ
   return res.json({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.relay.metered.ca:80' }], turnUnavailable: true });
 });
 
-apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('documents.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.user!;
     if (!user.organizationId) {
@@ -5160,12 +5162,16 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
 
     // If ?studentId is supplied, verify access before returning any data
     if (requestedStudentId) {
-      const hasAccess = await requireStudentAccess(user, requestedStudentId);
-      if (!hasAccess) {
-        return res.status(403).json({ error: 'Accès non autorisé aux documents de cet élève.' });
+      if (user.role === 'ADMINISTRATION') {
+        const [target] = await db.select({ id: students.id }).from(students)
+          .where(and(eq(students.id, requestedStudentId), eq(students.organizationId, orgId))).limit(1);
+        if (!target) return res.status(404).json({ error: 'Élève introuvable dans cet établissement.' });
+      } else {
+        const hasAccess = await requireStudentAccess(user, requestedStudentId);
+        if (!hasAccess) return res.status(403).json({ error: 'Accès non autorisé aux documents de cet élève.' });
       }
       baseDocConditions.push(eq(documents.studentId, requestedStudentId));
-    } else if (user.role === 'DIRECTION') {
+    } else if (user.role === 'DIRECTION' || user.role === 'ADMINISTRATION') {
       // Direction sees all in tenant
     } else if (user.role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(user.id, orgId);
@@ -5262,7 +5268,7 @@ apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res: 
 });
 
 // Point 4 & 12: Secure Document Upload with MIME/Magic Bytes validation & Student authorization
-apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR']), requireDocumentUploadPermission('documents.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { title, category, fileData, fileName, mimeType, studentId } = req.body;
     if (!title || !category || !fileData || !fileName) {
@@ -5341,7 +5347,7 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
 
 // Direct-to-S3 uploads remain disabled until a server-side finalize-and-inspect
 // workflow can validate uploaded bytes. Use POST /documents instead.
-apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (_req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/documents/presign-upload', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR']), requireDocumentUploadPermission('documents.manage'), async (_req: AuthenticatedRequest, res: Response) => {
   return res.status(410).json({ error: 'Le téléversement direct est temporairement désactivé. Utilisez le téléversement sécurisé standard.', code: 'DIRECT_UPLOAD_REQUIRES_SERVER_VALIDATION' });
 });
 
@@ -5381,7 +5387,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
 });
 
 // Point 2: Secure Document Download workflow (Role, Student & Tenant verification + short-lived signed URL or secure local stream)
-apiRouter.get('/documents/:id/download', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPermission('documents.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const docId = req.params.id;
     const user = req.user!;
@@ -5401,12 +5407,12 @@ apiRouter.get('/documents/:id/download', requireAuth, async (req: AuthenticatedR
 
     // 3. Vérifier studentId et autorisations
     if (doc.studentId) {
-      const hasStudentAccess = await requireStudentAccess(user, doc.studentId);
+      const hasStudentAccess = user.role === 'ADMINISTRATION' ? true : await requireStudentAccess(user, doc.studentId);
       if (!hasStudentAccess) {
         return res.status(403).json({ error: 'Accès refusé au document de cet élève.' });
       }
     } else {
-      const hasDocAccess = await requireDocumentAccess(user, doc.id);
+      const hasDocAccess = user.role === 'ADMINISTRATION' ? true : await requireDocumentAccess(user, doc.id);
       if (!hasDocAccess) {
         return res.status(403).json({ error: 'Accès refusé à ce document.' });
       }
