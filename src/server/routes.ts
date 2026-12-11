@@ -191,6 +191,13 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 export const apiRouter = Router();
 
+function isIsolatedDemoTestAuthEnabled(): boolean {
+  return process.env.RAILWAY_ENVIRONMENT_NAME === 'test'
+    && process.env.ENABLE_DEMO_SEED === 'true'
+    && process.env.FIREBASE_ALLOW_UNVERIFIED_TEST_USERS === 'true';
+}
+
+
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
 
@@ -623,7 +630,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       let firebaseIdentity;
       try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
       catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
-      if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
+      if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && !isIsolatedDemoTestAuthEnabled() && firebaseIdentity.email_verified !== true) return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
       if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
         return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
       }
