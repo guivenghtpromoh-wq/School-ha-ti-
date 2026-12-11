@@ -81,6 +81,32 @@ export const DashboardLayout: React.FC = () => {
           { id: 'SOCIAL', label: t('social_network'), icon: Globe },
           { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
         ];
+      case 'ADMINISTRATION':
+        return [
+          { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
+          { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
+          { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
+          { id: 'OPERATIONS', label: language === 'ht' ? 'Admisyon ak operasyon' : 'Admissions et opérations', icon: Building2 },
+          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+        ];
+      case 'COMPTABILITE':
+        return [
+          { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Finans' : 'Espace Finances', icon: LayoutDashboard },
+          { id: 'FINANCE', label: language === 'ht' ? 'Kontablite ak kès' : 'Comptabilité et caisse', icon: Banknote },
+          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+        ];
+      case 'RH':
+        return [
+          { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Resous Imèn' : 'Espace RH', icon: LayoutDashboard },
+          { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon RH' : 'Gestion RH', icon: Users },
+          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+        ];
+      case 'SERVICES_SCOLAIRES':
+        return [
+          { id: 'OVERVIEW', label: language === 'ht' ? 'Sèvis lekòl' : 'Services scolaires', icon: LayoutDashboard },
+          { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon sèvis yo' : 'Gestion des services', icon: Building2 },
+          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+        ];
       case 'PROFESSEUR':
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
@@ -241,7 +267,7 @@ export const DashboardLayout: React.FC = () => {
         <main className="flex-1 min-w-0">
           {activeTab === 'OVERVIEW' && (
             <RoleOverview
-              role={role as 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
+              role={role as 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
               name={user?.name || ''}
               organizationName={organization?.name}
               stats={stats}
