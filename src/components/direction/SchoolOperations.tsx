@@ -58,6 +58,7 @@ const labels: Record<string, string> = {
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
   stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
+  itemName: 'Article', itemId: 'Article', transactionType: 'Mouvement', date: 'Date', reference: 'Référence', notes: 'Notes',
   planType: 'Formule', validUntil: 'Valable jusqu’au', employeeId: 'Dossier employé', contractType: 'Contrat',
   endDate: 'Fin', period: 'Période', baseSalary: 'Salaire de base', allowances: 'Indemnités',
   deductions: 'Déductions', netSalary: 'Net à payer', leaveType: 'Type de congé', reason: 'Motif',
@@ -86,6 +87,9 @@ const moduleManagePermissions: Record<string, string[]> = {
   canteen: ['canteen.manage'],
   inventory: ['inventory.manage'],
   maintenance: ['maintenance.manage'],
+  inventory: [{ id: 'transactions', title: 'Mouvements de stock', endpoint: '/operations/inventory/transactions', summary: ['itemName', 'transactionType', 'quantity', 'date', 'reference', 'notes'], fields: [
+    { name: 'itemId', label: 'Article' }, { name: 'transactionType', label: 'Type de mouvement', type: 'select', options: [{ value: 'ENTRY', label: 'Entrée' }, { value: 'EXIT', label: 'Sortie' }, { value: 'ADJUSTMENT', label: 'Ajustement du stock' }] }, { name: 'quantity', label: 'Quantité', type: 'number' }, { name: 'date', label: 'Date', type: 'date', required: false }, { name: 'reference', label: 'Référence', required: false }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
+  ] }],
   hr: ['hr.records.manage'],
   health: ['student.health.manage'],
   discipline: ['student.discipline.manage'],
@@ -440,6 +444,7 @@ const SchoolOperations: React.FC = () => {
             {canManageWorkflow && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
               {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
                 <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
+                {field.name === 'itemId' && activeId === 'inventory' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un article...</option>{rows.map(item => <option key={item.id} value={item.id}>{item.name} — {item.quantity} en stock</option>)}</select> :
                 {field.name === 'bookId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un livre...</option>{rows.map(book => <option key={book.id} value={book.id}>{book.title} — {book.author} ({book.availableCopies} disponible(s))</option>)}</select> :
                 field.name === 'borrowerUserId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un emprunteur...</option>{libraryBorrowers.map(item => <option key={item.id} value={item.id}>{item.fullName} — {item.role}</option>)}</select> :
                 field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier...</option>{rows.map(employee => <option key={employee.id} value={employee.id}>{employee.matricule} — {employee.position}</option>)}</select> :
