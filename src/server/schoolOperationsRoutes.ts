@@ -449,6 +449,24 @@ schoolOperationsRouter.post('/operations/inventory/items', ...inventoryManage, a
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({
+      id: inventoryTransactions.id, itemId: inventoryTransactions.itemId,
+      itemName: inventoryItems.name, transactionType: inventoryTransactions.transactionType,
+      quantity: inventoryTransactions.quantity, reference: inventoryTransactions.reference,
+      performedByUserId: inventoryTransactions.performedByUserId,
+      date: inventoryTransactions.date, notes: inventoryTransactions.notes,
+      createdAt: inventoryTransactions.createdAt,
+    }).from(inventoryTransactions)
+      .innerJoin(inventoryItems, eq(inventoryTransactions.itemId, inventoryItems.id))
+      .where(eq(inventoryTransactions.organizationId, org))
+      .orderBy(desc(inventoryTransactions.createdAt));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les mouvements de stock.' }); }
+});
+
 schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
