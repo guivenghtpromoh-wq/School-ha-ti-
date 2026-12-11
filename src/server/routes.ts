@@ -1525,7 +1525,7 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
       studentConditions.push(eq(students.status, statusFilter));
     }
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'ADMINISTRATION') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
