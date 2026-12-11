@@ -84,10 +84,24 @@ Commits ajoutés à la même branche de travail après le premier rapport :
 ## Audit fonctionnel complémentaire
 
 - Les routes serveur des opérations scolaires existent pour admissions, bibliothèque, prêts, transport, itinéraires, affectations, cantine, abonnements, inventaire, maintenance, RH, contrats, congés, paie, santé, discipline, notifications et internat.
-- L’écran Opérations n’expose toutefois pas encore tous les sous-parcours serveur : prêts/retours de bibliothèque, itinéraires et affectations de transport, abonnements de cantine, contrats/congés/paie RH et transitions de statut de plusieurs dossiers doivent recevoir des interfaces dédiées.
+- L’écran Opérations expose maintenant des sous-parcours dédiés pour les prêts/retours de bibliothèque, les itinéraires et affectations de transport, les abonnements de cantine, ainsi que les contrats, congés et la paie RH. Les décisions d’approbation/refus des congés sont reliées à la route serveur existante. Une route de lecture tenant-scoped a été ajoutée pour les affectations de transport. Les transitions de statut des admissions et interventions de maintenance sont également accessibles depuis les fiches.
 - Les cours et leçons disposent d’un écran de gestion avec lien vidéo. Les appels WebRTC existants ne constituent pas encore un système complet de classes virtuelles de groupe avec séances planifiées, liste de présence et ressources associées.
 - Le fil social a été relié à ses vraies routes ; les tests d’intégration dédiés au flux social et les tests de composants E2EE restent à ajouter.
 - La présence de tables et de routes ne sera pas considérée comme une validation de bout en bout : chaque parcours doit être exercé avec des comptes de rôles autorisés et refusés.
+
+
+
+## Compléments opérationnels — 11 décembre 2026
+
+- `f4cae5b` : ajout d’interfaces de sous-modules pour les prêts de bibliothèque, les itinéraires et affectations de transport, les abonnements de cantine, les contrats, congés et paie RH.
+- `b84010c` : suppression de la dépendance injustifiée à `hr.payroll.manage` pour créer un dossier de personnel ; la permission RH de gestion des dossiers suffit pour cette opération.
+- `726f9ff` et `375b163` : contrôle séparé des permissions de lecture et de gestion de la paie dans l’interface, et correction de l’ordre des déclarations TypeScript.
+- `11de04f` : nettoyage des libellés du tableau de gestion.
+- `cd84edb` : ajout de la lecture des affectations de transport, limitée à l’établissement connecté.
+- `aa10857` : affichage des élèves et itinéraires dans le registre des affectations de transport et ajout des décisions d’approbation/refus des congés.
+- `b54318a` : omission des champs facultatifs laissés vides afin de préserver les valeurs par défaut côté serveur, notamment pour les calculs de paie.
+
+Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas les contrôles d’autorisation serveur. Les identifiants de compte, d’élève, de livre, d’itinéraire et de dossier employé sont encore saisis manuellement dans certains formulaires ; des sélecteurs de référence reliés aux listes autorisées restent à réaliser. Les nouvelles modifications doivent encore passer la CI complète avant d’être considérées comme validées.
 
 ## État CI le plus récent
 
