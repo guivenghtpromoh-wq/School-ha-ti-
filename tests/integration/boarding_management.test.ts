@@ -18,6 +18,7 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
   const directionId = 'usr_board_dir_' + suffix;
   const servicesId = 'usr_board_svc_' + suffix;
   const studentAId = 'std_board_a_' + suffix;
+  const studentA2Id = 'std_board_a2_' + suffix;
   const studentBId = 'std_board_b_' + suffix;
   const staffId = 'per_board_svc_' + suffix;
   let app: any;
@@ -45,6 +46,7 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
 
     await db.insert(students).values([
       { id: studentAId, organizationId: orgA, matricule: 'MAT-A-' + suffix, firstName: 'Jean', lastName: 'Pierre', gender: 'M', birthDate: '2010-01-10', status: 'ENROLLED' },
+      { id: studentA2Id, organizationId: orgA, matricule: 'MAT-A2-' + suffix, firstName: 'Paul', lastName: 'Louis', gender: 'M', birthDate: '2010-03-10', status: 'ENROLLED' },
       { id: studentBId, organizationId: orgB, matricule: 'MAT-B-' + suffix, firstName: 'Marie', lastName: 'Joseph', gender: 'F', birthDate: '2010-02-10', status: 'ENROLLED' },
     ]);
 
@@ -79,6 +81,13 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
 
     expect(assignRes.status).toBe(201);
     expect(assignRes.body.studentId).toBe(studentAId);
+
+    const fullRoomRes = await request(app)
+      .post('/api/operations/boarding/assignments')
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ roomId: roomRes.body.id, studentId: studentA2Id, bedLabel: 'Lit 2', startDate: '2026-12-12' });
+    expect(fullRoomRes.status).toBe(400);
+    expect(fullRoomRes.body.error).toContain('capacité maximale');
 
     const listRes = await request(app)
       .get('/api/operations/boarding/assignments')
@@ -147,6 +156,12 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
       .set('Authorization', `Bearer ${directionToken}`);
     const room = roomsRes.body.find((item: any) => item.id === assignment.roomId);
     expect(room.availableBeds).toBe(1);
+
+    const nextStudentRes = await request(app)
+      .post('/api/operations/boarding/assignments')
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ roomId: assignment.roomId, studentId: studentA2Id, bedLabel: 'Lit 1', startDate: '2026-12-21' });
+    expect(nextStudentRes.status).toBe(201);
   });
 
   afterAll(async () => {
