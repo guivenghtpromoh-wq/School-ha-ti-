@@ -120,6 +120,16 @@ schoolOperationsRouter.post('/operations/boarding/rooms', ...boardingManage, asy
   } catch (e) { return fail(res, e); }
 });
 
+schoolOperationsRouter.get('/operations/boarding/students', ...boardingRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    return res.json(await db.select({
+      id: students.id, firstName: students.firstName, lastName: students.lastName,
+      matricule: students.matricule, gender: students.gender,
+    }).from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).orderBy(students.lastName, students.firstName));
+  } catch { return res.status(500).json({ error: 'Impossible de charger la liste des élèves.' }); }
+});
+
 schoolOperationsRouter.get('/operations/boarding/assignments', ...boardingRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -153,9 +163,12 @@ schoolOperationsRouter.post('/operations/boarding/assignments', ...boardingManag
         .where(and(eq(boardingRooms.id, roomId), eq(boardingRooms.organizationId, org), eq(boardingRooms.status, 'ACTIVE')))
         .for('update').limit(1);
       if (!room) throw new Error('Chambre active introuvable dans cet établissement.');
-      const [student] = await tx.select({ id: students.id }).from(students)
-        .where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-      if (!student) throw new Error('Élève introuvable dans cet établissement.');
+      const [student] = await tx.select({ id: students.id, gender: students.gender }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+      if (!student) throw new Error('Élève actif introuvable dans cet établissement.');
+      if ((room.genderPolicy === 'BOYS' && student.gender !== 'M') || (room.genderPolicy === 'GIRLS' && student.gender !== 'F')) {
+        throw new Error('Cet élève ne correspond pas à la politique d’occupation de la chambre.');
+      }
       const existing = await tx.select({ id: boardingAssignments.id }).from(boardingAssignments)
         .where(and(eq(boardingAssignments.organizationId, org), eq(boardingAssignments.studentId, studentId), eq(boardingAssignments.status, 'ACTIVE'))).limit(1);
       if (existing.length) throw new Error('Cet élève possède déjà une affectation active à l’internat.');
