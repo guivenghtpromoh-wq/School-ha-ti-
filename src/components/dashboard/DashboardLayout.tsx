@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch } from '../../api/client';
+import RoleOverview from './RoleOverview';
 import {
   LayoutDashboard,
   Users,
@@ -239,73 +240,14 @@ export const DashboardLayout: React.FC = () => {
         {/* Content Pane */}
         <main className="flex-1 min-w-0">
           {activeTab === 'OVERVIEW' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-lg font-bold text-[#0A0A0A]">{t('welcome')}, {user?.name}</h2>
-                <p className="text-xs text-[#69736D]">
-                  {organization?.name} — Système d'information scolaire actif
-                </p>
-              </div>
-
-              {/* Stats overview */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Élèves inscrits</div>
-                  <div className="text-2xl font-black text-[#0B3D2E]">{stats?.studentsCount || 0}</div>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Enseignants</div>
-                  <div className="text-2xl font-black text-[#0B3D2E]">{stats?.teachersCount || 0}</div>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Classes actives</div>
-                  <div className="text-2xl font-black text-[#0B3D2E]">{stats?.classesCount || 0}</div>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Taux de présence</div>
-                  <div className="text-2xl font-black text-[#18A66A]">{stats?.attendanceRate != null ? stats.attendanceRate : 'Non disponible'}</div>
-                </div>
-              </div>
-
-              {/* Quick modules overview */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div
-                  onClick={() => setActiveTab('ATTENDANCE')}
-                  className="bg-white p-5 rounded-2xl border border-[#E8ECEA] hover:border-[#18A66A] transition cursor-pointer shadow-xs space-y-2"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold">
-                    <UserCheck className="w-4 h-4 text-[#18A66A]" />
-                  </div>
-                  <h3 className="text-sm font-bold text-[#0A0A0A]">{t('take_attendance')}</h3>
-                  <p className="text-xs text-[#69736D]">Registre journalier d'appel par classe</p>
-                </div>
-
-                <div
-                  onClick={() => setActiveTab('GRADES')}
-                  className="bg-white p-5 rounded-2xl border border-[#E8ECEA] hover:border-[#18A66A] transition cursor-pointer shadow-xs space-y-2"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-[#18A66A] text-white flex items-center justify-center font-bold">
-                    <Award className="w-4 h-4" />
-                  </div>
-                  <h3 className="text-sm font-bold text-[#0A0A0A]">{t('grades_entry')}</h3>
-                  <p className="text-xs text-[#69736D]">Saisie et calcul des relevés périodiques</p>
-                </div>
-
-                <div
-                  onClick={() => setActiveTab('MESSAGES')}
-                  className="bg-white p-5 rounded-2xl border border-[#E8ECEA] hover:border-[#18A66A] transition cursor-pointer shadow-xs space-y-2"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold">
-                    <MessageSquare className="w-4 h-4 text-[#18A66A]" />
-                  </div>
-                  <h3 className="text-sm font-bold text-[#0A0A0A]">{t('e2ee_messages')}</h3>
-                  <p className="text-xs text-[#69736D]">Communications chiffrées & appels vocaux</p>
-                </div>
-              </div>
-            </div>
+            <RoleOverview
+              role={role as 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
+              name={user?.name || ''}
+              organizationName={organization?.name}
+              stats={stats}
+              language={language}
+              onNavigate={(tab) => setActiveTab(tab)}
+            />
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
