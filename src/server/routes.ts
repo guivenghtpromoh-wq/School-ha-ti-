@@ -97,6 +97,9 @@ import {
   verifyReauthToken,
   requireReauth,
   requireFinanceStaffPermission,
+  requireOperationalPermission,
+  requireStudentDirectoryPermission,
+  requireGuardianDirectoryPermission,
 } from './auth.ts';
 import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
@@ -1493,7 +1496,7 @@ apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req:
 });
 
 // Get Students (Strict role-based isolation with robust pagination)
-apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -1560,7 +1563,7 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
           classId: students.classId,
           className: classes.name,
           status: students.status,
-          activationCode: userRole === 'DIRECTION' ? activationCodes.codeMasked : sql`NULL`,
+          activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
         })
         .from(students)
         .leftJoin(classes, eq(classes.id, students.classId))
@@ -1601,13 +1604,13 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
 });
 
 // Get Student by ID (Strict Object-Level Authorization)
-apiRouter.get('/students/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/:id', requireAuth, requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const studentId = req.params.id;
     const orgId = req.user!.organizationId;
     const userRole = req.user!.role;
 
-    const hasAccess = await requireStudentAccess(req.user!, studentId);
+    const hasAccess = req.user!.role === 'ADMINISTRATION' ? true : await requireStudentAccess(req.user!, studentId);
     if (!hasAccess) {
       const existsElsewhere = await db.select({ id: students.id }).from(students).where(eq(students.id, studentId)).limit(1);
       if (existsElsewhere.length > 0) {
@@ -1656,7 +1659,7 @@ apiRouter.get('/students/:id', requireAuth, async (req: AuthenticatedRequest, re
 });
 
 // Update Student (Direction only)
-apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const studentId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -1706,7 +1709,7 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION']), async (r
 });
 
 // Delete Student (Direction only)
-apiRouter.delete('/students/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.delete('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const studentId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -1739,7 +1742,7 @@ apiRouter.delete('/students/:id', requireAuth, requireRole(['DIRECTION']), async
 });
 
 // Create Student (Direction only)
-apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { firstName, lastName, gender, classId } = studentCreateSchema.parse(req.body);
     let { matricule, birthDate, dateOfBirth } = req.body;
@@ -1835,7 +1838,7 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION']), async (req:
 });
 
 // Reissue an activation code only while the student's account has never been activated.
-apiRouter.post('/students/:id/activation-code', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/:id/activation-code', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const orgId = req.user!.organizationId;
   try {
     const [student] = await db.select().from(students).where(and(eq(students.id, req.params.id), eq(students.organizationId, orgId))).limit(1);
@@ -1863,7 +1866,7 @@ apiRouter.post('/students/:id/activation-code', requireAuth, requireRole(['DIREC
 });
 
 // Get Guardians (Direction or Parent's own record)
-apiRouter.get('/guardians', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('guardians.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -1900,7 +1903,7 @@ apiRouter.get('/guardians', requireAuth, async (req: AuthenticatedRequest, res: 
       )
       .orderBy(users.fullName);
 
-    if (userRole !== 'DIRECTION' && userRole !== 'PARENT') {
+    if (!['DIRECTION', 'ADMINISTRATION', 'PARENT'].includes(userRole || '')) {
       return res.status(403).json({ error: 'Accès non autorisé aux tuteurs.' });
     }
 
@@ -1979,7 +1982,7 @@ apiRouter.get('/guardians', requireAuth, async (req: AuthenticatedRequest, res: 
 });
 
 // Create Guardian (Direction only)
-apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { fullName, email, phone, relationship, studentIds, isPrimary, isFinancial, emergencyContact } =
       guardianCreateSchema.parse(req.body);
@@ -2078,7 +2081,7 @@ apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION']), async (req
 });
 
 // Reissue a parent activation code only if no prior code has been consumed.
-apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const orgId = req.user!.organizationId;
   try {
     const [guardian] = await db.select().from(guardians).where(and(eq(guardians.id, req.params.id), eq(guardians.organizationId, orgId))).limit(1);
