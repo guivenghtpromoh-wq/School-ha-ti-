@@ -71,6 +71,8 @@ const MainRoutes: React.FC = () => {
           user ? (
             user.scope === 'PLATFORM' && user.platformIdentityId ? (
               <Navigate to="/platform-admin/dashboard" replace />
+            ) : user.role === 'PLATFORM_SUPERADMIN' || user.scope === 'PLATFORM' ? (
+              <Navigate to="/auth/personnel" replace />
             ) : (
               <>
                 <DashboardLayout />
