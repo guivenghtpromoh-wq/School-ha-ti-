@@ -24,6 +24,20 @@ const VideoTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
   );
 };
 
+const AudioTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean }> = ({ stream, label, muted = false }) => {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream;
+    return () => { if (ref.current) ref.current.srcObject = null; };
+  }, [stream]);
+  return (
+    <div className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822]">
+      <audio ref={ref} autoPlay muted={muted} className="sr-only" />
+      <span className="rounded bg-black/30 px-3 py-2 text-sm font-semibold text-white">{label} · audio</span>
+    </div>
+  );
+};
+
 export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onLeave }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -264,10 +278,14 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
         <span className="inline-flex items-center gap-1 text-[11px] text-[#D8E5DC]"><Users className="h-3 w-3" />{participants.length + (localStream ? 1 : 0)} / 6 {t('vc_participants')}</span>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {localStream && <VideoTile stream={localStream} label={t('vc_you')} muted />}
+        {localStream && (localStream.getVideoTracks().length
+          ? <VideoTile stream={localStream} label={t('vc_you')} muted />
+          : <AudioTile stream={localStream} label={t('vc_you')} muted />)}
         {participants.map(participant => participant.stream
-          ? <VideoTile key={participant.id} stream={participant.stream} label={participant.name} />
-          : <div key={participant.id} className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822] text-sm text-[#D8E5DC]">{participant.name} · connexion…</div>)}
+          ? (participant.stream.getVideoTracks().length
+            ? <VideoTile key={participant.id} stream={participant.stream} label={participant.name} />
+            : <AudioTile key={participant.id} stream={participant.stream} label={participant.name} />)
+          : <div key={participant.id} className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822] text-sm text-[#D8E5DC]">{participant.name} · {t('vc_peer_connecting')}</div>)}
       </div>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
         <button type="button" onClick={toggleMute} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? t('vc_unmute') : t('vc_mute')}</button>
