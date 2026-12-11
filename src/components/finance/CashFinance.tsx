@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { Banknote, Receipt, Plus, Printer, CheckCircle2, History } from 'lucide-react';
 
 export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && permissions.includes('finance.payments.manage'));
   const [invoices, setInvoices] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
-  const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'COUNTER' | 'HISTORY'>('COUNTER');
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
   const [cashAmount, setCashAmount] = useState<number>(0);
-  const [payerName, setPayerName] = useState('');
   const [processing, setProcessing] = useState(false);
 
   const [lastReceipt, setLastReceipt] = useState<any | null>(null);
@@ -21,14 +23,12 @@ export const CashFinance: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [invRes, recRes, stRes] = await Promise.all([
-        apiFetch<any[]>('/invoices').catch(() => []),
-        apiFetch<any[]>('/payments').catch(() => []),
-        apiFetch<any[]>('/students').catch(() => []),
+      const [invRes, recRes] = await Promise.all([
+        apiFetch<any[]>('/finance/invoices').catch(() => []),
+        apiFetch<any[]>('/finance/receipts').catch(() => []),
       ]);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
-      setStudents(stRes || []);
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données financières.', 'error');
     } finally {
@@ -38,6 +38,9 @@ export const CashFinance: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => setPermissions(Array.isArray(data.permissions) ? data.permissions : []))
+      .catch(() => setPermissions([]));
   }, []);
 
   const handleCashPayment = async (e: React.FormEvent) => {
@@ -49,19 +52,20 @@ export const CashFinance: React.FC = () => {
 
     setProcessing(true);
     try {
-      const res = await apiFetch<any>('/payments/cash', {
+      const res = await apiFetch<any>('/finance/payments', {
         method: 'POST',
         body: JSON.stringify({
           invoiceId: selectedInvoiceId,
-          amount: cashAmount,
-          payerName: payerName.trim() || undefined,
+          amountReceived: cashAmount,
         }),
       });
-      showToast('Encaissement en espèces enregistré et validé !', 'success');
-      setLastReceipt(res.receipt || res);
+      const receipt = res?.receiptNumber
+        ? await apiFetch<any>('/finance/receipts/' + encodeURIComponent(res.receiptNumber))
+        : null;
+      showToast('Encaissement en espèces enregistré et quittance générée.', 'success');
+      setLastReceipt(receipt);
       setCashAmount(0);
-      setPayerName('');
-      loadData();
+      await loadData();
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de l’encaissement.', 'error');
     } finally {
@@ -101,6 +105,7 @@ export const CashFinance: React.FC = () => {
       </div>
 
       {activeTab === 'COUNTER' ? (
+        canManageCash ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Payment form */}
           <div className="bg-white p-6 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-4">
@@ -130,7 +135,7 @@ export const CashFinance: React.FC = () => {
                     .filter((i) => i.status !== 'PAID')
                     .map((inv) => (
                       <option key={inv.id} value={inv.id}>
-                        {inv.studentName} — {inv.title} (Reste : {inv.amountRemaining || inv.amount} HTG)
+                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance || inv.amount} HTG)
                       </option>
                     ))}
                 </select>
@@ -148,19 +153,6 @@ export const CashFinance: React.FC = () => {
                   value={cashAmount || ''}
                   onChange={(e) => setCashAmount(parseFloat(e.target.value) || 0)}
                   className="w-full px-3.5 py-2.5 border border-[#E8ECEA] rounded-xl text-base font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-                  Nom du payeur / Déposant (Parent ou tuteur)
-                </label>
-                <input
-                  type="text"
-                  placeholder="ex: M. Jacques Celestin"
-                  value={payerName}
-                  onChange={(e) => setPayerName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-[#E8ECEA] rounded-xl text-xs focus:border-[#18A66A] focus:outline-none"
                 />
               </div>
 
@@ -204,7 +196,7 @@ export const CashFinance: React.FC = () => {
                   <div className="space-y-1">
                     <div className="flex justify-between">
                       <span className="text-[#69736D]">Payeur :</span>
-                      <span className="font-bold">{lastReceipt.payerName || 'Parent'}</span>
+                      <span className="font-bold">{lastReceipt.studentName || 'Élève'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#69736D]">Mode :</span>
@@ -212,7 +204,7 @@ export const CashFinance: React.FC = () => {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#69736D]">Montant payé :</span>
-                      <span className="font-black text-sm text-[#0B3D2E]">{lastReceipt.amount} HTG</span>
+                      <span className="font-black text-sm text-[#0B3D2E]">{lastReceipt.amount} {lastReceipt.currency || 'HTG'}</span>
                     </div>
                   </div>
 
@@ -227,6 +219,22 @@ export const CashFinance: React.FC = () => {
               )}
             </div>
           </div>
+        </div>
+        ) : (
+        <div className="bg-white rounded-2xl border border-[#E8ECEA] p-4 space-y-3">
+          <h3 className="text-sm font-bold text-[#14231D]">Factures scolaires</h3>
+          {invoices.length ? invoices.map((invoice) => (
+            <div key={invoice.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E8ECEA] py-3 last:border-0">
+              <div>
+                <div className="text-xs font-semibold text-[#14231D]">{invoice.title}</div>
+                <div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-bold text-[#14231D]">{invoice.balance || invoice.amount} HTG</div>
+                <div className="text-[10px] text-[#69736D]">{invoice.status}</div>
+              </div>
+            </div>
+          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucune facture disponible.'}</p>}
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
@@ -252,11 +260,11 @@ export const CashFinance: React.FC = () => {
                   receipts.map((rec) => (
                     <tr key={rec.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
                       <td className="p-3.5 font-bold text-[#0B3D2E]">{rec.receiptNumber || rec.id}</td>
-                      <td className="p-3.5 font-sans font-semibold text-[#0A0A0A]">{rec.payerName || 'Parent'}</td>
-                      <td className="p-3.5 font-bold text-sm text-[#0B3D2E]">{rec.amount} HTG</td>
+                      <td className="p-3.5 font-sans font-semibold text-[#0A0A0A]">{rec.studentName || '—'}</td>
+                      <td className="p-3.5 font-bold text-sm text-[#0B3D2E]">{rec.amount} {rec.currency || 'HTG'}</td>
                       <td className="p-3.5 font-sans">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#18A66A]/15 text-[#0B3D2E]">
-                          {rec.paymentMethod || 'CASH'}
+                          CASH
                         </span>
                       </td>
                       <td className="p-3.5 text-[#69736D]">
