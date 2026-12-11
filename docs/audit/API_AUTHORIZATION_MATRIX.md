@@ -262,43 +262,35 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `GET` | `'/platform-admin/security'` | `src/server/platformRoutes.ts:1564` | Session + permission plateforme nommée |
 | `GET` | `'/platform-admin/settings'` | `src/server/platformRoutes.ts:1594` | Session + administrateur plateforme |
 | `POST` | `'/platform-admin/reauth'` | `src/server/platformRoutes.ts:1607` | Session + administrateur plateforme |
-| `GET` | `'/operations/admissions'` | `src/server/schoolOperationsRoutes.ts:66` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/admissions'` | `src/server/schoolOperationsRoutes.ts:71` | Session + rôle DIRECTION (helper directionOnly) |
-| `PATCH` | `'/operations/admissions/:id/status'` | `src/server/schoolOperationsRoutes.ts:97` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/library/books'` | `src/server/schoolOperationsRoutes.ts:110` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/library/books'` | `src/server/schoolOperationsRoutes.ts:115` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/library/loans'` | `src/server/schoolOperationsRoutes.ts:130` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/library/loans'` | `src/server/schoolOperationsRoutes.ts:135` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/library/loans/:id/return'` | `src/server/schoolOperationsRoutes.ts:154` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/transport/vehicles'` | `src/server/schoolOperationsRoutes.ts:171` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/transport/vehicles'` | `src/server/schoolOperationsRoutes.ts:176` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/transport/routes'` | `src/server/schoolOperationsRoutes.ts:185` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/transport/routes'` | `src/server/schoolOperationsRoutes.ts:190` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/transport/assignments'` | `src/server/schoolOperationsRoutes.ts:201` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/canteen/menus'` | `src/server/schoolOperationsRoutes.ts:215` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/canteen/menus'` | `src/server/schoolOperationsRoutes.ts:220` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/canteen/subscriptions'` | `src/server/schoolOperationsRoutes.ts:231` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/canteen/subscriptions'` | `src/server/schoolOperationsRoutes.ts:236` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/inventory/items'` | `src/server/schoolOperationsRoutes.ts:252` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/inventory/items'` | `src/server/schoolOperationsRoutes.ts:257` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/inventory/transactions'` | `src/server/schoolOperationsRoutes.ts:268` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/maintenance'` | `src/server/schoolOperationsRoutes.ts:289` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/maintenance'` | `src/server/schoolOperationsRoutes.ts:294` | Session + rôle DIRECTION (helper directionOnly) |
-| `PATCH` | `'/operations/maintenance/:id/status'` | `src/server/schoolOperationsRoutes.ts:305` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/hr/employees'` | `src/server/schoolOperationsRoutes.ts:318` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/hr/employees'` | `src/server/schoolOperationsRoutes.ts:323` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/hr/contracts'` | `src/server/schoolOperationsRoutes.ts:336` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/hr/contracts'` | `src/server/schoolOperationsRoutes.ts:341` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/hr/leaves'` | `src/server/schoolOperationsRoutes.ts:354` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/hr/leaves'` | `src/server/schoolOperationsRoutes.ts:359` | Session + rôle DIRECTION (helper directionOnly) |
-| `PATCH` | `'/operations/hr/leaves/:id/status'` | `src/server/schoolOperationsRoutes.ts:372` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/hr/payroll'` | `src/server/schoolOperationsRoutes.ts:383` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/hr/payroll'` | `src/server/schoolOperationsRoutes.ts:388` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/health'` | `src/server/schoolOperationsRoutes.ts:406` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/health/:studentId'` | `src/server/schoolOperationsRoutes.ts:411` | Session + rôle DIRECTION (helper directionOnly) |
-| `PUT` | `'/operations/health/:studentId'` | `src/server/schoolOperationsRoutes.ts:418` | Session + rôle DIRECTION (helper directionOnly) |
-| `GET` | `'/operations/discipline'` | `src/server/schoolOperationsRoutes.ts:436` | Session + rôle DIRECTION (helper directionOnly) |
-| `POST` | `'/operations/discipline'` | `src/server/schoolOperationsRoutes.ts:441` | Session + rôle DIRECTION (helper directionOnly) |
+| `GET` | `'/operations/admissions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.read` |
+| `POST` | `'/operations/admissions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.manage` |
+| `PATCH` | `'/operations/admissions/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.manage` |
+| `GET/POST` | `'/operations/library/books'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `library.read/manage` selon méthode |
+| `GET` | `'/operations/library/borrowers'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `library.read`; retourne uniquement ID, nom et rôle |
+| `GET/POST` | `'/operations/library/loans'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `library.read/manage` selon méthode |
+| `POST` | `'/operations/library/loans/:id/return'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `library.manage` |
+| `GET/POST` | `'/operations/transport/vehicles'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `transport.read/manage` selon méthode |
+| `GET/POST` | `'/operations/transport/routes'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `transport.read/manage` selon méthode |
+| `GET` | `'/operations/transport/students'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `transport.read`; données minimales des élèves inscrits |
+| `GET/POST` | `'/operations/transport/assignments'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `transport.read/manage` selon méthode |
+| `GET/POST` | `'/operations/canteen/menus'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `canteen.read/manage` selon méthode |
+| `GET` | `'/operations/canteen/students'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `canteen.read`; données minimales des élèves inscrits |
+| `GET/POST` | `'/operations/canteen/subscriptions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `canteen.read/manage` selon méthode |
+| `GET/POST` | `'/operations/inventory/items'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.read/manage` selon méthode |
+| `POST` | `'/operations/inventory/transactions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.manage` |
+| `GET/POST/PATCH` | `'/operations/maintenance'` et `'/operations/maintenance/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `maintenance.read/manage` selon méthode |
+| `GET/POST` | `'/operations/hr/employees'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage`; la création d’un dossier n’exige pas le droit de paie |
+| `GET/POST` | `'/operations/hr/contracts'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage` selon méthode |
+| `GET/POST/PATCH` | `'/operations/hr/leaves'` et `'/operations/hr/leaves/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage` selon méthode |
+| `GET/POST` | `'/operations/hr/payroll'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.payroll.read/manage` selon méthode ; permissions distinctes des dossiers RH |
+| `GET` | `'/operations/health/students'` et `'/operations/health'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `student.health.read` |
+| `GET/PUT` | `'/operations/health/:studentId'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `student.health.read/manage` selon méthode |
+| `GET` | `'/operations/discipline/students'` et `'/operations/discipline'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `student.discipline.read` |
+| `POST` | `'/operations/discipline'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `student.discipline.manage` |
+| `GET/POST` | `'/operations/boarding/rooms'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `boarding.read/manage` selon méthode |
+| `GET` | `'/operations/boarding/students'` et `'/operations/boarding/assignments'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `boarding.read` |
+| `POST` | `'/operations/boarding/assignments'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `boarding.manage` |
+| `PATCH` | `'/operations/boarding/assignments/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `boarding.manage` |
 | `GET` | `'/operations/notifications'` | `src/server/schoolOperationsRoutes.ts:456` | Session; autorisation objet/tenant à vérifier dans handler |
 | `POST` | `'/operations/notifications'` | `src/server/schoolOperationsRoutes.ts:461` | Session + rôle DIRECTION (helper directionOnly) |
 | `POST` | `'/operations/notifications/:id/read'` | `src/server/schoolOperationsRoutes.ts:478` | Session; autorisation objet/tenant à vérifier dans handler |
