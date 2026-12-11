@@ -1,0 +1,211 @@
+import React from 'react';
+import {
+  Activity,
+  Award,
+  BookOpen,
+  CalendarDays,
+  ClipboardCheck,
+  FileText,
+  GraduationCap,
+  MessageSquare,
+  Users,
+  Wallet,
+} from 'lucide-react';
+
+type SchoolRole = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
+
+type DashboardStats = {
+  studentsCount?: number;
+  teachersCount?: number;
+  classesCount?: number;
+  invoicesCount?: number;
+  paymentsCount?: number;
+  hasOpenRegister?: boolean;
+  totalCashBalance?: string;
+};
+
+type Props = {
+  role: SchoolRole;
+  name: string;
+  organizationName?: string;
+  stats: DashboardStats | null;
+  onNavigate: (tab: string) => void;
+  language: 'fr' | 'ht';
+};
+
+type Action = {
+  tab: string;
+  title: string;
+  description: string;
+  icon: React.ElementType;
+};
+
+const copy = {
+  fr: {
+    DIRECTION: {
+      title: 'Pilotage de l’établissement',
+      description: 'Vue générale des activités scolaires et accès aux outils de gestion.',
+      actions: [
+        { tab: 'PERSONNEL', title: 'Personnel et enseignants', description: 'Dossiers, affectations et suivi de l’équipe.', icon: Users },
+        { tab: 'CLASSES_SUBJECTS', title: 'Classes et matières', description: 'Organisation pédagogique de l’établissement.', icon: GraduationCap },
+        { tab: 'ATTENDANCE', title: 'Présences', description: 'Consulter et suivre les appels par classe.', icon: ClipboardCheck },
+        { tab: 'GRADES', title: 'Notes et examens', description: 'Suivre les évaluations et les résultats.', icon: Award },
+        { tab: 'FINANCE', title: 'Finances scolaires', description: 'Accéder à la caisse et aux opérations financières.', icon: Wallet },
+        { tab: 'AUDIT', title: 'Journal d’audit', description: 'Consulter les opérations enregistrées.', icon: Activity },
+      ],
+    },
+    PROFESSEUR: {
+      title: 'Espace pédagogique',
+      description: 'Vos outils de cours, de suivi des classes et d’évaluation.',
+      actions: [
+        { tab: 'TIMETABLE', title: 'Mon emploi du temps', description: 'Consulter les horaires et les séances prévues.', icon: CalendarDays },
+        { tab: 'ATTENDANCE', title: 'Faire l’appel', description: 'Enregistrer les présences des classes autorisées.', icon: ClipboardCheck },
+        { tab: 'COURSES', title: 'Cours et devoirs', description: 'Préparer les contenus et suivre les travaux.', icon: BookOpen },
+        { tab: 'GRADES', title: 'Saisie des notes', description: 'Saisir et consulter les évaluations autorisées.', icon: Award },
+        { tab: 'BULLETINS', title: 'Bulletins', description: 'Consulter les relevés et résultats publiés.', icon: FileText },
+        { tab: 'MESSAGES', title: 'Communications', description: 'Échanger avec les membres autorisés.', icon: MessageSquare },
+      ],
+    },
+    ELEVE: {
+      title: 'Mon parcours scolaire',
+      description: 'Retrouvez les cours, les devoirs, les résultats et les informations de votre scolarité.',
+      actions: [
+        { tab: 'COURSES', title: 'Mes cours et devoirs', description: 'Consulter les ressources et travaux disponibles.', icon: BookOpen },
+        { tab: 'TIMETABLE', title: 'Mon emploi du temps', description: 'Voir les cours et les horaires publiés.', icon: CalendarDays },
+        { tab: 'GRADES', title: 'Mes résultats', description: 'Consulter les notes rendues accessibles.', icon: Award },
+        { tab: 'BULLETINS', title: 'Mes bulletins', description: 'Accéder aux bulletins publiés.', icon: FileText },
+        { tab: 'ATTENDANCE', title: 'Mes présences', description: 'Consulter le suivi de présence disponible.', icon: ClipboardCheck },
+        { tab: 'MESSAGES', title: 'Mes messages', description: 'Consulter les communications de l’établissement.', icon: MessageSquare },
+      ],
+    },
+    PARENT: {
+      title: 'Suivi de la scolarité familiale',
+      description: 'Accédez aux informations scolaires des enfants qui vous sont rattachés.',
+      actions: [
+        { tab: 'ATTENDANCE', title: 'Suivi des présences', description: 'Consulter les absences et présences accessibles.', icon: ClipboardCheck },
+        { tab: 'GRADES', title: 'Résultats scolaires', description: 'Suivre les notes publiées des enfants liés.', icon: Award },
+        { tab: 'BULLETINS', title: 'Bulletins scolaires', description: 'Consulter les bulletins disponibles.', icon: FileText },
+        { tab: 'TIMETABLE', title: 'Emploi du temps', description: 'Voir les horaires communiqués par l’école.', icon: CalendarDays },
+        { tab: 'FINANCE', title: 'Frais de scolarité', description: 'Consulter les factures et paiements autorisés.', icon: Wallet },
+        { tab: 'MESSAGES', title: 'Contacter l’établissement', description: 'Échanger avec les interlocuteurs autorisés.', icon: MessageSquare },
+      ],
+    },
+  },
+  ht: {
+    DIRECTION: {
+      title: 'Jesyon etablisman an',
+      description: 'Apèsi sou aktivite lekòl la ak zouti administrasyon yo.',
+      actions: [
+        { tab: 'PERSONNEL', title: 'Pèsonèl ak pwofesè', description: 'Dosye, afektasyon ak swivi ekip la.', icon: Users },
+        { tab: 'CLASSES_SUBJECTS', title: 'Klas ak matyè', description: 'Òganizasyon pedagojik lekòl la.', icon: GraduationCap },
+        { tab: 'ATTENDANCE', title: 'Prezans', description: 'Swiv apèl nan klas yo.', icon: ClipboardCheck },
+        { tab: 'GRADES', title: 'Nòt ak egzamen', description: 'Swiv evalyasyon ak rezilta yo.', icon: Award },
+        { tab: 'FINANCE', title: 'Finans lekòl la', description: 'Aksede kès ak operasyon finansye yo.', icon: Wallet },
+        { tab: 'AUDIT', title: 'Jounal odit', description: 'Konsilte operasyon ki anrejistre yo.', icon: Activity },
+      ],
+    },
+    PROFESSEUR: {
+      title: 'Espas pedagojik',
+      description: 'Zouti pou kou, swivi klas ak evalyasyon ou yo.',
+      actions: [
+        { tab: 'TIMETABLE', title: 'Orè mwen', description: 'Konsilte orè ak sesyon ki prevwa yo.', icon: CalendarDays },
+        { tab: 'ATTENDANCE', title: 'Fè apèl', description: 'Anrejistre prezans nan klas ou gen dwa antre ladan yo.', icon: ClipboardCheck },
+        { tab: 'COURSES', title: 'Kou ak devwa', description: 'Prepare kontni epi suiv travay yo.', icon: BookOpen },
+        { tab: 'GRADES', title: 'Antre nòt', description: 'Antre epi konsilte evalyasyon ki otorize yo.', icon: Award },
+        { tab: 'BULLETINS', title: 'Bilten', description: 'Konsilte rezilta ki pibliye yo.', icon: FileText },
+        { tab: 'MESSAGES', title: 'Mesaj', description: 'Kominike ak moun ou gen otorizasyon pale ak yo.', icon: MessageSquare },
+      ],
+    },
+    ELEVE: {
+      title: 'Chemen lekòl mwen',
+      description: 'Jwenn kou, devwa, rezilta ak enfòmasyon sou etid ou.',
+      actions: [
+        { tab: 'COURSES', title: 'Kou ak devwa mwen', description: 'Konsilte resous ak travay ki disponib yo.', icon: BookOpen },
+        { tab: 'TIMETABLE', title: 'Orè mwen', description: 'Gade kou ak lè yo pibliye yo.', icon: CalendarDays },
+        { tab: 'GRADES', title: 'Rezilta mwen', description: 'Konsilte nòt ki disponib yo.', icon: Award },
+        { tab: 'BULLETINS', title: 'Bilten mwen', description: 'Aksede bilten ki pibliye yo.', icon: FileText },
+        { tab: 'ATTENDANCE', title: 'Prezans mwen', description: 'Konsilte swivi prezans ki disponib la.', icon: ClipboardCheck },
+        { tab: 'MESSAGES', title: 'Mesaj mwen', description: 'Konsilte mesaj lekòl la voye yo.', icon: MessageSquare },
+      ],
+    },
+    PARENT: {
+      title: 'Swivi lekòl fanmi an',
+      description: 'Aksede enfòmasyon lekòl timoun ki asosye ak kont ou.',
+      actions: [
+        { tab: 'ATTENDANCE', title: 'Swivi prezans', description: 'Konsilte absans ak prezans ki disponib yo.', icon: ClipboardCheck },
+        { tab: 'GRADES', title: 'Rezilta lekòl', description: 'Swiv nòt timoun ki asosye yo.', icon: Award },
+        { tab: 'BULLETINS', title: 'Bilten lekòl', description: 'Konsilte bilten ki disponib yo.', icon: FileText },
+        { tab: 'TIMETABLE', title: 'Orè lekòl', description: 'Gade orè lekòl la kominike yo.', icon: CalendarDays },
+        { tab: 'FINANCE', title: 'Frè lekòl', description: 'Konsilte fakti ak peman ou gen dwa wè yo.', icon: Wallet },
+        { tab: 'MESSAGES', title: 'Kontakte lekòl la', description: 'Kominike ak moun ki otorize yo.', icon: MessageSquare },
+      ],
+    },
+  },
+} as const;
+
+const labels = {
+  fr: { students: 'Élèves inscrits', teachers: 'Enseignants', classes: 'Classes actives', noData: 'Donnée non disponible' },
+  ht: { students: 'Elèv ki enskri', teachers: 'Pwofesè', classes: 'Klas aktif', noData: 'Done pa disponib' },
+};
+
+export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, language }) => {
+  const content = copy[language][role];
+  const words = labels[language];
+
+  return (
+    <section className="space-y-6" aria-labelledby="role-overview-title">
+      <header className="border-b border-[#E4E9E6] pb-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#527064]">{organizationName || 'SCHOOL HAÏT'}</p>
+        <h2 id="role-overview-title" className="mt-2 text-2xl font-semibold tracking-tight text-[#14231D]">
+          {language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}
+        </h2>
+        <h3 className="mt-4 text-base font-semibold text-[#14231D]">{content.title}</h3>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-[#66736C]">{content.description}</p>
+      </header>
+
+      {role === 'DIRECTION' && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            { label: words.students, value: stats?.studentsCount },
+            { label: words.teachers, value: stats?.teachersCount },
+            { label: words.classes, value: stats?.classesCount },
+          ].map((metric) => (
+            <div key={metric.label} className="border border-[#E1E7E3] bg-white p-4">
+              <p className="text-xs font-medium text-[#66736C]">{metric.label}</p>
+              <p className="mt-2 text-2xl font-semibold tabular-nums text-[#14231D]">
+                {typeof metric.value === 'number' ? metric.value : words.noData}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {content.actions.map((action: Action) => {
+          const Icon = action.icon;
+          return (
+            <button
+              key={action.tab}
+              type="button"
+              onClick={() => onNavigate(action.tab)}
+              className="group flex min-h-28 items-start gap-3 border border-[#E1E7E3] bg-white p-4 text-left transition hover:border-[#7B9B8A] hover:bg-[#F8FAF9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#315D49]"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E1E7E3] bg-[#F4F7F5] text-[#315D49]">
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[#14231D]">{action.title}</span>
+                <span className="mt-1 block text-xs leading-5 text-[#66736C]">{action.description}</span>
+                <span className="mt-2 block text-xs font-semibold text-[#315D49]">
+                  {language === 'fr' ? 'Ouvrir le module' : 'Louvri modil la'}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
+export default RoleOverview;
