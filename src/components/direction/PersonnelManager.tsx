@@ -101,6 +101,7 @@ export const PersonnelManager: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState<PersonnelForm>(EMPTY_FORM);
+  const [invitationRole, setInvitationRole] = useState<'PROFESSEUR' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES'>('ADMINISTRATION');
   const [createdInvite, setCreatedInvite] = useState<{ code: string; recipient: string; role: string } | null>(null);
   const [permissionsTarget, setPermissionsTarget] = useState<PersonnelRecord | null>(null);
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
@@ -198,6 +199,7 @@ export const PersonnelManager: React.FC = () => {
       try {
         const result = await apiFetch<any>('/direction/personnel/' + created.personnelId + '/invitation', {
           method: 'POST',
+          body: JSON.stringify({ role: invitationRole }),
         });
         if (result?.invitation?.rawCode) {
           setCreatedInvite({
@@ -205,7 +207,7 @@ export const PersonnelManager: React.FC = () => {
             recipient: result.invitation.recipient || formData.firstName + ' ' + formData.lastName,
             role: result.invitation.role || 'PROFESSEUR',
           });
-          showToast('Fiche créée et invitation enseignant générée.', 'success');
+          showToast('Fiche créée et invitation de connexion générée.', 'success');
         } else {
           showToast('Fiche créée. Aucun code d’activation n’a été retourné.', 'info');
         }
@@ -289,7 +291,7 @@ export const PersonnelManager: React.FC = () => {
           <div className="flex items-center gap-3 min-w-0">
             <KeyRound className="w-5 h-5 text-[#0B3D2E] shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-[#0B3D2E]">Code d’activation enseignant — {createdInvite.recipient}</div>
+              <div className="text-xs font-bold text-[#0B3D2E]">Code d’activation — {createdInvite.recipient}</div>
               <div className="text-[10px] text-[#69736D]">Rôle attribué : {createdInvite.role}</div>
               <div className="text-sm font-mono font-black text-[#0A0A0A] tracking-wider break-all">{createdInvite.code}</div>
             </div>
@@ -427,6 +429,17 @@ export const PersonnelManager: React.FC = () => {
                 <div>
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Fonction *</label>
                   <input required maxLength={120} value={formData.functionTitle} onChange={(e) => setFormData({ ...formData, functionTitle: e.target.value })} placeholder="Professeur de mathématiques" className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Espace de connexion *</label>
+                  <select value={invitationRole} onChange={(e) => setInvitationRole(e.target.value as typeof invitationRole)} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
+                    <option value="ADMINISTRATION">Administration scolaire</option>
+                    <option value="COMPTABILITE">Comptabilité / Finances</option>
+                    <option value="RH">Ressources humaines</option>
+                    <option value="SERVICES_SCOLAIRES">Services scolaires</option>
+                    <option value="PROFESSEUR">Professeur</option>
+                  </select>
+                  <p className="mt-1 text-[10px] text-[#69736D]">Les droits d’accès seront définis séparément par la Direction.</p>
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Prénom *</label>
