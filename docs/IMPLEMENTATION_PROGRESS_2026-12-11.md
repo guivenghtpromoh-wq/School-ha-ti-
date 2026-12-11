@@ -154,8 +154,16 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 - Les liens HTTPS externes restent facultatifs comme solution de secours, mais ne sont plus nécessaires pour utiliser la salle intégrée.
 - À vérifier avant mise en production : tests WebSocket multi-clients, appels réels Android/desktop, stabilité sur plusieurs instances, configuration TURN, fermeture de salle, gestion des déconnexions et validation des autorisations multi-établissement.
 
+## Revue de sécurité — réconciliation avec la branche active
+
+- `8ce48b8` et `d9ff369` : la matrice d’autorisation distingue désormais les constats historiques de `main` des corrections déjà présentes sur la branche active.
+- Les contrôles vérifiés dans le code actif comprennent : protection du handler Vercel, profil public minimal pour les utilisateurs plateforme, documents du personnel rattachés au même tenant et au stockage sécurisé, permissions dédiées aux dossiers médicaux/disciplinaires, date de naissance réelle obligatoire, sélection explicite de l’enseignant responsable de l’appel et validation des pièces jointes E2EE.
+- Points encore ouverts : la suppression physique d’un élève, l’arbitrage de l’accès de la Direction aux champs RH très sensibles, les tests systématiques des relations multi-tenant et la recette sur deux établissements.
+- Aucun déploiement ni changement de base de production n’a été effectué.
+
 ## État CI le plus récent
 
 - Sur le commit `033a8fd`, la CI GitHub Actions `48892574587` a terminé avec succès : TypeScript, tests automatisés, build frontend et build du conteneur.
-- Une CI plus récente (`48893932105`) a été déclenchée sur `dd12bdd` après l’implémentation WebRTC : TypeScript a réussi et les tests automatisés étaient encore en cours lors de la dernière lecture. Cette exécution ne couvre pas les commits postérieurs (`4b52b51` à `b5239bd`). Les derniers changements doivent donc encore passer TypeScript, les tests, le build frontend et le build du conteneur avant toute livraison.
+- La CI complète `48893932105` sur `dd12bdd` a réussi : TypeScript, tests, build frontend et conteneur de production.
+- La CI la plus récente `48894224114`, déclenchée sur le code final de visioconférence et de présence (`7678933`), a réussi TypeScript, les tests automatisés et le build frontend ; le build du conteneur était encore en cours lors de la dernière vérification. Le scan des secrets `48894224178` a réussi. Le résultat final du conteneur doit être confirmé avant livraison.
 - Le scan des secrets était réussi sur les commits précédemment observés ; le dernier scan doit également être vérifié.
