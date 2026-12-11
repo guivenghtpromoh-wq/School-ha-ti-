@@ -976,49 +976,46 @@ personnelRouter.post('/direction/personnel/departments', requireAuth, requireRol
 personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
     const id = req.params.id;
+    const requestedRole = typeof req.body?.role === 'string' ? req.body.role : '';
 
-    const staffList = await db
-      .select()
-      .from(personnel)
-      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
-      .limit(1);
+    const staffList = await db.select().from(personnel)
+      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId))).limit(1);
+    if (staffList.length === 0) return res.status(404).json({ error: 'Membre du personnel introuvable.' });
 
-    if (staffList.length === 0) {
-      return res.status(404).json({ error: 'Membre du personnel introuvable.' });
-    }
     const staff = staffList[0];
     if (staff.status !== 'ACTIVE') return res.status(409).json({ error: 'Réactivez cette fiche de personnel avant de générer une invitation.' });
 
-    // Only an explicitly linked teacher record may receive a school-teacher activation code.
-    // Never turn non-teaching staff into Direction accounts by default.
-    const teacherRecord = await db
-      .select({ id: teachers.id, userId: teachers.userId })
+    const teacherRecord = await db.select({ id: teachers.id, userId: teachers.userId })
       .from(teachers)
-      .where(and(
-        eq(teachers.organizationId, orgId),
-        eq(teachers.personnelId, id),
-      ))
-      .limit(1);
-    if (teacherRecord.length === 0) {
-      return res.status(400).json({ error: 'Cette fiche ne possède pas de profil enseignant. Aucun compte de Direction ne sera créé automatiquement.' });
+      .where(and(eq(teachers.organizationId, orgId), eq(teachers.personnelId, id))).limit(1);
+
+    const staffRoles = ['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'] as const;
+    const targetRole = requestedRole || (teacherRecord.length > 0 ? 'PROFESSEUR' : '');
+    if (targetRole !== 'PROFESSEUR' && !staffRoles.includes(targetRole as any)) {
+      return res.status(400).json({ error: 'Choisissez un espace de travail autorisé pour ce membre du personnel.' });
     }
-    if (staff.userId || teacherRecord[0].userId) {
+    if (targetRole === 'PROFESSEUR' && teacherRecord.length === 0) {
+      return res.status(400).json({ error: 'Cette fiche ne possède pas de profil enseignant.' });
+    }
+    if (staff.userId || teacherRecord[0]?.userId) {
       return res.status(409).json({ error: 'Cette fiche possède déjà un compte lié. Utilisez la récupération de mot de passe au lieu de créer une nouvelle invitation.' });
     }
-    const [consumedInvitation] = await db.select({ id: activationCodes.id }).from(activationCodes).where(and(
-      eq(activationCodes.organizationId, orgId),
-      eq(activationCodes.targetIdentifier, staff.matricule),
-      eq(activationCodes.role, 'PROFESSEUR'),
-      eq(activationCodes.isUsed, true),
-    )).limit(1);
+
+    const [consumedInvitation] = await db.select({ id: activationCodes.id })
+      .from(activationCodes)
+      .where(and(
+        eq(activationCodes.organizationId, orgId),
+        eq(activationCodes.targetIdentifier, staff.matricule),
+        eq(activationCodes.role, targetRole),
+        eq(activationCodes.isUsed, true),
+      )).limit(1);
     if (consumedInvitation) {
-      return res.status(409).json({ error: 'Un code a déjà été utilisé pour ce matricule. Vérifiez le compte avant de créer une autre invitation.' });
+      return res.status(409).json({ error: 'Un code a déjà été utilisé pour ce matricule et cet espace. Vérifiez le compte avant de créer une autre invitation.' });
     }
-    const targetRole = 'PROFESSEUR';
 
     const invitation = generateActivationCode('PERS');
-
     await db.transaction(async (tx: any) => {
       await tx.update(activationCodes).set({ isRevoked: true }).where(and(
         eq(activationCodes.organizationId, orgId),
@@ -1027,7 +1024,6 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
         eq(activationCodes.isUsed, false),
         eq(activationCodes.isRevoked, false),
       ));
-      // Insert the new single-use activation code.
       await tx.insert(activationCodes).values({
         id: 'act_' + crypto.randomUUID(),
         organizationId: orgId,
@@ -1040,19 +1036,17 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
         isRevoked: false,
         isUsed: false,
       });
-
-      // Log in history
       await tx.insert(personnelHistory).values({
         id: 'ph_' + crypto.randomUUID(),
         organizationId: orgId,
         personnelId: id,
         action: 'INVITED',
         performedByUserId: req.user!.id,
-        details: `Génération d'un code d'activation sécurisé (${invitation.codeMasked})`,
+        details: `Invitation ${targetRole} créée (${invitation.codeMasked}).`,
       });
     });
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Invitation générée avec succès.',
       invitation: {
@@ -1066,6 +1060,6 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
       },
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
