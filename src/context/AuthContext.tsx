@@ -95,9 +95,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
     if (res.user) {
+      await checkE2EEKeys(res.user);
       setUser(res.user);
       setOrganization(res.organization || null);
-      await checkE2EEKeys(res.user);
     }
   };
 
@@ -106,11 +106,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       method: 'POST',
       body: JSON.stringify(data),
     });
-    setUser(res.user);
-    setOrganization(res.organization || null);
     if (res.user) {
       await checkE2EEKeys(res.user);
     }
+    setUser(res.user);
+    setOrganization(res.organization || null);
   };
 
   const reauthenticate = async (password: string): Promise<string> => {
