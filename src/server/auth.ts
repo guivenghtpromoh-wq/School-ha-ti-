@@ -592,6 +592,27 @@ export function requireGuardianDirectoryPermission(permission: string) {
   };
 }
 
+export function requireDocumentDirectoryPermission(permission: string) {
+  const staffPermission = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.role === 'DIRECTION') return next();
+    if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
+    if (['PROFESSEUR', 'ELEVE', 'PARENT'].includes(req.user.role || '')) return next();
+    return res.status(403).json({ error: 'Accès aux documents non autorisé.' });
+  };
+}
+
+export function requireDocumentUploadPermission(permission: string) {
+  const staffPermission = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.role === 'DIRECTION' || req.user.role === 'PROFESSEUR') return next();
+    if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
+    return res.status(403).json({ error: 'Téléversement de documents non autorisé.' });
+  };
+}
+
 // Finance routes are shared with parents and students. This guard preserves their
 // object-scoped access while requiring explicit finance capabilities for accounting staff.
 export function requireFinanceStaffPermission(permission: string) {
