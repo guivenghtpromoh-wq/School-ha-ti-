@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     port: 3000,
     host: '0.0.0.0',
+    allowedHosts: ['school-haiti-test-app-test.up.railway.app'],
   },
   build: {
     outDir: 'dist',
