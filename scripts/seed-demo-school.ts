@@ -1,12 +1,13 @@
+import crypto from 'node:crypto';
 import { initDatabase, db } from '../src/db/index.ts';
 import { hashPassword } from '../src/server/auth.ts';
 import {
   organizations, campuses, academicYears, terms, classes, subjects,
-  users, teachers, students, guardians, studentGuardians,
+  users, teachers, students, guardians, studentGuardians, activationCodes,
 } from '../src/db/schema.ts';
 
-if (process.env.NODE_ENV === 'production' || process.env.ENABLE_DEMO_SEED !== 'true') {
-  throw new Error('Demo seed refused: set NODE_ENV=development and ENABLE_DEMO_SEED=true only in an isolated test environment.');
+if (process.env.ENABLE_DEMO_SEED !== 'true' || process.env.RAILWAY_ENVIRONMENT_NAME !== 'test') {
+  throw new Error('Demo seed refused: it can run only when ENABLE_DEMO_SEED=true in the Railway test environment.');
 }
 
 const demoPassword = process.env.DEMO_SEED_PASSWORD;
@@ -94,4 +95,30 @@ await db.insert(studentGuardians).values({
   isPrimary: true, isFinancial: true, emergencyContact: true,
 }).onConflictDoNothing();
 
-console.log('Demo school seeded: DEMO2026; 1 director, 1 teacher, 1 student, 1 parent.');
+// One-time, role-specific invitations for this isolated Railway test environment.
+// Only hashes are stored; the plaintext demo codes are intentionally test-only.
+const demoInvitations = [
+  { code: 'DIR-DEMO26', role: 'DIRECTION', targetIdentifier: 'DIR-DEMO-001', targetName: 'Jean Directeur Démo' },
+  { code: 'PROF-DEMO26', role: 'PROFESSEUR', targetIdentifier: 'PROF-DEMO-001', targetName: 'Marie Professeure Démo' },
+  { code: 'ELEVE-DEMO26', role: 'ELEVE', targetIdentifier: 'ELEVE-DEMO-001', targetName: 'David Élève Démo' },
+  { code: 'PARENT-DEMO', role: 'PARENT', targetIdentifier: 'demo-guardian-001', targetName: 'Anne Parent Démo' },
+];
+const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+for (const invitation of demoInvitations) {
+  const normalizedCode = invitation.code.trim().toUpperCase();
+  const codeHash = crypto.createHash('sha256').update(normalizedCode).digest('hex');
+  await db.insert(activationCodes).values({
+    id: `demo-act-${invitation.role.toLowerCase()}`,
+    organizationId: orgId,
+    codeHash,
+    codeMasked: `${normalizedCode.slice(0, 3)}-***`,
+    role: invitation.role,
+    targetIdentifier: invitation.targetIdentifier,
+    targetName: invitation.targetName,
+    expiresAt,
+    isRevoked: false,
+    isUsed: false,
+  }).onConflictDoNothing();
+}
+
+console.log('Demo school seeded with 4 role-specific activation codes for the isolated Railway test environment.');
