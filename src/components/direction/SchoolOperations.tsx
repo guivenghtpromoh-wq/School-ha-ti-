@@ -72,18 +72,18 @@ const moduleReadPermissions: Record<string, string> = {
   discipline: 'student.discipline.read',
 };
 
-const moduleManagePermissions: Record<string, string> = {
-  admissions: 'admissions.manage',
-  library: 'library.manage',
-  transport: 'transport.manage',
-  boardingRooms: 'boarding.manage',
-  boardingAssignments: 'boarding.manage',
-  canteen: 'canteen.manage',
-  inventory: 'inventory.manage',
-  maintenance: 'maintenance.manage',
-  hr: 'hr.records.manage',
-  health: 'student.health.manage',
-  discipline: 'student.discipline.manage',
+const moduleManagePermissions: Record<string, string[]> = {
+  admissions: ['admissions.manage'],
+  library: ['library.manage'],
+  transport: ['transport.manage'],
+  boardingRooms: ['boarding.manage'],
+  boardingAssignments: ['boarding.manage'],
+  canteen: ['canteen.manage'],
+  inventory: ['inventory.manage'],
+  maintenance: ['maintenance.manage'],
+  hr: ['hr.records.manage', 'hr.payroll.manage'],
+  health: ['student.health.manage'],
+  discipline: ['student.discipline.manage'],
 };
 
 const SchoolOperations: React.FC = () => {
@@ -117,7 +117,7 @@ const SchoolOperations: React.FC = () => {
   const sensitiveModules = ['hr', 'health', 'discipline'];
   const canManage = Boolean(active && (
     (user?.role === 'DIRECTION' && !sensitiveModules.includes(active.id)) ||
-    (moduleManagePermissions[active.id] && permissions.includes(moduleManagePermissions[active.id]))
+    (moduleManagePermissions[active.id] && moduleManagePermissions[active.id].every((permission) => permissions.includes(permission)))
   ));
 
   useEffect(() => {
