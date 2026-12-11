@@ -18,7 +18,7 @@ COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 COPY --from=build /app/drizzle.config.ts ./drizzle.config.ts
-RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
+RUN mkdir -p /app/data/uploads /app/node_modules/.vite && chown -R node:node /app/data /app/node_modules
 USER node
 EXPOSE 3000
 CMD ["npm", "start"]
