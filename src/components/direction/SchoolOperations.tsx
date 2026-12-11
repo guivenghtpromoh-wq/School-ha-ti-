@@ -86,6 +86,36 @@ const moduleManagePermissions: Record<string, string[]> = {
   discipline: ['student.discipline.manage'],
 };
 
+
+type WorkflowConfig = { id: string; title: string; endpoint: string; fields: Field[]; summary: string[] };
+const workflows: Record<string, WorkflowConfig[]> = {
+  library: [{ id: 'loans', title: 'Prêts et retours', endpoint: '/operations/library/loans', summary: ['bookId', 'borrowerUserId', 'borrowDate', 'dueDate', 'status'], fields: [
+    { name: 'bookId', label: 'Identifiant du livre' }, { name: 'borrowerUserId', label: 'Identifiant du compte emprunteur' }, { name: 'borrowDate', label: 'Date d’emprunt', type: 'date', required: false }, { name: 'dueDate', label: 'Date de retour prévue', type: 'date' },
+  ] }],
+  transport: [
+    { id: 'routes', title: 'Itinéraires', endpoint: '/operations/transport/routes', summary: ['name', 'stops', 'scheduleTime', 'vehicleId'], fields: [
+      { name: 'name', label: 'Nom de l’itinéraire' }, { name: 'stops', label: 'Arrêts (ordre de passage)', type: 'textarea' }, { name: 'scheduleTime', label: 'Horaire' }, { name: 'vehicleId', label: 'Identifiant du véhicule', required: false },
+    ] },
+    { id: 'assignments', title: 'Affectations des élèves', endpoint: '/operations/transport/assignments', summary: ['studentId', 'routeId', 'status'], fields: [
+      { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'routeId', label: 'Identifiant de l’itinéraire' },
+    ] },
+  ],
+  canteen: [{ id: 'subscriptions', title: 'Abonnements cantine', endpoint: '/operations/canteen/subscriptions', summary: ['studentId', 'planType', 'validUntil', 'status'], fields: [
+    { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'planType', label: 'Formule', type: 'select', options: [{ value: 'DAILY', label: 'Journalière' }, { value: 'MONTHLY', label: 'Mensuelle' }, { value: 'ANNUAL', label: 'Annuelle' }] }, { name: 'validUntil', label: 'Valable jusqu’au', type: 'date' },
+  ] }],
+  hr: [
+    { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeId', 'contractType', 'startDate', 'endDate', 'status'], fields: [
+      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
+    ] },
+    { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeId', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
+      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
+    ] },
+    { id: 'payroll', title: 'Paie', endpoint: '/operations/hr/payroll', summary: ['employeeId', 'period', 'baseSalary', 'allowances', 'deductions', 'netSalary', 'status'], fields: [
+      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
+    ] },
+  ],
+};
+
 const SchoolOperations: React.FC = () => {
   const { showToast } = useToast();
   const { language } = useLanguage();
@@ -104,6 +134,13 @@ const SchoolOperations: React.FC = () => {
   const [demoRecords, setDemoRecords] = useState<any[]>([]);
   const [demoForm, setDemoForm] = useState({ tableName: 'admissions', recordId: '', label: '' });
   const [demoLoading, setDemoLoading] = useState(false);
+  const [workflowId, setWorkflowId] = useState('');
+  const [workflowRows, setWorkflowRows] = useState<any[]>([]);
+  const [workflowForm, setWorkflowForm] = useState<Record<string, string>>({});
+  const [workflowLoading, setWorkflowLoading] = useState(false);
+  const [workflowSaving, setWorkflowSaving] = useState(false);
+  const activeWorkflows = workflows[activeId] || [];
+  const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
   const visibleModules = useMemo(
     () => modules.filter((module) => {
       const sensitiveModules = ['hr', 'health', 'discipline'];
@@ -191,6 +228,49 @@ const SchoolOperations: React.FC = () => {
   }, [active, showToast]);
 
   useEffect(() => { setForm({}); setShowForm(false); setSearch(''); load(); }, [activeId, load]);
+  useEffect(() => { setWorkflowId(''); setWorkflowForm({}); setWorkflowRows([]); }, [activeId]);
+  const loadWorkflow = useCallback(async () => {
+    if (!activeWorkflow) { setWorkflowRows([]); return; }
+    setWorkflowLoading(true);
+    try {
+      const data = await apiFetch<any[]>(activeWorkflow.endpoint);
+      setWorkflowRows(Array.isArray(data) ? data : []);
+    } catch (error: any) {
+      setWorkflowRows([]);
+      showToast(error?.message || 'Impossible de charger ce sous-module.', 'error');
+    } finally { setWorkflowLoading(false); }
+  }, [activeWorkflow, showToast]);
+  useEffect(() => { loadWorkflow(); }, [loadWorkflow]);
+  const submitWorkflow = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canManage || !activeWorkflow) return;
+    setWorkflowSaving(true);
+    try {
+      await apiFetch(activeWorkflow.endpoint, { method: 'POST', body: JSON.stringify(workflowForm) });
+      showToast('Opération enregistrée.', 'success');
+      setWorkflowForm({});
+      await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Échec de l’opération.', 'error'); }
+    finally { setWorkflowSaving(false); }
+  };
+  const returnLibraryLoan = async (id: string) => {
+    if (!canManage || !activeWorkflow) return;
+    try {
+      await apiFetch(activeWorkflow.endpoint + '/' + encodeURIComponent(id) + '/return', { method: 'POST', body: JSON.stringify({ returnDate: new Date().toISOString().slice(0, 10) }) });
+      showToast('Retour du livre enregistré.', 'success');
+      await loadWorkflow();
+      await load();
+    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer le retour.', 'error'); }
+  };
+  const changeRecordStatus = async (endpoint: string, id: string, status: string) => {
+    if (!canManage) return;
+    try {
+      await apiFetch(endpoint + '/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      showToast('Statut mis à jour.', 'success');
+      await load();
+    } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut.', 'error'); }
+  };
+
   useEffect(() => { if (user?.role === 'DIRECTION') loadDemoRecords(); }, [loadDemoRecords, user?.role]);
 
   const submit = async (event: React.FormEvent) => {
@@ -287,10 +367,35 @@ const SchoolOperations: React.FC = () => {
           <div className="flex justify-end"><button type="submit" disabled={saving} className="px-5 py-2.5 bg-[#0B3D2E] text-white text-xs font-bold rounded-lg disabled:opacity-50">{saving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
         </form>}
 
+
+        {activeWorkflows.length > 0 && <section className="border border-[#DCE5DF] bg-[#FBFCFB] p-3 sm:p-4 space-y-3">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Sous-modules">
+            {activeWorkflows.map(item => <button key={item.id} type="button" onClick={() => { setWorkflowId(item.id); setWorkflowForm({}); }} className={(activeWorkflow?.id === item.id ? 'px-3 py-2 text-xs font-semibold border bg-[#0B3D2E] text-white border-[#0B3D2E]' : 'px-3 py-2 text-xs font-semibold border bg-white text-[#34423A] border-[#DCE5DF]')}>{item.title}</button>)}
+          </div>
+          {activeWorkflow && <>
+            <div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-[#0B3D2E]">{activeWorkflow.title}</h4><p className="text-[11px] text-[#69736D]">Gestion reliée aux opérations serveur de cet établissement.</p></div><button type="button" onClick={loadWorkflow} disabled={workflowLoading} className="px-3 py-2 border border-[#DCE5DF] bg-white text-xs">Actualiser</button></div>
+            {canManage && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
+              {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
+                <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
+                {field.type === 'textarea' ? <textarea required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} rows={2} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" /> :
+                field.type === 'select' ? <select required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
+                <input required={field.required !== false} type={field.type || 'text'} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />}
+              </label>)}
+              <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
+            </form>}
+            <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="py-2 pr-3 font-semibold">{labels[key] || key}</th>)}{activeWorkflow.id === 'loans' && <th className="py-2">Action</th>}</tr></thead><tbody>
+              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0]">{activeWorkflow.summary.map(key => <td key={key} className="py-2 pr-3 text-[#34423A]">{formatValue(row[key])}</td>)}{activeWorkflow.id === 'loans' && <td className="py-2">{row.status !== 'RETURNED' && canManage ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Enregistrer le retour</button> : '—'}</td>}</tr>)}
+              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + (activeWorkflow.id === 'loans' ? 1 : 0)} className="py-5 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
+            </tbody></table></div>
+          </>}
+        </section>}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {filtered.map((row, index) => <div key={row.id || index} className="border border-[#E8ECEA] rounded-xl p-3 hover:border-[#B8C9BF]">
             <div className="flex items-start justify-between gap-2 mb-2"><div className="text-xs font-bold text-[#0B3D2E]">{formatValue(row[active.summary[0]])}</div><span className="text-[9px] font-semibold px-2 py-1 rounded-full bg-[#EAF4EE] text-[#0B3D2E]">{formatValue(row.status || 'ACTIF')}</span></div>
             <div className="space-y-1">{active.summary.slice(1).map(key => <div key={key} className="flex justify-between gap-2 text-[11px]"><span className="text-[#69736D]">{labels[key] || key}</span><span className="text-[#28352D] text-right break-all">{formatValue(row[key])}</span></div>)}</div>
+            
+            {activeId === 'admissions' && canManage && ['PENDING', 'UNDER_REVIEW'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'UNDER_REVIEW')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En étude</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'ACCEPTED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Accepter</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'REJECTED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div>}
+            {activeId === 'maintenance' && canManage && row.status !== 'COMPLETED' && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En cours</button><button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'COMPLETED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Terminer</button></div>}
             {activeId === 'boardingAssignments' && row.status === 'ACTIVE' && canManage && <div className="flex gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => closeBoardingAssignment(row.id, 'COMPLETED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E] rounded-lg">Enregistrer la sortie</button><button type="button" onClick={() => closeBoardingAssignment(row.id, 'CANCELLED')} className="px-3 py-2 text-[10px] font-semibold border border-[#E8ECEA] text-[#69736D] rounded-lg">Annuler</button></div>}
           </div>)}
           {!filtered.length && <div className="md:col-span-2 xl:col-span-3 text-center py-10 text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucun enregistrement trouvé pour le moment.'}</div>}
