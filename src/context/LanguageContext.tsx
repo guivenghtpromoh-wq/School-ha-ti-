@@ -49,6 +49,27 @@ export const translations: Record<string, Record<Language, string>> = {
   answer: { fr: 'Décrocher', ht: 'Reponn' },
   decline: { fr: 'Refuser', ht: 'Refize' },
   end_call: { fr: 'Raccrocher', ht: 'Koupe apèl la' },
+  vc_room: { fr: 'Salle de classe virtuelle', ht: 'Sal klas vityèl' },
+  vc_prepare_media: { fr: 'Préparation de la caméra et du microphone…', ht: 'Preparasyon kamera ak mikwofòn…' },
+  vc_camera_audio_only: { fr: 'Caméra indisponible : connexion audio uniquement.', ht: 'Kamera pa disponib : koneksyon odyo sèlman.' },
+  vc_media_permission: { fr: 'Autorisez le microphone ou la caméra pour rejoindre la séance.', ht: 'Pèmèt mikwofòn oswa kamera a pou antre nan sesyon an.' },
+  vc_connecting: { fr: 'Connexion à la salle…', ht: 'Koneksyon ak sal la…' },
+  vc_connected: { fr: 'Séance connectée.', ht: 'Sesyon an konekte.' },
+  vc_network_error: { fr: 'Connexion à la salle interrompue.', ht: 'Koneksyon ak sal la koupe.' },
+  vc_network_unstable: { fr: 'Connexion réseau instable. Vérifiez votre connexion.', ht: 'Rezo a pa estab. Verifye koneksyon ou.' },
+  vc_room_full: { fr: 'La salle a atteint sa capacité maximale de 6 participants.', ht: 'Sal la rive nan limit 6 patisipan.' },
+  vc_access_denied: { fr: 'Accès à la salle refusé.', ht: 'Yo refize aksè nan sal la.' },
+  vc_participant: { fr: 'Participant', ht: 'Patisipan' },
+  vc_you: { fr: 'Vous', ht: 'Ou menm' },
+  vc_participants: { fr: 'participants', ht: 'patisipan' },
+  vc_mute: { fr: 'Couper le micro', ht: 'Fèmen mikwofòn nan' },
+  vc_unmute: { fr: 'Activer le micro', ht: 'Limen mikwofòn nan' },
+  vc_camera_off: { fr: 'Couper la caméra', ht: 'Fèmen kamera a' },
+  vc_camera_on: { fr: 'Activer la caméra', ht: 'Limen kamera a' },
+  vc_leave: { fr: 'Quitter la classe', ht: 'Kite klas la' },
+  vc_direct_note: { fr: 'Connexion directe entre participants. Qualité et stabilité selon le réseau et les capacités de l’appareil.', ht: 'Koneksyon dirèk ant patisipan yo. Kalite a depann de rezo a ak kapasite aparèy la.' },
+  vc_join: { fr: 'Rejoindre la visioconférence', ht: 'Antre nan videyokonferans lan' },
+
 };
 
 interface LanguageContextType {
