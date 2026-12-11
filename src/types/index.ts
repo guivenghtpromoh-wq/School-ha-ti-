@@ -4,7 +4,7 @@
  * authenticate with PLATFORM scope and never receive a tenant role.
  */
 
-export type Role = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
+export type Role = 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
 export type AuthScope = 'SCHOOL' | 'PLATFORM';
 export type PlatformPermission = string;
 
