@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Users, Wifi, WifiOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 type Participant = { id: string; name: string; stream?: MediaStream };
 type Props = {
@@ -25,10 +26,11 @@ const VideoTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
 
 export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onLeave }) => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [connected, setConnected] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('Préparation de la caméra et du microphone…');
+  const [statusMessage, setStatusMessage] = useState(t('vc_prepare_media'));
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
@@ -145,9 +147,9 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
         try {
           media = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
           setVideoOff(true);
-          setStatusMessage('Caméra indisponible : connexion audio uniquement.');
+          setStatusMessage('vc_camera_audio_only');
         } catch {
-          setStatusMessage('Autorisez le microphone ou la caméra pour rejoindre la séance.');
+          setStatusMessage('vc_media_permission');
           return;
         }
       }
@@ -164,7 +166,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
       socketRef.current = socket;
       socket.onopen = () => {
         if (cancelled) return;
-        setStatusMessage('Connexion à la salle…');
+        setStatusMessage('vc_connecting');
         send({ type: 'ROOM_JOIN' });
         heartbeat = setInterval(() => send({ type: 'ROOM_HEARTBEAT' }), 25_000);
       };
@@ -174,21 +176,21 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           if (message.roomId !== sessionId) return;
           if (message.type === 'ROOM_JOINED') {
             setConnected(true);
-            setStatusMessage('Séance connectée.');
+            setStatusMessage('vc_connected');
             const peers = Array.isArray(message.participants) ? message.participants : [];
             for (const peer of peers) {
               if (typeof peer.id === 'string' && peer.id !== currentUserId && currentUserId < peer.id) {
-                await initiatePeer({ id: peer.id, name: peer.name || 'Participant' });
+                await initiatePeer({ id: peer.id, name: peer.name || t('vc_participant') });
               } else if (typeof peer.id === 'string' && peer.id !== currentUserId) {
-                setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, { id: peer.id, name: peer.name || 'Participant' }]);
+                setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, { id: peer.id, name: peer.name || t('vc_participant') }]);
               }
             }
           } else if (message.type === 'ROOM_PEER_JOINED' && message.participant?.id && message.participant.id !== currentUserId) {
-            const peer = { id: message.participant.id, name: message.participant.name || 'Participant' };
+            const peer = { id: message.participant.id, name: message.participant.name || t('vc_participant') };
             if (currentUserId < peer.id) await initiatePeer(peer);
             else setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, peer]);
           } else if (message.type === 'ROOM_OFFER' && message.fromUserId && message.sdp) {
-            const peer = participants.find(item => item.id === message.fromUserId) || { id: message.fromUserId, name: 'Participant' };
+            const peer = participants.find(item => item.id === message.fromUserId) || { id: message.fromUserId, name: t('vc_participant') };
             const pc = createPeer(peer);
             await pc.setRemoteDescription(new RTCSessionDescription(message.sdp));
             await flushIce(peer.id, pc);
@@ -212,11 +214,11 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           } else if (message.type === 'ROOM_PEER_LEFT') {
             closePeer(message.userId);
           } else if (message.type === 'ROOM_FULL') {
-            setStatusMessage('La salle a atteint sa capacité maximale de 6 participants.');
+            setStatusMessage('vc_room_full');
             leaveRoom(false);
             onLeave();
           } else if (message.type === 'ROOM_ERROR') {
-            setStatusMessage(message.message || 'Accès à la salle refusé.');
+            setStatusMessage(message.message || 'vc_access_denied');
             leaveRoom(false);
             onLeave();
           }
@@ -224,10 +226,10 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           console.error('Erreur de signalisation de la classe virtuelle:', error);
         }
       };
-      socket.onerror = () => setStatusMessage('Connexion réseau instable. Vérifiez votre connexion.');
+      socket.onerror = () => setStatusMessage('vc_network_unstable');
       socket.onclose = () => {
         if (!cancelled && !leavingRef.current) {
-          setStatusMessage('Connexion à la salle interrompue.');
+          setStatusMessage('vc_network_error');
           leaveRoom(false);
         }
         setConnected(false);
@@ -256,23 +258,23 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
   };
 
   return (
-    <section className="mt-3 rounded-xl border border-[#263A31] bg-[#101614] p-3 text-white" aria-label="Salle de classe virtuelle">
+    <section className="mt-3 rounded-xl border border-[#263A31] bg-[#101614] p-3 text-white" aria-label={t('vc_room')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><p className="text-xs font-bold">{sessionTitle}</p><p className="mt-1 flex items-center gap-1 text-[11px] text-[#B8C8BE]">{connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{statusMessage}</p></div>
-        <span className="inline-flex items-center gap-1 text-[11px] text-[#D8E5DC]"><Users className="h-3 w-3" />{participants.length + (localStream ? 1 : 0)} / 6</span>
+        <span className="inline-flex items-center gap-1 text-[11px] text-[#D8E5DC]"><Users className="h-3 w-3" />{participants.length + (localStream ? 1 : 0)} / 6 {t('vc_participants')}</span>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {localStream && <VideoTile stream={localStream} label="Vous" muted />}
+        {localStream && <VideoTile stream={localStream} label={t('vc_you')} muted />}
         {participants.map(participant => participant.stream
           ? <VideoTile key={participant.id} stream={participant.stream} label={participant.name} />
           : <div key={participant.id} className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822] text-sm text-[#D8E5DC]">{participant.name} · connexion…</div>)}
       </div>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
-        <button type="button" onClick={toggleMute} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? 'Activer le micro' : 'Couper le micro'}</button>
-        <button type="button" onClick={toggleVideo} disabled={!localStream?.getVideoTracks().length} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold disabled:opacity-40">{videoOff ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}{videoOff ? 'Activer la caméra' : 'Couper la caméra'}</button>
-        <button type="button" onClick={() => { leaveRoom(true); onLeave(); }} className="inline-flex items-center gap-2 rounded-lg bg-[#A52A2A] px-3 py-2 text-xs font-bold"><PhoneOff className="h-4 w-4" />Quitter la classe</button>
+        <button type="button" onClick={toggleMute} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? t('vc_unmute') : t('vc_mute')}</button>
+        <button type="button" onClick={toggleVideo} disabled={!localStream?.getVideoTracks().length} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold disabled:opacity-40">{videoOff ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}{videoOff ? t('vc_camera_on') : t('vc_camera_off')}</button>
+        <button type="button" onClick={() => { leaveRoom(true); onLeave(); }} className="inline-flex items-center gap-2 rounded-lg bg-[#A52A2A] px-3 py-2 text-xs font-bold"><PhoneOff className="h-4 w-4" />{t('vc_leave')}</button>
       </div>
-      <p className="mt-2 text-center text-[10px] text-[#9FB0A5]">Connexion directe entre participants. Qualité et stabilité selon le réseau et les capacités de l’appareil.</p>
+      <p className="mt-2 text-center text-[10px] text-[#9FB0A5]">{t('vc_direct_note')}</p>
     </section>
   );
 };
