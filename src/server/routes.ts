@@ -1634,7 +1634,7 @@ apiRouter.get('/students/:id', requireAuth, requireStudentDirectoryPermission('s
         classId: students.classId,
         className: classes.name,
         status: students.status,
-        activationCode: userRole === 'DIRECTION' ? activationCodes.codeMasked : sql`NULL`,
+        activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(students)
       .leftJoin(classes, eq(classes.id, students.classId))
@@ -1885,7 +1885,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
         userPhone: users.phone,
         userIsActive: users.isActive,
         userAvatarUrl: users.avatarUrl,
-        activationCode: userRole === 'DIRECTION' ? activationCodes.codeMasked : sql`NULL`,
+        activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(guardians)
       .innerJoin(users, eq(users.id, guardians.userId))
