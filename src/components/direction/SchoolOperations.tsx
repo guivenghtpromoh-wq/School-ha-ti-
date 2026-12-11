@@ -57,9 +57,9 @@ const labels: Record<string, string> = {
   bloodGroup: 'Groupe sanguin', allergies: 'Allergies', incidentDate: 'Date', severity: 'Gravité',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
-  name: 'Nom', stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
+  stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
   planType: 'Formule', validUntil: 'Valable jusqu’au', employeeId: 'Dossier employé', contractType: 'Contrat',
-  startDate: 'Début', endDate: 'Fin', period: 'Période', baseSalary: 'Salaire de base', allowances: 'Indemnités',
+  endDate: 'Fin', period: 'Période', baseSalary: 'Salaire de base', allowances: 'Indemnités',
   deductions: 'Déductions', netSalary: 'Net à payer', leaveType: 'Type de congé', reason: 'Motif',
 };
 
