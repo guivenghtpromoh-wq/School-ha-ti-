@@ -17,15 +17,27 @@ import { logAudit } from './audit.ts';
 
 export const schoolOperationsRouter = Router();
 const directionOnly = [requireAuth, requireRole(['DIRECTION'])] as const;
-const hrRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.read')] as const;
-const hrManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage')] as const;
-const hrEmployeeManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage'), requirePersonnelPermission('hr.payroll.manage')] as const;
-const payrollRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.payroll.read')] as const;
-const payrollManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.payroll.manage')] as const;
-const healthRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.read')] as const;
-const healthManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.manage')] as const;
-const disciplineRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.discipline.read')] as const;
-const disciplineManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.discipline.manage')] as const;
+const admissionsRead = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requirePersonnelPermission('admissions.read')] as const;
+const admissionsManage = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requirePersonnelPermission('admissions.manage')] as const;
+const libraryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('library.read')] as const;
+const libraryManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('library.manage')] as const;
+const transportRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('transport.read')] as const;
+const transportManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('transport.manage')] as const;
+const canteenRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('canteen.read')] as const;
+const canteenManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('canteen.manage')] as const;
+const inventoryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('inventory.read')] as const;
+const inventoryManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('inventory.manage')] as const;
+const maintenanceRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('maintenance.read')] as const;
+const maintenanceManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('maintenance.manage')] as const;
+const hrRead = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.read')] as const;
+const hrManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.manage')] as const;
+const hrEmployeeManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.manage'), requirePersonnelPermission('hr.payroll.manage')] as const;
+const payrollRead = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.payroll.read')] as const;
+const payrollManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.payroll.manage')] as const;
+const healthRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.read')] as const;
+const healthManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.manage')] as const;
+const disciplineRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.read')] as const;
+const disciplineManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.manage')] as const;
 
 function orgId(req: AuthenticatedRequest, res: Response): string | null {
   const id = req.user?.organizationId;
@@ -72,12 +84,12 @@ function fail(res: Response, err: unknown) {
 }
 
 // 1. Admissions & enrollment pipeline
-schoolOperationsRouter.get('/operations/admissions', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/admissions', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(admissions).where(eq(admissions.organizationId, org)).orderBy(desc(admissions.submittedAt))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les admissions.' }); }
 });
-schoolOperationsRouter.post('/operations/admissions', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/admissions', ...admissionsManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {};
@@ -103,7 +115,7 @@ schoolOperationsRouter.post('/operations/admissions', ...directionOnly, async (r
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.patch('/operations/admissions/:id/status', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.patch('/operations/admissions/:id/status', ...admissionsManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const status = String(req.body?.status || '');
@@ -116,12 +128,12 @@ schoolOperationsRouter.patch('/operations/admissions/:id/status', ...directionOn
 });
 
 // 2. Library catalog and loans
-schoolOperationsRouter.get('/operations/library/books', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/library/books', ...libraryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(libraryBooks).where(eq(libraryBooks.organizationId, org)).orderBy(libraryBooks.title)); }
   catch { return res.status(500).json({ error: 'Impossible de charger le catalogue.' }); }
 });
-schoolOperationsRouter.post('/operations/library/books', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/library/books', ...libraryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const copies = positiveInt(b.totalCopies ?? 1, 'Nombre d’exemplaires', 10000);
@@ -136,12 +148,12 @@ schoolOperationsRouter.post('/operations/library/books', ...directionOnly, async
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/library/loans', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/library/loans', ...libraryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(libraryLoans).where(eq(libraryLoans.organizationId, org)).orderBy(desc(libraryLoans.createdAt))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les prêts.' }); }
 });
-schoolOperationsRouter.post('/operations/library/loans', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/library/loans', ...libraryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const bookId = requiredText(b.bookId, 'Livre', 100);
@@ -160,7 +172,7 @@ schoolOperationsRouter.post('/operations/library/loans', ...directionOnly, async
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.post('/operations/library/loans/:id/return', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/library/loans/:id/return', ...libraryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const row = await db.transaction(async (tx) => {
@@ -177,12 +189,12 @@ schoolOperationsRouter.post('/operations/library/loans/:id/return', ...direction
 });
 
 // 3. School transport: vehicles, routes and student assignments
-schoolOperationsRouter.get('/operations/transport/vehicles', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/transport/vehicles', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(transportVehicles).where(eq(transportVehicles.organizationId, org))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les véhicules.' }); }
 });
-schoolOperationsRouter.post('/operations/transport/vehicles', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/transport/vehicles', ...transportManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const id = 'veh_' + crypto.randomUUID();
@@ -191,12 +203,12 @@ schoolOperationsRouter.post('/operations/transport/vehicles', ...directionOnly, 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/transport/routes', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/transport/routes', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(transportRoutes).where(eq(transportRoutes.organizationId, org))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les itinéraires.' }); }
 });
-schoolOperationsRouter.post('/operations/transport/routes', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/transport/routes', ...transportManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const vehicleId = b.vehicleId ? requiredText(b.vehicleId, 'Véhicule', 100) : null;
@@ -207,7 +219,7 @@ schoolOperationsRouter.post('/operations/transport/routes', ...directionOnly, as
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.post('/operations/transport/assignments', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/transport/assignments', ...transportManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100); const routeId = requiredText(b.routeId, 'Itinéraire', 100);
@@ -221,12 +233,12 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...directionOnl
 });
 
 // 4. Canteen weekly menus and subscriptions
-schoolOperationsRouter.get('/operations/canteen/menus', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/canteen/menus', ...canteenRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(canteenMenus).where(eq(canteenMenus.organizationId, org)).orderBy(desc(canteenMenus.weekDate))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les menus.' }); }
 });
-schoolOperationsRouter.post('/operations/canteen/menus', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/canteen/menus', ...canteenManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const day = Number(b.dayOfWeek);
@@ -237,12 +249,12 @@ schoolOperationsRouter.post('/operations/canteen/menus', ...directionOnly, async
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/canteen/subscriptions', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/canteen/subscriptions', ...canteenRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(canteenSubscriptions).where(eq(canteenSubscriptions.organizationId, org))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les abonnements.' }); }
 });
-schoolOperationsRouter.post('/operations/canteen/subscriptions', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/canteen/subscriptions', ...canteenManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100);
@@ -258,12 +270,12 @@ schoolOperationsRouter.post('/operations/canteen/subscriptions', ...directionOnl
 });
 
 // 5. Inventory and stock movement ledger
-schoolOperationsRouter.get('/operations/inventory/items', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/inventory/items', ...inventoryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(inventoryItems).where(eq(inventoryItems.organizationId, org)).orderBy(inventoryItems.name)); }
   catch { return res.status(500).json({ error: 'Impossible de charger l’inventaire.' }); }
 });
-schoolOperationsRouter.post('/operations/inventory/items', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/inventory/items', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const quantity = Number(b.quantity ?? 0);
@@ -274,7 +286,7 @@ schoolOperationsRouter.post('/operations/inventory/items', ...directionOnly, asy
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.post('/operations/inventory/transactions', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const itemId = requiredText(b.itemId, 'Article', 100); const type = String(b.transactionType || '');
@@ -295,12 +307,12 @@ schoolOperationsRouter.post('/operations/inventory/transactions', ...directionOn
 });
 
 // 6. Maintenance tickets and work tracking
-schoolOperationsRouter.get('/operations/maintenance', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/maintenance', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(maintenanceTickets).where(eq(maintenanceTickets.organizationId, org)).orderBy(desc(maintenanceTickets.createdAt))); }
   catch { return res.status(500).json({ error: 'Impossible de charger les interventions.' }); }
 });
-schoolOperationsRouter.post('/operations/maintenance', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/maintenance', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const priority = String(b.priority || 'MEDIUM');
@@ -311,7 +323,7 @@ schoolOperationsRouter.post('/operations/maintenance', ...directionOnly, async (
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const status = String(req.body?.status || '');
