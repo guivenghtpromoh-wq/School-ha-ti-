@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS boarding_rooms (
   notes TEXT DEFAULT '',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT uq_boarding_room_code UNIQUE (organization_id, code)
+  CONSTRAINT uq_boarding_room_code UNIQUE (organization_id, code),
+  CONSTRAINT ck_boarding_room_capacity CHECK (capacity > 0),
+  CONSTRAINT ck_boarding_room_gender_policy CHECK (gender_policy IN ('MIXED', 'BOYS', 'GIRLS')),
+  CONSTRAINT ck_boarding_room_status CHECK (status IN ('ACTIVE', 'INACTIVE'))
 );
 
 CREATE TABLE IF NOT EXISTS boarding_assignments (
@@ -29,17 +32,9 @@ CREATE TABLE IF NOT EXISTS boarding_assignments (
   notes TEXT DEFAULT '',
   assigned_by_user_id TEXT NOT NULL REFERENCES users(id),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT ck_boarding_assignment_status CHECK (status IN ('ACTIVE', 'COMPLETED', 'CANCELLED'))
 );
-
-ALTER TABLE boarding_rooms
-  ADD CONSTRAINT ck_boarding_room_capacity CHECK (capacity > 0);
-ALTER TABLE boarding_rooms
-  ADD CONSTRAINT ck_boarding_room_gender_policy CHECK (gender_policy IN ('MIXED', 'BOYS', 'GIRLS'));
-ALTER TABLE boarding_rooms
-  ADD CONSTRAINT ck_boarding_room_status CHECK (status IN ('ACTIVE', 'INACTIVE'));
-ALTER TABLE boarding_assignments
-  ADD CONSTRAINT ck_boarding_assignment_status CHECK (status IN ('ACTIVE', 'COMPLETED', 'CANCELLED'));
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_boarding_student_active
   ON boarding_assignments (organization_id, student_id)
