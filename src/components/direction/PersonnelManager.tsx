@@ -31,6 +31,10 @@ const PERMISSION_GROUPS = [
   { title: 'Administration scolaire', permissions: [
     ['admissions.read', 'Consulter les dossiers de candidature et d’admission'],
     ['admissions.manage', 'Créer et traiter les admissions'],
+    ['students.read', 'Consulter les dossiers des élèves'],
+    ['students.manage', 'Créer, modifier et gérer les dossiers des élèves'],
+    ['guardians.read', 'Consulter les dossiers des parents et tuteurs'],
+    ['guardians.manage', 'Créer et gérer les comptes parents et les liens familiaux'],
     ['personnel.read', 'Consulter les dossiers administratifs du personnel'],
     ['personnel.create', 'Créer les fiches administratives du personnel'],
     ['personnel.update', 'Modifier les fiches administratives du personnel'],
