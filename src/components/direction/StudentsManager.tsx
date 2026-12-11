@@ -201,7 +201,7 @@ export const StudentsManager: React.FC = () => {
                   <td className="p-3">
                     {canManageStudents ? <div className="flex items-center gap-2">
                       <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>
-                      {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
+                      {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? (ht ? 'Renouvle kòd la' : 'Renouveler code') : (ht ? 'Jenere kòd la' : 'Générer code')}</button>}
                     </div> : <span className="text-[10px] text-[#69736D]">{ht ? 'Konsiltasyon' : 'Consultation'}</span>}
                   </td>
                 </tr>
