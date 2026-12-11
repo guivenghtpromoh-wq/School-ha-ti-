@@ -22,7 +22,7 @@ describe('Virtual classroom sessions and attendance', () => {
   const csrf = 'virtual_class_csrf_test_token';
   let directionToken: string;
   let studentToken: string;
-  let sessionId: string;
+  let sessionId = '';
 
   beforeAll(async () => {
     await initDatabase();
