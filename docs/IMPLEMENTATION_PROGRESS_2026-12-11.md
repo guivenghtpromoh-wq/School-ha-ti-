@@ -142,6 +142,11 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 - `b2d6d3e`, `e0a0c40`, `f94d26a` : corrections de types et de cycle de vie du composant de salle.
 - `80d4884` : matrice d’autorisation complétée pour les messages WebSocket de la salle virtuelle.
 - `01cf4f6` et `d5f51cc` : nettoyage de salle autorisé après fin de séance et libération des périphériques média à la déconnexion WebSocket.
+- `4b52b51` : sortie de séance idempotente lorsqu’un participant n’a pas encore de présence active.
+- `bafdb62` et `8595e55` : présence enregistrée après l’accusé de réception de la salle WebRTC, et non avant l’autorisation média ou la connexion de signalisation.
+- `c869cac` : test d’intégration pour la sortie d’une séance avant toute présence.
+- `e4053e1` et `b5239bd` : solution de repli vidéo seule si le microphone n’est pas disponible, en plus du mode audio seul ; contrôles désactivés quand le périphérique correspondant manque.
+
 - `332a901`, `0597530`, `a2e581c` et `6f8aa28` : libellés et états de la visioconférence intégrée disponibles en français et en créole haïtien.
 
 
@@ -152,5 +157,5 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 ## État CI le plus récent
 
 - Sur le commit `033a8fd`, la CI GitHub Actions `48892574587` a terminé avec succès : TypeScript, tests automatisés, build frontend et build du conteneur.
-- Cette CI est antérieure à l’implémentation de la visioconférence de groupe. Aucune exécution CI n’a été retournée pour les commits `2b26390` à `80d4884` lors de la dernière vérification. Les nouveaux changements ne sont donc pas encore déclarés validés ; ils doivent passer TypeScript, les tests, le build frontend et le build du conteneur avant toute livraison.
+- Une CI plus récente (`48893932105`) a été déclenchée sur `dd12bdd` après l’implémentation WebRTC : TypeScript a réussi et les tests automatisés étaient encore en cours lors de la dernière lecture. Cette exécution ne couvre pas les commits postérieurs (`4b52b51` à `b5239bd`). Les derniers changements doivent donc encore passer TypeScript, les tests, le build frontend et le build du conteneur avant toute livraison.
 - Le scan des secrets était réussi sur les commits précédemment observés ; le dernier scan doit également être vérifié.
