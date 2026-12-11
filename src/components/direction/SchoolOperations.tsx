@@ -155,6 +155,7 @@ const SchoolOperations: React.FC = () => {
   const [healthStudents, setHealthStudents] = useState<any[]>([]);
   const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
   const [hrUsers, setHrUsers] = useState<any[]>([]);
+  const [admissionClasses, setAdmissionClasses] = useState<any[]>([]);
 
 
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
@@ -252,7 +253,10 @@ const SchoolOperations: React.FC = () => {
     let cancelled = false;
     const loadLookups = async () => {
       try {
-        if (activeId === 'library') {
+        if (activeId === 'admissions') {
+          const data = await apiFetch<any[]>('/operations/admissions/classes');
+          if (!cancelled) setAdmissionClasses(Array.isArray(data) ? data : []);
+        } else if (activeId === 'library') {
           const data = await apiFetch<any[]>('/operations/library/borrowers');
           if (!cancelled) setLibraryBorrowers(Array.isArray(data) ? data : []);
         } else if (activeId === 'transport') {
@@ -427,6 +431,7 @@ const SchoolOperations: React.FC = () => {
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
               {field.type === 'textarea' ? <textarea required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} rows={3} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" /> :
+              field.name === 'targetClassId' && activeId === 'admissions' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Aucune classe sélectionnée</option>{admissionClasses.map(item => <option key={item.id} value={item.id}>{item.name}{item.level ? ' — ' + item.level : ''}</option>)}</select> :
               field.name === 'userId' && activeId === 'hr' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un compte du personnel...</option>{hrUsers.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
               field.name === 'studentId' && activeId === 'health' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
