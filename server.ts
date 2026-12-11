@@ -472,6 +472,10 @@ async function startServer() {
 
         if (['ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(data.type)) {
           const sessionId = data.roomId;
+          if (data.type === 'ROOM_LEAVE') {
+            if (typeof sessionId === 'string' && ws.virtualRoomIds?.has(sessionId)) await leaveVirtualRoom(sessionId);
+            return;
+          }
           const room = await getAuthorizedRoom(sessionId);
           if (!room) {
             await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, message: 'Cette séance est indisponible ou vous n’êtes pas autorisé à y participer.' });
@@ -527,11 +531,6 @@ async function startServer() {
               const updated = members.map(item => item.userId === currentUserId ? { ...item, lastSeen: Date.now() } : item);
               if (updated.some(item => item.userId === currentUserId)) await redisClient.set(roomKey(sessionId), updated, { ex: 120 });
             } finally { await redisClient.releaseLock(key); }
-            return;
-          }
-
-          if (data.type === 'ROOM_LEAVE') {
-            if (ws.virtualRoomIds?.has(sessionId)) await leaveVirtualRoom(sessionId);
             return;
           }
 
