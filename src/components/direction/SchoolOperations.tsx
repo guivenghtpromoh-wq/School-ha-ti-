@@ -56,6 +56,11 @@ const labels: Record<string, string> = {
   matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
   bloodGroup: 'Groupe sanguin', allergies: 'Allergies', incidentDate: 'Date', severity: 'Gravité',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
+  bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
+  name: 'Nom', stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
+  planType: 'Formule', validUntil: 'Valable jusqu’au', employeeId: 'Dossier employé', contractType: 'Contrat',
+  startDate: 'Début', endDate: 'Fin', period: 'Période', baseSalary: 'Salaire de base', allowances: 'Indemnités',
+  deductions: 'Déductions', netSalary: 'Net à payer', leaveType: 'Type de congé', reason: 'Motif',
 };
 
 const moduleReadPermissions: Record<string, string> = {
@@ -139,8 +144,9 @@ const SchoolOperations: React.FC = () => {
   const [workflowForm, setWorkflowForm] = useState<Record<string, string>>({});
   const [workflowLoading, setWorkflowLoading] = useState(false);
   const [workflowSaving, setWorkflowSaving] = useState(false);
-  const activeWorkflows = workflows[activeId] || [];
+  const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
+  const canManageWorkflow = Boolean(activeWorkflow && (activeWorkflow.id === 'payroll' ? permissions.includes('hr.payroll.manage') : canManage));
   const visibleModules = useMemo(
     () => modules.filter((module) => {
       const sensitiveModules = ['hr', 'health', 'discipline'];
@@ -243,7 +249,7 @@ const SchoolOperations: React.FC = () => {
   useEffect(() => { loadWorkflow(); }, [loadWorkflow]);
   const submitWorkflow = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canManage || !activeWorkflow) return;
+    if (!canManageWorkflow || !activeWorkflow) return;
     setWorkflowSaving(true);
     try {
       await apiFetch(activeWorkflow.endpoint, { method: 'POST', body: JSON.stringify(workflowForm) });
@@ -254,7 +260,7 @@ const SchoolOperations: React.FC = () => {
     finally { setWorkflowSaving(false); }
   };
   const returnLibraryLoan = async (id: string) => {
-    if (!canManage || !activeWorkflow) return;
+    if (!canManageWorkflow || !activeWorkflow) return;
     try {
       await apiFetch(activeWorkflow.endpoint + '/' + encodeURIComponent(id) + '/return', { method: 'POST', body: JSON.stringify({ returnDate: new Date().toISOString().slice(0, 10) }) });
       showToast('Retour du livre enregistré.', 'success');
@@ -374,7 +380,7 @@ const SchoolOperations: React.FC = () => {
           </div>
           {activeWorkflow && <>
             <div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-[#0B3D2E]">{activeWorkflow.title}</h4><p className="text-[11px] text-[#69736D]">Gestion reliée aux opérations serveur de cet établissement.</p></div><button type="button" onClick={loadWorkflow} disabled={workflowLoading} className="px-3 py-2 border border-[#DCE5DF] bg-white text-xs">Actualiser</button></div>
-            {canManage && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
+            {canManageWorkflow && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
               {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
                 <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
                 {field.type === 'textarea' ? <textarea required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} rows={2} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" /> :
@@ -384,7 +390,7 @@ const SchoolOperations: React.FC = () => {
               <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
             </form>}
             <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="py-2 pr-3 font-semibold">{labels[key] || key}</th>)}{activeWorkflow.id === 'loans' && <th className="py-2">Action</th>}</tr></thead><tbody>
-              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0]">{activeWorkflow.summary.map(key => <td key={key} className="py-2 pr-3 text-[#34423A]">{formatValue(row[key])}</td>)}{activeWorkflow.id === 'loans' && <td className="py-2">{row.status !== 'RETURNED' && canManage ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Enregistrer le retour</button> : '—'}</td>}</tr>)}
+              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0]">{activeWorkflow.summary.map(key => <td key={key} className="py-2 pr-3 text-[#34423A]">{formatValue(row[key])}</td>)}{activeWorkflow.id === 'loans' && <td className="py-2">{row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Enregistrer le retour</button> : '—'}</td>}</tr>)}
               {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + (activeWorkflow.id === 'loans' ? 1 : 0)} className="py-5 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
             </tbody></table></div>
           </>}
