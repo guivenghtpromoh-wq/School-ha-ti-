@@ -129,7 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const activate = async (data: any) => {
     const firebaseResult = await firebaseCreateOrSignIn(String(data.email || ''), String(data.password || ''));
-    if (firebaseResult.isNewUser) {
+    if (firebaseResult.isNewUser && import.meta.env.VITE_FIREBASE_SKIP_EMAIL_VERIFICATION !== 'true') {
       throw new Error('Un e-mail de vérification vient d’être envoyé. Vérifiez votre boîte de réception, cliquez sur le lien, puis revenez activer votre compte.');
     }
     const res = await apiFetch<any>('/auth/activate', {
