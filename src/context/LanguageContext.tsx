@@ -63,6 +63,7 @@ export const translations: Record<string, Record<Language, string>> = {
 
   vc_access_denied: { fr: 'Accès à la salle refusé.', ht: 'Yo refize aksè nan sal la.' },
   vc_participant: { fr: 'Participant', ht: 'Patisipan' },
+  vc_peer_connecting: { fr: 'connexion…', ht: 'koneksyon…' },
   vc_you: { fr: 'Vous', ht: 'Ou menm' },
   vc_participants: { fr: 'participants', ht: 'patisipan' },
   vc_mute: { fr: 'Couper le micro', ht: 'Fèmen mikwofòn nan' },
