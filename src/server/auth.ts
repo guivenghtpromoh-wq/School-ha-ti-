@@ -531,8 +531,9 @@ export function requireSchoolPermission(allowedRoles: Role[]) {
 export function requirePersonnelPermission(permission: string) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
-    if (req.user.scope !== 'SCHOOL' || req.user.role !== 'DIRECTION' || !req.user.organizationId) {
-      return res.status(403).json({ error: 'Accès réservé au personnel de Direction habilité.' });
+    const staffRoles: Role[] = ['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'];
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId || !req.user.role || !staffRoles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'Accès réservé au personnel scolaire habilité.' });
     }
     try {
       const grant = await db
