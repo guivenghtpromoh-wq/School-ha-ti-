@@ -718,6 +718,24 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         }
       } else if (actCode.role === 'PARENT') {
         await tx.update(guardians).set({ userId }).where(and(eq(guardians.organizationId, actCode.organization_id), eq(guardians.id, actCode.target_identifier)));
+      } else if (actCode.role === 'DIRECTION') {
+        // A Direction account created by the platform may have a personnel file.
+        // Legacy school-provisioning invitations (DIR-001) remain valid without one.
+        const [directionStaff] = await tx.select({ id: personnel.id, status: personnel.status })
+          .from(personnel)
+          .where(and(
+            eq(personnel.organizationId, actCode.organization_id),
+            eq(personnel.matricule, actCode.target_identifier),
+          )).limit(1);
+        if (directionStaff) {
+          if (directionStaff.status !== 'ACTIVE') {
+            throw { status: 403, message: 'Cette fiche de Direction est suspendue ou inactive. Contactez l’administration de la plateforme.' };
+          }
+          await tx.update(personnel).set({ userId, updatedAt: new Date() }).where(and(
+            eq(personnel.id, directionStaff.id),
+            eq(personnel.organizationId, actCode.organization_id),
+          ));
+        }
       } else if (['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(actCode.role)) {
         const [staff] = await tx.select({ id: personnel.id, status: personnel.status })
           .from(personnel)
