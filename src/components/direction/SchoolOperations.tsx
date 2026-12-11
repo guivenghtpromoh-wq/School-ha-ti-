@@ -81,7 +81,7 @@ const moduleManagePermissions: Record<string, string[]> = {
   canteen: ['canteen.manage'],
   inventory: ['inventory.manage'],
   maintenance: ['maintenance.manage'],
-  hr: ['hr.records.manage', 'hr.payroll.manage'],
+  hr: ['hr.records.manage'],
   health: ['student.health.manage'],
   discipline: ['student.discipline.manage'],
 };
