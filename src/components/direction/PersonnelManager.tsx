@@ -35,6 +35,8 @@ const PERMISSION_GROUPS = [
     ['students.manage', 'Créer, modifier et gérer les dossiers des élèves'],
     ['guardians.read', 'Consulter les dossiers des parents et tuteurs'],
     ['guardians.manage', 'Créer et gérer les comptes parents et les liens familiaux'],
+    ['documents.read', 'Consulter les documents scolaires de l’établissement'],
+    ['documents.manage', 'Téléverser et gérer les documents scolaires'],
     ['personnel.read', 'Consulter les dossiers administratifs du personnel'],
     ['personnel.create', 'Créer les fiches administratives du personnel'],
     ['personnel.update', 'Modifier les fiches administratives du personnel'],
