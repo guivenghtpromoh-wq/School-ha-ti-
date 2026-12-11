@@ -93,6 +93,8 @@ const SchoolOperations: React.FC = () => {
   const [activeId, setActiveId] = useState('admissions');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [boardingStudents, setBoardingStudents] = useState<any[]>([]);
+  const [boardingRooms, setBoardingRooms] = useState<any[]>([]);
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -132,6 +134,22 @@ const SchoolOperations: React.FC = () => {
       setActiveId(visibleModules[0].id);
     }
   }, [activeId, visibleModules]);
+  useEffect(() => {
+    if (activeId !== 'boardingAssignments') return;
+    let cancelled = false;
+    Promise.all([
+      apiFetch<any[]>('/operations/boarding/students'),
+      apiFetch<any[]>('/operations/boarding/rooms'),
+    ]).then(([studentRows, roomRows]) => {
+      if (cancelled) return;
+      setBoardingStudents(Array.isArray(studentRows) ? studentRows : []);
+      setBoardingRooms(Array.isArray(roomRows) ? roomRows.filter((room) => room.status === 'ACTIVE' && room.availableBeds > 0) : []);
+    }).catch((error: any) => {
+      if (!cancelled) showToast(error?.message || 'Impossible de charger les élèves et chambres.', 'error');
+    });
+    return () => { cancelled = true; };
+  }, [activeId, showToast]);
+
   const loadDemoRecords = useCallback(async () => {
     setDemoLoading(true);
     try { const data = await apiFetch<any[]>('/operations/demo-data'); setDemoRecords(Array.isArray(data) ? data : []); }
@@ -196,6 +214,19 @@ const SchoolOperations: React.FC = () => {
     } finally { setSaving(false); }
   };
 
+  const closeBoardingAssignment = async (id: string, status: 'COMPLETED' | 'CANCELLED') => {
+    if (!canManage) return;
+    try {
+      await apiFetch('/operations/boarding/assignments/' + encodeURIComponent(id) + '/status', {
+        method: 'PATCH', body: JSON.stringify({ status }),
+      });
+      showToast(status === 'COMPLETED' ? 'Sortie d’internat enregistrée.' : 'Affectation annulée.', 'success');
+      await load();
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de clôturer cette affectation.', 'error');
+    }
+  };
+
   const filtered = rows.filter(row => active.summary.some(key => String(row?.[key] ?? '').toLowerCase().includes(search.toLowerCase())));
   const formatValue = (value: any) => {
     if (value === null || value === undefined || value === '') return '—';
@@ -247,6 +278,8 @@ const SchoolOperations: React.FC = () => {
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
               {field.type === 'textarea' ? <textarea required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} rows={3} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" /> :
+              field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
               field.type === 'select' ? <select required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
               <input required={field.required !== false} type={field.type || 'text'} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" />}
             </label>)}
@@ -258,6 +291,7 @@ const SchoolOperations: React.FC = () => {
           {filtered.map((row, index) => <div key={row.id || index} className="border border-[#E8ECEA] rounded-xl p-3 hover:border-[#B8C9BF]">
             <div className="flex items-start justify-between gap-2 mb-2"><div className="text-xs font-bold text-[#0B3D2E]">{formatValue(row[active.summary[0]])}</div><span className="text-[9px] font-semibold px-2 py-1 rounded-full bg-[#EAF4EE] text-[#0B3D2E]">{formatValue(row.status || 'ACTIF')}</span></div>
             <div className="space-y-1">{active.summary.slice(1).map(key => <div key={key} className="flex justify-between gap-2 text-[11px]"><span className="text-[#69736D]">{labels[key] || key}</span><span className="text-[#28352D] text-right break-all">{formatValue(row[key])}</span></div>)}</div>
+            {activeId === 'boardingAssignments' && row.status === 'ACTIVE' && canManage && <div className="flex gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => closeBoardingAssignment(row.id, 'COMPLETED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E] rounded-lg">Enregistrer la sortie</button><button type="button" onClick={() => closeBoardingAssignment(row.id, 'CANCELLED')} className="px-3 py-2 text-[10px] font-semibold border border-[#E8ECEA] text-[#69736D] rounded-lg">Annuler</button></div>}
           </div>)}
           {!filtered.length && <div className="md:col-span-2 xl:col-span-3 text-center py-10 text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucun enregistrement trouvé pour le moment.'}</div>}
         </div>
