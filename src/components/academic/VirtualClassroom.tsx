@@ -226,7 +226,10 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
       };
       socket.onerror = () => setStatusMessage('Connexion réseau instable. Vérifiez votre connexion.');
       socket.onclose = () => {
-        if (!cancelled && !leavingRef.current) setStatusMessage('Connexion à la salle interrompue.');
+        if (!cancelled && !leavingRef.current) {
+          setStatusMessage('Connexion à la salle interrompue.');
+          leaveRoom(false);
+        }
         setConnected(false);
       };
     };
