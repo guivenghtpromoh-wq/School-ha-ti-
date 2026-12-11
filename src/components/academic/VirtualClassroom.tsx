@@ -140,12 +140,12 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
       let media: MediaStream;
       try {
         media = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-      } catch (videoError) {
+      } catch {
         try {
           media = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
           setVideoOff(true);
           setStatusMessage('Caméra indisponible : connexion audio uniquement.');
-        } catch (audioError) {
+        } catch {
           setStatusMessage('Autorisez le microphone ou la caméra pour rejoindre la séance.');
           return;
         }
