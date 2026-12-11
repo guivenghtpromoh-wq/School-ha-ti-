@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Users, Wifi, WifiOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { apiFetch } from '../../api/client';
 import { useLanguage } from '../../context/LanguageContext';
 
 type Participant = { id: string; name: string; stream?: MediaStream };
 type Props = {
+  courseId: string;
   sessionId: string;
   sessionTitle: string;
   onLeave: () => void;
@@ -39,7 +41,7 @@ const AudioTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
   );
 };
 
-export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onLeave }) => {
+export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, sessionTitle, onLeave }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -54,6 +56,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
   const remoteStreamsRef = useRef<Map<string, MediaStream>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const leavingRef = useRef(false);
+  const attendanceRecordedRef = useRef(false);
   const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
 
   const send = useCallback((payload: Record<string, unknown>) => {
@@ -190,6 +193,17 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           const message = JSON.parse(event.data);
           if (message.roomId !== sessionId) return;
           if (message.type === 'ROOM_JOINED') {
+            if (!attendanceRecordedRef.current) {
+              try {
+                await apiFetch(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/join`, { method: 'POST' });
+                attendanceRecordedRef.current = true;
+              } catch (error: any) {
+                setStatusMessage(error?.message || t('vc_access_denied'));
+                leaveRoom(false);
+                onLeave();
+                return;
+              }
+            }
             setConnected(true);
             setStatusMessage(t('vc_connected'));
             const peers = Array.isArray(message.participants) ? message.participants : [];
@@ -257,7 +271,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
       if (heartbeat) clearInterval(heartbeat);
       leaveRoom(true);
     };
-  }, [closePeer, createPeer, flushIce, initiatePeer, leaveRoom, sessionId, user?.id, send]);
+  }, [closePeer, createPeer, flushIce, initiatePeer, leaveRoom, courseId, sessionId, user?.id, send, t]);
 
   const toggleMute = () => {
     const track = streamRef.current?.getAudioTracks()[0];
