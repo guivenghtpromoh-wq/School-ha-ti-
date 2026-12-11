@@ -99,7 +99,7 @@ const SchoolOperations: React.FC = () => {
       const required = moduleReadPermissions[module.id];
       return Boolean(required && permissions.includes(required));
     }),
-    [permissions],
+    [permissions, user?.role],
   );
   const active = useMemo(() => visibleModules.find(m => m.id === activeId) || visibleModules[0], [activeId, visibleModules]);
   const sensitiveModules = ['hr', 'health', 'discipline'];
