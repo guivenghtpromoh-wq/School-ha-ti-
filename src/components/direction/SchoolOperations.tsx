@@ -146,7 +146,6 @@ const SchoolOperations: React.FC = () => {
   const [workflowSaving, setWorkflowSaving] = useState(false);
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
-  const canManageWorkflow = Boolean(activeWorkflow && (activeWorkflow.id === 'payroll' ? permissions.includes('hr.payroll.manage') : canManage));
   const visibleModules = useMemo(
     () => modules.filter((module) => {
       const sensitiveModules = ['hr', 'health', 'discipline'];
@@ -162,6 +161,7 @@ const SchoolOperations: React.FC = () => {
     (user?.role === 'DIRECTION' && !sensitiveModules.includes(active.id)) ||
     (moduleManagePermissions[active.id] && moduleManagePermissions[active.id].every((permission) => permissions.includes(permission)))
   ));
+  const canManageWorkflow = Boolean(activeWorkflow && (activeWorkflow.id === 'payroll' ? permissions.includes('hr.payroll.manage') : canManage));
 
   useEffect(() => {
     let cancelled = false;
