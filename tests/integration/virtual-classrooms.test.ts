@@ -14,14 +14,18 @@ describe('Virtual classroom sessions and attendance', () => {
   const orgId = 'org_virtual_class_test';
   const directionId = 'usr_virtual_direction';
   const studentUserId = 'usr_virtual_student';
+  const outsiderUserId = 'usr_virtual_outsider';
   const classId = 'cls_virtual_test';
   const subjectId = 'sub_virtual_test';
   const teacherId = 'tch_virtual_test';
   const courseId = 'crs_virtual_test';
   const studentId = 'std_virtual_test';
+  const outsiderClassId = 'cls_virtual_outsider';
+  const outsiderStudentId = 'std_virtual_outsider';
   const csrf = 'virtual_class_csrf_test_token';
   let directionToken: string;
   let studentToken: string;
+  let outsiderToken: string;
   let sessionId = '';
 
   beforeAll(async () => {
@@ -43,6 +47,11 @@ describe('Virtual classroom sessions and attendance', () => {
         email: 'student.virtual.test@example.invalid', passwordHash: 'not-used',
         role: 'ELEVE', fullName: 'Élève Test Virtuel', phone: '', isActive: true,
       },
+      {
+        id: outsiderUserId, organizationId: orgId, institutionalId: 'ELV-VCLASS-OUTSIDER',
+        email: 'student.outsider.virtual.test@example.invalid', passwordHash: 'not-used',
+        role: 'ELEVE', fullName: 'Élève Hors Classe', phone: '', isActive: true,
+      },
     ]).onConflictDoNothing();
 
     directionToken = await createSession({
@@ -55,9 +64,17 @@ describe('Virtual classroom sessions and attendance', () => {
       email: 'student.virtual.test@example.invalid', role: 'ELEVE',
       fullName: 'Élève Test Virtuel', phone: '', isActive: true,
     } as any);
+    outsiderToken = await createSession({
+      id: outsiderUserId, organizationId: orgId, institutionalId: 'ELV-VCLASS-OUTSIDER',
+      email: 'student.outsider.virtual.test@example.invalid', role: 'ELEVE',
+      fullName: 'Élève Hors Classe', phone: '', isActive: true,
+    } as any);
 
     await db.insert(classes).values({
       id: classId, organizationId: orgId, name: 'Classe virtuelle test', level: 'Secondaire',
+    }).onConflictDoNothing();
+    await db.insert(classes).values({
+      id: outsiderClassId, organizationId: orgId, name: 'Autre classe virtuelle', level: 'Secondaire',
     }).onConflictDoNothing();
     await db.insert(subjects).values({
       id: subjectId, organizationId: orgId, name: 'Sciences', code: 'SCI-VCLASS',
@@ -73,6 +90,11 @@ describe('Virtual classroom sessions and attendance', () => {
       id: studentId, organizationId: orgId, userId: studentUserId, matricule: 'ELV-VCLASS',
       firstName: 'Élève', lastName: 'Test', gender: 'M', birthDate: '2010-01-01',
       classId, status: 'ENROLLED',
+    }).onConflictDoNothing();
+    await db.insert(students).values({
+      id: outsiderStudentId, organizationId: orgId, userId: outsiderUserId, matricule: 'ELV-VCLASS-OUTSIDER',
+      firstName: 'Élève', lastName: 'Hors Classe', gender: 'F', birthDate: '2010-02-01',
+      classId: outsiderClassId, status: 'ENROLLED',
     }).onConflictDoNothing();
   });
 
@@ -144,6 +166,19 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(restorePresent.body.status).toBe('PRESENT');
   });
 
+  it('denies a student from another class access to the course virtual room and attendance APIs', async () => {
+    const sessionsList = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions')
+      .set('Cookie', [`sh_session=${outsiderToken}`]);
+    expect(sessionsList.status).toBe(403);
+
+    const join = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
+      .set('Cookie', [`sh_session=${outsiderToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(join.status).toBe(403);
+  });
+
   it('prevents students from reading the full attendance register and rejects invalid schedule data', async () => {
     const register = await request(app)
       .get('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance')
@@ -187,10 +222,12 @@ describe('Virtual classroom sessions and attendance', () => {
     await db.delete(virtualClassSessions).where(eq(virtualClassSessions.courseId, courseId));
     await db.delete(courses).where(eq(courses.id, courseId));
     await db.delete(students).where(eq(students.id, studentId));
+    await db.delete(students).where(eq(students.id, outsiderStudentId));
     await db.delete(teachers).where(eq(teachers.id, teacherId));
     await db.delete(subjects).where(eq(subjects.id, subjectId));
     await db.delete(classes).where(eq(classes.id, classId));
-    for (const userId of [directionId, studentUserId]) {
+    await db.delete(classes).where(eq(classes.id, outsiderClassId));
+    for (const userId of [directionId, studentUserId, outsiderUserId]) {
       await db.delete(sessions).where(eq(sessions.userId, userId));
       await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
     }
