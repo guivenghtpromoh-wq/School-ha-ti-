@@ -30,9 +30,20 @@ export const MessagingCenter: React.FC = () => {
       setLoading(true);
       try {
         const data = await apiFetch<any[]>('/conversations');
-        setConversations(data || []);
-        if (data && data.length > 0 && !activeConvId) {
-          setActiveConvId(data[0].id);
+        const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
+          const peer = Array.isArray(conversation.members)
+            ? conversation.members.find((member: any) => member.id !== user?.id)
+            : null;
+          return {
+            ...conversation,
+            peerId: peer?.id || conversation.peerId,
+            peerName: peer?.fullName || conversation.peerName,
+            peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
+          };
+        });
+        setConversations(normalized);
+        if (normalized.length > 0 && !activeConvId) {
+          setActiveConvId(normalized[0].id);
         }
       } catch (err: any) {
         showToast(err.message || 'Erreur lors du chargement des conversations.', 'error');
@@ -88,26 +99,23 @@ export const MessagingCenter: React.FC = () => {
 
     setSending(true);
     try {
-      let ciphertext = inputText;
-      let iv = '';
       const privKey = await getPrivateKey(user.id);
-
-      if (privKey && activeConv?.peerPublicKey) {
-        const encrypted = await encryptE2EEMessage(
-          inputText,
-          privKey,
-          activeConv.peerPublicKey
-        );
-        ciphertext = encrypted.ciphertext;
-        iv = encrypted.iv;
+      if (!privKey || !user.publicKeyE2ee || !activeConv?.peerPublicKey) {
+        throw new Error('Les clés de chiffrement de ce compte ou du destinataire ne sont pas disponibles. Le message n’a pas été envoyé.');
       }
+
+      const encrypted = await encryptE2EEMessage(
+        inputText,
+        privKey,
+        activeConv.peerPublicKey
+      );
 
       const res = await apiFetch<any>(`/conversations/${activeConvId}/messages`, {
         method: 'POST',
         body: JSON.stringify({
-          ciphertext,
-          iv,
-          content: inputText,
+          ciphertext: encrypted.ciphertext,
+          iv: encrypted.iv,
+          senderPublicKey: user.publicKeyE2ee,
         }),
       });
 
