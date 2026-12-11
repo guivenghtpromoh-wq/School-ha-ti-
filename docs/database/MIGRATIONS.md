@@ -17,6 +17,12 @@ Une base neuve peut ne pas avoir les tables métier attendues. Une base existant
 6. Vérifier les données, les contraintes et les performances avant déploiement.
 7. Ne jamais utiliser un `DROP`, `TRUNCATE` ou une synchronisation destructive automatique sur la base réelle.
 
+## Dernière migration ajoutée sur la branche de travail
+
+- `0019_virtual_classrooms.sql` crée les séances virtuelles planifiées et les enregistrements de présence, avec clés étrangères, contrainte d’unicité par séance/utilisateur, contraintes de statut/durée et index de consultation.
+- Cette migration est ajoutée à la branche `feat/school-haiti-complete-platform`. Elle n’a pas été exécutée sur une base de production.
+- Avant toute mise en production, vérifier que chaque environnement possède bien la baseline adoptée et que la sauvegarde PostgreSQL est restaurable.
+
 ## Blocage
 Aucun accès à la base de production ni export de son schéma n'était disponible pendant cette passe. La baseline est donc validée uniquement pour une base vide; l'adoption sur une base existante reste bloquée jusqu'à comparaison et sauvegarde.
 
@@ -30,4 +36,4 @@ Pour une base existante:
 3. Préparer les migrations d'évolution manquantes et les tester sur une copie.
 4. Marquer la baseline comme adoptée uniquement après validation du schéma existant; ne pas exécuter la baseline complète sur une base déjà peuplée.
 
-Pour une base vide, laisser le mécanisme de migrations appliquer `0001` à `0012` dans l'ordre.
+Pour une base vide, laisser le mécanisme de migrations appliquer les fichiers SQL versionnés dans l’ordre lexical. Les migrations incrémentales postérieures à `0012` doivent être conservées et exécutées après la baseline.
