@@ -9,6 +9,7 @@ import {
   canteenMenus, canteenSubscriptions,
   inventoryItems, inventoryTransactions,
   maintenanceTickets,
+  boardingRooms, boardingAssignments,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
   healthRecords, disciplineIncidents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
@@ -34,6 +35,8 @@ const hrManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonne
 const hrEmployeeManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.manage'), requirePersonnelPermission('hr.payroll.manage')] as const;
 const payrollRead = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.payroll.read')] as const;
 const payrollManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.payroll.manage')] as const;
+const boardingRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('boarding.read')] as const;
+const boardingManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('boarding.manage')] as const;
 const healthRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.read')] as const;
 const healthManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.manage')] as const;
 const disciplineRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.read')] as const;
@@ -82,6 +85,110 @@ function fail(res: Response, err: unknown) {
   const message = err instanceof Error ? err.message : 'Une erreur est survenue.';
   return res.status(400).json({ error: message });
 }
+
+// Boarding: room inventory and controlled student residence assignments.
+schoolOperationsRouter.get('/operations/boarding/rooms', ...boardingRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select().from(boardingRooms).where(eq(boardingRooms.organizationId, org)).orderBy(boardingRooms.code);
+    const active = await db.select({ roomId: boardingAssignments.roomId }).from(boardingAssignments)
+      .where(and(eq(boardingAssignments.organizationId, org), eq(boardingAssignments.status, 'ACTIVE')));
+    const occupancy = new Map<string, number>();
+    for (const assignment of active) occupancy.set(assignment.roomId, (occupancy.get(assignment.roomId) || 0) + 1);
+    return res.json(rows.map((room) => ({ ...room, occupiedBeds: occupancy.get(room.id) || 0, availableBeds: Math.max(0, room.capacity - (occupancy.get(room.id) || 0)) })));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les chambres.' }); }
+});
+
+schoolOperationsRouter.post('/operations/boarding/rooms', ...boardingManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const b = req.body || {};
+    const capacity = positiveInt(b.capacity, 'Capacité', 500);
+    const genderPolicy = String(b.genderPolicy || 'MIXED');
+    if (!['MIXED', 'BOYS', 'GIRLS'].includes(genderPolicy)) throw new Error('Politique d’occupation invalide.');
+    const id = 'boarding_room_' + crypto.randomUUID();
+    const [row] = await db.insert(boardingRooms).values({
+      id, organizationId: org, code: requiredText(b.code, 'Code de chambre', 40),
+      name: requiredText(b.name, 'Nom de chambre', 120),
+      building: typeof b.building === 'string' ? b.building.slice(0, 100) : '',
+      floor: typeof b.floor === 'string' ? b.floor.slice(0, 40) : '',
+      capacity, genderPolicy, status: 'ACTIVE',
+      notes: typeof b.notes === 'string' ? b.notes.slice(0, 1000) : '',
+    }).returning();
+    await audit(req, org, 'BOARDING_ROOM_CREATED', 'BOARDING_ROOM', id, row.code);
+    return res.status(201).json({ ...row, occupiedBeds: 0, availableBeds: capacity });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/operations/boarding/assignments', ...boardingRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({
+      id: boardingAssignments.id, roomId: boardingAssignments.roomId,
+      studentId: boardingAssignments.studentId, bedLabel: boardingAssignments.bedLabel,
+      startDate: boardingAssignments.startDate, endDate: boardingAssignments.endDate,
+      status: boardingAssignments.status, notes: boardingAssignments.notes,
+      roomCode: boardingRooms.code, roomName: boardingRooms.name,
+      studentFirstName: students.firstName, studentLastName: students.lastName,
+      studentMatricule: students.matricule,
+    }).from(boardingAssignments)
+      .innerJoin(boardingRooms, eq(boardingAssignments.roomId, boardingRooms.id))
+      .innerJoin(students, eq(boardingAssignments.studentId, students.id))
+      .where(eq(boardingAssignments.organizationId, org))
+      .orderBy(desc(boardingAssignments.createdAt));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les affectations d’internat.' }); }
+});
+
+schoolOperationsRouter.post('/operations/boarding/assignments', ...boardingManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const b = req.body || {};
+    const roomId = requiredText(b.roomId, 'Chambre', 100);
+    const studentId = requiredText(b.studentId, 'Élève', 100);
+    const startDate = validDate(b.startDate, 'Date de début');
+    const bedLabel = typeof b.bedLabel === 'string' ? b.bedLabel.trim().slice(0, 40) : '';
+    const result = await db.transaction(async (tx: any) => {
+      const [room] = await tx.select().from(boardingRooms)
+        .where(and(eq(boardingRooms.id, roomId), eq(boardingRooms.organizationId, org), eq(boardingRooms.status, 'ACTIVE')))
+        .for('update').limit(1);
+      if (!room) throw new Error('Chambre active introuvable dans cet établissement.');
+      const [student] = await tx.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
+      if (!student) throw new Error('Élève introuvable dans cet établissement.');
+      const existing = await tx.select({ id: boardingAssignments.id }).from(boardingAssignments)
+        .where(and(eq(boardingAssignments.organizationId, org), eq(boardingAssignments.studentId, studentId), eq(boardingAssignments.status, 'ACTIVE'))).limit(1);
+      if (existing.length) throw new Error('Cet élève possède déjà une affectation active à l’internat.');
+      const occupied = await tx.select({ id: boardingAssignments.id, bedLabel: boardingAssignments.bedLabel }).from(boardingAssignments)
+        .where(and(eq(boardingAssignments.organizationId, org), eq(boardingAssignments.roomId, roomId), eq(boardingAssignments.status, 'ACTIVE')));
+      if (occupied.length >= room.capacity) throw new Error('Cette chambre a atteint sa capacité maximale.');
+      if (bedLabel && occupied.some((entry: any) => entry.bedLabel === bedLabel)) throw new Error('Ce lit est déjà attribué.');
+      const id = 'boarding_assignment_' + crypto.randomUUID();
+      const [row] = await tx.insert(boardingAssignments).values({
+        id, organizationId: org, roomId, studentId, bedLabel, startDate,
+        endDate: '', status: 'ACTIVE', notes: typeof b.notes === 'string' ? b.notes.slice(0, 1000) : '',
+        assignedByUserId: req.user!.id,
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'BOARDING_STUDENT_ASSIGNED', 'BOARDING_ASSIGNMENT', result.id, studentId);
+    return res.status(201).json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/boarding/assignments/:id/status', ...boardingManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['COMPLETED', 'CANCELLED'].includes(status)) throw new Error('Statut de sortie invalide.');
+    const endDate = validDate(req.body?.endDate || new Date().toISOString().slice(0, 10), 'Date de fin');
+    const [row] = await db.update(boardingAssignments).set({ status, endDate, updatedAt: new Date() })
+      .where(and(eq(boardingAssignments.id, req.params.id), eq(boardingAssignments.organizationId, org), eq(boardingAssignments.status, 'ACTIVE'))).returning();
+    if (!row) return res.status(404).json({ error: 'Affectation active introuvable.' });
+    await audit(req, org, 'BOARDING_ASSIGNMENT_CLOSED', 'BOARDING_ASSIGNMENT', row.id, status);
+    return res.json(row);
+  } catch (e) { return fail(res, e); }
+});
 
 // 1. Admissions & enrollment pipeline
 schoolOperationsRouter.get('/operations/admissions', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
