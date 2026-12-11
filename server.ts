@@ -476,8 +476,17 @@ async function startServer() {
     });
   } else if (!isTest) {
     const { createServer: createViteServer } = await import('vite');
+    const railwayPublicDomain = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      // The runtime image does not include vite.config.ts, so middleware mode
+      // must receive the Railway host allowlist directly here.
+      server: {
+        middlewareMode: true,
+        allowedHosts: [
+          'school-haiti-test-app-test.up.railway.app',
+          ...(railwayPublicDomain ? [railwayPublicDomain] : []),
+        ],
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
