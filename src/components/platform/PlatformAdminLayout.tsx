@@ -26,7 +26,7 @@ const platformPermissionOptions = [
   ['platform.requests.approve', 'Approuver les demandes'],
   ['platform.requests.reject', 'Rejeter les demandes'],
   ['platform.users.read', 'Consulter les utilisateurs'],
-  ['platform.users.manage', 'Suspendre ou réactiver les utilisateurs'],
+  ['platform.users.manage', 'Gérer les comptes scolaires (suspension, réactivation et création)'],
   ['platform.personnel.read', 'Consulter le personnel'],
   ['platform.personnel.manage', 'Gérer le personnel plateforme'],
   ['platform.support.manage', 'Gérer le support'],
@@ -685,7 +685,7 @@ export const PlatformAdminLayout: React.FC = () => {
                 <button type="submit" disabled={!selectedSchoolId || schoolUsersSaving} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">Créer le dossier élève</button>
               </form>
               <form onSubmit={handleCreatePlatformPersonnel} className="space-y-3 rounded-xl border border-[#E8ECEA] bg-white p-4">
-                <div><h3 className="text-sm font-bold">Créer un membre du personnel</h3><p className="text-xs text-[#69736D]">Directeur, professeur et personnel administratif ou technique.</p></div>
+                <div><h3 className="text-sm font-bold">Créer un membre du personnel</h3><p className="text-xs text-[#69736D]">Directeur, professeur et personnel administratif ou technique. Les permissions métier sensibles restent attribuées séparément par la Direction de l’établissement.</p></div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-semibold sm:col-span-2">Rôle du compte *
                     <select value={schoolPersonnelDraft.role} onChange={(event) => {
