@@ -95,7 +95,6 @@ import {
   createReauthToken,
   verifyReauthToken,
   requireReauth,
-  requirePersonnelPermission,
   requireFinanceStaffPermission,
 } from './auth.ts';
 import { User } from '../types/index.ts';
@@ -3196,7 +3195,7 @@ apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
 // ============================================================
 
 // Get Cash Registers (Direction only)
-apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const registers = await db
       .select()
@@ -3209,7 +3208,7 @@ apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION', 'COMP
 });
 
 // Open Cash Register Session (Direction only)
-apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { cashRegisterId, openingBalance } = req.body;
     if (!cashRegisterId) return res.status(400).json({ error: 'Caisse requise.' });
@@ -3266,7 +3265,7 @@ apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION',
 });
 
 // Close Cash Session & Count Variance (Direction only)
-apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const sessionId = req.params.id;
     const { actualBalance } = req.body;
@@ -3449,7 +3448,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
 });
 
 // Create Invoice (Direction only)
-apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { studentId, title, amount, dueDate } = invoiceCreateSchema.parse(req.body);
     const orgId = req.user!.organizationId;
@@ -3495,7 +3494,7 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION', 'COMP
 });
 
 // Process Cash Payment & Generate Strict Official Receipt + Double-Entry Journal (With Idempotency Key)
-apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.payments.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.payments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { invoiceId, amountReceived, cashSessionId } = paymentCreateSchema.parse(req.body);
     const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
@@ -3946,7 +3945,7 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, requireFinanceSta
 });
 
 // Get Journal Entries
-apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.accounting.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.accounting.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const entries = await db
       .select()
