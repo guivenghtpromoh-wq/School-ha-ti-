@@ -154,6 +154,7 @@ const SchoolOperations: React.FC = () => {
   const [canteenStudents, setCanteenStudents] = useState<any[]>([]);
   const [healthStudents, setHealthStudents] = useState<any[]>([]);
   const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
+  const [hrUsers, setHrUsers] = useState<any[]>([]);
 
 
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
@@ -272,6 +273,9 @@ const SchoolOperations: React.FC = () => {
         } else if (activeId === 'discipline') {
           const data = await apiFetch<any[]>('/operations/discipline/students');
           if (!cancelled) setDisciplineStudents(Array.isArray(data) ? data : []);
+        } else if (activeId === 'hr') {
+          const data = await apiFetch<any[]>('/users/search?q=');
+          if (!cancelled) setHrUsers(Array.isArray(data) ? data.filter(item => !['ELEVE', 'PARENT', 'PLATFORM_SUPERADMIN'].includes(item.role)) : []);
         }
       } catch (error: any) {
         if (!cancelled) showToast(error?.message || 'Impossible de charger les listes de référence.', 'error');
@@ -444,6 +448,7 @@ const SchoolOperations: React.FC = () => {
             {canManageWorkflow && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
               {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
                 <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
+                {field.name === 'userId' && activeId === 'hr' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un compte du personnel...</option>{hrUsers.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
                 {field.name === 'itemId' && activeId === 'inventory' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un article...</option>{rows.map(item => <option key={item.id} value={item.id}>{item.name} — {item.quantity} en stock</option>)}</select> :
                 {field.name === 'bookId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un livre...</option>{rows.map(book => <option key={book.id} value={book.id}>{book.title} — {book.author} ({book.availableCopies} disponible(s))</option>)}</select> :
                 field.name === 'borrowerUserId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un emprunteur...</option>{libraryBorrowers.map(item => <option key={item.id} value={item.id}>{item.fullName} — {item.role}</option>)}</select> :
