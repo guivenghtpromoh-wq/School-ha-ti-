@@ -91,7 +91,7 @@ export const CashFinance: React.FC = () => {
               activeTab === 'COUNTER' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
-            Guichet Encaissement
+            {canManageCash ? 'Guichet Encaissement' : (user?.role === 'PARENT' ? 'Mes factures' : 'Factures')}
           </button>
           <button
             onClick={() => setActiveTab('HISTORY')}
@@ -99,7 +99,7 @@ export const CashFinance: React.FC = () => {
               activeTab === 'HISTORY' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
-            Historique des Reçus ({receipts.length})
+            {user?.role === 'PARENT' ? 'Mes reçus' : `Historique des reçus (${receipts.length})`}
           </button>
         </div>
       </div>
@@ -236,7 +236,7 @@ export const CashFinance: React.FC = () => {
             </div>
           )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucune facture disponible.'}</p>}
         </div>
-      ) : (
+      )) : (
         <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
