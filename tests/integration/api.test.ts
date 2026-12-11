@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, schoolRequests } from '../../src/db/schema.ts';
+import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 
 describe('Institutional Setup & API Flow Integration', () => {
@@ -93,6 +93,43 @@ describe('Institutional Setup & API Flow Integration', () => {
 
     expect(res.status).toBe(401);
     expect(res.body.error).toBe('Identifiants invalides.');
+  });
+
+  it('should apply the virtual classroom schema migration', async () => {
+    const sessions = await db.select().from(virtualClassSessions).limit(1);
+    const attendance = await db.select().from(virtualClassAttendance).limit(1);
+    expect(Array.isArray(sessions)).toBe(true);
+    expect(Array.isArray(attendance)).toBe(true);
+  });
+
+  it('should require authentication for virtual classroom scheduling and attendance', async () => {
+    const courseId = 'course_not_authenticated';
+    const sessionId = 'session_not_authenticated';
+    const list = await request(app).get(`/api/courses/${courseId}/virtual-sessions`);
+    const create = await request(app).post(`/api/courses/${courseId}/virtual-sessions`).send({
+      title: 'Séance test', scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+    const join = await request(app).post(`/api/courses/${courseId}/virtual-sessions/${sessionId}/join`);
+    const attendance = await request(app).get(`/api/courses/${courseId}/virtual-sessions/${sessionId}/attendance`);
+    expect(list.status).toBe(401);
+    expect(create.status).toBe(401);
+    expect(join.status).toBe(401);
+    expect(attendance.status).toBe(401);
+  });
+
+  it('should require authentication for protected school operation lookups', async () => {
+    const endpoints = [
+      '/api/operations/library/borrowers',
+      '/api/operations/transport/students',
+      '/api/operations/transport/assignments',
+      '/api/operations/canteen/students',
+      '/api/operations/health/students',
+      '/api/operations/discipline/students',
+    ];
+    for (const endpoint of endpoints) {
+      const response = await request(app).get(endpoint);
+      expect(response.status, endpoint).toBe(401);
+    }
   });
 
   it('should reject unauthenticated access to WebRTC ICE servers endpoint', async () => {
