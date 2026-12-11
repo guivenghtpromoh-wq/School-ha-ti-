@@ -59,6 +59,7 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const leavingRef = useRef(false);
   const attendanceRecordedRef = useRef(false);
+  const attendanceJoinPromiseRef = useRef<Promise<unknown> | null>(null);
   const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
 
   const send = useCallback((payload: Record<string, unknown>) => {
@@ -203,9 +204,13 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
           if (message.type === 'ROOM_JOINED') {
             if (!attendanceRecordedRef.current) {
               try {
-                await apiFetch(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/join`, { method: 'POST' });
+                const joinPromise = apiFetch(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/join`, { method: 'POST' });
+                attendanceJoinPromiseRef.current = joinPromise;
+                await joinPromise;
                 attendanceRecordedRef.current = true;
+                attendanceJoinPromiseRef.current = null;
               } catch (error: any) {
+                attendanceJoinPromiseRef.current = null;
                 setStatusMessage(error?.message || tRef.current('vc_access_denied'));
                 leaveRoom(false);
                 onLeave();
@@ -278,6 +283,12 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
       cancelled = true;
       if (heartbeat) clearInterval(heartbeat);
       leaveRoom(true);
+      const pendingJoin = attendanceJoinPromiseRef.current;
+      if (pendingJoin) {
+        void pendingJoin.then(() => apiFetch(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/leave`, { method: 'POST' })).catch(() => undefined);
+      } else if (attendanceRecordedRef.current) {
+        void apiFetch(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/leave`, { method: 'POST' }).catch(() => undefined);
+      }
     };
   }, [closePeer, createPeer, flushIce, initiatePeer, leaveRoom, courseId, sessionId, user?.id, send]);
 
