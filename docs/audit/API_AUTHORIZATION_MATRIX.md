@@ -18,7 +18,25 @@ Le projet dispose d’une architecture de permissions réelle :
 
 Ces protections sont positives. Les principaux risques viennent des chemins d’exécution qui ne partagent pas les mêmes protections, des données sensibles accessibles à un rôle trop large et de validations manquantes sur certaines relations.
 
-## 2. Constats classés
+## 2. État des constats et corrections sur la branche active
+
+Les constats historiques ci-dessous ont été relevés lors de l’audit initial de `main`. La vérification du code sur `feat/school-haiti-complete-platform` montre que plusieurs ont depuis été corrigés :
+
+| Sujet | État vérifié sur la branche active |
+|---|---|
+| Handler Vercel | Corrigé : validation de l’environnement en production, CSP Helmet, limiteur général, limiteurs spécifiques aux routes d’authentification, CSRF et en-têtes de sécurité. |
+| `GET /users/:id` | Corrigé : compte plateforme non propriétaire reçoit un profil public minimal ; le profil complet est limité à l’utilisateur lui-même ou à la Direction du même établissement. |
+| Documents du personnel | Corrigé : vérification du dossier personnel dans le même établissement, validation du type et du titre, acceptation d’un document protégé du même tenant ou d’un objet du stockage configuré sous le préfixe de l’établissement ; téléchargement privé avec jointure tenant. |
+| Dossiers médicaux et disciplinaires | Corrigé au niveau des routes : permissions explicites `student.health.read/manage` et `student.discipline.read/manage`, contrôle du tenant et journalisation des consultations. |
+| Date de naissance par défaut | Corrigé : une date réelle au format AAAA-MM-JJ est obligatoire et validée ; aucune date inventée n’est substituée. |
+| Attribution de l’enseignant à l’appel | Corrigé : la Direction doit choisir un enseignant de l’établissement ; le professeur est lié à son affectation réelle à la classe et à la matière. |
+| Dossier RH détaillé | À arbitrer : les routes historiques de détail sont réservées à la Direction et renvoient des champs très sensibles (identité nationale, adresse, rémunération, notes et documents). Décider explicitement si la Direction conserve cet accès complet ou si certaines données exigent une permission dédiée. |
+| Suppression d’un élève | Non corrigé : la route réalise encore une suppression physique. Un flux d’archivage réversible et une politique de conservation doivent être conçus avant modification. |
+| Relations multi-tenant et pièces jointes de messagerie | À tester systématiquement : vérifier chaque relation étrangère et chaque document joint sur les parcours d’écriture/lecture avec deux établissements isolés. |
+
+Les sous-sections historiques suivantes décrivent les risques tels qu’ils existaient sur la révision initiale de `main`. Elles ne doivent pas être lues comme des vulnérabilités encore présentes lorsque le tableau ci-dessus indique « Corrigé ».
+
+## 2.1. Constats historiques classés
 
 ### P1 — Handler Vercel : protections non alignées
 
