@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { BookOpen, Plus, FileText, ExternalLink, Layers } from 'lucide-react';
 import { VirtualClassroom } from './VirtualClassroom';
 
@@ -33,6 +34,7 @@ const isPlayableVideo = (value?: string) => {
 export const CoursesManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const { t } = useLanguage();
   const isDirection = user?.role === 'DIRECTION';
   const canManage = user?.role === 'DIRECTION' || user?.role === 'PROFESSEUR';
 
@@ -353,7 +355,7 @@ export const CoursesManager: React.FC = () => {
                 <div className="flex flex-wrap items-start justify-between gap-2"><div><h5 className="text-xs font-bold text-[#0A0A0A]">{session.title}</h5><p className="mt-1 text-[11px] text-[#69736D]">{new Date(session.scheduledAt).toLocaleString()} · {session.durationMinutes} min</p>{session.description && <p className="mt-1 text-xs text-[#46534B]">{session.description}</p>}</div><span className="rounded-md bg-[#EFF5F1] px-2 py-1 text-[10px] font-bold text-[#0B3D2E]">{session.status}</span></div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {session.meetingUrl && <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold text-[#0B3D2E]">Ouvrir le lien de réunion</a>}
-                  {session.status === 'IN_PROGRESS' && activeVirtualSessionId !== session.id && <button type="button" onClick={() => void joinVirtualSession(session.id)} className="rounded-md bg-[#0B3D2E] px-3 py-2 text-[11px] font-semibold text-white">Rejoindre la visioconférence</button>}
+                  {session.status === 'IN_PROGRESS' && activeVirtualSessionId !== session.id && <button type="button" onClick={() => void joinVirtualSession(session.id)} className="rounded-md bg-[#0B3D2E] px-3 py-2 text-[11px] font-semibold text-white">{t('vc_join')}</button>}
                   {session.myAttendance === 'PRESENT' && activeVirtualSessionId !== session.id && session.status !== 'IN_PROGRESS' && <button type="button" onClick={() => void leaveVirtualSession(session.id)} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Clôturer ma participation</button>}
                   {canManage && session.status === 'SCHEDULED' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'IN_PROGRESS')} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Démarrer</button>}
                   {canManage && session.status === 'IN_PROGRESS' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'COMPLETED')} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Terminer</button>}
