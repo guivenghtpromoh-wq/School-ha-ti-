@@ -50,7 +50,7 @@ const modules: ModuleConfig[] = [
 const labels: Record<string, string> = {
   candidateFirstName: 'Prénom', candidateLastName: 'Nom', parentPhone: 'Téléphone parent', status: 'Statut',
   title: 'Titre', author: 'Auteur', category: 'Catégorie', availableCopies: 'Disponibles',
-  plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places', occupiedBeds: 'Lits occupés', availableBeds: 'Lits disponibles', roomCode: 'Chambre', bedLabel: 'Lit', startDate: 'Date d’entrée', studentFirstName: 'Prénom élève', studentLastName: 'Nom élève', studentMatricule: 'Matricule élève',
+  plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places', occupiedBeds: 'Lits occupés', availableBeds: 'Lits disponibles', roomCode: 'Chambre', bedLabel: 'Lit', startDate: 'Date d’entrée', studentFirstName: 'Prénom élève', studentLastName: 'Nom élève', studentMatricule: 'Matricule élève', routeName: 'Itinéraire',
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
   code: 'Code', name: 'Nom', quantity: 'Quantité', asset: 'Équipement', priority: 'Priorité',
   matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
@@ -101,7 +101,7 @@ const workflows: Record<string, WorkflowConfig[]> = {
     { id: 'routes', title: 'Itinéraires', endpoint: '/operations/transport/routes', summary: ['name', 'stops', 'scheduleTime', 'vehicleId'], fields: [
       { name: 'name', label: 'Nom de l’itinéraire' }, { name: 'stops', label: 'Arrêts (ordre de passage)', type: 'textarea' }, { name: 'scheduleTime', label: 'Horaire' }, { name: 'vehicleId', label: 'Identifiant du véhicule', required: false },
     ] },
-    { id: 'assignments', title: 'Affectations des élèves', endpoint: '/operations/transport/assignments', summary: ['studentId', 'routeId', 'status'], fields: [
+    { id: 'assignments', title: 'Affectations des élèves', endpoint: '/operations/transport/assignments', summary: ['studentFirstName', 'studentLastName', 'studentMatricule', 'routeName', 'status'], fields: [
       { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'routeId', label: 'Identifiant de l’itinéraire' },
     ] },
   ],
@@ -268,6 +268,15 @@ const SchoolOperations: React.FC = () => {
       await load();
     } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer le retour.', 'error'); }
   };
+  const decideLeave = async (id: string, status: 'APPROVED' | 'REJECTED') => {
+    if (!canManageWorkflow) return;
+    try {
+      await apiFetch('/operations/hr/leaves/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      showToast(status === 'APPROVED' ? 'Congé approuvé.' : 'Congé refusé.', 'success');
+      await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la décision.', 'error'); }
+  };
+
   const changeRecordStatus = async (endpoint: string, id: string, status: string) => {
     if (!canManage) return;
     try {
@@ -389,9 +398,9 @@ const SchoolOperations: React.FC = () => {
               </label>)}
               <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
             </form>}
-            <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="py-2 pr-3 font-semibold">{labels[key] || key}</th>)}{activeWorkflow.id === 'loans' && <th className="py-2">Action</th>}</tr></thead><tbody>
-              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0]">{activeWorkflow.summary.map(key => <td key={key} className="py-2 pr-3 text-[#34423A]">{formatValue(row[key])}</td>)}{activeWorkflow.id === 'loans' && <td className="py-2">{row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Enregistrer le retour</button> : '—'}</td>}</tr>)}
-              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + (activeWorkflow.id === 'loans' ? 1 : 0)} className="py-5 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
+            <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="py-2 pr-3 font-semibold">{labels[key] || key}</th>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <th className="py-2">Action</th>}</tr></thead><tbody>
+              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0]">{activeWorkflow.summary.map(key => <td key={key} className="py-2 pr-3 text-[#34423A]">{formatValue(row[key])}</td>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <td className="py-2">{activeWorkflow.id === 'loans' ? (row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Enregistrer le retour</button> : '—') : (row.status === 'PENDING' && canManageWorkflow ? <div className="flex gap-1"><button type="button" onClick={() => decideLeave(row.id, 'APPROVED')} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Approuver</button><button type="button" onClick={() => decideLeave(row.id, 'REJECTED')} className="px-2 py-1 border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div> : '—')}</td>}</tr>)}
+              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + ((activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') ? 1 : 0)} className="py-5 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
             </tbody></table></div>
           </>}
         </section>}
