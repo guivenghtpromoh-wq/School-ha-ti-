@@ -127,7 +127,17 @@ Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas 
 - `314000d` : matrice d’autorisation mise à jour pour les routes de consultation et d’historique ajoutées.
 
 
-La participation enregistrée est une déclaration d’entrée/sortie dans la séance ; elle ne constitue pas une preuve indépendante de présence par un système vidéo hébergé. Le lien de visioconférence est externe pour l’instant. La gestion de l’absentéisme à partir d’une liste complète d’élèves et la visioconférence de groupe intégrée restent à développer et à tester.
+La participation enregistrée est une déclaration d’entrée/sortie dans la séance ; elle ne constitue pas une preuve indépendante de présence par un système vidéo hébergé.
+
+### Visioconférence de groupe intégrée — première version WebRTC mesh
+- `2b26390` : relais de signalisation pour les offres, réponses et candidats ICE d’une salle virtuelle.
+- `489a33c` : authentification des participants par session WebSocket, établissement, séance active, rôle et appartenance au cours ; gestion des arrivées/départs et heartbeat de salle via Redis avec TTL.
+- `93c417d`, `b508392` et `75b7014` : composant de visioconférence dans le gestionnaire de cours, flux audio/vidéo locaux et distants, commandes micro/caméra, reconnexion/erreurs et sortie de salle.
+- `3586d2d` : liaison des séances démarrées au composant de salle intégré ; l’appel à la route de présence est effectué avant l’ouverture de la salle.
+- `030064e` : tests unitaires du relais de signalisation de salle.
+- Capacité volontairement limitée à six participants pour cette première version mesh : chaque navigateur établit une connexion WebRTC avec les autres participants. Il ne s’agit pas d’un SFU/serveur média centralisé ; la charge réseau et la compatibilité NAT dépendent des appareils et de la disponibilité d’un serveur TURN configuré.
+- Les liens HTTPS externes restent facultatifs comme solution de secours, mais ne sont plus nécessaires pour utiliser la salle intégrée.
+- À vérifier avant mise en production : tests WebSocket multi-clients, appels réels Android/desktop, stabilité sur plusieurs instances, configuration TURN, fermeture de salle, gestion des déconnexions et validation des autorisations multi-établissement.
 
 ## État CI le plus récent
 
