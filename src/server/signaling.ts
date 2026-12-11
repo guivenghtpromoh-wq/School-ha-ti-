@@ -6,6 +6,7 @@ export interface AuthenticatedSocket extends WebSocket {
   organizationId?: string;
   role?: string;
   isAlive?: boolean;
+  virtualRoomIds?: Set<string>;
 }
 
 export interface ServerCallSession {
@@ -20,7 +21,7 @@ export interface ServerCallSession {
 }
 
 export interface SignalingMessage {
-  type: 'CALL_OFFER' | 'CALL_ANSWER' | 'ICE_CANDIDATE' | 'CALL_HANGUP' | 'NEW_MESSAGE';
+  type: 'CALL_OFFER' | 'CALL_ANSWER' | 'ICE_CANDIDATE' | 'CALL_HANGUP' | 'NEW_MESSAGE' | 'ROOM_OFFER' | 'ROOM_ANSWER' | 'ROOM_ICE';
   callId?: string;
   targetUserId?: string;
   recipientId?: string;
@@ -104,6 +105,10 @@ export class SignalingBroker {
     let count = 0;
     for (const sockets of this.localSockets.values()) count += sockets.size;
     return count;
+  }
+
+  public async sendToUser(userId: string, payload: Record<string, unknown>): Promise<void> {
+    await redisClient.sendSignaling(userId, payload);
   }
 
   /**
@@ -218,6 +223,13 @@ export class SignalingBroker {
 
         await redisClient.sendSignaling(peerId, outboundMessage);
       }
+      return;
+    }
+
+    // Virtual classroom mesh signaling; authorization and room membership are enforced by server.ts.
+    if (['ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(type) && message.targetUserId && message.roomId) {
+      const outboundMessage = { ...message, fromUserId: senderId };
+      await redisClient.sendSignaling(message.targetUserId, outboundMessage);
       return;
     }
 
