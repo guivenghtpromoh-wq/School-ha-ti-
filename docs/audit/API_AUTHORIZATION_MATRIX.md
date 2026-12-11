@@ -308,6 +308,19 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `POST` | `'/operations/demo-data/register'` | `src/server/schoolOperationsRoutes.ts:495` | Session + rôle DIRECTION (helper directionOnly) |
 | `DELETE` | `'/operations/demo-data'` | `src/server/schoolOperationsRoutes.ts:508` | Session + rôle DIRECTION (helper directionOnly) |
 
+## 4.1. Signalisation WebSocket des classes virtuelles
+
+Les messages de salle sont traités dans `server.ts` sur `/ws/signaling`. Le handshake exige une session HTTP valide, une session non révoquée en base, un compte actif et une origine autorisée.
+
+| Message | Autorisation serveur | Effet |
+|---|---|---|
+| `ROOM_JOIN` | Séance de l’établissement, statut `IN_PROGRESS`, Direction, professeur responsable du cours ou élève inscrit dans la classe | Inscrit le participant dans une salle Redis limitée à six personnes et notifie les membres déjà présents. |
+| `ROOM_HEARTBEAT` | Socket ayant rejoint cette salle et autorisation de séance toujours valide | Renouvelle la présence temporaire du participant. |
+| `ROOM_LEAVE` | Socket membre de la salle | Retire le participant et notifie les autres membres. |
+| `ROOM_OFFER`, `ROOM_ANSWER`, `ROOM_ICE` | Expéditeur et destinataire membres actifs de la même salle ; rôle et établissement de l’expéditeur revérifiés | Relais SDP/ICE vers le destinataire par le canal Redis de signalisation. |
+
+Les messages de salle ne reçoivent pas de jeton de session dans l’URL : l’authentification repose sur le cookie de session HttpOnly du handshake. Les contrôles d’appartenance sont faits côté serveur ; les identifiants envoyés par le navigateur ne suffisent pas à autoriser un accès.
+
 ## 5. Tests de sécurité obligatoires
 
 Créer des tests d’intégration utilisant au minimum deux établissements isolés (A et B), avec comptes Direction, Professeur, Élève, Parent et comptes plateforme aux permissions différentes.
