@@ -439,7 +439,13 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
       await tx.update(activationCodes).set({ isRevoked: true }).where(and(
         eq(activationCodes.organizationId, orgId),
         eq(activationCodes.targetIdentifier, staff.matricule),
-        eq(activationCodes.role, 'PROFESSEUR'),
+        or(
+          eq(activationCodes.role, 'PROFESSEUR'),
+          eq(activationCodes.role, 'ADMINISTRATION'),
+          eq(activationCodes.role, 'COMPTABILITE'),
+          eq(activationCodes.role, 'RH'),
+          eq(activationCodes.role, 'SERVICES_SCOLAIRES'),
+        ),
         eq(activationCodes.isUsed, false),
         eq(activationCodes.isRevoked, false),
       ));
