@@ -526,6 +526,15 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanc
 });
 
 // 7. Human resources: employee records, contracts, leave and payroll
+schoolOperationsRouter.get('/operations/hr/users', ...hrRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)));
+    return res.json(rows.filter((item) => !['ELEVE', 'PARENT', 'PLATFORM_SUPERADMIN'].includes(item.role || '')));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les comptes du personnel.' }); }
+});
+
 schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
