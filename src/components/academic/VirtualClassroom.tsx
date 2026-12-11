@@ -6,7 +6,6 @@ type Participant = { id: string; name: string; stream?: MediaStream };
 type Props = {
   sessionId: string;
   sessionTitle: string;
-  sessionStatus: string;
   onLeave: () => void;
 };
 
@@ -24,7 +23,7 @@ const VideoTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
   );
 };
 
-export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, sessionStatus, onLeave }) => {
+export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onLeave }) => {
   const { user } = useAuth();
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
@@ -215,6 +214,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, ses
           } else if (message.type === 'ROOM_ERROR') {
             setStatusMessage(message.message || 'Accès à la salle refusé.');
             leaveRoom(false);
+            onLeave();
           }
         } catch (error) {
           console.error('Erreur de signalisation de la classe virtuelle:', error);
@@ -234,13 +234,6 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, ses
       leaveRoom(true);
     };
   }, [closePeer, createPeer, flushIce, initiatePeer, leaveRoom, sessionId, user?.id, send]);
-
-  useEffect(() => {
-    if (sessionStatus !== 'IN_PROGRESS') {
-      leaveRoom(true);
-      onLeave();
-    }
-  }, [sessionStatus, leaveRoom, onLeave]);
 
   const toggleMute = () => {
     const track = streamRef.current?.getAudioTracks()[0];
