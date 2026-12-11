@@ -161,6 +161,39 @@ describe('WebRTC signaling session authorization', () => {
       expect.objectContaining({ type: 'CALL_ANSWER', callId }),
     );
   });
+  it('relays virtual classroom offers only when a room and target are supplied', async () => {
+    await broker.handleMessage('teacher-a', 'school-a', {
+      type: 'ROOM_OFFER',
+      roomId: 'virtual-session-a',
+      targetUserId: 'student-a',
+      sdp: offer,
+    });
+    expect(redisClient.sendSignaling).toHaveBeenCalledWith(
+      'student-a',
+      expect.objectContaining({
+        type: 'ROOM_OFFER',
+        roomId: 'virtual-session-a',
+        fromUserId: 'teacher-a',
+      }),
+    );
+
+    vi.mocked(redisClient.sendSignaling).mockClear();
+    await broker.handleMessage('teacher-a', 'school-a', {
+      type: 'ROOM_ANSWER',
+      targetUserId: 'student-a',
+      sdp: answer,
+    });
+    expect(redisClient.sendSignaling).not.toHaveBeenCalled();
+  });
+
+  it('sends room notifications to a user through the distributed signaling channel', async () => {
+    await broker.sendToUser('student-a', { type: 'ROOM_PEER_JOINED', roomId: 'virtual-session-a' });
+    expect(redisClient.sendSignaling).toHaveBeenCalledWith(
+      'student-a',
+      expect.objectContaining({ type: 'ROOM_PEER_JOINED', roomId: 'virtual-session-a' }),
+    );
+  });
+
   it('keeps other active sockets registered when one device disconnects', () => {
     const first = { readyState: 1, send: vi.fn() } as any;
     const second = { readyState: 1, send: vi.fn() } as any;
