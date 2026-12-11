@@ -711,6 +711,31 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         }
       } else if (actCode.role === 'PARENT') {
         await tx.update(guardians).set({ userId }).where(and(eq(guardians.organizationId, actCode.organization_id), eq(guardians.id, actCode.target_identifier)));
+      } else if (['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(actCode.role)) {
+        const [staff] = await tx.select({ id: personnel.id, status: personnel.status })
+          .from(personnel)
+          .where(and(
+            eq(personnel.organizationId, actCode.organization_id),
+            eq(personnel.matricule, actCode.target_identifier),
+          )).limit(1);
+        if (!staff || staff.status !== 'ACTIVE') {
+          throw { status: 403, message: 'Cette fiche de personnel est introuvable ou inactive. Contactez la Direction.' };
+        }
+        const [conflictingLink] = await tx.select({ id: personnel.id })
+          .from(personnel)
+          .where(and(
+            eq(personnel.organizationId, actCode.organization_id),
+            eq(personnel.userId, userId),
+          )).limit(1);
+        if (conflictingLink && conflictingLink.id !== staff.id) {
+          throw { status: 409, message: 'Ce compte est déjà lié à une autre fiche de personnel.' };
+        }
+        await tx.update(personnel)
+          .set({ userId, updatedAt: new Date() })
+          .where(and(
+            eq(personnel.id, staff.id),
+            eq(personnel.organizationId, actCode.organization_id),
+          ));
       }
 
       createdUser = {
