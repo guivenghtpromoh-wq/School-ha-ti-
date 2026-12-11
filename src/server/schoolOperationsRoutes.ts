@@ -587,6 +587,15 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
 });
 
 // 8. Confidential student health records (direction only; never expose to parent/teacher lists)
+schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
+      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour les dossiers de santé.' }); }
+});
+
 schoolOperationsRouter.get('/operations/health', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(healthRecords).where(eq(healthRecords.organizationId, org)).orderBy(desc(healthRecords.updatedAt)); await audit(req, org, 'STUDENT_HEALTH_RECORDS_VIEWED', 'HEALTH_RECORD', org, `Consultation de ${rows.length} dossier(s) médical(aux).`); return res.json(rows); }
@@ -619,6 +628,15 @@ schoolOperationsRouter.put('/operations/health/:studentId', ...healthManage, asy
 });
 
 // 9. Student discipline and safeguarding incidents
+schoolOperationsRouter.get('/operations/discipline/students', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
+      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour la discipline.' }); }
+});
+
 schoolOperationsRouter.get('/operations/discipline', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select().from(disciplineIncidents).where(eq(disciplineIncidents.organizationId, org)).orderBy(desc(disciplineIncidents.incidentDate)); await audit(req, org, 'DISCIPLINE_RECORDS_VIEWED', 'DISCIPLINE_INCIDENT', org, `Consultation de ${rows.length} incident(s) disciplinaires.`); return res.json(rows); }
