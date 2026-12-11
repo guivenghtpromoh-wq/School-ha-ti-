@@ -1,4 +1,5 @@
 FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS build
+ARG VITE_FIREBASE_API_KEY
 WORKDIR /app
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
