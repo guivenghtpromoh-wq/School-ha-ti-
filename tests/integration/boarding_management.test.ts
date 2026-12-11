@@ -100,11 +100,18 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
       .send({ roomId: room.id, studentId: studentBId, startDate: '2026-12-12' });
     expect(foreignStudentRes.status).toBe(400);
 
+    const girlsRoomRes = await request(app)
+      .post('/api/operations/boarding/rooms')
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ code: 'G201-' + suffix, name: 'Chambre filles', capacity: 2, genderPolicy: 'GIRLS' });
+    expect(girlsRoomRes.status).toBe(201);
+
     const genderMismatchRes = await request(app)
       .post('/api/operations/boarding/assignments')
       .set('Authorization', `Bearer ${directionToken}`)
-      .send({ roomId: room.id, studentId: studentAId + '_not_existing', startDate: '2026-12-12' });
+      .send({ roomId: girlsRoomRes.body.id, studentId: studentAId, startDate: '2026-12-12' });
     expect(genderMismatchRes.status).toBe(400);
+    expect(genderMismatchRes.body.error).toContain('politique d’occupation');
   });
 
   it('enforces read-only boarding permissions for school-services staff', async () => {
