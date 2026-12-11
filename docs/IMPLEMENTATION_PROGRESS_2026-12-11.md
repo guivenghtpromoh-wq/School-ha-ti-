@@ -135,11 +135,19 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 - `93c417d`, `b508392` et `75b7014` : composant de visioconférence dans le gestionnaire de cours, flux audio/vidéo locaux et distants, commandes micro/caméra, reconnexion/erreurs et sortie de salle.
 - `3586d2d` : liaison des séances démarrées au composant de salle intégré ; l’appel à la route de présence est effectué avant l’ouverture de la salle.
 - `030064e` : tests unitaires du relais de signalisation de salle.
+- `2b26390` : relais Redis des messages de signalisation WebRTC propres à une salle.
+- `489a33c` : contrôle serveur de l’accès à une séance virtuelle active et de l’appartenance à l’établissement, au cours et à la classe ; gestion des membres temporaires de salle et limite de six participants.
+- `93c417d`, `b508392`, `75b7014` : interface audio/vidéo intégrée, flux média locaux/distants, commandes micro/caméra, sortie et gestion des erreurs.
+- `3586d2d` : raccordement de la salle intégrée aux séances planifiées et au registre de présence.
+- `b2d6d3e`, `e0a0c40`, `f94d26a` : corrections de types et de cycle de vie du composant de salle.
+- `80d4884` : matrice d’autorisation complétée pour les messages WebSocket de la salle virtuelle.
+
 - Capacité volontairement limitée à six participants pour cette première version mesh : chaque navigateur établit une connexion WebRTC avec les autres participants. Il ne s’agit pas d’un SFU/serveur média centralisé ; la charge réseau et la compatibilité NAT dépendent des appareils et de la disponibilité d’un serveur TURN configuré.
 - Les liens HTTPS externes restent facultatifs comme solution de secours, mais ne sont plus nécessaires pour utiliser la salle intégrée.
 - À vérifier avant mise en production : tests WebSocket multi-clients, appels réels Android/desktop, stabilité sur plusieurs instances, configuration TURN, fermeture de salle, gestion des déconnexions et validation des autorisations multi-établissement.
 
 ## État CI le plus récent
 
-- Sur le commit `d0e8d6f`, les vérifications TypeScript, tests automatisés, build frontend et build du conteneur sont terminés avec succès.
-- Sur le commit `d142d71`, la vérification TypeScript a réussi. La CI du commit `800bd83` a confirmé le passage de TypeScript ; les tests étaient encore en cours. Une nouvelle CI complète a été déclenchée sur le commit `972eabe` après les ajouts au registre de présence ; son résultat doit être confirmé avant toute livraison. Le scan des secrets est réussi sur les commits observés.
+- Sur le commit `033a8fd`, la CI GitHub Actions `48892574587` a terminé avec succès : TypeScript, tests automatisés, build frontend et build du conteneur.
+- Cette CI est antérieure à l’implémentation de la visioconférence de groupe. Aucune exécution CI n’a été retournée pour les commits `2b26390` à `80d4884` lors de la dernière vérification. Les nouveaux changements ne sont donc pas encore déclarés validés ; ils doivent passer TypeScript, les tests, le build frontend et le build du conteneur avant toute livraison.
+- Le scan des secrets était réussi sur les commits précédemment observés ; le dernier scan doit également être vérifié.
