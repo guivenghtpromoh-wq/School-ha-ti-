@@ -270,6 +270,7 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `POST` | `'/platform-admin/reauth'` | `src/server/platformRoutes.ts:1607` | Session + administrateur plateforme |
 | `GET` | `'/operations/admissions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.read` |
 | `POST` | `'/operations/admissions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.manage` |
+| `GET` | `'/operations/admissions/classes'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.read`; identifiants et noms des classes de l’établissement |
 | `PATCH` | `'/operations/admissions/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/ADMINISTRATION + `admissions.manage` |
 | `GET/POST` | `'/operations/library/books'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `library.read/manage` selon méthode |
 | `GET` | `'/operations/library/borrowers'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `library.read`; retourne uniquement ID, nom et rôle |
@@ -283,8 +284,10 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `GET` | `'/operations/canteen/students'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `canteen.read`; données minimales des élèves inscrits |
 | `GET/POST` | `'/operations/canteen/subscriptions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `canteen.read/manage` selon méthode |
 | `GET/POST` | `'/operations/inventory/items'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.read/manage` selon méthode |
+| `GET` | `'/operations/inventory/transactions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.read` |
 | `POST` | `'/operations/inventory/transactions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.manage` |
 | `GET/POST/PATCH` | `'/operations/maintenance'` et `'/operations/maintenance/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `maintenance.read/manage` selon méthode |
+| `GET` | `'/operations/hr/users'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read`; retourne uniquement les comptes actifs du personnel |
 | `GET/POST` | `'/operations/hr/employees'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage`; la création d’un dossier n’exige pas le droit de paie |
 | `GET/POST` | `'/operations/hr/contracts'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage` selon méthode |
 | `GET/POST/PATCH` | `'/operations/hr/leaves'` et `'/operations/hr/leaves/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage` selon méthode |
