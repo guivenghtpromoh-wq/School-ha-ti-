@@ -147,9 +147,9 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
         try {
           media = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
           setVideoOff(true);
-          setStatusMessage('vc_camera_audio_only');
+          setStatusMessage(t('vc_camera_audio_only'));
         } catch {
-          setStatusMessage('vc_media_permission');
+          setStatusMessage(t('vc_media_permission'));
           return;
         }
       }
@@ -166,7 +166,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
       socketRef.current = socket;
       socket.onopen = () => {
         if (cancelled) return;
-        setStatusMessage('vc_connecting');
+        setStatusMessage(t('vc_connecting'));
         send({ type: 'ROOM_JOIN' });
         heartbeat = setInterval(() => send({ type: 'ROOM_HEARTBEAT' }), 25_000);
       };
@@ -176,7 +176,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           if (message.roomId !== sessionId) return;
           if (message.type === 'ROOM_JOINED') {
             setConnected(true);
-            setStatusMessage('vc_connected');
+            setStatusMessage(t('vc_connected'));
             const peers = Array.isArray(message.participants) ? message.participants : [];
             for (const peer of peers) {
               if (typeof peer.id === 'string' && peer.id !== currentUserId && currentUserId < peer.id) {
@@ -214,11 +214,11 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           } else if (message.type === 'ROOM_PEER_LEFT') {
             closePeer(message.userId);
           } else if (message.type === 'ROOM_FULL') {
-            setStatusMessage('vc_room_full');
+            setStatusMessage(t('vc_room_full'));
             leaveRoom(false);
             onLeave();
           } else if (message.type === 'ROOM_ERROR') {
-            setStatusMessage(message.message || 'vc_access_denied');
+            setStatusMessage(message.message || t('vc_access_denied'));
             leaveRoom(false);
             onLeave();
           }
@@ -226,10 +226,10 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           console.error('Erreur de signalisation de la classe virtuelle:', error);
         }
       };
-      socket.onerror = () => setStatusMessage('vc_network_unstable');
+      socket.onerror = () => setStatusMessage(t('vc_network_unstable'));
       socket.onclose = () => {
         if (!cancelled && !leavingRef.current) {
-          setStatusMessage('vc_network_error');
+          setStatusMessage(t('vc_network_error'));
           leaveRoom(false);
         }
         setConnected(false);
