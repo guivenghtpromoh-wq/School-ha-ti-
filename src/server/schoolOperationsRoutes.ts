@@ -204,6 +204,15 @@ schoolOperationsRouter.patch('/operations/boarding/assignments/:id/status', ...b
 });
 
 // 1. Admissions & enrollment pipeline
+schoolOperationsRouter.get('/operations/admissions/classes', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: classes.id, name: classes.name, level: classes.level })
+      .from(classes).where(eq(classes.organizationId, org));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les classes de l’établissement.' }); }
+});
+
 schoolOperationsRouter.get('/operations/admissions', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(admissions).where(eq(admissions.organizationId, org)).orderBy(desc(admissions.submittedAt))); }
