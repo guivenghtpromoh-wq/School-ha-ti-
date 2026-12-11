@@ -143,6 +143,13 @@ describe('Virtual classroom sessions and attendance', () => {
       .set('Cookie', [`sh_session=${studentToken}`]);
     expect(register.status).toBe(403);
 
+    const studentMark = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance/' + studentUserId)
+      .set('Cookie', [`sh_session=${studentToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'ABSENT' });
+    expect(studentMark.status).toBe(403);
+
     const invalid = await request(app)
       .post('/api/courses/' + courseId + '/virtual-sessions')
       .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
