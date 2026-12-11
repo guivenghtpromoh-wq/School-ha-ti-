@@ -28,6 +28,27 @@ type PersonnelForm = {
 };
 
 const PERMISSION_GROUPS = [
+  { title: 'Administration scolaire', permissions: [
+    ['admissions.read', 'Consulter les dossiers de candidature et d’admission'],
+    ['admissions.manage', 'Créer et traiter les admissions'],
+    ['personnel.read', 'Consulter les dossiers administratifs du personnel'],
+    ['personnel.create', 'Créer les fiches administratives du personnel'],
+    ['personnel.update', 'Modifier les fiches administratives du personnel'],
+    ['personnel.documents.read', 'Consulter les documents administratifs autorisés'],
+    ['personnel.documents.manage', 'Gérer les documents administratifs autorisés'],
+  ] },
+  { title: 'Services scolaires', permissions: [
+    ['library.read', 'Consulter le catalogue et les prêts de la bibliothèque'],
+    ['library.manage', 'Gérer le catalogue et les prêts de la bibliothèque'],
+    ['transport.read', 'Consulter les véhicules, circuits et affectations'],
+    ['transport.manage', 'Gérer le transport scolaire'],
+    ['canteen.read', 'Consulter les menus et inscriptions à la cantine'],
+    ['canteen.manage', 'Gérer les menus et inscriptions à la cantine'],
+    ['inventory.read', 'Consulter les stocks et mouvements'],
+    ['inventory.manage', 'Gérer les stocks et mouvements'],
+    ['maintenance.read', 'Consulter les demandes de maintenance'],
+    ['maintenance.manage', 'Gérer les demandes de maintenance'],
+  ] },
   { title: 'Ressources humaines', permissions: [
     ['hr.records.read', 'Consulter les dossiers RH, contrats et congés'],
     ['hr.records.manage', 'Créer et modifier les dossiers RH, contrats et congés'],
@@ -52,8 +73,12 @@ const PERMISSION_GROUPS = [
     ['academic.report_cards.manage', 'Gérer les bulletins'],
   ] },
   { title: 'Finances', permissions: [
+    ['finance.cash.read', 'Consulter la caisse et les soldes'],
     ['finance.cash.manage', 'Gérer la caisse'],
-    ['finance.invoices.manage', 'Gérer les factures'],
+    ['finance.invoices.read', 'Consulter les factures'],
+    ['finance.invoices.manage', 'Créer et modifier les factures'],
+    ['finance.payments.manage', 'Enregistrer les paiements et reçus'],
+    ['finance.accounting.read', 'Consulter le journal comptable'],
   ] },
 ] as const;
 
