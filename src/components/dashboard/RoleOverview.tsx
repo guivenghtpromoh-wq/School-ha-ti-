@@ -12,7 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 
-type SchoolRole = 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
+type SchoolRole = 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
 
 type DashboardStats = {
   studentsCount?: number;
@@ -52,6 +52,40 @@ const copy = {
         { tab: 'GRADES', title: 'Notes et examens', description: 'Suivre les évaluations et les résultats.', icon: Award },
         { tab: 'FINANCE', title: 'Finances scolaires', description: 'Accéder à la caisse et aux opérations financières.', icon: Wallet },
         { tab: 'AUDIT', title: 'Journal d’audit', description: 'Consulter les opérations enregistrées.', icon: Activity },
+      ],
+    },
+    ADMINISTRATION: {
+      title: 'Espace Administration',
+      description: 'Gestion des dossiers scolaires, des admissions et des opérations administratives quotidiennes.',
+      actions: [
+        { tab: 'STUDENTS', title: 'Dossiers des élèves', description: 'Consulter et traiter les dossiers scolaires autorisés.', icon: GraduationCap },
+        { tab: 'GUARDIANS', title: 'Parents et tuteurs', description: 'Gérer les liens entre les familles et les élèves.', icon: Users },
+        { tab: 'OPERATIONS', title: 'Admissions et opérations', description: 'Traiter les admissions et les opérations administratives.', icon: ClipboardCheck },
+        { tab: 'MESSAGES', title: 'Communications', description: 'Échanger avec les interlocuteurs autorisés.', icon: MessageSquare },
+      ],
+    },
+    COMPTABILITE: {
+      title: 'Espace Comptabilité et Finances',
+      description: 'Gestion des factures, des encaissements, des reçus et du suivi comptable.',
+      actions: [
+        { tab: 'FINANCE', title: 'Gestion financière', description: 'Accéder aux opérations autorisées de caisse et de facturation.', icon: Wallet },
+        { tab: 'MESSAGES', title: 'Communications', description: 'Échanger avec la direction et les familles autorisées.', icon: MessageSquare },
+      ],
+    },
+    RH: {
+      title: 'Espace Ressources humaines',
+      description: 'Suivi des dossiers du personnel, des contrats, des congés et de la paie selon vos autorisations.',
+      actions: [
+        { tab: 'OPERATIONS', title: 'Gestion RH', description: 'Consulter et traiter les opérations RH autorisées.', icon: Users },
+        { tab: 'MESSAGES', title: 'Communications', description: 'Échanger avec les interlocuteurs autorisés.', icon: MessageSquare },
+      ],
+    },
+    SERVICES_SCOLAIRES: {
+      title: 'Espace Services scolaires',
+      description: 'Coordination des services de l’établissement et suivi des opérations quotidiennes.',
+      actions: [
+        { tab: 'OPERATIONS', title: 'Services de l’établissement', description: 'Gérer les services autorisés : bibliothèque, transport, cantine, stocks et maintenance.', icon: Building2 },
+        { tab: 'MESSAGES', title: 'Communications', description: 'Échanger avec les interlocuteurs autorisés.', icon: MessageSquare },
       ],
     },
     PROFESSEUR: {
@@ -102,6 +136,40 @@ const copy = {
         { tab: 'GRADES', title: 'Nòt ak egzamen', description: 'Swiv evalyasyon ak rezilta yo.', icon: Award },
         { tab: 'FINANCE', title: 'Finans lekòl la', description: 'Aksede kès ak operasyon finansye yo.', icon: Wallet },
         { tab: 'AUDIT', title: 'Jounal odit', description: 'Konsilte operasyon ki anrejistre yo.', icon: Activity },
+      ],
+    },
+    ADMINISTRATION: {
+      title: 'Espas Administrasyon',
+      description: 'Jesyon dosye elèv, admisyon ak operasyon administratif chak jou.',
+      actions: [
+        { tab: 'STUDENTS', title: 'Dosye elèv yo', description: 'Konsilte epi trete dosye lekòl ki otorize yo.', icon: GraduationCap },
+        { tab: 'GUARDIANS', title: 'Paran ak responsab', description: 'Jere lyen ant fanmi yo ak elèv yo.', icon: Users },
+        { tab: 'OPERATIONS', title: 'Admisyon ak operasyon', description: 'Trete admisyon ak operasyon administratif yo.', icon: ClipboardCheck },
+        { tab: 'MESSAGES', title: 'Kominikasyon', description: 'Kominike ak moun ki otorize yo.', icon: MessageSquare },
+      ],
+    },
+    COMPTABILITE: {
+      title: 'Espas Kontablite ak Finans',
+      description: 'Jesyon fakti, peman, resi ak swivi kontablite.',
+      actions: [
+        { tab: 'FINANCE', title: 'Jesyon finansye', description: 'Aksede operasyon kès ak fakti ou gen dwa jere yo.', icon: Wallet },
+        { tab: 'MESSAGES', title: 'Kominikasyon', description: 'Kominike ak direksyon ak fanmi ki otorize yo.', icon: MessageSquare },
+      ],
+    },
+    RH: {
+      title: 'Espas Resous Imèn',
+      description: 'Swivi dosye pèsonèl, kontra, konje ak salè selon otorizasyon ou.',
+      actions: [
+        { tab: 'OPERATIONS', title: 'Jesyon RH', description: 'Konsilte epi trete operasyon RH ki otorize yo.', icon: Users },
+        { tab: 'MESSAGES', title: 'Kominikasyon', description: 'Kominike ak moun ki otorize yo.', icon: MessageSquare },
+      ],
+    },
+    SERVICES_SCOLAIRES: {
+      title: 'Espas Sèvis Lekòl',
+      description: 'Kowòdone sèvis lekòl la epi suiv operasyon chak jou yo.',
+      actions: [
+        { tab: 'OPERATIONS', title: 'Sèvis etablisman an', description: 'Jere sèvis ki otorize yo: bibliyotèk, transpò, kantin, stok ak antretyen.', icon: Building2 },
+        { tab: 'MESSAGES', title: 'Kominikasyon', description: 'Kominike ak moun ki otorize yo.', icon: MessageSquare },
       ],
     },
     PROFESSEUR: {
