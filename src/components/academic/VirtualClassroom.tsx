@@ -44,6 +44,8 @@ const AudioTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
 export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, sessionTitle, onLeave }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [connected, setConnected] = useState(false);
@@ -165,9 +167,9 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
         try {
           media = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
           setVideoOff(true);
-          setStatusMessage(t('vc_camera_audio_only'));
+          setStatusMessage(tRef.current('vc_camera_audio_only'));
         } catch {
-          setStatusMessage(t('vc_media_permission'));
+          setStatusMessage(tRef.current('vc_media_permission'));
           return;
         }
       }
@@ -184,7 +186,7 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
       socketRef.current = socket;
       socket.onopen = () => {
         if (cancelled) return;
-        setStatusMessage(t('vc_connecting'));
+        setStatusMessage(tRef.current('vc_connecting'));
         send({ type: 'ROOM_JOIN' });
         heartbeat = setInterval(() => send({ type: 'ROOM_HEARTBEAT' }), 25_000);
       };
@@ -198,28 +200,28 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
                 await apiFetch(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/join`, { method: 'POST' });
                 attendanceRecordedRef.current = true;
               } catch (error: any) {
-                setStatusMessage(error?.message || t('vc_access_denied'));
+                setStatusMessage(error?.message || tRef.current('vc_access_denied'));
                 leaveRoom(false);
                 onLeave();
                 return;
               }
             }
             setConnected(true);
-            setStatusMessage(t('vc_connected'));
+            setStatusMessage(tRef.current('vc_connected'));
             const peers = Array.isArray(message.participants) ? message.participants : [];
             for (const peer of peers) {
               if (typeof peer.id === 'string' && peer.id !== currentUserId && currentUserId < peer.id) {
-                await initiatePeer({ id: peer.id, name: peer.name || t('vc_participant') });
+                await initiatePeer({ id: peer.id, name: peer.name || tRef.current('vc_participant') });
               } else if (typeof peer.id === 'string' && peer.id !== currentUserId) {
-                setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, { id: peer.id, name: peer.name || t('vc_participant') }]);
+                setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, { id: peer.id, name: peer.name || tRef.current('vc_participant') }]);
               }
             }
           } else if (message.type === 'ROOM_PEER_JOINED' && message.participant?.id && message.participant.id !== currentUserId) {
-            const peer = { id: message.participant.id, name: message.participant.name || t('vc_participant') };
+            const peer = { id: message.participant.id, name: message.participant.name || tRef.current('vc_participant') };
             if (currentUserId < peer.id) await initiatePeer(peer);
             else setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, peer]);
           } else if (message.type === 'ROOM_OFFER' && message.fromUserId && message.sdp) {
-            const peer = participants.find(item => item.id === message.fromUserId) || { id: message.fromUserId, name: t('vc_participant') };
+            const peer = participants.find(item => item.id === message.fromUserId) || { id: message.fromUserId, name: tRef.current('vc_participant') };
             const pc = createPeer(peer);
             await pc.setRemoteDescription(new RTCSessionDescription(message.sdp));
             await flushIce(peer.id, pc);
@@ -243,11 +245,11 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
           } else if (message.type === 'ROOM_PEER_LEFT') {
             closePeer(message.userId);
           } else if (message.type === 'ROOM_FULL') {
-            setStatusMessage(t('vc_room_full'));
+            setStatusMessage(tRef.current('vc_room_full'));
             leaveRoom(false);
             onLeave();
           } else if (message.type === 'ROOM_ERROR') {
-            setStatusMessage(message.code === 'ROOM_BUSY' ? t('vc_room_busy') : t('vc_session_unavailable'));
+            setStatusMessage(message.code === 'ROOM_BUSY' ? tRef.current('vc_room_busy') : tRef.current('vc_session_unavailable'));
             leaveRoom(false);
             onLeave();
           }
@@ -255,10 +257,10 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
           console.error('Erreur de signalisation de la classe virtuelle:', error);
         }
       };
-      socket.onerror = () => setStatusMessage(t('vc_network_unstable'));
+      socket.onerror = () => setStatusMessage(tRef.current('vc_network_unstable'));
       socket.onclose = () => {
         if (!cancelled && !leavingRef.current) {
-          setStatusMessage(t('vc_network_error'));
+          setStatusMessage(tRef.current('vc_network_error'));
           leaveRoom(false);
         }
         setConnected(false);
@@ -271,7 +273,7 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
       if (heartbeat) clearInterval(heartbeat);
       leaveRoom(true);
     };
-  }, [closePeer, createPeer, flushIce, initiatePeer, leaveRoom, courseId, sessionId, user?.id, send, t]);
+  }, [closePeer, createPeer, flushIce, initiatePeer, leaveRoom, courseId, sessionId, user?.id, send]);
 
   const toggleMute = () => {
     const track = streamRef.current?.getAudioTracks()[0];
