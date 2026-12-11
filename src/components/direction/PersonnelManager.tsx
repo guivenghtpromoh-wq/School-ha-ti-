@@ -140,10 +140,6 @@ export const PersonnelManager: React.FC = () => {
   };
 
   const openPermissions = async (person: PersonnelRecord) => {
-    if (!person.userId) {
-      showToast('Liez d’abord un compte scolaire à cette fiche.', 'error');
-      return;
-    }
     setPermissionsTarget(person);
     setPermissionsLoading(true);
     try {
