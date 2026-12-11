@@ -58,6 +58,9 @@ export const translations: Record<string, Record<Language, string>> = {
   vc_network_error: { fr: 'Connexion à la salle interrompue.', ht: 'Koneksyon ak sal la koupe.' },
   vc_network_unstable: { fr: 'Connexion réseau instable. Vérifiez votre connexion.', ht: 'Rezo a pa estab. Verifye koneksyon ou.' },
   vc_room_full: { fr: 'La salle a atteint sa capacité maximale de 6 participants.', ht: 'Sal la rive nan limit 6 patisipan.' },
+  vc_session_unavailable: { fr: 'Cette séance est indisponible ou vous n’êtes pas autorisé à y participer.', ht: 'Sesyon sa a pa disponib oswa ou pa gen otorizasyon pou patisipe ladan l.' },
+  vc_room_busy: { fr: 'La salle est occupée. Réessayez.', ht: 'Sal la okipe. Eseye ankò.' },
+
   vc_access_denied: { fr: 'Accès à la salle refusé.', ht: 'Yo refize aksè nan sal la.' },
   vc_participant: { fr: 'Participant', ht: 'Patisipan' },
   vc_you: { fr: 'Vous', ht: 'Ou menm' },
