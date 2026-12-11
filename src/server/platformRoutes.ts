@@ -27,7 +27,7 @@ import {
   supportTickets,
   supportTicketMessages,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, count, or, ilike, ne } from 'drizzle-orm';
+import { eq, and, desc, sql, count, or, ilike, ne, gt } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -1692,7 +1692,7 @@ platformRouter.post('/platform-admin/schools/:organizationId/personnel',
         const [existingDirection] = await db.select({ id: users.id }).from(users)
           .where(and(eq(users.organizationId, organizationId), eq(users.role, 'DIRECTION'), eq(users.isActive, true))).limit(1);
         const [pendingDirection] = await db.select({ id: activationCodes.id }).from(activationCodes)
-          .where(and(eq(activationCodes.organizationId, organizationId), eq(activationCodes.role, 'DIRECTION'), eq(activationCodes.isUsed, false), eq(activationCodes.isRevoked, false))).limit(1);
+          .where(and(eq(activationCodes.organizationId, organizationId), eq(activationCodes.role, 'DIRECTION'), eq(activationCodes.isUsed, false), eq(activationCodes.isRevoked, false), gt(activationCodes.expiresAt, new Date()))).limit(1);
         if (existingDirection || pendingDirection) return res.status(409).json({ error: 'Un compte de Direction actif ou une invitation de Direction existe déjà dans cet établissement.' });
       }
 
