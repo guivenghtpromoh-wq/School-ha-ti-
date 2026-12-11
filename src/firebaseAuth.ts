@@ -1,4 +1,5 @@
 const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
+const SKIP_EMAIL_VERIFICATION_FOR_TEST = import.meta.env.VITE_FIREBASE_SKIP_EMAIL_VERIFICATION === 'true';
 const API_ROOT = 'https://identitytoolkit.googleapis.com/v1';
 
 function requireApiKey(): string {
@@ -69,7 +70,9 @@ export async function firebaseConfirmPasswordReset(oobCode: string, newPassword:
 export async function firebaseCreateOrSignIn(email: string, password: string): Promise<FirebaseAuthResult & { isNewUser: boolean }> {
   try {
     const created = await firebaseSignUp(email, password);
-    await firebaseSendEmailVerification(created.idToken);
+    if (!SKIP_EMAIL_VERIFICATION_FOR_TEST) {
+      await firebaseSendEmailVerification(created.idToken);
+    }
     return { ...created, isNewUser: true };
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('possède déjà un compte Firebase')) throw error;
