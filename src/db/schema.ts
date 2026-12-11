@@ -338,6 +338,36 @@ export const lessons = pgTable('lessons', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+export const virtualClassSessions = pgTable('virtual_class_sessions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  courseId: text('course_id').references(() => courses.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  teacherId: text('teacher_id').references(() => teachers.id).notNull(),
+  lessonId: text('lesson_id').references(() => lessons.id),
+  title: text('title').notNull(),
+  description: text('description').default(''),
+  scheduledAt: timestamp('scheduled_at').notNull(),
+  durationMinutes: integer('duration_minutes').default(45).notNull(),
+  meetingUrl: text('meeting_url').default(''),
+  status: text('status').default('SCHEDULED').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const virtualClassAttendance = pgTable('virtual_class_attendance', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').references(() => virtualClassSessions.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  status: text('status').default('INVITED').notNull(),
+  joinedAt: timestamp('joined_at'),
+  leftAt: timestamp('left_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  sessionUserUnique: unique('uq_virtual_class_attendance_session_user').on(table.sessionId, table.userId),
+}));
+
 export const quizzes = pgTable('quizzes', {
   id: text('id').primaryKey(),
   courseId: text('course_id').references(() => courses.id).notNull(),
