@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, activationCodes } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, activationCodes, students, teachers } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -596,4 +596,72 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(archived.body.status).toBe('ARCHIVED');
   });
 
+
+  it('13. Platform Super Admin can create and activate students and every school personnel role in the selected tenant', async () => {
+    const studentMatricule = 'PLAT-ELV-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+    const studentRes = await request(app)
+      .post('/api/platform-admin/schools/' + approvedOrgId + '/students')
+      .set('Authorization', 'Bearer ' + platformAdminSessionToken)
+      .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
+      .send({ firstName: 'Élève', lastName: 'CrééPlateforme', gender: 'F', birthDate: '2013-05-14', matricule: studentMatricule });
+    expect(studentRes.status).toBe(201);
+    expect(studentRes.body.activationCode).toBeTruthy();
+    const [studentRecord] = await db.select().from(students).where(eq(students.id, studentRes.body.id)).limit(1);
+    expect(studentRecord.organizationId).toBe(approvedOrgId);
+    expect(studentRecord.matricule).toBe(studentMatricule);
+
+    const studentActivation = await request(app).post('/api/auth/activate').send({
+      code: studentRes.body.activationCode, password: 'StudentActivation2026!Pass',
+    });
+    expect([200, 201]).toContain(studentActivation.status);
+    const [activatedStudent] = await db.select().from(students).where(eq(students.id, studentRes.body.id)).limit(1);
+    expect(activatedStudent.userId).toBe(studentActivation.body.user.id);
+
+    const directionOrgId = 'org_platform_direction_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(organizations).values({
+      id: directionOrgId, name: 'Établissement Direction Plateforme',
+      code: 'DIR' + crypto.randomUUID().slice(0, 6).toUpperCase(), status: 'ACTIVE', currency: 'HTG',
+    });
+
+    const staffRoles = [
+      { role: 'DIRECTION', functionTitle: 'Directeur', departmentName: 'Direction', organizationId: directionOrgId },
+      { role: 'PROFESSEUR', functionTitle: 'Professeur', departmentName: 'Pédagogie', organizationId: approvedOrgId },
+      { role: 'ADMINISTRATION', functionTitle: 'Secrétaire administratif', departmentName: 'Administration', organizationId: approvedOrgId },
+      { role: 'COMPTABILITE', functionTitle: 'Comptable', departmentName: 'Finance', organizationId: approvedOrgId },
+      { role: 'RH', functionTitle: 'Responsable RH', departmentName: 'Ressources humaines', organizationId: approvedOrgId },
+      { role: 'SERVICES_SCOLAIRES', functionTitle: 'Responsable des services scolaires', departmentName: 'Services généraux', organizationId: approvedOrgId },
+    ] as const;
+
+    for (const [index, staffRole] of staffRoles.entries()) {
+      const matricule = 'PLAT-PERS-' + index + '-' + crypto.randomUUID().slice(0, 6).toUpperCase();
+      const created = await request(app)
+        .post('/api/platform-admin/schools/' + staffRole.organizationId + '/personnel')
+        .set('Authorization', 'Bearer ' + platformAdminSessionToken)
+        .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
+        .send({
+          role: staffRole.role, matricule, firstName: 'Personnel',
+          lastName: 'Plateforme' + index, gender: 'M',
+          functionTitle: staffRole.functionTitle, departmentName: staffRole.departmentName,
+          contractType: 'CDI', specialty: staffRole.role === 'PROFESSEUR' ? 'Mathématiques' : '',
+        });
+      expect(created.status).toBe(201);
+      expect(created.body.activationCode).toBeTruthy();
+
+      const activated = await request(app).post('/api/auth/activate').send({
+        code: created.body.activationCode, password: 'PersonnelActivation2026!Pass',
+      });
+      expect([200, 201]).toContain(activated.status);
+      expect(activated.body.user.role).toBe(staffRole.role);
+
+      const [staffRecord] = await db.select().from(personnel)
+        .where(and(eq(personnel.organizationId, staffRole.organizationId), eq(personnel.matricule, matricule))).limit(1);
+      expect(staffRecord.userId).toBe(activated.body.user.id);
+      if (staffRole.role === 'PROFESSEUR') {
+        const [teacherRecord] = await db.select().from(teachers)
+          .where(and(eq(teachers.organizationId, approvedOrgId), eq(teachers.matricule, matricule))).limit(1);
+        expect(teacherRecord.userId).toBe(activated.body.user.id);
+        expect(teacherRecord.personnelId).toBe(staffRecord.id);
+      }
+    }
+  });
 });
