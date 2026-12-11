@@ -9,7 +9,7 @@
     "test": "vitest run --no-file-parallelism",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline",
-    "start": "tsx server.ts",
+    "start": "if [ \"$RAILWAY_ENVIRONMENT_NAME\" = \"test\" ] && [ \"$ENABLE_DEMO_SEED\" = \"true\" ]; then tsx scripts/seed-demo-school.ts || exit 1; fi; tsx server.ts",
     "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts",
     "demo:seed": "tsx scripts/seed-demo-school.ts"
   },
