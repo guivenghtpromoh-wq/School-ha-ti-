@@ -81,7 +81,12 @@ const SchoolOperations: React.FC = () => {
   const [demoForm, setDemoForm] = useState({ tableName: 'admissions', recordId: '', label: '' });
   const [demoLoading, setDemoLoading] = useState(false);
   const visibleModules = useMemo(
-    () => modules.filter((module) => Boolean(moduleReadPermissions[module.id] && permissions.includes(moduleReadPermissions[module.id]))),
+    () => modules.filter((module) => {
+      const sensitiveModules = ['hr', 'health', 'discipline'];
+      if (user?.role === 'DIRECTION' && !sensitiveModules.includes(module.id)) return true;
+      const required = moduleReadPermissions[module.id];
+      return Boolean(required && permissions.includes(required));
+    }),
     [permissions],
   );
   const active = useMemo(() => visibleModules.find(m => m.id === activeId) || visibleModules[0], [activeId, visibleModules]);
