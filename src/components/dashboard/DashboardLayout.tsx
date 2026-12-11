@@ -27,6 +27,7 @@ const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'
 const ClassesAndSubjects = React.lazy(() => import('../direction/ClassesAndSubjects'));
 const GuardiansList = React.lazy(() => import('../direction/GuardiansList'));
 const StudentsManager = React.lazy(() => import('../direction/StudentsManager'));
+const DocumentsManager = React.lazy(() => import('../direction/DocumentsManager'));
 const AuditLogsView = React.lazy(() => import('../direction/AuditLogsView'));
 const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager'));
 const GradesManager = React.lazy(() => import('../academic/GradesManager'));
@@ -65,6 +66,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
+          { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
           { id: 'NEW_FEATURES', label: '15 nouveaux modules', icon: Layers },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
@@ -85,6 +87,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
+          { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Admisyon ak operasyon' : 'Admissions et opérations', icon: Building2 },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
@@ -279,6 +282,7 @@ export const DashboardLayout: React.FC = () => {
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
+            {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab === 'NEW_FEATURES' && <SchoolFeaturesHub onNavigate={setActiveTab} />}
             {activeTab === 'SUPPORT' && <SupportCenter />}
