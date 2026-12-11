@@ -4904,16 +4904,33 @@ apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth
     )).limit(1);
     if (!session) return res.status(404).json({ error: 'Séance introuvable.' });
     const rows = await db.select({
-      userId: virtualClassAttendance.userId,
+      userId: students.userId,
+      studentId: students.id,
+      matricule: students.matricule,
+      firstName: students.firstName,
+      lastName: students.lastName,
       fullName: users.fullName,
       role: users.role,
       status: virtualClassAttendance.status,
       joinedAt: virtualClassAttendance.joinedAt,
       leftAt: virtualClassAttendance.leftAt,
-    }).from(virtualClassAttendance)
-      .innerJoin(users, eq(virtualClassAttendance.userId, users.id))
-      .where(eq(virtualClassAttendance.sessionId, session.id));
-    return res.json(rows);
+    }).from(students)
+      .leftJoin(users, eq(students.userId, users.id))
+      .leftJoin(virtualClassAttendance, and(
+        eq(virtualClassAttendance.userId, students.userId),
+        eq(virtualClassAttendance.sessionId, session.id),
+      ))
+      .where(and(
+        eq(students.organizationId, req.user!.organizationId!),
+        eq(students.classId, course.classId),
+        eq(students.status, 'ENROLLED'),
+      ));
+    return res.json(rows.map(row => ({
+      ...row,
+      fullName: row.fullName || [row.firstName, row.lastName].filter(Boolean).join(' '),
+      role: row.role || 'ELEVE',
+      status: row.status || 'ABSENT',
+    })));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_VIRTUAL_CLASS_ATTENDANCE');
   }
@@ -4941,6 +4958,44 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, req
     return res.json({ session, attendance });
   } catch (err: any) {
     return sendError(res, err, req, 'JOIN_VIRTUAL_CLASS_SESSION');
+  }
+});
+
+apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const status = String(req.body?.status || '');
+    if (!['PRESENT', 'ABSENT'].includes(status)) return res.status(400).json({ error: 'Statut de présence invalide.' });
+    const [session] = await db.select({ id: virtualClassSessions.id }).from(virtualClassSessions).where(and(
+      eq(virtualClassSessions.id, req.params.sessionId),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).limit(1);
+    if (!session) return res.status(404).json({ error: 'Séance introuvable.' });
+    const [student] = await db.select({ userId: students.userId }).from(students).where(and(
+      eq(students.organizationId, req.user!.organizationId!),
+      eq(students.classId, course.classId),
+      eq(students.userId, req.params.userId),
+      eq(students.status, 'ENROLLED'),
+    )).limit(1);
+    if (!student?.userId) return res.status(404).json({ error: 'Élève introuvable dans cette classe.' });
+    const now = new Date();
+    const [attendance] = await db.insert(virtualClassAttendance).values({
+      id: 'vatt_' + crypto.randomUUID(),
+      sessionId: session.id,
+      userId: student.userId,
+      status,
+      joinedAt: status === 'PRESENT' ? now : null,
+      leftAt: null,
+    }).onConflictDoUpdate({
+      target: [virtualClassAttendance.sessionId, virtualClassAttendance.userId],
+      set: { status, joinedAt: status === 'PRESENT' ? now : null, leftAt: null },
+    }).returning();
+    await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_ATTENDANCE_UPDATED', entity: 'VIRTUAL_CLASS_SESSION', entityId: session.id, details: status });
+    return res.json(attendance);
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_VIRTUAL_CLASS_ATTENDANCE');
   }
 });
 
