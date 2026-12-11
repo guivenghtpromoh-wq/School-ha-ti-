@@ -4929,7 +4929,7 @@ apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth
       ...row,
       fullName: row.fullName || [row.firstName, row.lastName].filter(Boolean).join(' '),
       role: row.role || 'ELEVE',
-      status: row.status || 'ABSENT',
+      status: row.status || 'NOT_RECORDED',
     })));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_VIRTUAL_CLASS_ATTENDANCE');
