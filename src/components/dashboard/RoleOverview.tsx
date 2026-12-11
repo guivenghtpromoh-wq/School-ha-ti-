@@ -3,6 +3,7 @@ import {
   Activity,
   Award,
   BookOpen,
+  Building2,
   CalendarDays,
   ClipboardCheck,
   FileText,
