@@ -203,7 +203,7 @@ export const GuardiansList: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]">
-              <tr><th className="p-3.5">{ht ? 'Paran / Responsab' : 'Parent / Tuteur'}</th><th className="p-3.5">{ht ? 'Elèv ki asosye' : 'Élèves associés'}</th><th className="p-3.5">{ht ? 'Telefòn' : '{ht ? 'Telefòn' : 'Téléphone'}'}</th><th className="p-3.5">{ht ? 'Relasyon' : 'Lien'}</th><th className="p-3.5">{ht ? 'Responsablite' : 'Responsabilités'}</th><th className="p-3.5">{ht ? 'Kont' : 'Compte'}</th><th className="p-3.5">{ht ? 'Aksyon' : 'Action'}</th></tr>
+              <tr><th className="p-3.5">{ht ? 'Paran / Responsab' : 'Parent / Tuteur'}</th><th className="p-3.5">{ht ? 'Elèv ki asosye' : 'Élèves associés'}</th><th className="p-3.5">{ht ? 'Telefòn' : 'Téléphone'}</th><th className="p-3.5">{ht ? 'Relasyon' : 'Lien'}</th><th className="p-3.5">{ht ? 'Responsablite' : 'Responsabilités'}</th><th className="p-3.5">{ht ? 'Kont' : 'Compte'}</th><th className="p-3.5">{ht ? 'Aksyon' : 'Action'}</th></tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
               {filteredGuardians.map((item) => (
@@ -231,7 +231,7 @@ export const GuardiansList: React.FC = () => {
                     {!item.user?.isActive && <p className="mt-1 text-[10px] text-[#69736D]">{ht ? 'Aksè dezaktive' : 'Accès désactivé'}</p>}
                     {item.activationCode && <p className="mt-1 text-[10px] text-[#69736D]">{ht ? 'Kòd kache · pa aktive' : 'Code masqué · non activé'}</p>}
                   </td>
-                  <td className="p-3.5">{item.activationCode ? <button type="button" onClick={() => void renewCode(item)} className="rounded-md border border-[#D8DED9] px-2 py-1.5 text-[10px] font-semibold text-[#0B3D2E]">{ht ? 'Renouvle kòd la' : 'Renouveler code'}</button> : '—'}</td>
+                  <td className="p-3.5">{canManageGuardians && item.activationCode ? <button type="button" onClick={() => void renewCode(item)} className="rounded-md border border-[#D8DED9] px-2 py-1.5 text-[10px] font-semibold text-[#0B3D2E]">{ht ? 'Renouvle kòd la' : 'Renouveler code'}</button> : '—'}</td>
                 </tr>
               ))}
               {filteredGuardians.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? (ht ? 'Ap chaje…' : 'Chargement…') : (ht ? 'Pa gen paran oswa responsab ki koresponn.' : 'Aucun parent ou tuteur correspondant.')}</td></tr>}
@@ -255,12 +255,12 @@ export const GuardiansList: React.FC = () => {
                 <label className="text-xs font-semibold">{ht ? 'Imèl *' : 'Email *'}
                   <input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} className={inputClass} />
                 </label>
-                <label className="text-xs font-semibold">Téléphone
+                <label className="text-xs font-semibold">{ht ? 'Telefòn' : 'Téléphone'}
                   <input type="tel" maxLength={40} value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} className={inputClass} />
                 </label>
                 <label className="text-xs font-semibold">{ht ? 'Relasyon familyal *' : 'Lien de parenté *'}
                   <select required value={form.relationship} onChange={(event) => setForm((current) => ({ ...current, relationship: event.target.value }))} className={inputClass}>
-                    <option value="Parent">Parent</option><option value="Père">Père</option><option value="Mère">Mère</option><option value="Tuteur">Tuteur</option><option value="Tutrice">Tutrice</option><option value="Autre">Autre</option>
+                    <option value="Parent">{ht ? 'Paran' : 'Parent'}</option><option value="Père">{ht ? 'Papa' : 'Père'}</option><option value="Mère">{ht ? 'Manman' : 'Mère'}</option><option value="Tuteur">{ht ? 'Responsab gason' : 'Tuteur'}</option><option value="Tutrice">{ht ? 'Responsab fi' : 'Tutrice'}</option><option value="Autre">{ht ? 'Lòt' : 'Autre'}</option>
                   </select>
                 </label>
               </div>
