@@ -637,6 +637,8 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'students.manage',
   'guardians.read',
   'guardians.manage',
+  'documents.read',
+  'documents.manage',
   'library.read',
   'library.manage',
   'transport.read',
