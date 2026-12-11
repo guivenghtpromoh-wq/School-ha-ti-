@@ -32,7 +32,8 @@ Les constats historiques ci-dessous ont été relevés lors de l’audit initial
 | Attribution de l’enseignant à l’appel | Corrigé : la Direction doit choisir un enseignant de l’établissement ; le professeur est lié à son affectation réelle à la classe et à la matière. |
 | Dossier RH détaillé | À arbitrer : les routes historiques de détail sont réservées à la Direction et renvoient des champs très sensibles (identité nationale, adresse, rémunération, notes et documents). Décider explicitement si la Direction conserve cet accès complet ou si certaines données exigent une permission dédiée. |
 | Suppression d’un élève | Non corrigé : la route réalise encore une suppression physique. Un flux d’archivage réversible et une politique de conservation doivent être conçus avant modification. |
-| Relations multi-tenant et pièces jointes de messagerie | À tester systématiquement : vérifier chaque relation étrangère et chaque document joint sur les parcours d’écriture/lecture avec deux établissements isolés. |
+| Pièces jointes de messagerie | Contrôles présents : la conversation est relue dans le tenant, la pièce jointe est résolue dans le tenant, `requireDocumentAccess` est appliqué et seule l’URL documentaire protégée est stockée. Les tests d’écriture/lecture entre deux établissements restent à exécuter. |
+| Relations multi-tenant | À tester systématiquement : vérifier chaque relation étrangère et chaque objet lié sur les parcours d’écriture/lecture avec deux établissements isolés. |
 
 Les sous-sections historiques suivantes décrivent les risques tels qu’ils existaient sur la révision initiale de `main`. Elles ne doivent pas être lues comme des vulnérabilités encore présentes lorsque le tableau ci-dessus indique « Corrigé ».
 
