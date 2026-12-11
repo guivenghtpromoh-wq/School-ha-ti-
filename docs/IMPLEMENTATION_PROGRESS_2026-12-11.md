@@ -85,7 +85,7 @@ Commits ajoutés à la même branche de travail après le premier rapport :
 
 - Les routes serveur des opérations scolaires existent pour admissions, bibliothèque, prêts, transport, itinéraires, affectations, cantine, abonnements, inventaire, maintenance, RH, contrats, congés, paie, santé, discipline, notifications et internat.
 - L’écran Opérations expose maintenant des sous-parcours dédiés pour les prêts/retours de bibliothèque, les itinéraires et affectations de transport, les abonnements de cantine, ainsi que les contrats, congés et la paie RH. Les décisions d’approbation/refus des congés sont reliées à la route serveur existante. Une route de lecture tenant-scoped a été ajoutée pour les affectations de transport. Les transitions de statut des admissions et interventions de maintenance sont également accessibles depuis les fiches.
-- Les cours et leçons disposent d’un écran de gestion avec lien vidéo. Les appels WebRTC existants ne constituent pas encore un système complet de classes virtuelles de groupe avec séances planifiées, liste de présence et ressources associées.
+- Les cours et leçons disposent d’un écran de gestion avec lecture native des fichiers vidéo directs pris en charge et ouverture sécurisée des autres ressources HTTPS. Les séances virtuelles planifiées sont maintenant associées à un cours, à une classe, à un enseignant et éventuellement à une leçon ; leur statut et les présences déclarées sont suivis côté serveur. Le lien de réunion reste externe : la visioconférence de groupe hébergée directement dans School Haïti n’est pas encore intégrée.
 - Le fil social a été relié à ses vraies routes ; les tests d’intégration dédiés au flux social et les tests de composants E2EE restent à ajouter.
 - La présence de tables et de routes ne sera pas considérée comme une validation de bout en bout : chaque parcours doit être exercé avec des comptes de rôles autorisés et refusés.
 
@@ -102,6 +102,20 @@ Commits ajoutés à la même branche de travail après le premier rapport :
 - `b54318a` : omission des champs facultatifs laissés vides afin de préserver les valeurs par défaut côté serveur, notamment pour les calculs de paie.
 
 Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas les contrôles d’autorisation serveur. Les identifiants de compte, d’élève, de livre, d’itinéraire et de dossier employé sont encore saisis manuellement dans certains formulaires ; des sélecteurs de référence reliés aux listes autorisées restent à réaliser. Les nouvelles modifications doivent encore passer la CI complète avant d’être considérées comme validées.
+
+
+
+## Modules complémentaires — séances virtuelles et références réelles
+
+- `6be91ec` : ajout de listes de référence limitées à l’établissement pour les emprunteurs, élèves du transport et élèves de la cantine.
+- `ab56022` et `7dc54f7` : ajout de listes d’élèves protégées par les permissions Santé/Discipline et remplacement des saisies libres d’identifiants par des sélecteurs.
+- `4314129` : lecture vidéo native des ressources directes MP4/WebM/OGG et des documents internes autorisés dans les leçons.
+- `f9589ae` et `3daf4f9` : schéma et migration versionnée `0019_virtual_classrooms.sql` pour les séances et présences.
+- `4efe838` et `9a9e6b4` : API de planification, de participation, de clôture et de consultation du registre des présences, avec contrôle d’accès au cours, au rôle et à l’établissement.
+- `a728c82` : interface de planification des séances, association facultative à une leçon, lien HTTPS externe et commandes de statut/présence dans le gestionnaire de cours.
+- `04f9922` : tests d’intégration ajoutés pour l’application de la migration virtuelle et le refus des accès non authentifiés aux nouvelles routes.
+
+La participation enregistrée est une déclaration d’entrée/sortie dans la séance ; elle ne constitue pas une preuve indépendante de présence par un système vidéo hébergé. Le lien de visioconférence est externe pour l’instant. La gestion de l’absentéisme à partir d’une liste complète d’élèves et la visioconférence de groupe intégrée restent à développer et à tester.
 
 ## État CI le plus récent
 
