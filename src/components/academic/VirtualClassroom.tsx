@@ -218,7 +218,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
             leaveRoom(false);
             onLeave();
           } else if (message.type === 'ROOM_ERROR') {
-            setStatusMessage(message.message || t('vc_access_denied'));
+            setStatusMessage(message.code === 'ROOM_BUSY' ? t('vc_room_busy') : t('vc_session_unavailable'));
             leaveRoom(false);
             onLeave();
           }
