@@ -741,6 +741,41 @@ export const maintenanceTickets = pgTable('maintenance_tickets', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+// 34. INTERNAT SCOLAIRE
+export const boardingRooms = pgTable('boarding_rooms', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  building: text('building').default(''),
+  floor: text('floor').default(''),
+  capacity: integer('capacity').default(1).notNull(),
+  genderPolicy: text('gender_policy').default('MIXED').notNull(), // 'MIXED' | 'BOYS' | 'GIRLS'
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'INACTIVE'
+  notes: text('notes').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => [
+  unique('uq_boarding_room_code').on(t.organizationId, t.code),
+]);
+
+export const boardingAssignments = pgTable('boarding_assignments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  roomId: text('room_id').references(() => boardingRooms.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  bedLabel: text('bed_label').default(''),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').default(''),
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
+  notes: text('notes').default(''),
+  assignedByUserId: text('assigned_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => [
+  unique('uq_boarding_student_active').on(t.organizationId, t.studentId, t.status),
+]);
+
 // 34. SANTÉ ET DISCIPLINE (Strict access control)
 export const healthRecords = pgTable('health_records', {
   id: text('id').primaryKey(),
