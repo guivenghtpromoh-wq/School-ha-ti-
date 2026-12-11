@@ -10,12 +10,13 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings } from './src/db/schema.ts';
+import { users, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
+import { redisClient } from './src/server/redis.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 
@@ -412,14 +413,142 @@ async function startServer() {
     const currentUserId = ws.userId;
     const currentOrgId = ws.organizationId;
     signalingBroker.registerSocket(currentUserId, ws);
+    ws.virtualRoomIds = new Set<string>();
+
+    const roomKey = (sessionId: string) => `virtual-room:${currentOrgId}:${sessionId}`;
+    const getAuthorizedRoom = async (sessionId: string) => {
+      if (typeof sessionId !== 'string' || sessionId.length > 160) return null;
+      const [room] = await db.select().from(virtualClassSessions).where(and(
+        eq(virtualClassSessions.id, sessionId),
+        eq(virtualClassSessions.organizationId, currentOrgId),
+      )).limit(1);
+      if (!room || room.status !== 'IN_PROGRESS') return null;
+      if (ws.role === 'DIRECTION') return room;
+      if (ws.role === 'PROFESSEUR') {
+        const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
+          eq(teachers.id, room.teacherId), eq(teachers.organizationId, currentOrgId), eq(teachers.userId, currentUserId),
+        )).limit(1);
+        return teacher ? room : null;
+      }
+      if (ws.role === 'ELEVE') {
+        const [student] = await db.select({ id: students.id }).from(students).where(and(
+          eq(students.userId, currentUserId), eq(students.organizationId, currentOrgId),
+          eq(students.classId, room.classId), eq(students.status, 'ENROLLED'),
+        )).limit(1);
+        return student ? room : null;
+      }
+      return null;
+    };
+
+    const getRoomMembers = async (sessionId: string): Promise<Array<{ userId: string; lastSeen: number }>> => {
+      const value = await redisClient.get<Array<{ userId: string; lastSeen: number }>>(roomKey(sessionId));
+      return Array.isArray(value) ? value.filter(item => item && typeof item.userId === 'string' && Number.isFinite(item.lastSeen) && Date.now() - item.lastSeen < 90_000) : [];
+    };
+
+    const leaveVirtualRoom = async (sessionId: string) => {
+      const lock = `virtual-room-members:${currentOrgId}:${sessionId}`;
+      const acquired = await redisClient.acquireLock(lock, 5);
+      if (!acquired) return;
+      try {
+        const members = (await getRoomMembers(sessionId)).filter(item => item.userId !== currentUserId);
+        if (members.length) await redisClient.set(roomKey(sessionId), members, { ex: 120 });
+        else await redisClient.del(roomKey(sessionId));
+        for (const member of members) {
+          await signalingBroker.sendToUser(member.userId, { type: 'ROOM_PEER_LEFT', roomId: sessionId, userId: currentUserId });
+        }
+      } finally {
+        await redisClient.releaseLock(lock);
+      }
+      ws.virtualRoomIds?.delete(sessionId);
+    };
 
     ws.on('message', async (messageRaw: Buffer) => {
       try {
         const data = JSON.parse(messageRaw.toString('utf8'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
-        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE']);
+        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE']);
         if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
+
+        if (['ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(data.type)) {
+          const sessionId = data.roomId;
+          const room = await getAuthorizedRoom(sessionId);
+          if (!room) {
+            await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, message: 'Cette séance est indisponible ou vous n’êtes pas autorisé à y participer.' });
+            return;
+          }
+          const key = `virtual-room-members:${currentOrgId}:${sessionId}`;
+
+          if (data.type === 'ROOM_JOIN') {
+            const acquired = await redisClient.acquireLock(key, 5);
+            if (!acquired) {
+              await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, message: 'La salle est occupée. Réessayez.' });
+              return;
+            }
+            let existing: Array<{ userId: string; lastSeen: number }> = [];
+            try {
+              existing = await getRoomMembers(sessionId);
+              const others = existing.filter(item => item.userId !== currentUserId);
+              if (others.length >= 5 && !existing.some(item => item.userId === currentUserId)) {
+                await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_FULL', roomId: sessionId, maxParticipants: 6 });
+                return;
+              }
+              const members = [...others, { userId: currentUserId, lastSeen: Date.now() }];
+              await redisClient.set(roomKey(sessionId), members, { ex: 120 });
+              ws.virtualRoomIds?.add(sessionId);
+              const ids = members.map(item => item.userId);
+              const names = ids.length ? await db.select({ id: users.id, name: users.fullName }).from(users).where(and(
+                inArray(users.id, ids), eq(users.organizationId, currentOrgId), eq(users.isActive, true),
+              )) : [];
+              const nameById = new Map(names.map(item => [item.id, item.name]));
+              await signalingBroker.sendToUser(currentUserId, {
+                type: 'ROOM_JOINED', roomId: sessionId,
+                participants: others.map(item => ({ id: item.userId, name: nameById.get(item.userId) || 'Participant' })),
+                maxParticipants: 6,
+              });
+              for (const member of others) {
+                await signalingBroker.sendToUser(member.userId, {
+                  type: 'ROOM_PEER_JOINED', roomId: sessionId,
+                  participant: { id: currentUserId, name: nameById.get(currentUserId) || 'Participant' },
+                });
+              }
+            } finally {
+              await redisClient.releaseLock(key);
+            }
+            return;
+          }
+
+          if (data.type === 'ROOM_HEARTBEAT') {
+            if (!ws.virtualRoomIds?.has(sessionId)) return;
+            const acquired = await redisClient.acquireLock(key, 5);
+            if (!acquired) return;
+            try {
+              const members = await getRoomMembers(sessionId);
+              const updated = members.map(item => item.userId === currentUserId ? { ...item, lastSeen: Date.now() } : item);
+              if (updated.some(item => item.userId === currentUserId)) await redisClient.set(roomKey(sessionId), updated, { ex: 120 });
+            } finally { await redisClient.releaseLock(key); }
+            return;
+          }
+
+          if (data.type === 'ROOM_LEAVE') {
+            if (ws.virtualRoomIds?.has(sessionId)) await leaveVirtualRoom(sessionId);
+            return;
+          }
+
+          const targetUserId = data.targetUserId;
+          if (typeof targetUserId !== 'string' || targetUserId === currentUserId || targetUserId.length > 160 || !ws.virtualRoomIds?.has(sessionId)) return;
+          const members = await getRoomMembers(sessionId);
+          if (!members.some(item => item.userId === currentUserId) || !members.some(item => item.userId === targetUserId)) return;
+          if (data.type === 'ROOM_OFFER' && (!data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50_000)) return;
+          if (data.type === 'ROOM_ANSWER' && (!data.sdp || data.sdp.type !== 'answer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50_000)) return;
+          if (data.type === 'ROOM_ICE' && (!data.candidate || typeof data.candidate !== 'object')) return;
+          await signalingBroker.handleMessage(currentUserId, currentOrgId, {
+            type: data.type, roomId: sessionId, targetUserId,
+            ...(data.sdp ? { sdp: data.sdp } : {}),
+            ...(data.candidate ? { candidate: data.candidate } : {}),
+          });
+          return;
+        }
 
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
@@ -460,6 +589,9 @@ async function startServer() {
     });
 
     ws.on('close', () => {
+      for (const sessionId of [...(ws.virtualRoomIds || [])]) {
+        void leaveVirtualRoom(sessionId).catch(err => console.warn('[VIRTUAL_ROOM] Leave cleanup failed:', err));
+      }
       signalingBroker.unregisterSocket(currentUserId, ws);
     });
   });
