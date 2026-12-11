@@ -144,6 +144,11 @@ const SchoolOperations: React.FC = () => {
   const [workflowForm, setWorkflowForm] = useState<Record<string, string>>({});
   const [workflowLoading, setWorkflowLoading] = useState(false);
   const [workflowSaving, setWorkflowSaving] = useState(false);
+  const [libraryBorrowers, setLibraryBorrowers] = useState<any[]>([]);
+  const [transportStudents, setTransportStudents] = useState<any[]>([]);
+  const [transportRoutes, setTransportRoutes] = useState<any[]>([]);
+  const [canteenStudents, setCanteenStudents] = useState<any[]>([]);
+
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
   const visibleModules = useMemo(
@@ -235,6 +240,34 @@ const SchoolOperations: React.FC = () => {
 
   useEffect(() => { setForm({}); setShowForm(false); setSearch(''); load(); }, [activeId, load]);
   useEffect(() => { setWorkflowId(''); setWorkflowForm({}); setWorkflowRows([]); }, [activeId]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadLookups = async () => {
+      try {
+        if (activeId === 'library') {
+          const data = await apiFetch<any[]>('/operations/library/borrowers');
+          if (!cancelled) setLibraryBorrowers(Array.isArray(data) ? data : []);
+        } else if (activeId === 'transport') {
+          const [studentsData, routesData] = await Promise.all([
+            apiFetch<any[]>('/operations/transport/students'),
+            apiFetch<any[]>('/operations/transport/routes'),
+          ]);
+          if (!cancelled) {
+            setTransportStudents(Array.isArray(studentsData) ? studentsData : []);
+            setTransportRoutes(Array.isArray(routesData) ? routesData : []);
+          }
+        } else if (activeId === 'canteen') {
+          const data = await apiFetch<any[]>('/operations/canteen/students');
+          if (!cancelled) setCanteenStudents(Array.isArray(data) ? data : []);
+        }
+      } catch (error: any) {
+        if (!cancelled) showToast(error?.message || 'Impossible de charger les listes de référence.', 'error');
+      }
+    };
+    void loadLookups();
+    return () => { cancelled = true; };
+  }, [activeId, showToast]);
+
   const loadWorkflow = useCallback(async () => {
     if (!activeWorkflow) { setWorkflowRows([]); return; }
     setWorkflowLoading(true);
@@ -396,7 +429,14 @@ const SchoolOperations: React.FC = () => {
             {canManageWorkflow && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
               {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
                 <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
-                {field.type === 'textarea' ? <textarea required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} rows={2} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" /> :
+                {field.name === 'bookId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un livre...</option>{rows.map(book => <option key={book.id} value={book.id}>{book.title} — {book.author} ({book.availableCopies} disponible(s))</option>)}</select> :
+                field.name === 'borrowerUserId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un emprunteur...</option>{libraryBorrowers.map(item => <option key={item.id} value={item.id}>{item.fullName} — {item.role}</option>)}</select> :
+                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier...</option>{rows.map(employee => <option key={employee.id} value={employee.id}>{employee.matricule} — {employee.position}</option>)}</select> :
+                field.name === 'studentId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{transportStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+                field.name === 'studentId' && activeId === 'canteen' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{canteenStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+                field.name === 'routeId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un itinéraire...</option>{transportRoutes.map(route => <option key={route.id} value={route.id}>{route.name} — {route.scheduleTime}</option>)}</select> :
+                field.name === 'vehicleId' && activeId === 'transport' ? <select value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Aucun véhicule</option>{rows.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.plateNumber} — {vehicle.model}</option>)}</select> :
+                field.type === 'textarea' ? <textarea required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} rows={2} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" /> :
                 field.type === 'select' ? <select required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
                 <input required={field.required !== false} type={field.type || 'text'} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />}
               </label>)}
