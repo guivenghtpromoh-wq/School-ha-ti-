@@ -8,7 +8,7 @@ export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
   const [permissions, setPermissions] = useState<string[]>([]);
-  const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && permissions.includes('finance.payments.manage'));
+  const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && ['finance.payments.manage', 'finance.invoices.read', 'finance.cash.read'].every((permission) => permissions.includes(permission)));
   const [invoices, setInvoices] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
