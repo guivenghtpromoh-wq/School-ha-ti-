@@ -42,7 +42,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
 
   const [stats, setStats] = useState<any>(null);
   const [securityData, setSecurityData] = useState<any>(null);
@@ -51,6 +51,12 @@ export const PlatformAdminLayout: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [globalUsers, setGlobalUsers] = useState<any[]>([]);
   const [globalPersonnel, setGlobalPersonnel] = useState<any[]>([]);
+  const [selectedSchoolId, setSelectedSchoolId] = useState('');
+  const [schoolClasses, setSchoolClasses] = useState<any[]>([]);
+  const [schoolUsersSaving, setSchoolUsersSaving] = useState(false);
+  const [createdActivation, setCreatedActivation] = useState<any>(null);
+  const [schoolStudentDraft, setSchoolStudentDraft] = useState({ firstName: '', lastName: '', gender: 'M', birthDate: '', matricule: '', classId: '' });
+  const [schoolPersonnelDraft, setSchoolPersonnelDraft] = useState({ role: 'PROFESSEUR', matricule: '', firstName: '', lastName: '', gender: 'M', email: '', phone: '', functionTitle: 'Professeur', departmentName: 'Pédagogie', contractType: 'CDI', contractStartDate: '', contractEndDate: '', specialty: '' });
   const [platformIdentities, setPlatformIdentities] = useState<any[]>([]);
   const [permissionDrafts, setPermissionDrafts] = useState<Record<string, string[]>>({});
   const [supportData, setSupportData] = useState<any>({ activeRequests: [] });
@@ -103,6 +109,7 @@ export const PlatformAdminLayout: React.FC = () => {
       setStats(statsData);
       setSecurityData(secData);
       setSchools(sData || []);
+      if (!selectedSchoolId && Array.isArray(sData) && sData.length > 0) setSelectedSchoolId(sData[0].id);
       setRequests(rData || []);
       setAuditLogs(aData || []);
       setGlobalUsers(uData || []);
@@ -123,6 +130,16 @@ export const PlatformAdminLayout: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!selectedSchoolId) {
+      setSchoolClasses([]);
+      return;
+    }
+    apiFetch<any[]>(`/platform-admin/schools/${encodeURIComponent(selectedSchoolId)}/classes`)
+      .then((rows) => setSchoolClasses(Array.isArray(rows) ? rows : []))
+      .catch(() => setSchoolClasses([]));
+  }, [selectedSchoolId]);
 
   const loadSupportTicket = async (ticketId: string) => {
     setSupportLoading(true);
@@ -273,6 +290,58 @@ export const PlatformAdminLayout: React.FC = () => {
     });
   };
 
+  const handleCreatePlatformStudent = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedSchoolId) {
+      showToast('Sélectionnez d’abord un établissement actif.', 'error');
+      return;
+    }
+    executeWithReauth(async (reauthToken) => {
+      setSchoolUsersSaving(true);
+      try {
+        const result = await apiFetch<any>(`/platform-admin/schools/${encodeURIComponent(selectedSchoolId)}/students`, {
+          method: 'POST',
+          headers: { 'X-Reauth-Token': reauthToken },
+          body: JSON.stringify(schoolStudentDraft),
+        });
+        setCreatedActivation({ ...result, kind: 'Élève', role: 'ELEVE' });
+        setSchoolStudentDraft({ firstName: '', lastName: '', gender: 'M', birthDate: '', matricule: '', classId: '' });
+        showToast('Dossier élève créé. Conservez le code d’activation affiché.', 'success');
+        await loadData();
+      } catch (error: any) {
+        showToast(error.message || 'Impossible de créer le dossier élève.', 'error');
+      } finally {
+        setSchoolUsersSaving(false);
+      }
+    });
+  };
+
+  const handleCreatePlatformPersonnel = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedSchoolId) {
+      showToast('Sélectionnez d’abord un établissement actif.', 'error');
+      return;
+    }
+    executeWithReauth(async (reauthToken) => {
+      setSchoolUsersSaving(true);
+      try {
+        const result = await apiFetch<any>(`/platform-admin/schools/${encodeURIComponent(selectedSchoolId)}/personnel`, {
+          method: 'POST',
+          headers: { 'X-Reauth-Token': reauthToken },
+          body: JSON.stringify(schoolPersonnelDraft),
+        });
+        setCreatedActivation({ ...result, kind: 'Personnel', role: result.role });
+        setSchoolPersonnelDraft({ role: 'PROFESSEUR', matricule: '', firstName: '', lastName: '', gender: 'M', email: '', phone: '', functionTitle: 'Professeur', departmentName: 'Pédagogie', contractType: 'CDI', contractStartDate: '', contractEndDate: '', specialty: '' });
+        showToast('Fiche de personnel créée. Conservez le code d’activation affiché.', 'success');
+        await loadData();
+      } catch (error: any) {
+        showToast(error.message || 'Impossible de créer la fiche du personnel.', 'error');
+      } finally {
+        setSchoolUsersSaving(false);
+      }
+    });
+  };
+
   const handleCreateSchool = async (e: React.FormEvent) => {
     e.preventDefault();
     executeWithReauth(async (reauthToken) => {
@@ -367,6 +436,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
           <button onClick={() => setActiveTab('USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Utilisateurs ({globalUsers.length})</button>
           <button onClick={() => setActiveTab('PERSONNEL')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'PERSONNEL' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Personnel ({globalPersonnel.length})</button>
+          <button onClick={() => setActiveTab('SCHOOL_USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SCHOOL_USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Créer élèves / personnel</button>
           <button onClick={() => setActiveTab('SUPPORT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SUPPORT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Support</button>
           <button onClick={() => setActiveTab('SETTINGS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SETTINGS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Paramètres</button>
           <button onClick={() => setActiveTab('ACCESS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'ACCESS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Permissions plateforme</button>
@@ -568,6 +638,114 @@ export const PlatformAdminLayout: React.FC = () => {
           <section className="space-y-4">
             <div><h2 className="text-base font-bold">Personnel de tous les établissements</h2><p className="text-xs text-[#69736D]">Vue de supervision en lecture seule.</p></div>
             <div className="overflow-x-auto rounded-xl border border-[#E8ECEA] bg-white"><table className="w-full text-left text-xs"><thead className="bg-[#F7F8F7]"><tr><th className="p-3">Nom</th><th className="p-3">Matricule</th><th className="p-3">Fonction</th><th className="p-3">Établissement</th><th className="p-3">État</th></tr></thead><tbody>{globalPersonnel.map((item) => <tr key={item.id} className="border-t border-[#E8ECEA]"><td className="p-3 font-semibold">{item.firstName} {item.lastName}</td><td className="p-3">{item.matricule}</td><td className="p-3">{item.functionTitle}</td><td className="p-3">{item.organizationName || '—'}</td><td className="p-3">{item.status}</td></tr>)}{globalPersonnel.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-[#69736D]">Aucun membre trouvé ou permission manquante.</td></tr>}</tbody></table></div>
+          </section>
+        )}
+
+        {activeTab === 'SCHOOL_USERS' && (
+          <section className="space-y-5">
+            <div>
+              <h2 className="text-base font-bold">Création des comptes et dossiers scolaires</h2>
+              <p className="text-xs text-[#69736D]">Le Super Admin peut créer un élève ou un membre du personnel dans un établissement sélectionné. Chaque création exige une réauthentification.</p>
+            </div>
+            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
+              <label className="block text-xs font-semibold">Établissement de destination
+                <select value={selectedSchoolId} onChange={(event) => { setSelectedSchoolId(event.target.value); setCreatedActivation(null); }} className="mt-2 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm">
+                  <option value="">Sélectionner un établissement</option>
+                  {schools.filter((school) => school.status === 'ACTIVE').map((school) => <option key={school.id} value={school.id}>{school.name} · {school.code}</option>)}
+                </select>
+              </label>
+              {schools.filter((school) => school.status === 'ACTIVE').length === 0 && <p className="mt-2 text-xs text-amber-700">Aucun établissement actif disponible. Créez ou réactivez un établissement avant de continuer.</p>}
+            </div>
+            <div className="grid gap-5 xl:grid-cols-2">
+              <form onSubmit={handleCreatePlatformStudent} className="space-y-3 rounded-xl border border-[#E8ECEA] bg-white p-4">
+                <div><h3 className="text-sm font-bold">Créer un élève</h3><p className="text-xs text-[#69736D]">Un dossier réel sera créé dans l’établissement sélectionné.</p></div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold">Prénom *
+                    <input required minLength={2} value={schoolStudentDraft.firstName} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, firstName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Nom *
+                    <input required minLength={2} value={schoolStudentDraft.lastName} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, lastName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Sexe *
+                    <select value={schoolStudentDraft.gender} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, gender: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm"><option value="M">Masculin</option><option value="F">Féminin</option></select>
+                  </label>
+                  <label className="text-xs font-semibold">Date de naissance *
+                    <input required type="date" value={schoolStudentDraft.birthDate} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, birthDate: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Matricule (facultatif)
+                    <input value={schoolStudentDraft.matricule} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, matricule: event.target.value.toUpperCase() }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" placeholder="Généré automatiquement si vide" />
+                  </label>
+                  <label className="text-xs font-semibold">Classe
+                    <select value={schoolStudentDraft.classId} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, classId: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm">
+                      <option value="">Non affecté</option>
+                      {schoolClasses.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name} · {schoolClass.level}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <button type="submit" disabled={!selectedSchoolId || schoolUsersSaving} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">Créer le dossier élève</button>
+              </form>
+              <form onSubmit={handleCreatePlatformPersonnel} className="space-y-3 rounded-xl border border-[#E8ECEA] bg-white p-4">
+                <div><h3 className="text-sm font-bold">Créer un membre du personnel</h3><p className="text-xs text-[#69736D]">Directeur, professeur et personnel administratif ou technique.</p></div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold sm:col-span-2">Rôle du compte *
+                    <select value={schoolPersonnelDraft.role} onChange={(event) => {
+                      const role = event.target.value;
+                      const defaults: Record<string, { title: string; department: string }> = {
+                        DIRECTION: { title: 'Directeur', department: 'Direction' },
+                        PROFESSEUR: { title: 'Professeur', department: 'Pédagogie' },
+                        ADMINISTRATION: { title: 'Administration scolaire', department: 'Administration' },
+                        COMPTABILITE: { title: 'Comptable', department: 'Finance & Comptabilité' },
+                        RH: { title: 'Responsable RH', department: 'Ressources humaines' },
+                        SERVICES_SCOLAIRES: { title: 'Responsable des services scolaires', department: 'Services généraux' },
+                      };
+                      setSchoolPersonnelDraft((current) => ({ ...current, role, functionTitle: defaults[role]?.title || current.functionTitle, departmentName: defaults[role]?.department || current.departmentName }));
+                    }} className="mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm">
+                      <option value="DIRECTION">Directeur / Direction</option><option value="PROFESSEUR">Professeur</option><option value="ADMINISTRATION">Administration scolaire</option><option value="COMPTABILITE">Comptabilité</option><option value="RH">Ressources humaines</option><option value="SERVICES_SCOLAIRES">Services scolaires</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold">Prénom *
+                    <input required minLength={2} value={schoolPersonnelDraft.firstName} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, firstName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Nom *
+                    <input required minLength={2} value={schoolPersonnelDraft.lastName} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, lastName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Sexe *
+                    <select value={schoolPersonnelDraft.gender} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, gender: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm"><option value="M">Masculin</option><option value="F">Féminin</option></select>
+                  </label>
+                  <label className="text-xs font-semibold">Matricule *
+                    <input required value={schoolPersonnelDraft.matricule} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, matricule: event.target.value.toUpperCase() }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Email (facultatif)
+                    <input type="email" value={schoolPersonnelDraft.email} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, email: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Téléphone
+                    <input value={schoolPersonnelDraft.phone} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, phone: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Fonction *
+                    <input required value={schoolPersonnelDraft.functionTitle} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, functionTitle: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Département
+                    <input value={schoolPersonnelDraft.departmentName} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, departmentName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold">Type de contrat
+                    <select value={schoolPersonnelDraft.contractType} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, contractType: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm"><option value="CDI">CDI</option><option value="CDD">CDD</option><option value="TEMPORAIRE">Temporaire</option><option value="VACATAIRE">Vacataire</option><option value="STAGIAIRE">Stagiaire</option></select>
+                  </label>
+                  {schoolPersonnelDraft.role === 'PROFESSEUR' && <label className="text-xs font-semibold">Spécialité
+                    <input value={schoolPersonnelDraft.specialty} onChange={(event) => setSchoolPersonnelDraft((current) => ({ ...current, specialty: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                  </label>}
+                </div>
+                <button type="submit" disabled={!selectedSchoolId || schoolUsersSaving} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">Créer la fiche du personnel</button>
+              </form>
+            </div>
+            {createdActivation && (
+              <div className="rounded-xl border border-[#D8DED9] bg-white p-4">
+                <h3 className="text-sm font-bold">Code d’activation créé — {createdActivation.kind}</h3>
+                <p className="mt-1 text-xs text-[#69736D]">Ce code est affiché une seule fois. Remettez-le directement à la personne concernée. Elle devra choisir son propre mot de passe sur la page d’activation.</p>
+                <p className="mt-3 rounded-lg bg-[#F7F8F7] p-3 font-mono text-sm font-bold tracking-wider">{createdActivation.activationCode}</p>
+                <p className="mt-2 text-xs text-[#69736D]">Matricule : {createdActivation.matricule} · Rôle : {createdActivation.role} · Expiration : {createdActivation.activationExpiresAt ? new Date(createdActivation.activationExpiresAt).toLocaleString('fr-FR') : 'selon la politique d’activation'}</p>
+                <button type="button" onClick={() => setCreatedActivation(null)} className="mt-3 rounded-lg border border-[#D8DED9] px-3 py-2 text-xs font-semibold">Masquer le code</button>
+              </div>
+            )}
           </section>
         )}
 
