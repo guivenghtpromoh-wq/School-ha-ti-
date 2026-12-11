@@ -11,6 +11,10 @@ export const SocialFeed: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
+  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
+  const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
 
   const loadPosts = async () => {
     setLoading(true);
@@ -68,6 +72,43 @@ export const SocialFeed: React.FC = () => {
       );
     } catch (err: any) {
       showToast(err?.message || 'Impossible de modifier cette réaction.', 'error');
+    }
+  };
+
+  const toggleComments = async (postId: string) => {
+    if (openCommentsPostId === postId) {
+      setOpenCommentsPostId(null);
+      return;
+    }
+    setOpenCommentsPostId(postId);
+    if (commentsByPost[postId]) return;
+    try {
+      const data = await apiFetch<any[]>(`/social/posts/${encodeURIComponent(postId)}/comments`);
+      setCommentsByPost((prev) => ({ ...prev, [postId]: Array.isArray(data) ? data : [] }));
+    } catch (err: any) {
+      showToast(err?.message || 'Impossible de charger les commentaires.', 'error');
+    }
+  };
+
+  const submitComment = async (event: React.FormEvent, postId: string) => {
+    event.preventDefault();
+    const text = (commentDrafts[postId] || '').trim();
+    if (!text || commentSendingPostId) return;
+    setCommentSendingPostId(postId);
+    try {
+      const comment = await apiFetch<any>(`/social/posts/${encodeURIComponent(postId)}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ content: text }),
+      });
+      setCommentsByPost((prev) => ({ ...prev, [postId]: [...(prev[postId] || []), comment] }));
+      setPosts((prev) => prev.map((post) => post.id === postId
+        ? { ...post, commentsCount: (post.commentsCount || 0) + 1 }
+        : post));
+      setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+    } catch (err: any) {
+      showToast(err?.message || 'Impossible de publier le commentaire.', 'error');
+    } finally {
+      setCommentSendingPostId(null);
     }
   };
 
@@ -140,11 +181,52 @@ export const SocialFeed: React.FC = () => {
                   <Heart className={`w-4 h-4 ${post.hasLiked ? 'fill-current' : ''}`} />
                   <span>{post.likesCount || 0}</span>
                 </button>
-                <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleComments(post.id)}
+                  className="flex items-center gap-1.5 hover:text-[#0B3D2E] transition cursor-pointer"
+                  aria-expanded={openCommentsPostId === post.id}
+                >
                   <MessageSquare className="w-4 h-4" />
-                  <span>{post.commentsCount || 0}</span>
-                </div>
+                  <span>{post.commentsCount || commentsByPost[post.id]?.length || 0} commentaires</span>
+                </button>
               </div>
+
+              {openCommentsPostId === post.id && (
+                <div className="border-t border-[#E8ECEA] pt-3 space-y-3">
+                  {(commentsByPost[post.id] || []).length === 0 ? (
+                    <p className="text-xs text-[#69736D]">Aucun commentaire pour le moment.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {(commentsByPost[post.id] || []).map((comment) => (
+                        <div key={comment.id} className="text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[#0A0A0A]">{comment.authorName || 'Utilisateur'}</span>
+                            <span className="text-[10px] text-[#69736D]">{comment.createdAt ? new Date(comment.createdAt).toLocaleDateString('fr-FR') : ''}</span>
+                          </div>
+                          <p className="mt-1 whitespace-pre-wrap text-[#344039]">{comment.content}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <form onSubmit={(event) => submitComment(event, post.id)} className="flex items-center gap-2">
+                    <input
+                      value={commentDrafts[post.id] || ''}
+                      onChange={(event) => setCommentDrafts((prev) => ({ ...prev, [post.id]: event.target.value }))}
+                      maxLength={2000}
+                      placeholder="Écrire un commentaire…"
+                      className="min-w-0 flex-1 rounded-lg border border-[#E8ECEA] px-3 py-2 text-xs focus:border-[#18A66A] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()}
+                      className="rounded-lg bg-[#0B3D2E] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {commentSendingPostId === post.id ? 'Envoi…' : 'Envoyer'}
+                    </button>
+                  </form>
+                </div>
+              )}
             </div>
           ))
         )}
