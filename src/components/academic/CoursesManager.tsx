@@ -20,6 +20,7 @@ type ClassOption = { id: string; name: string; level?: string };
 type SubjectOption = { id: string; name: string; code: string };
 type TeacherOption = { id: string; fullName: string };
 type Lesson = { id: string; title: string; content?: string; videoUrl?: string; orderIndex: number };
+type VirtualClassSession = { id: string; title: string; description?: string; scheduledAt: string; durationMinutes: number; meetingUrl?: string; status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; lessonId?: string | null; myAttendance?: string | null };
 
 const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
 
@@ -57,6 +58,18 @@ export const CoursesManager: React.FC = () => {
   const [lessonContent, setLessonContent] = useState('');
   const [lessonUrl, setLessonUrl] = useState('');
   const [lessonSaving, setLessonSaving] = useState(false);
+  const [virtualSessions, setVirtualSessions] = useState<VirtualClassSession[]>([]);
+  const [sessionTitle, setSessionTitle] = useState('');
+  const [sessionDescription, setSessionDescription] = useState('');
+  const [sessionScheduledAt, setSessionScheduledAt] = useState('');
+  const [sessionDuration, setSessionDuration] = useState('45');
+  const [sessionMeetingUrl, setSessionMeetingUrl] = useState('');
+  const [sessionLessonId, setSessionLessonId] = useState('');
+  const [sessionSaving, setSessionSaving] = useState(false);
+  const [attendanceSessionId, setAttendanceSessionId] = useState('');
+  const [sessionAttendance, setSessionAttendance] = useState<any[]>([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+
 
   const loadData = async () => {
     setLoading(true);
@@ -122,14 +135,105 @@ export const CoursesManager: React.FC = () => {
     setSelectedCourse(course);
     setLessons([]);
     setLessonsLoading(true);
+    setVirtualSessions([]);
+    setAttendanceSessionId('');
+    setSessionAttendance([]);
     try {
-      const data = await apiFetch<Lesson[]>(`/courses/${encodeURIComponent(course.id)}/lessons`);
-      setLessons(Array.isArray(data) ? data : []);
+      const [lessonData, sessionData] = await Promise.all([
+        apiFetch<Lesson[]>(`/courses/${encodeURIComponent(course.id)}/lessons`),
+        apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(course.id)}/virtual-sessions`),
+      ]);
+      setLessons(Array.isArray(lessonData) ? lessonData : []);
+      setVirtualSessions(Array.isArray(sessionData) ? sessionData : []);
     } catch (err: any) {
-      showToast(err.message || 'Impossible de charger le contenu de ce cours.', 'error');
+      showToast(err.message || 'Impossible de charger les leçons et séances de ce cours.', 'error');
     } finally {
       setLessonsLoading(false);
     }
+  };
+
+  const handleCreateVirtualSession = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedCourse || sessionSaving) return;
+    const scheduledAt = new Date(sessionScheduledAt);
+    if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
+      showToast('Choisissez une date future valide pour la séance.', 'error');
+      return;
+    }
+    if (sessionMeetingUrl.trim() && !/^https:\/\//i.test(sessionMeetingUrl.trim())) {
+      showToast('Le lien de réunion doit commencer par HTTPS.', 'error');
+      return;
+    }
+    setSessionSaving(true);
+    try {
+      await apiFetch(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: sessionTitle.trim(),
+          description: sessionDescription.trim(),
+          scheduledAt: scheduledAt.toISOString(),
+          durationMinutes: Number(sessionDuration),
+          meetingUrl: sessionMeetingUrl.trim(),
+          ...(sessionLessonId ? { lessonId: sessionLessonId } : {}),
+        }),
+      });
+      setSessionTitle('');
+      setSessionDescription('');
+      setSessionScheduledAt('');
+      setSessionDuration('45');
+      setSessionMeetingUrl('');
+      setSessionLessonId('');
+      const data = await apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions`);
+      setVirtualSessions(Array.isArray(data) ? data : []);
+      showToast('Séance planifiée.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de planifier la séance.', 'error');
+    } finally { setSessionSaving(false); }
+  };
+
+  const updateVirtualSessionStatus = async (sessionId: string, status: 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED') => {
+    if (!selectedCourse) return;
+    try {
+      await apiFetch(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/status`, {
+        method: 'PATCH', body: JSON.stringify({ status }),
+      });
+      const data = await apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions`);
+      setVirtualSessions(Array.isArray(data) ? data : []);
+      showToast('Statut de la séance mis à jour.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de modifier la séance.', 'error'); }
+  };
+
+  const joinVirtualSession = async (sessionId: string) => {
+    if (!selectedCourse) return;
+    try {
+      await apiFetch(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/join`, { method: 'POST' });
+      const data = await apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions`);
+      setVirtualSessions(Array.isArray(data) ? data : []);
+      showToast('Présence enregistrée.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de rejoindre cette séance.', 'error'); }
+  };
+
+  const leaveVirtualSession = async (sessionId: string) => {
+    if (!selectedCourse) return;
+    try {
+      await apiFetch(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/leave`, { method: 'POST' });
+      const data = await apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions`);
+      setVirtualSessions(Array.isArray(data) ? data : []);
+      showToast('Fin de participation enregistrée.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de quitter cette séance.', 'error'); }
+  };
+
+  const loadSessionAttendance = async (sessionId: string) => {
+    if (!selectedCourse) return;
+    setAttendanceLoading(true);
+    setAttendanceSessionId(sessionId);
+    try {
+      const data = await apiFetch<any[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/attendance`);
+      setSessionAttendance(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setSessionAttendance([]);
+      showToast(err.message || 'Impossible de charger le registre de présence.', 'error');
+    } finally { setAttendanceLoading(false); }
   };
 
   const handleAddLesson = async (event: React.FormEvent) => {
@@ -199,6 +303,46 @@ export const CoursesManager: React.FC = () => {
             ))}
             {lessons.length === 0 && <p className="py-4 text-center text-xs text-[#69736D]">{lessonsLoading ? 'Chargement des leçons…' : 'Aucune leçon détaillée n’a encore été ajoutée.'}</p>}
           </div>
+          <section className="mt-5 border-t border-[#E8ECEA] pt-4 space-y-3">
+            <div><h4 className="text-sm font-bold text-[#0A0A0A]">Séances virtuelles planifiées</h4><p className="mt-1 text-xs text-[#69736D]">Planification, lien de réunion et suivi de présence liés à ce cours.</p></div>
+            {canManage && <form onSubmit={handleCreateVirtualSession} className="grid grid-cols-1 gap-3 rounded-lg border border-[#E8ECEA] bg-[#FAFBFA] p-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold sm:col-span-2">Titre de la séance *
+                <input required maxLength={180} value={sessionTitle} onChange={event => setSessionTitle(event.target.value)} className={inputClass} />
+              </label>
+              <label className="text-xs font-semibold">Date et heure *
+                <input required type="datetime-local" value={sessionScheduledAt} onChange={event => setSessionScheduledAt(event.target.value)} className={inputClass} />
+              </label>
+              <label className="text-xs font-semibold">Durée (minutes)
+                <input required type="number" min={10} max={240} value={sessionDuration} onChange={event => setSessionDuration(event.target.value)} className={inputClass} />
+              </label>
+              <label className="text-xs font-semibold">Leçon associée (facultatif)
+                <select value={sessionLessonId} onChange={event => setSessionLessonId(event.target.value)} className={inputClass}><option value="">Aucune leçon liée</option>{lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}</select>
+              </label>
+              <label className="text-xs font-semibold">Lien de réunion HTTPS (facultatif)
+                <input type="url" value={sessionMeetingUrl} onChange={event => setSessionMeetingUrl(event.target.value)} placeholder="https://" className={inputClass} />
+              </label>
+              <label className="text-xs font-semibold sm:col-span-2">Description
+                <textarea rows={2} maxLength={2000} value={sessionDescription} onChange={event => setSessionDescription(event.target.value)} className={inputClass} />
+              </label>
+              <div className="sm:col-span-2 flex justify-end"><button type="submit" disabled={sessionSaving || !sessionTitle.trim() || !sessionScheduledAt} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{sessionSaving ? 'Planification…' : 'Planifier la séance'}</button></div>
+            </form>}
+            <div className="space-y-2">
+              {virtualSessions.map(session => <article key={session.id} className="rounded-lg border border-[#E8ECEA] p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2"><div><h5 className="text-xs font-bold text-[#0A0A0A]">{session.title}</h5><p className="mt-1 text-[11px] text-[#69736D]">{new Date(session.scheduledAt).toLocaleString()} · {session.durationMinutes} min</p>{session.description && <p className="mt-1 text-xs text-[#46534B]">{session.description}</p>}</div><span className="rounded-md bg-[#EFF5F1] px-2 py-1 text-[10px] font-bold text-[#0B3D2E]">{session.status}</span></div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {session.meetingUrl && <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold text-[#0B3D2E]">Ouvrir le lien de réunion</a>}
+                  {session.status !== 'COMPLETED' && session.status !== 'CANCELLED' && session.myAttendance !== 'PRESENT' && <button type="button" onClick={() => void joinVirtualSession(session.id)} className="rounded-md bg-[#0B3D2E] px-3 py-2 text-[11px] font-semibold text-white">Participer / marquer ma présence</button>}
+                  {session.myAttendance === 'PRESENT' && <button type="button" onClick={() => void leaveVirtualSession(session.id)} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Quitter la séance</button>}
+                  {canManage && session.status === 'SCHEDULED' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'IN_PROGRESS')} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Démarrer</button>}
+                  {canManage && session.status === 'IN_PROGRESS' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'COMPLETED')} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Terminer</button>}
+                  {canManage && (session.status === 'SCHEDULED' || session.status === 'IN_PROGRESS') && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'CANCELLED')} className="rounded-md border border-[#E8D7D7] px-3 py-2 text-[11px] font-semibold text-[#9B2C2C]">Annuler</button>}
+                  {canManage && <button type="button" onClick={() => void loadSessionAttendance(session.id)} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Registre de présence</button>}
+                </div>
+                {attendanceSessionId === session.id && <div className="mt-3 border-t border-[#E8ECEA] pt-2">{attendanceLoading ? <p className="text-xs text-[#69736D]">Chargement des présences…</p> : sessionAttendance.length ? <ul className="space-y-1">{sessionAttendance.map(item => <li key={item.userId} className="flex justify-between gap-2 text-xs"><span>{item.fullName} · {item.role}</span><span className="font-semibold">{item.status}</span></li>)}</ul> : <p className="text-xs text-[#69736D]">Aucune présence enregistrée.</p>}</div>}
+              </article>)}
+              {virtualSessions.length === 0 && <p className="py-3 text-center text-xs text-[#69736D]">{lessonsLoading ? 'Chargement…' : 'Aucune séance planifiée pour ce cours.'}</p>}
+            </div>
+          </section>
           {canManage && (
             <form onSubmit={handleAddLesson} className="mt-2 space-y-3 border-t border-[#E8ECEA] pt-4">
               <h4 className="text-xs font-bold text-[#0A0A0A]">Ajouter une leçon</h4>
