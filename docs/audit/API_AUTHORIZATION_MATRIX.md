@@ -212,6 +212,7 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `GET` | `'/courses/:id/virtual-sessions'` | `src/server/routes.ts` | Session + appartenance au cours + isolation de l’établissement |
 | `POST` | `'/courses/:id/virtual-sessions'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + contrôle d’accès au cours + validation des dates, durée et URL HTTPS |
 | `GET` | `'/courses/:id/virtual-sessions/:sessionId/attendance'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + appartenance au cours |
+| `PATCH` | `'/courses/:id/virtual-sessions/:sessionId/attendance/:userId'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + élève inscrit dans la classe du cours + présence `PRESENT/ABSENT` |
 | `POST` | `'/courses/:id/virtual-sessions/:sessionId/join'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR/ELEVE + appartenance au cours + séance active |
 | `POST` | `'/courses/:id/virtual-sessions/:sessionId/leave'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR/ELEVE + appartenance au cours + présence active |
 | `PATCH` | `'/courses/:id/virtual-sessions/:sessionId/status'` | `src/server/routes.ts` | Session + rôle DIRECTION/PROFESSEUR + appartenance au cours |
