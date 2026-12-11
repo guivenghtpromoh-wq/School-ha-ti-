@@ -52,6 +52,7 @@ export const translations: Record<string, Record<Language, string>> = {
   vc_room: { fr: 'Salle de classe virtuelle', ht: 'Sal klas vityèl' },
   vc_prepare_media: { fr: 'Préparation de la caméra et du microphone…', ht: 'Preparasyon kamera ak mikwofòn…' },
   vc_camera_audio_only: { fr: 'Caméra indisponible : connexion audio uniquement.', ht: 'Kamera pa disponib : koneksyon odyo sèlman.' },
+  vc_video_only: { fr: 'Microphone indisponible : connexion vidéo uniquement.', ht: 'Mikwofòn pa disponib : koneksyon videyo sèlman.' },
   vc_media_permission: { fr: 'Autorisez le microphone ou la caméra pour rejoindre la séance.', ht: 'Pèmèt mikwofòn oswa kamera a pou antre nan sesyon an.' },
   vc_connecting: { fr: 'Connexion à la salle…', ht: 'Koneksyon ak sal la…' },
   vc_connected: { fr: 'Séance connectée.', ht: 'Sesyon an konekte.' },
