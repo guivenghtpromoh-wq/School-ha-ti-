@@ -177,15 +177,15 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
             setStatusMessage('Séance connectée.');
             const peers = Array.isArray(message.participants) ? message.participants : [];
             for (const peer of peers) {
-              if (typeof peer.id === 'string' && peer.id !== user.id && user.id < peer.id) {
+              if (typeof peer.id === 'string' && peer.id !== currentUserId && currentUserId < peer.id) {
                 await initiatePeer({ id: peer.id, name: peer.name || 'Participant' });
-              } else if (typeof peer.id === 'string' && peer.id !== user.id) {
+              } else if (typeof peer.id === 'string' && peer.id !== currentUserId) {
                 setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, { id: peer.id, name: peer.name || 'Participant' }]);
               }
             }
-          } else if (message.type === 'ROOM_PEER_JOINED' && message.participant?.id && message.participant.id !== user.id) {
+          } else if (message.type === 'ROOM_PEER_JOINED' && message.participant?.id && message.participant.id !== currentUserId) {
             const peer = { id: message.participant.id, name: message.participant.name || 'Participant' };
-            if (user.id < peer.id) await initiatePeer(peer);
+            if (currentUserId < peer.id) await initiatePeer(peer);
             else setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, peer]);
           } else if (message.type === 'ROOM_OFFER' && message.fromUserId && message.sdp) {
             const peer = participants.find(item => item.id === message.fromUserId) || { id: message.fromUserId, name: 'Participant' };
