@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 type Student = {
   id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
@@ -19,6 +20,8 @@ const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3
 export const StudentsManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const { language } = useLanguage();
+  const ht = language === 'ht';
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const canReadStudents = user?.role === 'DIRECTION' || permissions.includes('students.read');
@@ -137,7 +140,7 @@ export const StudentsManager: React.FC = () => {
     catch { showToast('Copie impossible. Recopiez le code affiché.', 'error'); }
   };
 
-  const statusLabel: Record<string, string> = { ENROLLED: 'Inscrit', ACTIVE: 'Actif', SUSPENDED: 'Suspendu', TRANSFERRED: 'Transféré', GRADUATED: 'Diplômé', ARCHIVED: 'Archivé' };
+  const statusLabel: Record<string, string> = ht ? { ENROLLED: 'Enskri', ACTIVE: 'Aktif', SUSPENDED: 'Sispann', TRANSFERRED: 'Transfere', GRADUATED: 'Gradye', ARCHIVED: 'Achive' } : { ENROLLED: 'Inscrit', ACTIVE: 'Actif', SUSPENDED: 'Suspendu', TRANSFERRED: 'Transféré', GRADUATED: 'Diplômé', ARCHIVED: 'Archivé' };
 
   const applySearch = (event: React.FormEvent) => {
     event.preventDefault();
@@ -145,73 +148,73 @@ export const StudentsManager: React.FC = () => {
     void loadData(1, searchInput);
   };
 
-  if (!permissionsLoaded) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Chargement des autorisations...</div>;
-  if (!canReadStudents) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Votre compte n’a pas l’autorisation de consulter les dossiers des élèves.</div>;
+  if (!permissionsLoaded) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">{ht ? 'Ap chaje otorizasyon yo...' : 'Chargement des autorisations...'}</div>;
+  if (!canReadStudents) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">{ht ? 'Kont ou pa gen otorizasyon pou konsilte dosye elèv yo.' : 'Votre compte n’a pas l’autorisation de consulter les dossiers des élèves.'}</div>;
 
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Gestion des élèves</h2>
-          <p className="text-xs text-[#69736D]">Inscriptions, affectations, dossiers et accès individuels sécurisés.</p>
+          <h2 className="text-base font-bold text-[#0A0A0A]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
+          <p className="text-xs text-[#69736D]">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
         </div>
-        {canManageStudents && <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">Inscrire un élève</button>}
+        {canManageStudents && <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>}
       </div>
 
       {createdCode && (
         <div className="rounded-xl border border-[#18A66A]/40 bg-[#18A66A]/10 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#0B3D2E]">Code d’activation — {createdCode.name}</p>
-              <p className="mt-1 text-[11px] text-[#46534B]">Matricule : {createdCode.matricule}. Transmettez-le uniquement à l’élève ou à son responsable légal.</p>
+              <p className="text-xs font-bold text-[#0B3D2E]">{ht ? 'Kòd aktivasyon —' : 'Code d’activation —'} {createdCode.name}</p>
+              <p className="mt-1 text-[11px] text-[#46534B]">{ht ? 'Matikil :' : 'Matricule :'} {createdCode.matricule}. {ht ? 'Bay kòd la sèlman elèv la oswa responsab legal li.' : 'Transmettez-le uniquement à l’élève ou à son responsable légal.'}</p>
               <p className="mt-2 break-all font-mono text-base font-black tracking-wider text-[#0A0A0A]">{createdCode.code}</p>
-              <p className="mt-1 text-[10px] text-[#69736D]">Code affiché une seule fois. L’utilisateur définira son propre mot de passe à l’activation.</p>
+              <p className="mt-1 text-[10px] text-[#69736D]">{ht ? 'Kòd la parèt yon sèl fwa. Itilizatè a ap chwazi pwòp modpas li lè li aktive kont lan.' : 'Code affiché une seule fois. L’utilisateur définira son propre mot de passe à l’activation.'}</p>
             </div>
-            <button type="button" onClick={copyCode} className="shrink-0 rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-xs font-semibold text-[#0B3D2E]">Copier le code</button>
+            <button type="button" onClick={copyCode} className="shrink-0 rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-xs font-semibold text-[#0B3D2E]">{ht ? 'Kopye kòd la' : 'Copier le code'}</button>
           </div>
-          <button type="button" onClick={() => setCreatedCode(null)} className="mt-3 text-[11px] font-semibold text-[#46534B] underline">Masquer le code</button>
+          <button type="button" onClick={() => setCreatedCode(null)} className="mt-3 text-[11px] font-semibold text-[#46534B] underline">{ht ? 'Kache kòd la' : 'Masquer le code'}</button>
         </div>
       )}
 
       <form onSubmit={applySearch} className="flex flex-col gap-2 sm:flex-row">
-        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Nom, prénom ou matricule…" className="w-full max-w-xl rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm" />
-        <button type="submit" disabled={loading} className="rounded-lg border border-[#D8DED9] bg-white px-4 py-2 text-xs font-semibold disabled:opacity-50">Rechercher</button>
-        <button type="button" onClick={() => { setSearchInput(''); setSearch(''); void loadData(1, ''); }} disabled={loading} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#69736D] disabled:opacity-50">Réinitialiser</button>
-        <span className="self-center text-[11px] text-[#69736D]">{total} élève(s)</span>
+        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder={ht ? 'Non, prenon oswa matikil…' : 'Nom, prénom ou matricule…'} className="w-full max-w-xl rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm" />
+        <button type="submit" disabled={loading} className="rounded-lg border border-[#D8DED9] bg-white px-4 py-2 text-xs font-semibold disabled:opacity-50">{ht ? 'Chèche' : 'Rechercher'}</button>
+        <button type="button" onClick={() => { setSearchInput(''); setSearch(''); void loadData(1, ''); }} disabled={loading} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#69736D] disabled:opacity-50">{ht ? 'Reyajiste' : 'Réinitialiser'}</button>
+        <span className="self-center text-[11px] text-[#69736D]">{total} {ht ? 'elèv' : 'élève(s)'}</span>
       </form>
 
       <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]">
-              <tr><th className="p-3">Élève</th><th className="p-3">Matricule</th><th className="p-3">Classe</th><th className="p-3">Naissance</th><th className="p-3">Accès</th><th className="p-3">Statut</th><th className="p-3">Actions</th></tr>
+              <tr><th className="p-3">{ht ? 'Elèv' : 'Élève'}</th><th className="p-3">Matikil</th><th className="p-3">{ht ? 'Klas' : 'Classe'}</th><th className="p-3">{ht ? 'Dat nesans' : 'Naissance'}</th><th className="p-3">{ht ? 'Aksè' : 'Accès'}</th><th className="p-3">{ht ? 'Estati' : 'Statut'}</th><th className="p-3">{ht ? 'Aksyon' : 'Actions'}</th></tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
               {students.map((student) => (
                 <tr key={student.id} className="hover:bg-[#FAFBFA]">
                   <td className="p-3 font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</td>
                   <td className="p-3 font-mono text-[#46534B]">{student.matricule}</td>
-                  <td className="p-3">{student.className || 'Non affecté'}</td>
+                  <td className="p-3">{student.className || (ht ? 'Pa gen klas' : 'Non affecté')}</td>
                   <td className="p-3">{student.birthDate ? String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : '—'}</td>
-                  <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">Compte activé</span> : <span className="text-[#9A6415]">{student.activationCode ? 'Activation en attente' : 'Code à générer'}</span>}</td>
+                  <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">{ht ? 'Kont aktive' : 'Compte activé'}</span> : <span className="text-[#9A6415]">{student.activationCode ? (ht ? 'Ap tann aktivasyon' : 'Activation en attente') : (ht ? 'Kòd pou kreye' : 'Code à générer')}</span>}</td>
                   <td className="p-3">{statusLabel[student.status] || student.status}</td>
                   <td className="p-3">
                     {canManageStudents ? <div className="flex items-center gap-2">
                       <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>
                       {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
-                    </div> : <span className="text-[10px] text-[#69736D]">Consultation</span>}
+                    </div> : <span className="text-[10px] text-[#69736D]">{ht ? 'Konsiltasyon' : 'Consultation'}</span>}
                   </td>
                 </tr>
               ))}
-              {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? 'Chargement…' : 'Aucun élève ne correspond à cette recherche.'}</td></tr>}
+              {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? (ht ? 'Ap chaje…' : 'Chargement…') : (ht ? 'Pa gen elèv ki koresponn ak rechèch sa a.' : 'Aucun élève ne correspond à cette recherche.')}</td></tr>}
             </tbody>
           </table>
         </div>
         <div className="flex items-center justify-between border-t border-[#E8ECEA] px-4 py-3">
-          <span className="text-[11px] text-[#69736D]">Page {page} sur {totalPages}</span>
+          <span className="text-[11px] text-[#69736D]">{ht ? 'Paj' : 'Page'} {page} {ht ? 'sou' : 'sur'} {totalPages}</span>
           <div className="flex gap-2">
-            <button type="button" disabled={loading || page <= 1} onClick={() => void loadData(page - 1, search)} className="rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Précédent</button>
-            <button type="button" disabled={loading || page >= totalPages} onClick={() => void loadData(page + 1, search)} className="rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Suivant</button>
+            <button type="button" disabled={loading || page <= 1} onClick={() => void loadData(page - 1, search)} className="rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{ht ? 'Anvan' : 'Précédent'}</button>
+            <button type="button" disabled={loading || page >= totalPages} onClick={() => void loadData(page + 1, search)} className="rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{ht ? 'Apre' : 'Suivant'}</button>
           </div>
         </div>
       </div>
@@ -220,8 +223,8 @@ export const StudentsManager: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
           <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
             <div className="flex items-start justify-between gap-4">
-              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? 'Modifier le dossier élève' : 'Inscrire un élève'}</h3><p className="mt-1 text-xs text-[#69736D]">Aucune donnée scolaire ou financière n’est préremplie artificiellement.</p></div>
-              <button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="rounded-lg px-2 py-1 text-lg text-[#69736D] hover:bg-[#F7F8F7]">×</button>
+              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69736D]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
+              <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69736D] hover:bg-[#F7F8F7]">×</button>
             </div>
             <form onSubmit={saveStudent} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -248,8 +251,8 @@ export const StudentsManager: React.FC = () => {
                 </label>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
-                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">Annuler</button>
-                <button type="submit" disabled={saving} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : editingId ? 'Enregistrer les modifications' : 'Créer et générer le code'}</button>
+                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">{ht ? 'Anile' : 'Annuler'}</button>
+                <button type="submit" disabled={saving} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? (ht ? 'Ap anrejistre…' : 'Enregistrement…') : editingId ? (ht ? 'Anrejistre chanjman yo' : 'Enregistrer les modifications') : (ht ? 'Kreye epi jenere kòd la' : 'Créer et générer le code')}</button>
               </div>
             </form>
           </div>
