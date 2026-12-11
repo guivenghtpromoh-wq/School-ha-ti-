@@ -127,6 +127,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
     let cancelled = false;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     const start = async () => {
+      leavingRef.current = false;
       if (!user?.id) return;
       try {
         const response = await fetch('/api/webrtc/ice-servers', { credentials: 'include' });
@@ -211,6 +212,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           } else if (message.type === 'ROOM_FULL') {
             setStatusMessage('La salle a atteint sa capacité maximale de 6 participants.');
             leaveRoom(false);
+            onLeave();
           } else if (message.type === 'ROOM_ERROR') {
             setStatusMessage(message.message || 'Accès à la salle refusé.');
             leaveRoom(false);
