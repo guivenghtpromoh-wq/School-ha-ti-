@@ -337,7 +337,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
     }
 
     // Server-authoritative role verification: check category or specific role
-    if (category === 'PERSONNEL' && !['DIRECTION', 'PROFESSEUR'].includes(user.role)) {
+    if (category === 'PERSONNEL' && !['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'].includes(user.role)) {
       return res.status(403).json({ error: "Ce compte n'est pas autorisé pour l'espace Personnel." });
     }
     if (category === 'STUDENT_GUARDIAN' && !['ELEVE', 'PARENT'].includes(user.role)) {
