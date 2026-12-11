@@ -4,7 +4,7 @@ export const loginSchema = z.object({
   schoolCode: z.string().optional(),
   identifier: z.string().min(1, 'Identifiant (email ou matricule) requis.'),
   password: z.string().min(1, 'Mot de passe requis.'),
-  role: z.enum(['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT']).optional(),
+  role: z.enum(['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT']).optional(),
   category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN']).optional(),
 });
 
