@@ -22,6 +22,16 @@ Cette branche est isolée de `main`. Aucun merge vers la branche de production e
 - Ajout de tests d’intégration pour les permissions d’Administration, l’isolation entre établissements et les règles de l’internat.
 - Ajout au présent dépôt du cahier des charges fonctionnel et de l’audit initial.
 
+## Ajout Super Admin — création d’élèves et de personnel
+
+- Ajout d’un onglet dédié dans la console Super Admin pour créer un élève ou un membre du personnel dans un établissement actif sélectionné.
+- Les rôles de personnel pris en charge sont : Direction, Professeur, Administration scolaire, Comptabilité, Ressources humaines et Services scolaires. La fonction réelle (bibliothécaire, chauffeur, technicien, surveillant, etc.) reste personnalisable dans la fiche.
+- Les dossiers sont créés dans le tenant sélectionné, avec contrôle d’appartenance de la classe, unicité du matricule et journalisation.
+- Un code d’activation à usage unique est généré côté serveur et affiché uniquement après la création. Aucun mot de passe n’est créé ou exposé par le Super Admin.
+- L’activation associe ensuite le compte à sa fiche élève ou personnel. Le lien Direction est également pris en charge pour les nouvelles fiches, sans casser les invitations historiques de provisionnement.
+- La création est protégée par la permission existante de gestion des comptes scolaires et par une réauthentification.
+- Les permissions fonctionnelles sensibles du personnel ne sont pas accordées automatiquement : elles restent configurées par la Direction selon les responsabilités réelles.
+
 ## Vérifications
 
 Sur le commit `9895a03` :
