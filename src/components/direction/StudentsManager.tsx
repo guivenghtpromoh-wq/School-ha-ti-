@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 
 type Student = {
   id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
@@ -17,6 +18,11 @@ const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3
 
 export const StudentsManager: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const canReadStudents = user?.role === 'DIRECTION' || permissions.includes('students.read');
+  const canManageStudents = user?.role === 'DIRECTION' || permissions.includes('students.manage');
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,7 +58,18 @@ export const StudentsManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(1, ''); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); })
+      .finally(() => { if (!cancelled) setPermissionsLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (permissionsLoaded && canReadStudents) void loadData(1, '');
+  }, [permissionsLoaded, canReadStudents]);
 
   const openCreate = () => { setEditingId(null); setForm(EMPTY_FORM); setCreatedCode(null); setModalOpen(true); };
   const openEdit = (student: Student) => {
@@ -128,6 +145,9 @@ export const StudentsManager: React.FC = () => {
     void loadData(1, searchInput);
   };
 
+  if (!permissionsLoaded) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Chargement des autorisations...</div>;
+  if (!canReadStudents) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Votre compte n’a pas l’autorisation de consulter les dossiers des élèves.</div>;
+
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -135,7 +155,7 @@ export const StudentsManager: React.FC = () => {
           <h2 className="text-base font-bold text-[#0A0A0A]">Gestion des élèves</h2>
           <p className="text-xs text-[#69736D]">Inscriptions, affectations, dossiers et accès individuels sécurisés.</p>
         </div>
-        <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">Inscrire un élève</button>
+        {canManageStudents && <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">Inscrire un élève</button>}
       </div>
 
       {createdCode && (
@@ -176,10 +196,10 @@ export const StudentsManager: React.FC = () => {
                   <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">Compte activé</span> : <span className="text-[#9A6415]">{student.activationCode ? 'Activation en attente' : 'Code à générer'}</span>}</td>
                   <td className="p-3">{statusLabel[student.status] || student.status}</td>
                   <td className="p-3">
-                    <div className="flex items-center gap-2">
+                    {canManageStudents ? <div className="flex items-center gap-2">
                       <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>
                       {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
-                    </div>
+                    </div> : <span className="text-[10px] text-[#69736D]">Consultation</span>}
                   </td>
                 </tr>
               ))}
@@ -196,7 +216,7 @@ export const StudentsManager: React.FC = () => {
         </div>
       </div>
 
-      {modalOpen && (
+      {modalOpen && canManageStudents && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
           <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
             <div className="flex items-start justify-between gap-4">
