@@ -69,11 +69,18 @@ export const MessagingCenter: React.FC = () => {
             const decMap: Record<string, string> = {};
             for (const m of data || []) {
               if (m.ciphertext && m.iv) {
+                const keyForThisMessage = m.senderId === user.id
+                  ? activeConv.peerPublicKey
+                  : m.senderPublicKey;
+                if (!keyForThisMessage) {
+                  decMap[m.id] = '[Clé de chiffrement indisponible]';
+                  continue;
+                }
                 decMap[m.id] = await decryptE2EEMessage(
                   m.ciphertext,
                   m.iv,
                   privKey,
-                  activeConv.peerPublicKey
+                  keyForThisMessage
                 );
               } else {
                 decMap[m.id] = m.content || '[Message chiffré]';
