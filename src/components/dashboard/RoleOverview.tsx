@@ -86,7 +86,7 @@ const copy = {
       title: 'Espace Services scolaires',
       description: 'Coordination des services de l’établissement et suivi des opérations quotidiennes.',
       actions: [
-        { tab: 'OPERATIONS', title: 'Services de l’établissement', description: 'Gérer les services autorisés : bibliothèque, transport, cantine, stocks et maintenance.', icon: Building2 },
+        { tab: 'OPERATIONS', title: 'Services de l’établissement', description: 'Gérer les services autorisés : internat, infirmerie, bibliothèque, transport, cantine, stocks et maintenance.', icon: Building2 },
         { tab: 'MESSAGES', title: 'Communications', description: 'Échanger avec les interlocuteurs autorisés.', icon: MessageSquare },
       ],
     },
@@ -146,6 +146,7 @@ const copy = {
       actions: [
         { tab: 'STUDENTS', title: 'Dosye elèv yo', description: 'Konsilte epi trete dosye lekòl ki otorize yo.', icon: GraduationCap },
         { tab: 'GUARDIANS', title: 'Paran ak responsab', description: 'Jere lyen ant fanmi yo ak elèv yo.', icon: Users },
+        { tab: 'DOCUMENTS', title: 'Dokiman lekòl', description: 'Jere dosye, sètifika ak dokiman lekòl la.', icon: FileText },
         { tab: 'OPERATIONS', title: 'Admisyon ak operasyon', description: 'Trete admisyon ak operasyon administratif yo.', icon: ClipboardCheck },
         { tab: 'MESSAGES', title: 'Kominikasyon', description: 'Kominike ak moun ki otorize yo.', icon: MessageSquare },
       ],
@@ -170,7 +171,7 @@ const copy = {
       title: 'Espas Sèvis Lekòl',
       description: 'Kowòdone sèvis lekòl la epi suiv operasyon chak jou yo.',
       actions: [
-        { tab: 'OPERATIONS', title: 'Sèvis etablisman an', description: 'Jere sèvis ki otorize yo: bibliyotèk, transpò, kantin, stok ak antretyen.', icon: Building2 },
+        { tab: 'OPERATIONS', title: 'Sèvis etablisman an', description: 'Jere sèvis ki otorize yo: internat, enfimyè, bibliyotèk, transpò, kantin, stok ak antretyen.', icon: Building2 },
         { tab: 'MESSAGES', title: 'Kominikasyon', description: 'Kominike ak moun ki otorize yo.', icon: MessageSquare },
       ],
     },
