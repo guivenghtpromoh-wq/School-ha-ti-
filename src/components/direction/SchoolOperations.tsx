@@ -64,6 +64,18 @@ const moduleReadPermissions: Record<string, string> = {
   discipline: 'student.discipline.read',
 };
 
+const moduleManagePermissions: Record<string, string> = {
+  admissions: 'admissions.manage',
+  library: 'library.manage',
+  transport: 'transport.manage',
+  canteen: 'canteen.manage',
+  inventory: 'inventory.manage',
+  maintenance: 'maintenance.manage',
+  hr: 'hr.records.manage',
+  health: 'student.health.manage',
+  discipline: 'student.discipline.manage',
+};
+
 const SchoolOperations: React.FC = () => {
   const { showToast } = useToast();
   const { language } = useLanguage();
@@ -90,6 +102,11 @@ const SchoolOperations: React.FC = () => {
     [permissions],
   );
   const active = useMemo(() => visibleModules.find(m => m.id === activeId) || visibleModules[0], [activeId, visibleModules]);
+  const sensitiveModules = ['hr', 'health', 'discipline'];
+  const canManage = Boolean(active && (
+    (user?.role === 'DIRECTION' && !sensitiveModules.includes(active.id)) ||
+    (moduleManagePermissions[active.id] && permissions.includes(moduleManagePermissions[active.id]))
+  ));
 
   useEffect(() => {
     let cancelled = false;
@@ -150,6 +167,7 @@ const SchoolOperations: React.FC = () => {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!canManage) { showToast('Vous ne disposez pas des droits de modification pour ce module.', 'error'); return; }
     setSaving(true);
     try {
       if (activeId === 'health') {
@@ -192,7 +210,7 @@ const SchoolOperations: React.FC = () => {
         </div>
         <div className="flex gap-2">
           <button onClick={load} disabled={loading} className="p-2.5 bg-white border border-[#E8ECEA] rounded-xl text-[#69736D] hover:bg-[#F7F8F7]" title="Actualiser"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
-          <button onClick={() => setShowForm(v => !v)} className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2"><Plus className="w-4 h-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>
+          {canManage && <button onClick={() => setShowForm(v => !v)} className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2"><Plus className="w-4 h-4" /}>{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
         </div>
       </div>
 
@@ -213,7 +231,7 @@ const SchoolOperations: React.FC = () => {
           <div className="relative w-full sm:w-64"><Search className="w-4 h-4 absolute left-3 top-2.5 text-[#69736D]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher..." className="w-full pl-9 pr-3 py-2 bg-[#F7F8F7] border border-[#E8ECEA] rounded-lg text-xs outline-none focus:border-[#18A66A]" /></div>
         </div>
 
-        {showForm && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
+        {showForm && canManage && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
           <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — nouvel enregistrement</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
