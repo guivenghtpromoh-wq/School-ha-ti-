@@ -236,28 +236,67 @@ export const DashboardLayout: React.FC = () => {
                 </p>
               </div>
 
-              {/* Stats overview */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Élèves inscrits</div>
-                  <div className="text-2xl font-black text-[#0B3D2E]">{stats?.studentsCount || 0}</div>
+              {/* Role-specific workspace overview */}
+              {role === 'DIRECTION' && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
+                    <div className="text-[10px] font-bold text-[#69736D] uppercase">Élèves inscrits</div>
+                    <div className="text-2xl font-black text-[#0B3D2E]">{stats?.studentsCount ?? '—'}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
+                    <div className="text-[10px] font-bold text-[#69736D] uppercase">Enseignants</div>
+                    <div className="text-2xl font-black text-[#0B3D2E]">{stats?.teachersCount ?? '—'}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
+                    <div className="text-[10px] font-bold text-[#69736D] uppercase">Classes actives</div>
+                    <div className="text-2xl font-black text-[#0B3D2E]">{stats?.classesCount ?? '—'}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
+                    <div className="text-[10px] font-bold text-[#69736D] uppercase">Taux de présence</div>
+                    <div className="text-2xl font-black text-[#18A66A]">{stats?.attendanceRate ?? '—'}</div>
+                  </div>
                 </div>
+              )}
 
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Enseignants</div>
-                  <div className="text-2xl font-black text-[#0B3D2E]">{stats?.teachersCount || 0}</div>
-                </div>
+              {role === 'PROFESSEUR' && (
+                <section className="bg-white border border-[#E8ECEA] p-5 rounded-2xl space-y-3">
+                  <h3 className="text-sm font-bold text-[#0B3D2E]">Espace pédagogique</h3>
+                  <p className="text-xs text-[#69736D]">Accédez directement à vos outils d’enseignement. Les classes et données affichées dépendent des affectations enregistrées par l’établissement.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setActiveTab('TIMETABLE')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Mon emploi du temps</button>
+                    <button onClick={() => setActiveTab('ATTENDANCE')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Faire l’appel</button>
+                    <button onClick={() => setActiveTab('GRADES')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Saisir les notes</button>
+                    <button onClick={() => setActiveTab('COURSES')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Cours et devoirs</button>
+                  </div>
+                </section>
+              )}
 
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Classes actives</div>
-                  <div className="text-2xl font-black text-[#0B3D2E]">{stats?.classesCount || 0}</div>
-                </div>
+              {role === 'ELEVE' && (
+                <section className="bg-white border border-[#E8ECEA] p-5 rounded-2xl space-y-3">
+                  <h3 className="text-sm font-bold text-[#0B3D2E]">Mon parcours scolaire</h3>
+                  <p className="text-xs text-[#69736D]">Retrouvez votre travail scolaire, vos résultats et les informations liées à votre classe.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setActiveTab('COURSES')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Mes cours et devoirs</button>
+                    <button onClick={() => setActiveTab('GRADES')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Mes résultats</button>
+                    <button onClick={() => setActiveTab('BULLETINS')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Mes bulletins</button>
+                    <button onClick={() => setActiveTab('TIMETABLE')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Mon emploi du temps</button>
+                  </div>
+                </section>
+              )}
 
-                <div className="bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs space-y-1">
-                  <div className="text-[10px] font-bold text-[#69736D] uppercase">Taux de présence</div>
-                  <div className="text-2xl font-black text-[#18A66A]">{stats?.attendanceRate != null ? stats.attendanceRate : 'Non disponible'}</div>
-                </div>
-              </div>
+              {role === 'PARENT' && (
+                <section className="bg-white border border-[#E8ECEA] p-5 rounded-2xl space-y-3">
+                  <h3 className="text-sm font-bold text-[#0B3D2E]">Suivi de la scolarité</h3>
+                  <p className="text-xs text-[#69736D]">Consultez les informations scolaires des enfants qui vous sont effectivement associés au sein de l’établissement.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setActiveTab('ATTENDANCE')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Présences et absences</button>
+                    <button onClick={() => setActiveTab('GRADES')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Résultats scolaires</button>
+                    <button onClick={() => setActiveTab('BULLETINS')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Bulletins</button>
+                    <button onClick={() => setActiveTab('FINANCE')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Frais et paiements</button>
+                    <button onClick={() => setActiveTab('MESSAGES')} className="px-3 py-2 text-xs font-semibold border border-[#E8ECEA] rounded-lg">Contacter l’établissement</button>
+                  </div>
+                </section>
+              )}
 
               {/* Quick modules overview */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
