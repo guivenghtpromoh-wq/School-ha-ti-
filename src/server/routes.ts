@@ -1216,7 +1216,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
       conditions.push(eq(teachers.specialty, specialty));
     }
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       const [countResult, teacherList] = await Promise.all([
         db.select({ count: count() }).from(teachers)
           .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
@@ -1327,7 +1327,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
       return res.status(403).json({ error: 'Accès interdit aux enseignants d’un autre établissement.' });
     }
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       const teacherList = await db
         .select({
           id: teachers.id,
@@ -1499,7 +1499,7 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
       studentConditions.push(eq(students.status, statusFilter));
     }
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
@@ -2095,7 +2095,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
 
     let attendanceConditions = [eq(attendanceSessions.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       if (requestedClassId) {
         attendanceConditions.push(eq(attendanceSessions.classId, requestedClassId));
       }
@@ -2314,7 +2314,7 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
 
     let timetableConditions = [eq(classes.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       if (requestedClassId) {
         timetableConditions.push(eq(timetables.classId, requestedClassId));
       }
@@ -2536,7 +2536,7 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
 
     let assessmentConditions = [eq(assessments.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
@@ -3130,7 +3130,7 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       termId ? eq(reportCards.termId, termId) : sql`1=1`,
     ];
 
-    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
+    if (userRole === 'DIRECTION') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
