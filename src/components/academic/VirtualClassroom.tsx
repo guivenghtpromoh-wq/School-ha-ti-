@@ -25,6 +25,7 @@ const VideoTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
 };
 
 const AudioTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean }> = ({ stream, label, muted = false }) => {
+  const { t } = useLanguage();
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream;
