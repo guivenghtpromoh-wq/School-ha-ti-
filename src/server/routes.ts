@@ -29,6 +29,8 @@ import {
   assignmentSubmissions,
   courses,
   lessons,
+  virtualClassSessions,
+  virtualClassAttendance,
   quizzes,
   quizQuestions,
   quizAttempts,
@@ -4837,6 +4839,126 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
   res.status(403).json({ error: 'Vous n’êtes pas autorisé à consulter ce cours.' });
   return null;
 }
+
+// Virtual classroom scheduling, attendance and course-scoped access.
+apiRouter.get('/courses/:id/virtual-sessions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const rows = await db.select().from(virtualClassSessions).where(and(
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).orderBy(virtualClassSessions.scheduledAt);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_VIRTUAL_CLASS_SESSIONS');
+  }
+});
+
+apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const body = req.body || {};
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const scheduledAt = new Date(body.scheduledAt);
+    const durationMinutes = Number(body.durationMinutes ?? 45);
+    const meetingUrl = typeof body.meetingUrl === 'string' ? body.meetingUrl.trim() : '';
+    if (!title || title.length > 180 || description.length > 2000) return res.status(400).json({ error: 'Titre ou description invalide.' });
+    if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) return res.status(400).json({ error: 'La séance doit être planifiée à une date future valide.' });
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 240) return res.status(400).json({ error: 'La durée doit être comprise entre 10 et 240 minutes.' });
+    if (meetingUrl && !/^https:\/\//i.test(meetingUrl)) return res.status(400).json({ error: 'Le lien de réunion doit utiliser HTTPS.' });
+    let lessonId: string | null = null;
+    if (body.lessonId) {
+      if (typeof body.lessonId !== 'string') return res.status(400).json({ error: 'Leçon invalide.' });
+      const [lesson] = await db.select({ id: lessons.id }).from(lessons).where(and(eq(lessons.id, body.lessonId), eq(lessons.courseId, course.id))).limit(1);
+      if (!lesson) return res.status(400).json({ error: 'La leçon ne fait pas partie de ce cours.' });
+      lessonId = lesson.id;
+    }
+    const id = 'vclass_' + crypto.randomUUID();
+    const [row] = await db.insert(virtualClassSessions).values({
+      id, organizationId: req.user!.organizationId!, courseId: course.id,
+      classId: course.classId, teacherId: course.teacherId, lessonId,
+      title, description, scheduledAt, durationMinutes, meetingUrl,
+      status: 'SCHEDULED', createdByUserId: req.user!.id,
+    }).returning();
+    await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_SESSION_CREATED', entity: 'VIRTUAL_CLASS_SESSION', entityId: id, details: title });
+    return res.status(201).json(row);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CREATE_VIRTUAL_CLASS_SESSION');
+  }
+});
+
+apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const [session] = await db.select().from(virtualClassSessions).where(and(
+      eq(virtualClassSessions.id, req.params.sessionId),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).limit(1);
+    if (!session || ['COMPLETED', 'CANCELLED'].includes(session.status)) return res.status(404).json({ error: 'Séance indisponible.' });
+    const now = new Date();
+    const [existing] = await db.select({ id: virtualClassAttendance.id }).from(virtualClassAttendance).where(and(
+      eq(virtualClassAttendance.sessionId, session.id), eq(virtualClassAttendance.userId, req.user!.id),
+    )).limit(1);
+    let attendance;
+    if (existing) {
+      [attendance] = await db.update(virtualClassAttendance).set({ status: 'PRESENT', joinedAt: now, leftAt: null }).where(eq(virtualClassAttendance.id, existing.id)).returning();
+    } else {
+      [attendance] = await db.insert(virtualClassAttendance).values({
+        id: 'vatt_' + crypto.randomUUID(), sessionId: session.id, userId: req.user!.id,
+        status: 'PRESENT', joinedAt: now, leftAt: null,
+      }).returning();
+    }
+    await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_ATTENDED', entity: 'VIRTUAL_CLASS_SESSION', entityId: session.id, details: 'Présence enregistrée.' });
+    return res.json({ session, attendance });
+  } catch (err: any) {
+    return sendError(res, err, req, 'JOIN_VIRTUAL_CLASS_SESSION');
+  }
+});
+
+apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const [session] = await db.select({ id: virtualClassSessions.id }).from(virtualClassSessions).where(and(
+      eq(virtualClassSessions.id, req.params.sessionId),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).limit(1);
+    if (!session) return res.status(404).json({ error: 'Séance introuvable.' });
+    const [attendance] = await db.update(virtualClassAttendance).set({ status: 'LEFT', leftAt: new Date() }).where(and(
+      eq(virtualClassAttendance.sessionId, session.id), eq(virtualClassAttendance.userId, req.user!.id),
+      eq(virtualClassAttendance.status, 'PRESENT'),
+    )).returning();
+    if (!attendance) return res.status(404).json({ error: 'Aucune présence active à clôturer.' });
+    return res.json(attendance);
+  } catch (err: any) {
+    return sendError(res, err, req, 'LEAVE_VIRTUAL_CLASS_SESSION');
+  }
+});
+
+apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const status = String(req.body?.status || '');
+    if (!['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'Statut de séance invalide.' });
+    const [row] = await db.update(virtualClassSessions).set({ status, updatedAt: new Date() }).where(and(
+      eq(virtualClassSessions.id, req.params.sessionId),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).returning();
+    if (!row) return res.status(404).json({ error: 'Séance introuvable.' });
+    await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_STATUS_CHANGED', entity: 'VIRTUAL_CLASS_SESSION', entityId: row.id, details: status });
+    return res.json(row);
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_VIRTUAL_CLASS_SESSION');
+  }
+});
 
 // Get Lessons for Course — course membership is verified before returning lesson content.
 apiRouter.get('/courses/:id/lessons', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
