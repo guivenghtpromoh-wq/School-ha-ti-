@@ -5013,7 +5013,7 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, re
       eq(virtualClassAttendance.sessionId, session.id), eq(virtualClassAttendance.userId, req.user!.id),
       eq(virtualClassAttendance.status, 'PRESENT'),
     )).returning();
-    if (!attendance) return res.status(404).json({ error: 'Aucune présence active à clôturer.' });
+    if (!attendance) return res.json({ status: 'LEFT', alreadyClosed: true });
     return res.json(attendance);
   } catch (err: any) {
     return sendError(res, err, req, 'LEAVE_VIRTUAL_CLASS_SESSION');
