@@ -69,3 +69,27 @@ Ces résultats ne constituent pas encore une validation complète de toutes les 
 ## Règle de livraison
 
 Les modifications intermédiaires restent sur la branche de travail. La production ne sera pas fusionnée ni déployée avant l’intégration, les tests complets et l’autorisation finale.
+
+
+## Correctifs supplémentaires — 11 décembre 2026
+
+Commits ajoutés à la même branche de travail après le premier rapport :
+
+- `d0e8d6f` : alignement de l’interface de messagerie avec l’API E2EE et ses champs réels (`members`, `senderPublicKey`, `ciphertext`, `iv`). Aucun envoi en texte clair en cas de clés manquantes.
+- `e891851` : déchiffrement des messages reçus avec la clé publique de leur expéditeur ; les messages envoyés par le compte courant utilisent la clé du destinataire.
+- `252e9ca` : initialisation des clés E2EE avant de publier l’utilisateur authentifié dans le contexte, pour éviter une interface active avant la disponibilité de ses clés.
+- `2ac60cc` et `1bae1c8` : connexion du fil social aux routes réelles `/social/posts`, ajout des réactions et des commentaires avec les routes tenant-scoped existantes.
+- `f85fd13` : séparation de la permission de gestion des dossiers RH de la permission de gestion de la paie. La gestion du personnel ne doit pas exiger automatiquement un droit de paie.
+
+## Audit fonctionnel complémentaire
+
+- Les routes serveur des opérations scolaires existent pour admissions, bibliothèque, prêts, transport, itinéraires, affectations, cantine, abonnements, inventaire, maintenance, RH, contrats, congés, paie, santé, discipline, notifications et internat.
+- L’écran Opérations n’expose toutefois pas encore tous les sous-parcours serveur : prêts/retours de bibliothèque, itinéraires et affectations de transport, abonnements de cantine, contrats/congés/paie RH et transitions de statut de plusieurs dossiers doivent recevoir des interfaces dédiées.
+- Les cours et leçons disposent d’un écran de gestion avec lien vidéo. Les appels WebRTC existants ne constituent pas encore un système complet de classes virtuelles de groupe avec séances planifiées, liste de présence et ressources associées.
+- Le fil social a été relié à ses vraies routes ; les tests d’intégration dédiés au flux social et les tests de composants E2EE restent à ajouter.
+- La présence de tables et de routes ne sera pas considérée comme une validation de bout en bout : chaque parcours doit être exercé avec des comptes de rôles autorisés et refusés.
+
+## État CI le plus récent
+
+- Sur le commit `d0e8d6f`, les vérifications TypeScript, tests automatisés, build frontend et build du conteneur sont terminés avec succès.
+- Sur le commit `f85fd13`, le scan des secrets est réussi ; la CI complète est encore en cours. Les commits ultérieurs doivent également être validés avant toute livraison.
