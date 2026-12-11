@@ -145,6 +145,9 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 - `4b52b51` : sortie de séance idempotente lorsqu’un participant n’a pas encore de présence active.
 - `bafdb62` et `8595e55` : présence enregistrée après l’accusé de réception de la salle WebRTC, et non avant l’autorisation média ou la connexion de signalisation.
 - `c869cac` : test d’intégration pour la sortie d’une séance avant toute présence.
+- `b8df9ed` : test d’intégration supplémentaire : un élève inscrit dans une autre classe du même établissement ne peut ni lister les séances du cours ni rejoindre la séance.
+- `c149f75` : prérequis de déploiement documenté : la salle WebRTC nécessite le serveur Node persistant et ne fonctionne pas sur le handler Vercel serverless seul.
+
 - `e4053e1` et `b5239bd` : solution de repli vidéo seule si le microphone n’est pas disponible, en plus du mode audio seul ; contrôles désactivés quand le périphérique correspondant manque.
 
 - `332a901`, `0597530`, `a2e581c` et `6f8aa28` : libellés et états de la visioconférence intégrée disponibles en français et en créole haïtien.
@@ -169,5 +172,6 @@ La salle WebRTC utilise le WebSocket même origine `/ws/signaling` et l’authen
 
 - Sur le commit `033a8fd`, la CI GitHub Actions `48892574587` a terminé avec succès : TypeScript, tests automatisés, build frontend et build du conteneur.
 - La CI complète `48893932105` sur `dd12bdd` a réussi : TypeScript, tests, build frontend et conteneur de production.
-- La CI la plus récente `48894224114`, déclenchée sur le code final de visioconférence et de présence (`7678933`), a réussi TypeScript, les tests automatisés et le build frontend ; le build du conteneur était encore en cours lors de la dernière vérification. Le scan des secrets `48894224178` a réussi. Le résultat final du conteneur doit être confirmé avant livraison.
+- La CI `48894224114` sur `7678933` a réussi TypeScript, les tests automatisés, le build frontend et le build du conteneur ; le scan des secrets `48894224178` a également réussi.
+- La CI plus récente `48894559232`, déclenchée après le test d’accès hors classe (`b8df9ed`), a réussi TypeScript ; les tests automatisés sont encore en cours. Le scan des secrets `48894559220` a terminé ses étapes de scan avec succès. La validation du nouveau test et les builds finaux doivent être confirmés avant livraison.
 - Le scan des secrets était réussi sur les commits précédemment observés ; le dernier scan doit également être vérifié.
