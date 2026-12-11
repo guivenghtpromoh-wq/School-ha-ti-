@@ -1561,7 +1561,7 @@ const platformStudentCreateSchema = z.object({
   firstName: z.string().trim().min(2).max(100),
   lastName: z.string().trim().min(2).max(100),
   gender: z.enum(['M', 'F']),
-  birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   matricule: z.string().trim().max(60).optional().default(''),
   classId: z.string().trim().optional().default(''),
 });
