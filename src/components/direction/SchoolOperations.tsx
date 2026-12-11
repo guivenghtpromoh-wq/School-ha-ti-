@@ -252,7 +252,11 @@ const SchoolOperations: React.FC = () => {
     if (!canManageWorkflow || !activeWorkflow) return;
     setWorkflowSaving(true);
     try {
-      await apiFetch(activeWorkflow.endpoint, { method: 'POST', body: JSON.stringify(workflowForm) });
+      const payload = Object.fromEntries(Object.entries(workflowForm).filter(([key, value]) => {
+        const field = activeWorkflow.fields.find(item => item.name === key);
+        return value.trim() !== '' || field?.required !== false;
+      }));
+      await apiFetch(activeWorkflow.endpoint, { method: 'POST', body: JSON.stringify(payload) });
       showToast('Opération enregistrée.', 'success');
       setWorkflowForm({});
       await loadWorkflow();
