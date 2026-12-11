@@ -71,6 +71,7 @@ import {
   documents,
   personnel,
   personnelDocuments,
+  personnelPermissions,
   notifications,
   auditLogs,
   documentSequences,
@@ -956,6 +957,29 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res: Re
     });
   } catch (err: any) {
     return sendError(res, err, req, 'ME');
+  }
+});
+
+// Return only the current user's active school-personnel capabilities.
+apiRouter.get('/auth/permissions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user?.organizationId;
+    if (!orgId || req.user?.scope !== 'SCHOOL') {
+      return res.status(403).json({ error: 'Accès réservé aux comptes scolaires.' });
+    }
+    const rows = await db
+      .select({ permission: personnelPermissions.permission })
+      .from(personnelPermissions)
+      .innerJoin(personnel, eq(personnel.id, personnelPermissions.personnelId))
+      .where(and(
+        eq(personnelPermissions.organizationId, orgId),
+        eq(personnel.organizationId, orgId),
+        eq(personnel.userId, req.user!.id),
+        eq(personnel.status, 'ACTIVE'),
+      ));
+    return res.json({ permissions: Array.from(new Set(rows.map((row) => row.permission))) });
+  } catch (err: any) {
+    return sendError(res, err, req, 'AUTH_PERMISSIONS');
   }
 });
 
