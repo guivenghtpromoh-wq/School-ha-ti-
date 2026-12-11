@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 import { RefreshCw, Plus, Search, BookOpen, Bus, Utensils, Package, Wrench, Users, HeartPulse, ShieldCheck, Bell, ClipboardList } from 'lucide-react';
 
 type Field = { name: string; label: string; type?: 'text' | 'number' | 'date' | 'email' | 'textarea' | 'select'; required?: boolean; options?: { value: string; label: string }[] };
@@ -51,10 +52,25 @@ const labels: Record<string, string> = {
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
 };
 
+const moduleReadPermissions: Record<string, string> = {
+  admissions: 'admissions.read',
+  library: 'library.read',
+  transport: 'transport.read',
+  canteen: 'canteen.read',
+  inventory: 'inventory.read',
+  maintenance: 'maintenance.read',
+  hr: 'hr.records.read',
+  health: 'student.health.read',
+  discipline: 'student.discipline.read',
+};
+
 const SchoolOperations: React.FC = () => {
   const { showToast } = useToast();
   const { language } = useLanguage();
+  const { user } = useAuth();
   const [activeId, setActiveId] = useState('admissions');
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,7 +80,26 @@ const SchoolOperations: React.FC = () => {
   const [demoRecords, setDemoRecords] = useState<any[]>([]);
   const [demoForm, setDemoForm] = useState({ tableName: 'admissions', recordId: '', label: '' });
   const [demoLoading, setDemoLoading] = useState(false);
-  const active = useMemo(() => modules.find(m => m.id === activeId) || modules[0], [activeId]);
+  const visibleModules = useMemo(
+    () => modules.filter((module) => Boolean(moduleReadPermissions[module.id] && permissions.includes(moduleReadPermissions[module.id]))),
+    [permissions],
+  );
+  const active = useMemo(() => visibleModules.find(m => m.id === activeId) || visibleModules[0], [activeId, visibleModules]);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); })
+      .finally(() => { if (!cancelled) setPermissionsLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (visibleModules.length > 0 && !visibleModules.some((module) => module.id === activeId)) {
+      setActiveId(visibleModules[0].id);
+    }
+  }, [activeId, visibleModules]);
   const loadDemoRecords = useCallback(async () => {
     setDemoLoading(true);
     try { const data = await apiFetch<any[]>('/operations/demo-data'); setDemoRecords(Array.isArray(data) ? data : []); }
@@ -96,6 +131,7 @@ const SchoolOperations: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      if (!active) { setRows([]); return; }
       const data = await apiFetch<any[]>(active.endpoint);
       setRows(Array.isArray(data) ? data : []);
     } catch (error: any) {
@@ -105,7 +141,7 @@ const SchoolOperations: React.FC = () => {
   }, [active, showToast]);
 
   useEffect(() => { setForm({}); setShowForm(false); setSearch(''); load(); }, [activeId, load]);
-  useEffect(() => { loadDemoRecords(); }, [loadDemoRecords]);
+  useEffect(() => { if (user?.role === 'DIRECTION') loadDemoRecords(); }, [loadDemoRecords, user?.role]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -135,12 +171,19 @@ const SchoolOperations: React.FC = () => {
     return String(value);
   };
 
+  if (!permissionsLoaded) {
+    return <div className="border border-[#E1E7E3] bg-white p-5 text-sm text-[#66736C]">Chargement des autorisations...</div>;
+  }
+  if (!active) {
+    return <div className="border border-[#E1E7E3] bg-white p-5 text-sm text-[#66736C]">Aucun module opérationnel n’est autorisé pour ce compte. Contactez la Direction si un accès est nécessaire.</div>;
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#0A0A0A]">{language === 'ht' ? 'Jesyon operasyon lekòl' : 'Opérations scolaires'}</h2>
-          <p className="text-xs text-[#69736D]">{language === 'ht' ? 'Dis zouti administratif san entèlijans atifisyèl.' : 'Dix modules de gestion intégrés, sans intelligence artificielle.'}</p>
+          <p className="text-xs text-[#69736D]">{language === 'ht' ? 'Modil ki disponib selon otorizasyon kont ou.' : 'Modules disponibles selon les autorisations de votre compte.'}</p>
         </div>
         <div className="flex gap-2">
           <button onClick={load} disabled={loading} className="p-2.5 bg-white border border-[#E8ECEA] rounded-xl text-[#69736D] hover:bg-[#F7F8F7]" title="Actualiser"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
@@ -149,7 +192,7 @@ const SchoolOperations: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        {modules.map(module => {
+        {visibleModules.map(module => {
           const Icon = module.icon;
           const active = activeId === module.id;
           return <button key={module.id} onClick={() => setActiveId(module.id)} className={`text-left rounded-xl border p-3 transition ${active ? 'bg-[#0B3D2E] text-white border-[#0B3D2E] shadow-sm' : 'bg-white border-[#E8ECEA] text-[#34423A] hover:border-[#18A66A]'}`}>
@@ -188,6 +231,7 @@ const SchoolOperations: React.FC = () => {
         <div className="text-[10px] text-[#69736D] border-t border-[#E8ECEA] pt-3">{filtered.length} enregistrement(s) affiché(s). Les données sont isolées par établissement et les actions sont journalisées.</div>
       </div>
 
+      {user?.role === 'DIRECTION' && (
       <section className="bg-white rounded-2xl border border-[#E8ECEA] p-4 md:p-5 space-y-4">
         <div>
           <h3 className="text-sm font-bold text-[#0B3D2E]">Nettoyage des données de démonstration</h3>
@@ -210,6 +254,7 @@ const SchoolOperations: React.FC = () => {
           <button onClick={purgeDemoRecords} disabled={!demoRecords.length || demoLoading} className="px-4 py-2 rounded-lg text-xs font-bold bg-[#9B2C2C] text-white disabled:opacity-40">Supprimer les données marquées ({demoRecords.length})</button>
         </div>
       </section>
+      )}
     </div>
   );
 };
