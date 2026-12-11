@@ -64,11 +64,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUser = async () => {
     try {
       const res = await apiFetch<{ user: User; organization: Organization }>('/auth/me');
-      setUser(res.user);
-      setOrganization(res.organization);
       if (res.user) {
         await checkE2EEKeys(res.user);
       }
+      setUser(res.user);
+      setOrganization(res.organization);
     } catch {
       setUser(null);
       setOrganization(null);
