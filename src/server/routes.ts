@@ -95,6 +95,8 @@ import {
   createReauthToken,
   verifyReauthToken,
   requireReauth,
+  requirePersonnelPermission,
+  requireFinanceStaffPermission,
 } from './auth.ts';
 import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
@@ -1214,7 +1216,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
       conditions.push(eq(teachers.specialty, specialty));
     }
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       const [countResult, teacherList] = await Promise.all([
         db.select({ count: count() }).from(teachers)
           .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
@@ -1325,7 +1327,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
       return res.status(403).json({ error: 'Accès interdit aux enseignants d’un autre établissement.' });
     }
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       const teacherList = await db
         .select({
           id: teachers.id,
@@ -1497,7 +1499,7 @@ apiRouter.get('/students', requireAuth, async (req: AuthenticatedRequest, res: R
       studentConditions.push(eq(students.status, statusFilter));
     }
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
@@ -2093,7 +2095,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
 
     let attendanceConditions = [eq(attendanceSessions.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       if (requestedClassId) {
         attendanceConditions.push(eq(attendanceSessions.classId, requestedClassId));
       }
@@ -2312,7 +2314,7 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
 
     let timetableConditions = [eq(classes.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       if (requestedClassId) {
         timetableConditions.push(eq(timetables.classId, requestedClassId));
       }
@@ -2534,7 +2536,7 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
 
     let assessmentConditions = [eq(assessments.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
@@ -3128,7 +3130,7 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       termId ? eq(reportCards.termId, termId) : sql`1=1`,
     ];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
@@ -3194,7 +3196,7 @@ apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
 // ============================================================
 
 // Get Cash Registers (Direction only)
-apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const registers = await db
       .select()
@@ -3207,7 +3209,7 @@ apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION']), asy
 });
 
 // Open Cash Register Session (Direction only)
-apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { cashRegisterId, openingBalance } = req.body;
     if (!cashRegisterId) return res.status(400).json({ error: 'Caisse requise.' });
@@ -3264,7 +3266,7 @@ apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION']
 });
 
 // Close Cash Session & Count Variance (Direction only)
-apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const sessionId = req.params.id;
     const { actualBalance } = req.body;
@@ -3334,7 +3336,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
 });
 
 // Get Invoices (Strict role-scoped access control)
-apiRouter.get('/finance/invoices', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -3353,7 +3355,7 @@ apiRouter.get('/finance/invoices', requireAuth, async (req: AuthenticatedRequest
 
     let invoiceConditions = [eq(invoices.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       if (requestedStudentId) {
         invoiceConditions.push(eq(invoices.studentId, requestedStudentId));
       }
@@ -3447,7 +3449,7 @@ apiRouter.get('/finance/invoices', requireAuth, async (req: AuthenticatedRequest
 });
 
 // Create Invoice (Direction only)
-apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { studentId, title, amount, dueDate } = invoiceCreateSchema.parse(req.body);
     const orgId = req.user!.organizationId;
@@ -3493,7 +3495,7 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION']), asy
 });
 
 // Process Cash Payment & Generate Strict Official Receipt + Double-Entry Journal (With Idempotency Key)
-apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.payments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { invoiceId, amountReceived, cashSessionId } = paymentCreateSchema.parse(req.body);
     const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
@@ -3740,7 +3742,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION']), asy
 });
 
 // Get Payments (Strict role-scoped access control)
-apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -3751,7 +3753,7 @@ apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest
 
     let paymentConditions = [eq(payments.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       // Direction sees all in tenant
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
@@ -3837,7 +3839,7 @@ apiRouter.get('/finance/payments', requireAuth, async (req: AuthenticatedRequest
 });
 
 // Get Receipts (Strict role-scoped access control)
-apiRouter.get('/finance/receipts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -3848,7 +3850,7 @@ apiRouter.get('/finance/receipts', requireAuth, async (req: AuthenticatedRequest
 
     let receiptConditions = [eq(payments.organizationId, orgId)];
 
-    if (userRole === 'DIRECTION') {
+    if (userRole === 'DIRECTION' || userRole === 'COMPTABILITE') {
       // Direction sees all in tenant
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
@@ -3888,7 +3890,7 @@ apiRouter.get('/finance/receipts', requireAuth, async (req: AuthenticatedRequest
 });
 
 // Get Receipt by Number (Strict authorization)
-apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const rcptNumber = req.params.receiptNumber.trim().toUpperCase();
     const userRole = req.user!.role;
@@ -3944,7 +3946,7 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, async (req: Authe
 });
 
 // Get Journal Entries
-apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requirePersonnelPermission('finance.accounting.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const entries = await db
       .select()
