@@ -251,7 +251,7 @@ const SchoolOperations: React.FC = () => {
         </div>
         <div className="flex gap-2">
           <button onClick={load} disabled={loading} className="p-2.5 bg-white border border-[#E8ECEA] rounded-xl text-[#69736D] hover:bg-[#F7F8F7]" title="Actualiser"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
-          {canManage && <button onClick={() => setShowForm(v => !v)} className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2"><Plus className="w-4 h-4" /}>{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
+          {canManage && <button onClick={() => setShowForm(v => !v)} className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2"><Plus className="w-4 h-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
         </div>
       </div>
 
