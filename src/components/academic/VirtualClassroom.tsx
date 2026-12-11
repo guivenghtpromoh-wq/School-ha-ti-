@@ -129,6 +129,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
     const start = async () => {
       leavingRef.current = false;
       if (!user?.id) return;
+      const currentUserId = user.id;
       try {
         const response = await fetch('/api/webrtc/ice-servers', { credentials: 'include' });
         if (response.ok) {
@@ -137,7 +138,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
         }
       } catch { /* STUN fallback remains available. */ }
 
-      let media: MediaStream;
+      let media: MediaStream | null = null;
       try {
         media = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       } catch {
@@ -150,6 +151,7 @@ export const VirtualClassroom: React.FC<Props> = ({ sessionId, sessionTitle, onL
           return;
         }
       }
+      if (!media) return;
       if (cancelled) {
         media.getTracks().forEach(track => track.stop());
         return;
