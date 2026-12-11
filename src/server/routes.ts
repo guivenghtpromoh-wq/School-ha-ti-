@@ -4849,7 +4849,10 @@ apiRouter.get('/courses/:id/virtual-sessions', requireAuth, async (req: Authenti
       eq(virtualClassSessions.courseId, course.id),
       eq(virtualClassSessions.organizationId, req.user!.organizationId!),
     )).orderBy(virtualClassSessions.scheduledAt);
-    return res.json(rows);
+    const mine = await db.select({ sessionId: virtualClassAttendance.sessionId, status: virtualClassAttendance.status })
+      .from(virtualClassAttendance).where(eq(virtualClassAttendance.userId, req.user!.id));
+    const mineBySession = new Map(mine.map(item => [item.sessionId, item.status]));
+    return res.json(rows.map(row => ({ ...row, myAttendance: mineBySession.get(row.id) || null })));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_VIRTUAL_CLASS_SESSIONS');
   }
@@ -4887,6 +4890,32 @@ apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIREC
     return res.status(201).json(row);
   } catch (err: any) {
     return sendError(res, err, req, 'CREATE_VIRTUAL_CLASS_SESSION');
+  }
+});
+
+apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const course = await getAuthorizedCourse(req, res);
+    if (!course) return;
+    const [session] = await db.select({ id: virtualClassSessions.id }).from(virtualClassSessions).where(and(
+      eq(virtualClassSessions.id, req.params.sessionId),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).limit(1);
+    if (!session) return res.status(404).json({ error: 'Séance introuvable.' });
+    const rows = await db.select({
+      userId: virtualClassAttendance.userId,
+      fullName: users.fullName,
+      role: users.role,
+      status: virtualClassAttendance.status,
+      joinedAt: virtualClassAttendance.joinedAt,
+      leftAt: virtualClassAttendance.leftAt,
+    }).from(virtualClassAttendance)
+      .innerJoin(users, eq(virtualClassAttendance.userId, users.id))
+      .where(eq(virtualClassAttendance.sessionId, session.id));
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_VIRTUAL_CLASS_ATTENDANCE');
   }
 });
 
