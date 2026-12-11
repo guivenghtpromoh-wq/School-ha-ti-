@@ -33,7 +33,7 @@ const AudioTile: React.FC<{ stream: MediaStream; label: string; muted?: boolean 
   return (
     <div className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822]">
       <audio ref={ref} autoPlay muted={muted} className="sr-only" />
-      <span className="rounded bg-black/30 px-3 py-2 text-sm font-semibold text-white">{label} · audio</span>
+      <span className="rounded bg-black/30 px-3 py-2 text-sm font-semibold text-white">{label} · {t('vc_audio_only')}</span>
     </div>
   );
 };
