@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import {
-  organizations, users, students, sessions, personnel, personnelPermissions,
+  organizations, users, students, sessions, personnel, personnelPermissions, auditLogs,
   boardingRooms, boardingAssignments,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
@@ -170,6 +170,8 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
     await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(sessions).where(eq(sessions.organizationId, orgA));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, servicesId));
     await db.delete(students).where(eq(students.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgB));
     await db.delete(users).where(eq(users.id, directionId));
