@@ -4930,18 +4930,13 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, req
     )).limit(1);
     if (!session || ['COMPLETED', 'CANCELLED'].includes(session.status)) return res.status(404).json({ error: 'Séance indisponible.' });
     const now = new Date();
-    const [existing] = await db.select({ id: virtualClassAttendance.id }).from(virtualClassAttendance).where(and(
-      eq(virtualClassAttendance.sessionId, session.id), eq(virtualClassAttendance.userId, req.user!.id),
-    )).limit(1);
-    let attendance;
-    if (existing) {
-      [attendance] = await db.update(virtualClassAttendance).set({ status: 'PRESENT', joinedAt: now, leftAt: null }).where(eq(virtualClassAttendance.id, existing.id)).returning();
-    } else {
-      [attendance] = await db.insert(virtualClassAttendance).values({
-        id: 'vatt_' + crypto.randomUUID(), sessionId: session.id, userId: req.user!.id,
-        status: 'PRESENT', joinedAt: now, leftAt: null,
-      }).returning();
-    }
+    const [attendance] = await db.insert(virtualClassAttendance).values({
+      id: 'vatt_' + crypto.randomUUID(), sessionId: session.id, userId: req.user!.id,
+      status: 'PRESENT', joinedAt: now, leftAt: null,
+    }).onConflictDoUpdate({
+      target: [virtualClassAttendance.sessionId, virtualClassAttendance.userId],
+      set: { status: 'PRESENT', joinedAt: now, leftAt: null },
+    }).returning();
     await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_ATTENDED', entity: 'VIRTUAL_CLASS_SESSION', entityId: session.id, details: 'Présence enregistrée.' });
     return res.json({ session, attendance });
   } catch (err: any) {
