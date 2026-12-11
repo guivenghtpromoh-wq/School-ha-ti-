@@ -248,7 +248,8 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
   const orgId = user.organizationId;
 
   if (user.role === 'PROFESSEUR') return false;
-  if (user.role === 'DIRECTION') return true;
+  // COMPTABILITE reaches this helper only after the finance permission middleware.
+  if (user.role === 'DIRECTION' || user.role === 'COMPTABILITE') return true;
 
   // A list request without an explicit student scope must fail closed.
   // Callers that need a list must first derive an authorized student ID set.
