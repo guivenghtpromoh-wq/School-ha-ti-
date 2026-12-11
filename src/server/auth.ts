@@ -559,6 +559,17 @@ export function requirePersonnelPermission(permission: string) {
   };
 }
 
+// Direction retains the operational authority it already had. Other staff members
+// must hold an explicit capability on their active personnel record.
+export function requireOperationalPermission(permission: string) {
+  const staffPermission = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.role === 'DIRECTION') return next();
+    return staffPermission(req, res, next);
+  };
+}
+
 // Finance routes are shared with parents and students. This guard preserves their
 // object-scoped access while requiring explicit finance capabilities for accounting staff.
 export function requireFinanceStaffPermission(permission: string) {
