@@ -268,6 +268,15 @@ schoolOperationsRouter.post('/operations/library/books', ...libraryManage, async
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.get('/operations/library/borrowers', ...libraryRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les emprunteurs.' }); }
+});
+
 schoolOperationsRouter.get('/operations/library/loans', ...libraryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(libraryLoans).where(eq(libraryLoans.organizationId, org)).orderBy(desc(libraryLoans.createdAt))); }
@@ -339,6 +348,15 @@ schoolOperationsRouter.post('/operations/transport/routes', ...transportManage, 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.get('/operations/transport/students', ...transportRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
+      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour le transport.' }); }
+});
+
 schoolOperationsRouter.get('/operations/transport/assignments', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -385,6 +403,15 @@ schoolOperationsRouter.post('/operations/canteen/menus', ...canteenManage, async
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.get('/operations/canteen/students', ...canteenRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
+      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour la cantine.' }); }
+});
+
 schoolOperationsRouter.get('/operations/canteen/subscriptions', ...canteenRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { return res.json(await db.select().from(canteenSubscriptions).where(eq(canteenSubscriptions.organizationId, org))); }
