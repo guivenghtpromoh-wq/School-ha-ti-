@@ -1022,6 +1022,9 @@ personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, require
       .where(and(eq(teachers.organizationId, orgId), eq(teachers.personnelId, id))).limit(1);
 
     const staffRoles = ['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'] as const;
+    if (!requestedRole && teacherRecord.length === 0) {
+      return res.status(400).json({ error: 'Aucun compte de Direction ne peut être attribué à un membre du personnel non enseignant. Choisissez un espace de travail autorisé.' });
+    }
     const targetRole = requestedRole || (teacherRecord.length > 0 ? 'PROFESSEUR' : '');
     if (targetRole !== 'PROFESSEUR' && !staffRoles.includes(targetRole as any)) {
       return res.status(400).json({ error: 'Choisissez un espace de travail autorisé pour ce membre du personnel.' });
