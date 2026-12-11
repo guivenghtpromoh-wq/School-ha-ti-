@@ -12,23 +12,23 @@ import {
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
   healthRecords, disciplineIncidents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
-import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission } from './auth.ts';
+import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
 
 export const schoolOperationsRouter = Router();
 const directionOnly = [requireAuth, requireRole(['DIRECTION'])] as const;
-const admissionsRead = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requirePersonnelPermission('admissions.read')] as const;
-const admissionsManage = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requirePersonnelPermission('admissions.manage')] as const;
-const libraryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('library.read')] as const;
-const libraryManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('library.manage')] as const;
-const transportRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('transport.read')] as const;
-const transportManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('transport.manage')] as const;
-const canteenRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('canteen.read')] as const;
-const canteenManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('canteen.manage')] as const;
-const inventoryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('inventory.read')] as const;
-const inventoryManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('inventory.manage')] as const;
-const maintenanceRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('maintenance.read')] as const;
-const maintenanceManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('maintenance.manage')] as const;
+const admissionsRead = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('admissions.read')] as const;
+const admissionsManage = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('admissions.manage')] as const;
+const libraryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('library.read')] as const;
+const libraryManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('library.manage')] as const;
+const transportRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('transport.read')] as const;
+const transportManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('transport.manage')] as const;
+const canteenRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('canteen.read')] as const;
+const canteenManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('canteen.manage')] as const;
+const inventoryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('inventory.read')] as const;
+const inventoryManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('inventory.manage')] as const;
+const maintenanceRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('maintenance.read')] as const;
+const maintenanceManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('maintenance.manage')] as const;
 const hrRead = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.read')] as const;
 const hrManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.manage')] as const;
 const hrEmployeeManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.records.manage'), requirePersonnelPermission('hr.payroll.manage')] as const;
