@@ -154,6 +154,10 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 - Les liens HTTPS externes restent facultatifs comme solution de secours, mais ne sont plus nécessaires pour utiliser la salle intégrée.
 - À vérifier avant mise en production : tests WebSocket multi-clients, appels réels Android/desktop, stabilité sur plusieurs instances, configuration TURN, fermeture de salle, gestion des déconnexions et validation des autorisations multi-établissement.
 
+## Prérequis de déploiement pour la visioconférence
+
+La salle WebRTC utilise le WebSocket même origine `/ws/signaling` et l’authentification par cookie HttpOnly. Le `vercel.json` actuel ne route que `/api/*` vers le handler serverless et redirige les autres chemins vers `index.html` : un déploiement Vercel serverless seul ne fournit donc pas le serveur WebSocket persistant requis. La visioconférence doit être servie par le serveur Node persistant du `Dockerfile` (ou par un reverse proxy configuré vers ce serveur, en conservant une origine et une session compatibles). Aucun serveur persistant ni URL WebSocket externe n’a été configuré ou déployé dans cette étape. Un backend externe séparé nécessiterait en plus un mécanisme de ticket WebSocket à usage unique ou une stratégie de cookie inter-sous-domaines correctement sécurisée.
+
 ## Revue de sécurité — réconciliation avec la branche active
 
 - `8ce48b8` et `d9ff369` : la matrice d’autorisation distingue désormais les constats historiques de `main` des corrections déjà présentes sur la branche active.
