@@ -118,6 +118,23 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(register.status).toBe(200);
     expect(register.body).toHaveLength(1);
     expect(register.body[0].fullName).toBe('Élève Test Virtuel');
+    expect(register.body[0].status).toBe('PRESENT');
+
+    const markAbsent = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance/' + studentUserId)
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'ABSENT' });
+    expect(markAbsent.status).toBe(200);
+    expect(markAbsent.body.status).toBe('ABSENT');
+
+    const restorePresent = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance/' + studentUserId)
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'PRESENT' });
+    expect(restorePresent.status).toBe(200);
+    expect(restorePresent.body.status).toBe('PRESENT');
   });
 
   it('prevents students from reading the full attendance register and rejects invalid schedule data', async () => {
