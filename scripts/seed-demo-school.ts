@@ -3,7 +3,7 @@ import { initDatabase, db } from '../src/db/index.ts';
 import { hashPassword } from '../src/server/auth.ts';
 import {
   organizations, campuses, academicYears, terms, classes, subjects,
-  users, teachers, students, guardians, studentGuardians, activationCodes,
+  users, teachers, students, guardians, studentGuardians, activationCodes, personnel,
 } from '../src/db/schema.ts';
 
 if (process.env.ENABLE_DEMO_SEED !== 'true' || process.env.RAILWAY_ENVIRONMENT_NAME !== 'test') {
@@ -71,6 +71,14 @@ const demoUsers = [
 for (const user of demoUsers) {
   await db.insert(users).values(user).onConflictDoNothing();
 }
+
+await db.insert(personnel).values({
+  id: 'demo-personnel-teacher', organizationId: orgId, userId: 'demo-user-teacher',
+  matricule: 'PROF-DEMO-001', firstName: 'Marie', lastName: 'Professeure Démo',
+  gender: 'F', email: 'professeur@demo.schoolhait.test', phone: '+509 0000-0002',
+  functionTitle: 'Professeure de mathématiques', departmentName: 'Enseignement',
+  contractType: 'CDI', contractStartDate: '2024-09-01', status: 'ACTIVE',
+}).onConflictDoNothing();
 
 await db.insert(teachers).values({
   id: 'demo-teacher-001', organizationId: orgId, userId: 'demo-user-teacher',
