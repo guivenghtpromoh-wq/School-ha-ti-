@@ -114,10 +114,17 @@ Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas 
 - `4efe838` et `9a9e6b4` : API de planification, de participation, de clôture et de consultation du registre des présences, avec contrôle d’accès au cours, au rôle et à l’établissement.
 - `a728c82` : interface de planification des séances, association facultative à une leçon, lien HTTPS externe et commandes de statut/présence dans le gestionnaire de cours.
 - `04f9922` : tests d’intégration ajoutés pour l’application de la migration virtuelle et le refus des accès non authentifiés aux nouvelles routes.
+- `ab7beb7` et `6aa7d6d` : historique des mouvements de stock et formulaire d’entrée/sortie/ajustement relié aux articles réels.
+- `af62c3b` et `8a869dd` : liste de classes tenant-scoped pour sélectionner une classe dans un dossier d’admission.
+- `ba2b5fd` et `8d83754` : sélection des comptes actifs du personnel depuis une route protégée par les permissions RH, sans exposer courriel ni téléphone.
+- `b537a8d` : extension des tests d’accès non authentifiés aux listes de classes, mouvements de stock et comptes du personnel.
+- `d142d71` : correction de la configuration des sous-modules de stock après un échec de vérification TypeScript.
+- `314000d` : matrice d’autorisation mise à jour pour les routes de consultation et d’historique ajoutées.
+
 
 La participation enregistrée est une déclaration d’entrée/sortie dans la séance ; elle ne constitue pas une preuve indépendante de présence par un système vidéo hébergé. Le lien de visioconférence est externe pour l’instant. La gestion de l’absentéisme à partir d’une liste complète d’élèves et la visioconférence de groupe intégrée restent à développer et à tester.
 
 ## État CI le plus récent
 
 - Sur le commit `d0e8d6f`, les vérifications TypeScript, tests automatisés, build frontend et build du conteneur sont terminés avec succès.
-- Sur le commit `f85fd13`, le scan des secrets est réussi ; la CI complète est encore en cours. Les commits ultérieurs doivent également être validés avant toute livraison.
+- Sur le commit `d142d71`, la vérification TypeScript a réussi et les tests étaient en cours. Une nouvelle CI complète a été déclenchée sur le commit `314000d` après les derniers changements de code et de documentation ; son résultat doit être confirmé avant toute livraison. Le scan des secrets est réussi sur les commits observés.
