@@ -16,6 +16,10 @@ import {
   platformSystemSettings,
   personnel,
   personnelFunctions,
+  personnelHistory,
+  students,
+  classes,
+  teachers,
   personnelDepartments,
   auditLogs,
   cashRegisters,
@@ -56,6 +60,7 @@ export const ALL_PLATFORM_PERMISSIONS = [
   'platform.users.manage',
   'platform.personnel.read',
   'platform.personnel.manage',
+  'platform.school-users.create',
   'platform.support.manage',
   'platform.reports.read',
   'platform.audit.read',
@@ -1551,6 +1556,189 @@ platformRouter.patch('/platform-admin/identities/:id/permissions', requireAuth, 
     return res.status(500).json({ error: err.message || 'Impossible de modifier les permissions.' });
   }
 });
+
+
+const platformStudentCreateSchema = z.object({
+  firstName: z.string().trim().min(2).max(100),
+  lastName: z.string().trim().min(2).max(100),
+  gender: z.enum(['M', 'F']),
+  birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  matricule: z.string().trim().max(60).optional().default(''),
+  classId: z.string().trim().optional().default(''),
+});
+
+const platformPersonnelCreateSchema = z.object({
+  role: z.enum(['DIRECTION', 'PROFESSEUR', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES']),
+  matricule: z.string().trim().min(2).max(60),
+  firstName: z.string().trim().min(2).max(100),
+  lastName: z.string().trim().min(2).max(100),
+  gender: z.enum(['M', 'F']),
+  email: z.string().trim().email().optional().or(z.literal('')).default(''),
+  phone: z.string().trim().max(40).optional().default(''),
+  functionTitle: z.string().trim().min(2).max(120),
+  departmentName: z.string().trim().max(120).optional().default(''),
+  contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).default('CDI'),
+  contractStartDate: z.string().trim().max(10).optional().default(''),
+  contractEndDate: z.string().trim().max(10).optional().default(''),
+  specialty: z.string().trim().max(120).optional().default(''),
+});
+
+platformRouter.get('/platform-admin/schools/:organizationId/classes',
+  requireAuth, requirePlatformPerm('platform.school-users.create'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const organizationId = req.params.organizationId;
+      const [school] = await db.select({ id: organizations.id, status: organizations.status })
+        .from(organizations).where(eq(organizations.id, organizationId)).limit(1);
+      if (!school) return res.status(404).json({ error: 'Établissement introuvable.' });
+      if (school.status !== 'ACTIVE') return res.status(409).json({ error: 'Cet établissement n’est pas actif.' });
+      const rows = await db.select({ id: classes.id, name: classes.name, level: classes.level, section: classes.section })
+        .from(classes).where(eq(classes.organizationId, organizationId)).orderBy(classes.name);
+      return res.json(rows);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || 'Impossible de charger les classes.' });
+    }
+  }
+);
+
+platformRouter.post('/platform-admin/schools/:organizationId/students',
+  requireAuth, requirePlatformPerm('platform.school-users.create'), requireReauth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const organizationId = req.params.organizationId;
+      const data = platformStudentCreateSchema.parse(req.body);
+      const [school] = await db.select({ id: organizations.id, status: organizations.status })
+        .from(organizations).where(eq(organizations.id, organizationId)).limit(1);
+      if (!school) return res.status(404).json({ error: 'Établissement introuvable.' });
+      if (school.status !== 'ACTIVE') return res.status(409).json({ error: 'Impossible de créer un élève dans un établissement inactif.' });
+
+      const date = new Date(data.birthDate + 'T00:00:00.000Z');
+      if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== data.birthDate) {
+        return res.status(400).json({ error: 'La date de naissance est invalide.' });
+      }
+      if (data.classId) {
+        const [classRecord] = await db.select({ id: classes.id }).from(classes)
+          .where(and(eq(classes.id, data.classId), eq(classes.organizationId, organizationId))).limit(1);
+        if (!classRecord) return res.status(400).json({ error: 'La classe sélectionnée n’appartient pas à cet établissement.' });
+      }
+
+      const matricule = data.matricule || 'ELV-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+      const cleanMatricule = matricule.toUpperCase();
+      const [duplicate] = await db.select({ id: students.id }).from(students)
+        .where(and(eq(students.organizationId, organizationId), eq(students.matricule, cleanMatricule))).limit(1);
+      if (duplicate) return res.status(409).json({ error: 'Ce matricule existe déjà dans cet établissement.' });
+
+      const studentId = 'std_' + crypto.randomUUID();
+      const invitation = generateActivationCode('ACT-ELV');
+      await db.transaction(async (tx: any) => {
+        await tx.insert(students).values({
+          id: studentId, organizationId, matricule: cleanMatricule,
+          firstName: data.firstName, lastName: data.lastName, gender: data.gender,
+          birthDate: data.birthDate, classId: data.classId || null, status: 'ENROLLED',
+        });
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId,
+          codeHash: invitation.codeHash, codeMasked: invitation.codeMasked,
+          role: 'ELEVE', targetIdentifier: cleanMatricule,
+          targetName: data.firstName + ' ' + data.lastName,
+          expiresAt: invitation.expiresAt, isRevoked: false, isUsed: false,
+        });
+      });
+      await logAudit({
+        organizationId, userId: req.user!.id, action: 'PLATFORM_CREATE_STUDENT',
+        entity: 'STUDENT', entityId: studentId,
+        details: 'Création d’un dossier élève par le Super Admin de la plateforme.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      });
+      return res.status(201).json({
+        id: studentId, organizationId, firstName: data.firstName, lastName: data.lastName,
+        matricule: cleanMatricule, activationCode: invitation.rawCode,
+        activationExpiresAt: invitation.expiresAt,
+      });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues[0]?.message || 'Données élève invalides.' });
+      return res.status(500).json({ error: error.message || 'Impossible de créer le dossier élève.' });
+    }
+  }
+);
+
+platformRouter.post('/platform-admin/schools/:organizationId/personnel',
+  requireAuth, requirePlatformPerm('platform.school-users.create'), requireReauth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const organizationId = req.params.organizationId;
+      const data = platformPersonnelCreateSchema.parse(req.body);
+      const [school] = await db.select({ id: organizations.id, status: organizations.status })
+        .from(organizations).where(eq(organizations.id, organizationId)).limit(1);
+      if (!school) return res.status(404).json({ error: 'Établissement introuvable.' });
+      if (school.status !== 'ACTIVE') return res.status(409).json({ error: 'Impossible d’ajouter du personnel dans un établissement inactif.' });
+
+      const matricule = data.matricule.toUpperCase();
+      const [duplicate] = await db.select({ id: personnel.id }).from(personnel)
+        .where(and(eq(personnel.organizationId, organizationId), eq(personnel.matricule, matricule))).limit(1);
+      if (duplicate) return res.status(409).json({ error: 'Ce matricule existe déjà dans cet établissement.' });
+      if (data.email) {
+        const [emailOwner] = await db.select({ id: users.id }).from(users)
+          .where(and(eq(users.organizationId, organizationId), eq(users.email, data.email.toLowerCase()))).limit(1);
+        if (emailOwner) return res.status(409).json({ error: 'Cet email est déjà associé à un compte de cet établissement.' });
+      }
+      if (data.role === 'DIRECTION') {
+        const [existingDirection] = await db.select({ id: users.id }).from(users)
+          .where(and(eq(users.organizationId, organizationId), eq(users.role, 'DIRECTION'), eq(users.isActive, true))).limit(1);
+        const [pendingDirection] = await db.select({ id: activationCodes.id }).from(activationCodes)
+          .where(and(eq(activationCodes.organizationId, organizationId), eq(activationCodes.role, 'DIRECTION'), eq(activationCodes.isUsed, false), eq(activationCodes.isRevoked, false))).limit(1);
+        if (existingDirection || pendingDirection) return res.status(409).json({ error: 'Un compte de Direction actif ou une invitation de Direction existe déjà dans cet établissement.' });
+      }
+
+      const personnelId = 'per_' + crypto.randomUUID();
+      const invitation = generateActivationCode(data.role === 'DIRECTION' ? 'DIR' : data.role === 'PROFESSEUR' ? 'PERS-PROF' : 'PERS');
+      await db.transaction(async (tx: any) => {
+        await tx.insert(personnel).values({
+          id: personnelId, organizationId, userId: null, matricule,
+          firstName: data.firstName, lastName: data.lastName, gender: data.gender,
+          email: data.email.toLowerCase(), phone: data.phone, nationalId: '', address: '',
+          functionTitle: data.functionTitle, departmentName: data.departmentName,
+          contractType: data.contractType, contractStartDate: data.contractStartDate,
+          contractEndDate: data.contractEndDate, salary: '', status: 'ACTIVE', notes: '',
+        });
+        if (data.role === 'PROFESSEUR') {
+          await tx.insert(teachers).values({
+            id: 'tch_' + crypto.randomUUID(), organizationId, userId: null,
+            personnelId, matricule, specialty: data.specialty || data.functionTitle,
+            hireDate: data.contractStartDate || '',
+          });
+        }
+        await tx.insert(personnelHistory).values({
+          id: 'ph_' + crypto.randomUUID(), organizationId, personnelId,
+          action: 'CREATED', performedByUserId: req.user!.id,
+          details: 'Fiche créée par le Super Admin plateforme (' + data.role + ').',
+        });
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId,
+          codeHash: invitation.codeHash, codeMasked: invitation.codeMasked,
+          role: data.role, targetIdentifier: matricule,
+          targetName: data.firstName + ' ' + data.lastName,
+          expiresAt: invitation.expiresAt, isRevoked: false, isUsed: false,
+        });
+      });
+      await logAudit({
+        organizationId, userId: req.user!.id, action: 'PLATFORM_CREATE_PERSONNEL',
+        entity: 'PERSONNEL', entityId: personnelId,
+        details: 'Création d’une fiche de personnel (' + data.role + ') dans l’établissement ' + organizationId + '.',
+        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      });
+      return res.status(201).json({
+        personnelId, organizationId, role: data.role, matricule,
+        firstName: data.firstName, lastName: data.lastName,
+        activationCode: invitation.rawCode, activationExpiresAt: invitation.expiresAt,
+        message: 'Fiche créée. Le code d’activation ne sera affiché qu’à cette étape.',
+      });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues[0]?.message || 'Données du personnel invalides.' });
+      return res.status(500).json({ error: error.message || 'Impossible de créer la fiche du personnel.' });
+    }
+  }
+);
 
 // Global personnel list across platform
 platformRouter.get('/platform-admin/personnel', requireAuth, requirePlatformPerm('platform.personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
