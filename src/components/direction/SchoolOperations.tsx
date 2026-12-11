@@ -87,9 +87,6 @@ const moduleManagePermissions: Record<string, string[]> = {
   canteen: ['canteen.manage'],
   inventory: ['inventory.manage'],
   maintenance: ['maintenance.manage'],
-  inventory: [{ id: 'transactions', title: 'Mouvements de stock', endpoint: '/operations/inventory/transactions', summary: ['itemName', 'transactionType', 'quantity', 'date', 'reference', 'notes'], fields: [
-    { name: 'itemId', label: 'Article' }, { name: 'transactionType', label: 'Type de mouvement', type: 'select', options: [{ value: 'ENTRY', label: 'Entrée' }, { value: 'EXIT', label: 'Sortie' }, { value: 'ADJUSTMENT', label: 'Ajustement du stock' }] }, { name: 'quantity', label: 'Quantité', type: 'number' }, { name: 'date', label: 'Date', type: 'date', required: false }, { name: 'reference', label: 'Référence', required: false }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
-  ] }],
   hr: ['hr.records.manage'],
   health: ['student.health.manage'],
   discipline: ['student.discipline.manage'],
@@ -111,6 +108,9 @@ const workflows: Record<string, WorkflowConfig[]> = {
   ],
   canteen: [{ id: 'subscriptions', title: 'Abonnements cantine', endpoint: '/operations/canteen/subscriptions', summary: ['studentId', 'planType', 'validUntil', 'status'], fields: [
     { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'planType', label: 'Formule', type: 'select', options: [{ value: 'DAILY', label: 'Journalière' }, { value: 'MONTHLY', label: 'Mensuelle' }, { value: 'ANNUAL', label: 'Annuelle' }] }, { name: 'validUntil', label: 'Valable jusqu’au', type: 'date' },
+  ] }],
+  inventory: [{ id: 'transactions', title: 'Mouvements de stock', endpoint: '/operations/inventory/transactions', summary: ['itemName', 'transactionType', 'quantity', 'date', 'reference', 'notes'], fields: [
+    { name: 'itemId', label: 'Article' }, { name: 'transactionType', label: 'Type de mouvement', type: 'select', options: [{ value: 'ENTRY', label: 'Entrée' }, { value: 'EXIT', label: 'Sortie' }, { value: 'ADJUSTMENT', label: 'Ajustement du stock' }] }, { name: 'quantity', label: 'Quantité', type: 'number' }, { name: 'date', label: 'Date', type: 'date', required: false }, { name: 'reference', label: 'Référence', required: false }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] }],
   hr: [
     { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeId', 'contractType', 'startDate', 'endDate', 'status'], fields: [
