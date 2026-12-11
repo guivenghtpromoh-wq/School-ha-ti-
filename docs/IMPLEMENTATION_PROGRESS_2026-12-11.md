@@ -60,7 +60,7 @@ Ces résultats ne constituent pas encore une validation complète de toutes les 
 
 - Terminer l’audit fonctionnel de chacun des dix espaces et vérifier les parcours réels de bout en bout.
 - Finaliser la visioconférence de groupe hébergée dans School Haïti ; les séances planifiées et le suivi des présences déclarées sont présents, mais le lien de réunion est encore externe.
-- Compléter le registre de présence avec la liste complète des élèves attendus, absences et validations par l’enseignant.
+- Relier les élèves qui ne disposent pas encore d’un compte utilisateur au flux de validation des présences et terminer la visioconférence de groupe intégrée.
 - Terminer les flux de modification, d’annulation et de consultation détaillée des dossiers pour les modules spécialisés.
 - Compléter la couverture française et créole de l’ensemble des écrans.
 - Tester chaque rôle, les refus d’accès, l’isolation multi-établissement, les flux de données et les vues mobiles.
@@ -87,7 +87,7 @@ Commits ajoutés à la même branche de travail après le premier rapport :
 
 - Les routes serveur des opérations scolaires existent pour admissions, bibliothèque, prêts, transport, itinéraires, affectations, cantine, abonnements, inventaire, maintenance, RH, contrats, congés, paie, santé, discipline, notifications et internat.
 - L’écran Opérations expose maintenant des sous-parcours dédiés pour les prêts/retours de bibliothèque, les itinéraires et affectations de transport, les abonnements de cantine, ainsi que les contrats, congés et la paie RH. Les décisions d’approbation/refus des congés sont reliées à la route serveur existante. Une route de lecture tenant-scoped a été ajoutée pour les affectations de transport. Les transitions de statut des admissions et interventions de maintenance sont également accessibles depuis les fiches.
-- Les cours et leçons disposent d’un écran de gestion avec lecture native des fichiers vidéo directs pris en charge et ouverture sécurisée des autres ressources HTTPS. Les séances virtuelles planifiées sont maintenant associées à un cours, à une classe, à un enseignant et éventuellement à une leçon ; leur statut et les présences déclarées sont suivis côté serveur. Le lien de réunion reste externe : la visioconférence de groupe hébergée directement dans School Haïti n’est pas encore intégrée.
+- Les cours et leçons disposent d’un écran de gestion avec lecture native des fichiers vidéo directs pris en charge et ouverture sécurisée des autres ressources HTTPS. Les séances virtuelles planifiées sont maintenant associées à un cours, à une classe, à un enseignant et éventuellement à une leçon ; leur statut et le registre de présence sont suivis côté serveur. Le registre liste les élèves inscrits de la classe ; la Direction ou le professeur peut confirmer une présence ou enregistrer une absence pour les comptes reliés. Le lien de réunion reste externe : la visioconférence de groupe hébergée directement dans School Haïti n’est pas encore intégrée.
 - Le fil social a été relié à ses vraies routes ; les tests d’intégration dédiés au flux social et les tests de composants E2EE restent à ajouter.
 - La présence de tables et de routes ne sera pas considérée comme une validation de bout en bout : chaque parcours doit être exercé avec des comptes de rôles autorisés et refusés.
 
@@ -119,6 +119,10 @@ Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas 
 - `af62c3b` et `8a869dd` : liste de classes tenant-scoped pour sélectionner une classe dans un dossier d’admission.
 - `ba2b5fd` et `8d83754` : sélection des comptes actifs du personnel depuis une route protégée par les permissions RH, sans exposer courriel ni téléphone.
 - `b537a8d` : extension des tests d’accès non authentifiés aux listes de classes, mouvements de stock et comptes du personnel.
+- `3c1c144` : registre de présence étendu à tous les élèves inscrits de la classe, avec statut initial absent lorsque aucune présence n’est enregistrée.
+- `61cda3d` : actions de validation de présence et de déclaration d’absence pour la Direction et le professeur.
+- `1b257bd` et `972eabe` : tests de confirmation/absence, d’unicité de présence et de refus d’accès aux élèves pour la gestion du registre.
+
 - `d142d71` : correction de la configuration des sous-modules de stock après un échec de vérification TypeScript.
 - `314000d` : matrice d’autorisation mise à jour pour les routes de consultation et d’historique ajoutées.
 
@@ -128,4 +132,4 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 ## État CI le plus récent
 
 - Sur le commit `d0e8d6f`, les vérifications TypeScript, tests automatisés, build frontend et build du conteneur sont terminés avec succès.
-- Sur le commit `d142d71`, la vérification TypeScript a réussi et les tests étaient en cours. Une nouvelle CI complète a été déclenchée sur le commit `314000d` après les derniers changements de code et de documentation ; son résultat doit être confirmé avant toute livraison. Le scan des secrets est réussi sur les commits observés.
+- Sur le commit `d142d71`, la vérification TypeScript a réussi. La CI du commit `800bd83` a confirmé le passage de TypeScript ; les tests étaient encore en cours. Une nouvelle CI complète a été déclenchée sur le commit `972eabe` après les ajouts au registre de présence ; son résultat doit être confirmé avant toute livraison. Le scan des secrets est réussi sur les commits observés.
