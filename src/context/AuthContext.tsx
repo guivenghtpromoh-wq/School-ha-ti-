@@ -5,7 +5,7 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  role: 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' | 'PLATFORM_SUPERADMIN';
+  role: 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' | 'PLATFORM_SUPERADMIN';
   scope?: 'PLATFORM' | 'TENANT';
   organizationId?: string | null;
   platformIdentityId?: string | null;
