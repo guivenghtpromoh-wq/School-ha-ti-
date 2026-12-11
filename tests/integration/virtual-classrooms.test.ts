@@ -99,6 +99,13 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(studentList.status).toBe(200);
     expect(studentList.body[0].myAttendance).toBeNull();
 
+    const leaveBeforeJoin = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/leave')
+      .set('Cookie', [`sh_session=${studentToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(leaveBeforeJoin.status).toBe(200);
+    expect(leaveBeforeJoin.body.alreadyClosed).toBe(true);
+
     for (let attempt = 0; attempt < 2; attempt++) {
       const join = await request(app)
         .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
