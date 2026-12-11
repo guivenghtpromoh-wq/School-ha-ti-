@@ -3,7 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
-import { RefreshCw, Plus, Search, BookOpen, Bus, Utensils, Package, Wrench, Users, HeartPulse, ShieldCheck, Bell, ClipboardList } from 'lucide-react';
+import { RefreshCw, Plus, Search, BookOpen, Bus, Utensils, Package, Wrench, Users, HeartPulse, ShieldCheck, Bell, ClipboardList, BedDouble, DoorOpen } from 'lucide-react';
 
 type Field = { name: string; label: string; type?: 'text' | 'number' | 'date' | 'email' | 'textarea' | 'select'; required?: boolean; options?: { value: string; label: string }[] };
 type ModuleConfig = { id: string; title: string; description: string; endpoint: string; fields: Field[]; summary: string[]; icon: React.ComponentType<any> };
@@ -17,6 +17,12 @@ const modules: ModuleConfig[] = [
   ] },
   { id: 'transport', title: 'Transport scolaire', description: 'Véhicules, chauffeurs et capacité de transport.', endpoint: '/operations/transport/vehicles', icon: Bus, summary: ['plateNumber', 'model', 'driverName', 'capacity'], fields: [
     { name: 'plateNumber', label: 'Plaque d’immatriculation' }, { name: 'model', label: 'Modèle du véhicule' }, { name: 'capacity', label: 'Capacité', type: 'number' }, { name: 'driverName', label: 'Nom du chauffeur' }, { name: 'driverPhone', label: 'Téléphone du chauffeur' },
+  ] },
+  { id: 'boardingRooms', title: 'Internat — Chambres', description: 'Créer les chambres, définir leur capacité et suivre les lits disponibles.', endpoint: '/operations/boarding/rooms', icon: DoorOpen, summary: ['code', 'name', 'capacity', 'occupiedBeds', 'availableBeds'], fields: [
+    { name: 'code', label: 'Code de chambre' }, { name: 'name', label: 'Nom de la chambre' }, { name: 'building', label: 'Bâtiment', required: false }, { name: 'floor', label: 'Étage', required: false }, { name: 'capacity', label: 'Nombre de lits', type: 'number' }, { name: 'genderPolicy', label: 'Politique d’occupation', type: 'select', options: [{ value: 'MIXED', label: 'Mixte' }, { value: 'BOYS', label: 'Garçons' }, { value: 'GIRLS', label: 'Filles' }] }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
+  ] },
+  { id: 'boardingAssignments', title: 'Internat — Affectations', description: 'Attribuer un élève à une chambre et suivre les entrées et sorties.', endpoint: '/operations/boarding/assignments', icon: BedDouble, summary: ['studentFirstName', 'studentLastName', 'studentMatricule', 'roomCode', 'bedLabel', 'startDate', 'status'], fields: [
+    { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'roomId', label: 'Identifiant de la chambre' }, { name: 'bedLabel', label: 'Numéro du lit', required: false }, { name: 'startDate', label: 'Date d’entrée', type: 'date' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'canteen', title: 'Cantine', description: 'Menus hebdomadaires et informations sur les allergènes.', endpoint: '/operations/canteen/menus', icon: Utensils, summary: ['weekDate', 'dayOfWeek', 'mealDescription', 'allergens'], fields: [
     { name: 'weekDate', label: 'Début de semaine', type: 'date' }, { name: 'dayOfWeek', label: 'Jour', type: 'select', options: [{ value: '1', label: 'Lundi' }, { value: '2', label: 'Mardi' }, { value: '3', label: 'Mercredi' }, { value: '4', label: 'Jeudi' }, { value: '5', label: 'Vendredi' }] }, { name: 'mealDescription', label: 'Menu du jour', type: 'textarea' }, { name: 'allergens', label: 'Allergènes', required: false },
@@ -44,7 +50,7 @@ const modules: ModuleConfig[] = [
 const labels: Record<string, string> = {
   candidateFirstName: 'Prénom', candidateLastName: 'Nom', parentPhone: 'Téléphone parent', status: 'Statut',
   title: 'Titre', author: 'Auteur', category: 'Catégorie', availableCopies: 'Disponibles',
-  plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places',
+  plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places', occupiedBeds: 'Lits occupés', availableBeds: 'Lits disponibles', roomCode: 'Chambre', bedLabel: 'Lit', startDate: 'Date d’entrée', studentFirstName: 'Prénom élève', studentLastName: 'Nom élève', studentMatricule: 'Matricule élève',
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
   code: 'Code', name: 'Nom', quantity: 'Quantité', asset: 'Équipement', priority: 'Priorité',
   matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
@@ -56,6 +62,8 @@ const moduleReadPermissions: Record<string, string> = {
   admissions: 'admissions.read',
   library: 'library.read',
   transport: 'transport.read',
+  boardingRooms: 'boarding.read',
+  boardingAssignments: 'boarding.read',
   canteen: 'canteen.read',
   inventory: 'inventory.read',
   maintenance: 'maintenance.read',
@@ -68,6 +76,8 @@ const moduleManagePermissions: Record<string, string> = {
   admissions: 'admissions.manage',
   library: 'library.manage',
   transport: 'transport.manage',
+  boardingRooms: 'boarding.manage',
+  boardingAssignments: 'boarding.manage',
   canteen: 'canteen.manage',
   inventory: 'inventory.manage',
   maintenance: 'maintenance.manage',
