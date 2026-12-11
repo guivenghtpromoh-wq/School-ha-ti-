@@ -1,0 +1,112 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import crypto from 'crypto';
+import { createExpressApp } from '../../server.ts';
+import { initDatabase, db } from '../../src/db/index.ts';
+import {
+  organizations, users, students, sessions, personnel, personnelPermissions,
+} from '../../src/db/schema.ts';
+import { createSession } from '../../src/server/auth.ts';
+import type { User } from '../../src/types/index.ts';
+import { and, eq } from 'drizzle-orm';
+
+describe('School Administration permissions — tenant-scoped read and write controls', () => {
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const orgA = 'org_admin_a_' + suffix;
+  const orgB = 'org_admin_b_' + suffix;
+  const adminId = 'usr_admin_' + suffix;
+  const studentAId = 'std_admin_a_' + suffix;
+  const studentBId = 'std_admin_b_' + suffix;
+  const staffId = 'per_admin_' + suffix;
+  let app: any;
+  let token = '';
+
+  const adminUser: User = {
+    id: adminId, organizationId: orgA, institutionalId: adminId,
+    email: adminId + '@test.ht', role: 'ADMINISTRATION',
+    fullName: 'Administration Test', phone: '', avatarUrl: '', isActive: true,
+  };
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+    await db.insert(organizations).values([
+      { id: orgA, name: 'Établissement Administration A', code: 'ADA-' + suffix, status: 'ACTIVE' },
+      { id: orgB, name: 'Établissement Administration B', code: 'ADB-' + suffix, status: 'ACTIVE' },
+    ]);
+    await db.insert(users).values({
+      id: adminId, organizationId: orgA, institutionalId: adminId,
+      email: adminUser.email, passwordHash: 'test-hash', role: 'ADMINISTRATION',
+      fullName: adminUser.fullName, isActive: true,
+    });
+    await db.insert(personnel).values({
+      id: staffId, organizationId: orgA, userId: adminId,
+      matricule: 'ADMIN-' + suffix, firstName: 'Agent', lastName: 'Administration',
+      gender: 'F', functionTitle: 'Agent administratif', departmentName: 'Secrétariat',
+      contractType: 'CDI', status: 'ACTIVE',
+    });
+    await db.insert(personnelPermissions).values([
+      { id: 'perm_students_read_' + suffix, organizationId: orgA, personnelId: staffId, permission: 'students.read', grantedByUserId: adminId },
+      { id: 'perm_documents_read_' + suffix, organizationId: orgA, personnelId: staffId, permission: 'documents.read', grantedByUserId: adminId },
+    ]);
+    await db.insert(students).values([
+      { id: studentAId, organizationId: orgA, matricule: 'ADM-A-' + suffix, firstName: 'Élève', lastName: 'Local', gender: 'F', birthDate: '2011-01-10', status: 'ENROLLED' },
+      { id: studentBId, organizationId: orgB, matricule: 'ADM-B-' + suffix, firstName: 'Élève', lastName: 'Externe', gender: 'M', birthDate: '2011-02-10', status: 'ENROLLED' },
+    ]);
+    token = await createSession(adminUser);
+  });
+
+  it('returns only the permissions assigned to the current personnel record', async () => {
+    const res = await request(app)
+      .get('/api/auth/permissions')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.permissions).toEqual(expect.arrayContaining(['students.read', 'documents.read']));
+    expect(res.body.permissions).not.toContain('students.manage');
+  });
+
+  it('allows tenant-scoped student and document reads without exposing another school', async () => {
+    const studentsRes = await request(app)
+      .get('/api/students?paginated=true')
+      .set('Authorization', `Bearer ${token}`);
+    expect(studentsRes.status).toBe(200);
+    expect(studentsRes.body.data.some((item: any) => item.id === studentAId)).toBe(true);
+    expect(studentsRes.body.data.some((item: any) => item.id === studentBId)).toBe(false);
+
+    const documentsRes = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${token}`);
+    expect(documentsRes.status).toBe(200);
+    expect(Array.isArray(documentsRes.body)).toBe(true);
+  });
+
+  it('denies write operations and unrelated parent records without their explicit permissions', async () => {
+    const studentWrite = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ firstName: 'Nouvo', lastName: 'Elèv', gender: 'F', birthDate: '2012-01-01' });
+    expect(studentWrite.status).toBe(403);
+
+    const documentWrite = await request(app)
+      .post('/api/documents')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Document test', category: 'ADMINISTRATIVE', fileData: 'JVBERi0xLjQ=', fileName: 'test.pdf', mimeType: 'application/pdf' });
+    expect(documentWrite.status).toBe(403);
+
+    const guardiansRead = await request(app)
+      .get('/api/guardians')
+      .set('Authorization', `Bearer ${token}`);
+    expect(guardiansRead.status).toBe(403);
+  });
+
+  afterAll(async () => {
+    await db.delete(sessions).where(eq(sessions.organizationId, orgA));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
+    await db.delete(students).where(eq(students.organizationId, orgA));
+    await db.delete(students).where(eq(students.organizationId, orgB));
+    await db.delete(users).where(eq(users.id, adminId));
+    await db.delete(organizations).where(and(eq(organizations.id, orgA)));
+    await db.delete(organizations).where(eq(organizations.id, orgB));
+  });
+});
