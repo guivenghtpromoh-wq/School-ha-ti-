@@ -15,7 +15,7 @@ export const SocialFeed: React.FC = () => {
   const loadPosts = async () => {
     setLoading(true);
     try {
-      const data = await apiFetch<any[]>('/posts');
+      const data = await apiFetch<any[]>('/social/posts');
       setPosts(data || []);
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement du fil d’actualités.', 'error');
@@ -34,7 +34,7 @@ export const SocialFeed: React.FC = () => {
 
     setPosting(true);
     try {
-      const newPost = await apiFetch<any>('/posts', {
+      const newPost = await apiFetch<any>('/social/posts', {
         method: 'POST',
         body: JSON.stringify({ content: content.trim() }),
       });
@@ -50,14 +50,24 @@ export const SocialFeed: React.FC = () => {
 
   const handleLike = async (postId: string) => {
     try {
-      await apiFetch(`/posts/${postId}/like`, { method: 'POST' });
+      const result = await apiFetch<{ liked: boolean }>(`/social/posts/${encodeURIComponent(postId)}/react`, {
+        method: 'POST',
+        body: JSON.stringify({ reactionType: 'LIKE' }),
+      });
       setPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId ? { ...p, likesCount: (p.likesCount || 0) + 1, isLiked: true } : p
-        )
+        prev.map((p) => {
+          if (p.id !== postId) return p;
+          const wasLiked = Boolean(p.hasLiked);
+          const isLiked = Boolean(result.liked);
+          return {
+            ...p,
+            hasLiked: isLiked,
+            likesCount: Math.max(0, (p.likesCount || 0) + (isLiked === wasLiked ? 0 : isLiked ? 1 : -1)),
+          };
+        })
       );
-    } catch {
-      // ignore
+    } catch (err: any) {
+      showToast(err?.message || 'Impossible de modifier cette réaction.', 'error');
     }
   };
 
@@ -124,10 +134,10 @@ export const SocialFeed: React.FC = () => {
                 <button
                   onClick={() => handleLike(post.id)}
                   className={`flex items-center gap-1.5 hover:text-red-600 transition cursor-pointer ${
-                    post.isLiked ? 'text-red-600 font-bold' : ''
+                    post.hasLiked ? 'text-red-600 font-bold' : ''
                   }`}
                 >
-                  <Heart className={`w-4 h-4 ${post.isLiked ? 'fill-current' : ''}`} />
+                  <Heart className={`w-4 h-4 ${post.hasLiked ? 'fill-current' : ''}`} />
                   <span>{post.likesCount || 0}</span>
                 </button>
                 <div className="flex items-center gap-1.5">
