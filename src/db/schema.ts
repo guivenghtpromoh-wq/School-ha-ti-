@@ -772,9 +772,7 @@ export const boardingAssignments = pgTable('boarding_assignments', {
   assignedByUserId: text('assigned_by_user_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-}, (t) => [
-  unique('uq_boarding_student_active').on(t.organizationId, t.studentId, t.status),
-]);
+});
 
 // 34. SANTÉ ET DISCIPLINE (Strict access control)
 export const healthRecords = pgTable('health_records', {
