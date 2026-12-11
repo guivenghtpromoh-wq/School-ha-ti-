@@ -11,6 +11,13 @@ import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
 export const firebaseAuthRouter = Router();
 
+function isIsolatedDemoTestAuthEnabled(): boolean {
+  return process.env.RAILWAY_ENVIRONMENT_NAME === 'test'
+    && process.env.ENABLE_DEMO_SEED === 'true'
+    && process.env.FIREBASE_ALLOW_UNVERIFIED_TEST_USERS === 'true';
+}
+
+
 const firebaseSessionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -52,7 +59,7 @@ firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async 
     if (!user || !user.isActive || user.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
       return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
     }
-    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && decoded.email_verified !== true) {
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && !isIsolatedDemoTestAuthEnabled() && decoded.email_verified !== true) {
       return res.status(403).json({ error: 'Veuillez vérifier votre adresse e-mail avant de vous connecter.' });
     }
 
