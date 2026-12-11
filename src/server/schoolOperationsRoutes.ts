@@ -339,6 +339,22 @@ schoolOperationsRouter.post('/operations/transport/routes', ...transportManage, 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.get('/operations/transport/assignments', ...transportRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({
+      id: transportAssignments.id, studentId: transportAssignments.studentId,
+      routeId: transportAssignments.routeId, status: transportAssignments.status,
+      studentFirstName: students.firstName, studentLastName: students.lastName,
+      studentMatricule: students.matricule, routeName: transportRoutes.name,
+    }).from(transportAssignments)
+      .innerJoin(students, eq(transportAssignments.studentId, students.id))
+      .innerJoin(transportRoutes, eq(transportAssignments.routeId, transportRoutes.id))
+      .where(eq(transportAssignments.organizationId, org));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les affectations de transport.' }); }
+});
+
 schoolOperationsRouter.post('/operations/transport/assignments', ...transportManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
