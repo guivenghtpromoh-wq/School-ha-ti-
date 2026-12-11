@@ -148,6 +148,9 @@ const SchoolOperations: React.FC = () => {
   const [transportStudents, setTransportStudents] = useState<any[]>([]);
   const [transportRoutes, setTransportRoutes] = useState<any[]>([]);
   const [canteenStudents, setCanteenStudents] = useState<any[]>([]);
+  const [healthStudents, setHealthStudents] = useState<any[]>([]);
+  const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
+
 
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
@@ -259,6 +262,12 @@ const SchoolOperations: React.FC = () => {
         } else if (activeId === 'canteen') {
           const data = await apiFetch<any[]>('/operations/canteen/students');
           if (!cancelled) setCanteenStudents(Array.isArray(data) ? data : []);
+        } else if (activeId === 'health') {
+          const data = await apiFetch<any[]>('/operations/health/students');
+          if (!cancelled) setHealthStudents(Array.isArray(data) ? data : []);
+        } else if (activeId === 'discipline') {
+          const data = await apiFetch<any[]>('/operations/discipline/students');
+          if (!cancelled) setDisciplineStudents(Array.isArray(data) ? data : []);
         }
       } catch (error: any) {
         if (!cancelled) showToast(error?.message || 'Impossible de charger les listes de référence.', 'error');
@@ -410,6 +419,8 @@ const SchoolOperations: React.FC = () => {
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
               {field.type === 'textarea' ? <textarea required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} rows={3} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" /> :
+              field.name === 'studentId' && activeId === 'health' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
               field.type === 'select' ? <select required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
