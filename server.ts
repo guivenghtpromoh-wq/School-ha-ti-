@@ -469,7 +469,7 @@ async function startServer() {
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   const distPath = path.resolve(__dirname, 'dist');
 
-  if (isProduction && fs.existsSync(distPath)) {
+  if (fs.existsSync(distPath)) {
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
