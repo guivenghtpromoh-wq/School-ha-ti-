@@ -65,6 +65,7 @@ export const translations: Record<string, Record<Language, string>> = {
   vc_participant: { fr: 'Participant', ht: 'Patisipan' },
   vc_peer_connecting: { fr: 'connexion…', ht: 'koneksyon…' },
   vc_you: { fr: 'Vous', ht: 'Ou menm' },
+  vc_audio_only: { fr: 'audio uniquement', ht: 'odyo sèlman' },
   vc_participants: { fr: 'participants', ht: 'patisipan' },
   vc_mute: { fr: 'Couper le micro', ht: 'Fèmen mikwofòn nan' },
   vc_unmute: { fr: 'Activer le micro', ht: 'Limen mikwofòn nan' },
