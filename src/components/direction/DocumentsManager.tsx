@@ -1,0 +1,227 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+
+type SchoolDocument = {
+  id: string;
+  title: string;
+  category: string;
+  fileUrl: string;
+  studentId: string | null;
+  createdAt: string;
+  uploaderName: string;
+  uploaderRole: string;
+};
+
+type StudentOption = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  matricule: string;
+};
+
+const CATEGORIES = [
+  { value: 'ADMINISTRATIVE', label: 'Administratif' },
+  { value: 'ACADEMIC', label: 'Pédagogique' },
+  { value: 'STUDENT_RECORD', label: 'Dossier élève' },
+  { value: 'CERTIFICATE', label: 'Certificats et attestations' },
+  { value: 'POLICY', label: 'Règlements et politiques' },
+  { value: 'OTHER', label: 'Autre' },
+];
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Lecture du fichier impossible.'));
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      if (comma < 0) return reject(new Error('Format du fichier illisible.'));
+      resolve(result.slice(comma + 1));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export const DocumentsManager: React.FC = () => {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [documents, setDocuments] = useState<SchoolDocument[]>([]);
+  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('ADMINISTRATIVE');
+  const [studentId, setStudentId] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+
+  const canRead = user?.role === 'DIRECTION' || permissions.includes('documents.read');
+  const canManage = user?.role === 'DIRECTION' || permissions.includes('documents.manage');
+
+  const loadDocuments = useCallback(async () => {
+    if (!canRead) {
+      setDocuments([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (categoryFilter) params.set('category', categoryFilter);
+      const query = params.toString();
+      const data = await apiFetch<SchoolDocument[]>(`/documents${query ? `?${query}` : ''}`);
+      setDocuments(Array.isArray(data) ? data : []);
+    } catch (error: any) {
+      setDocuments([]);
+      showToast(error?.message || 'Impossible de charger les documents.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [canRead, categoryFilter, search, showToast]);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); })
+      .finally(() => { if (!cancelled) setPermissionsLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!permissionsLoaded || !canRead) return;
+    loadDocuments();
+  }, [permissionsLoaded, canRead, loadDocuments]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    apiFetch<StudentOption[]>('/students')
+      .then((data) => setStudents(Array.isArray(data) ? data : []))
+      .catch(() => setStudents([]));
+  }, [canManage]);
+
+  const visibleDocuments = useMemo(() => documents, [documents]);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canManage) {
+      showToast('Votre compte ne possède pas le droit de téléverser des documents.', 'error');
+      return;
+    }
+    if (!title.trim() || !file) {
+      showToast('Indiquez un titre et sélectionnez un fichier.', 'error');
+      return;
+    }
+    setUploading(true);
+    try {
+      const fileData = await readFileAsBase64(file);
+      await apiFetch('/documents', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          category,
+          fileData,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          ...(studentId ? { studentId } : {}),
+        }),
+      });
+      setTitle('');
+      setCategory('ADMINISTRATIVE');
+      setStudentId('');
+      setFile(null);
+      const input = document.getElementById('school-document-file') as HTMLInputElement | null;
+      if (input) input.value = '';
+      showToast('Document téléversé et enregistré.', 'success');
+      await loadDocuments();
+    } catch (error: any) {
+      showToast(error?.message || 'Le téléversement du document a échoué.', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  if (!permissionsLoaded) {
+    return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Chargement des autorisations...</div>;
+  }
+  if (!canRead) {
+    return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">Votre compte n’a pas l’autorisation de consulter les documents. Contactez la Direction pour obtenir cet accès.</div>;
+  }
+
+  return (
+    <div className="space-y-5">
+      <header>
+        <h2 className="text-base font-bold text-[#14231D]">Documents scolaires</h2>
+        <p className="text-xs text-[#69736D] mt-1">Centralisez les documents administratifs, pédagogiques, certificats et dossiers des élèves de votre établissement.</p>
+      </header>
+
+      {canManage && (
+        <form onSubmit={submit} className="bg-white border border-[#E8ECEA] p-4 md:p-5 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#14231D]">Ajouter un document</h3>
+            <p className="text-[11px] text-[#69736D] mt-1">Les fichiers sont contrôlés côté serveur avant leur stockage.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="block text-[11px] font-semibold text-[#46534B]">Titre du document</span>
+              <input required maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 py-2 border border-[#E8ECEA] text-xs outline-none focus:border-[#18A66A]" placeholder="Ex. Règlement intérieur" />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-semibold text-[#46534B]">Catégorie</span>
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs outline-none focus:border-[#18A66A]">
+                {CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-semibold text-[#46534B]">Associer à un élève (facultatif)</span>
+              <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs outline-none focus:border-[#18A66A]">
+                <option value="">Document général de l’établissement</option>
+                {students.map((student) => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-semibold text-[#46534B]">Fichier</span>
+              <input id="school-document-file" required type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />
+            </label>
+          </div>
+          <div className="flex justify-end">
+            <button type="submit" disabled={uploading} className="px-4 py-2.5 bg-[#14231D] text-white text-xs font-semibold disabled:opacity-50">{uploading ? 'Téléversement...' : 'Téléverser le document'}</button>
+          </div>
+        </form>
+      )}
+
+      <section className="bg-white border border-[#E8ECEA] p-4 md:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un document..." className="flex-1 px-3 py-2 border border-[#E8ECEA] text-xs outline-none focus:border-[#18A66A]" />
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="sm:w-56 px-3 py-2 border border-[#E8ECEA] bg-white text-xs">
+            <option value="">Toutes les catégories</option>
+            {CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select>
+          <button type="button" onClick={loadDocuments} disabled={loading} className="px-4 py-2 border border-[#E8ECEA] text-xs font-semibold">Actualiser</button>
+        </div>
+
+        <div className="divide-y divide-[#E8ECEA]">
+          {visibleDocuments.map((doc) => (
+            <div key={doc.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#14231D] break-words">{doc.title}</div>
+                <div className="text-[10px] text-[#69736D] mt-1">{CATEGORIES.find((item) => item.value === doc.category)?.label || doc.category} · {doc.uploaderName} · {new Date(doc.createdAt).toLocaleDateString()}</div>
+              </div>
+              <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="shrink-0 px-3 py-2 border border-[#DCE5DF] text-[#14231D] text-[11px] font-semibold">Ouvrir le document</a>
+            </div>
+          ))}
+          {!visibleDocuments.length && <div className="py-10 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucun document enregistré.'}</div>}
+        </div>
+        <div className="text-[10px] text-[#69736D]">{visibleDocuments.length} document(s) affiché(s).</div>
+      </section>
+    </div>
+  );
+};
+
+export default DocumentsManager;
