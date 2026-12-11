@@ -478,7 +478,7 @@ async function startServer() {
           }
           const room = await getAuthorizedRoom(sessionId);
           if (!room) {
-            await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, message: 'Cette séance est indisponible ou vous n’êtes pas autorisé à y participer.' });
+            await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, code: 'SESSION_UNAVAILABLE' });
             return;
           }
           const key = `virtual-room-members:${currentOrgId}:${sessionId}`;
@@ -486,7 +486,7 @@ async function startServer() {
           if (data.type === 'ROOM_JOIN') {
             const acquired = await redisClient.acquireLock(key, 5);
             if (!acquired) {
-              await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, message: 'La salle est occupée. Réessayez.' });
+              await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, code: 'ROOM_BUSY' });
               return;
             }
             let existing: Array<{ userId: string; lastSeen: number }> = [];
