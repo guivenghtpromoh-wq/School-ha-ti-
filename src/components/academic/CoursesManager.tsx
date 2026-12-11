@@ -213,16 +213,8 @@ export const CoursesManager: React.FC = () => {
 
   const joinVirtualSession = async (sessionId: string) => {
     if (!selectedCourse) return;
-    try {
-      const session = virtualSessions.find(item => item.id === sessionId);
-      if (session?.myAttendance !== 'PRESENT') {
-        await apiFetch(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/join`, { method: 'POST' });
-      }
-      setActiveVirtualSessionId(sessionId);
-      const data = await apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions`);
-      setVirtualSessions(Array.isArray(data) ? data : []);
-      showToast('Connexion à la classe virtuelle…', 'success');
-    } catch (err: any) { showToast(err.message || 'Impossible de rejoindre cette séance.', 'error'); }
+    setActiveVirtualSessionId(sessionId);
+    showToast('Connexion à la classe virtuelle…', 'success');
   };
 
   const leaveVirtualSession = async (sessionId: string) => {
@@ -362,7 +354,7 @@ export const CoursesManager: React.FC = () => {
                   {canManage && (session.status === 'SCHEDULED' || session.status === 'IN_PROGRESS') && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'CANCELLED')} className="rounded-md border border-[#E8D7D7] px-3 py-2 text-[11px] font-semibold text-[#9B2C2C]">Annuler</button>}
                   {canManage && <button type="button" onClick={() => void loadSessionAttendance(session.id)} className="rounded-md border border-[#D8DED9] px-3 py-2 text-[11px] font-semibold">Registre de présence</button>}
                 </div>
-                {activeVirtualSessionId === session.id && <VirtualClassroom sessionId={session.id} sessionTitle={session.title} onLeave={() => void leaveVirtualSession(session.id)} />}
+                {activeVirtualSessionId === session.id && <VirtualClassroom courseId={selectedCourse.id} sessionId={session.id} sessionTitle={session.title} onLeave={() => void leaveVirtualSession(session.id)} />}
                 {attendanceSessionId === session.id && <div className="mt-3 border-t border-[#E8ECEA] pt-2">{attendanceLoading ? <p className="text-xs text-[#69736D]">Chargement du registre…</p> : sessionAttendance.length ? <ul className="space-y-2">{sessionAttendance.map(item => <li key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{item.fullName} · {item.matricule} · <strong>{item.status === 'NOT_RECORDED' ? 'À confirmer' : item.status}</strong></span>{canManage && item.userId && <span className="flex gap-1"><button type="button" onClick={() => void updateSessionAttendance(session.id, item.userId, 'PRESENT')} className="rounded border border-[#D8DED9] px-2 py-1 text-[#0B3D2E]">Présent</button><button type="button" onClick={() => void updateSessionAttendance(session.id, item.userId, 'ABSENT')} className="rounded border border-[#E8D7D7] px-2 py-1 text-[#9B2C2C]">Absent</button></span>}</li>)}</ul> : <p className="text-xs text-[#69736D]">Aucun élève inscrit dans cette classe.</p>}</div>}
               </article>)}
               {virtualSessions.length === 0 && <p className="py-3 text-center text-xs text-[#69736D]">{lessonsLoading ? 'Chargement…' : 'Aucune séance planifiée pour ce cours.'}</p>}
