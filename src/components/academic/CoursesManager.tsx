@@ -23,6 +23,11 @@ type Lesson = { id: string; title: string; content?: string; videoUrl?: string; 
 
 const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
 
+const isPlayableVideo = (value?: string) => {
+  if (!value) return false;
+  return /^https:\/\/[^\s]+\.(mp4|webm|ogg)(?:[?#][^\s]*)?$/i.test(value) || value.startsWith('/api/documents/');
+};
+
 export const CoursesManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -189,7 +194,7 @@ export const CoursesManager: React.FC = () => {
               <article key={lesson.id} className="rounded-lg bg-[#F7F8F7] p-3">
                 <div className="flex items-center gap-2"><FileText className="h-4 w-4 text-[#0B3D2E]" /><h4 className="text-xs font-bold text-[#0A0A0A]">{lesson.title}</h4></div>
                 {lesson.content && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#46534B]">{lesson.content}</p>}
-                {lesson.videoUrl && <a href={lesson.videoUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0B3D2E] underline"><ExternalLink className="h-3 w-3" />Ouvrir la ressource</a>}
+                {lesson.videoUrl && (isPlayableVideo(lesson.videoUrl) ? <video controls preload="metadata" playsInline className="mt-3 w-full max-h-[420px] rounded-lg bg-black" src={lesson.videoUrl}>Votre navigateur ne peut pas lire cette vidéo.</video> : <a href={lesson.videoUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0B3D2E] underline"><ExternalLink className="h-3 w-3" />Ouvrir la ressource</a>)}
               </article>
             ))}
             {lessons.length === 0 && <p className="py-4 text-center text-xs text-[#69736D]">{lessonsLoading ? 'Chargement des leçons…' : 'Aucune leçon détaillée n’a encore été ajoutée.'}</p>}
