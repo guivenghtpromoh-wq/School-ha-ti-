@@ -278,8 +278,8 @@ const SchoolOperations: React.FC = () => {
           const data = await apiFetch<any[]>('/operations/discipline/students');
           if (!cancelled) setDisciplineStudents(Array.isArray(data) ? data : []);
         } else if (activeId === 'hr') {
-          const data = await apiFetch<any[]>('/users/search?q=');
-          if (!cancelled) setHrUsers(Array.isArray(data) ? data.filter(item => !['ELEVE', 'PARENT', 'PLATFORM_SUPERADMIN'].includes(item.role)) : []);
+          const data = await apiFetch<any[]>('/operations/hr/users');
+          if (!cancelled) setHrUsers(Array.isArray(data) ? data : []);
         }
       } catch (error: any) {
         if (!cancelled) showToast(error?.message || 'Impossible de charger les listes de référence.', 'error');
