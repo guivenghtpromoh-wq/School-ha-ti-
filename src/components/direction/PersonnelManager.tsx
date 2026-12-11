@@ -52,6 +52,8 @@ const PERMISSION_GROUPS = [
     ['inventory.manage', 'Gérer les stocks et mouvements'],
     ['maintenance.read', 'Consulter les demandes de maintenance'],
     ['maintenance.manage', 'Gérer les demandes de maintenance'],
+    ['boarding.read', 'Consulter les chambres et affectations de l’internat'],
+    ['boarding.manage', 'Gérer les chambres, lits et affectations de l’internat'],
   ] },
   { title: 'Ressources humaines', permissions: [
     ['hr.records.read', 'Consulter les dossiers RH, contrats et congés'],
