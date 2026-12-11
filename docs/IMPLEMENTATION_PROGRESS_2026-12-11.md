@@ -103,7 +103,7 @@ Commits ajoutés à la même branche de travail après le premier rapport :
 - `aa10857` : affichage des élèves et itinéraires dans le registre des affectations de transport et ajout des décisions d’approbation/refus des congés.
 - `b54318a` : omission des champs facultatifs laissés vides afin de préserver les valeurs par défaut côté serveur, notamment pour les calculs de paie.
 
-Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas les contrôles d’autorisation serveur. Les principaux champs de référence (livre, emprunteur, élève, itinéraire, véhicule, article, classe et compte du personnel) utilisent maintenant des listes tenant-scoped et protégées par les permissions correspondantes. Il reste à compléter les listes de présence avec les élèves absents, les flux de modification/annulation de certains dossiers et la validation de bout en bout avec des comptes réels de chaque rôle.
+Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas les contrôles d’autorisation serveur. Les principaux champs de référence (livre, emprunteur, élève, itinéraire, véhicule, article, classe et compte du personnel) utilisent des listes tenant-scoped et protégées par les permissions correspondantes. Le registre de présence liste les élèves inscrits et permet de confirmer présence ou absence ; la validation de bout en bout avec des comptes réels de chaque rôle reste à effectuer.
 
 
 ## Modules complémentaires — séances virtuelles et références réelles
@@ -141,6 +141,9 @@ La participation enregistrée est une déclaration d’entrée/sortie dans la s�
 - `3586d2d` : raccordement de la salle intégrée aux séances planifiées et au registre de présence.
 - `b2d6d3e`, `e0a0c40`, `f94d26a` : corrections de types et de cycle de vie du composant de salle.
 - `80d4884` : matrice d’autorisation complétée pour les messages WebSocket de la salle virtuelle.
+- `01cf4f6` et `d5f51cc` : nettoyage de salle autorisé après fin de séance et libération des périphériques média à la déconnexion WebSocket.
+- `332a901`, `0597530`, `a2e581c` et `6f8aa28` : libellés et états de la visioconférence intégrée disponibles en français et en créole haïtien.
+
 
 - Capacité volontairement limitée à six participants pour cette première version mesh : chaque navigateur établit une connexion WebRTC avec les autres participants. Il ne s’agit pas d’un SFU/serveur média centralisé ; la charge réseau et la compatibilité NAT dépendent des appareils et de la disponibilité d’un serveur TURN configuré.
 - Les liens HTTPS externes restent facultatifs comme solution de secours, mais ne sont plus nécessaires pour utiliser la salle intégrée.
