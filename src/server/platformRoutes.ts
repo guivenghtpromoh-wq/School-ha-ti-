@@ -1625,7 +1625,9 @@ platformRouter.post('/platform-admin/schools/:organizationId/students',
       const cleanMatricule = matricule.toUpperCase();
       const [duplicate] = await db.select({ id: students.id }).from(students)
         .where(and(eq(students.organizationId, organizationId), eq(students.matricule, cleanMatricule))).limit(1);
-      if (duplicate) return res.status(409).json({ error: 'Ce matricule existe déjà dans cet établissement.' });
+      const [existingAccount] = await db.select({ id: users.id }).from(users)
+        .where(and(eq(users.organizationId, organizationId), eq(users.institutionalId, cleanMatricule))).limit(1);
+      if (duplicate || existingAccount) return res.status(409).json({ error: 'Ce matricule est déjà utilisé dans cet établissement.' });
 
       const studentId = 'std_' + crypto.randomUUID();
       const invitation = generateActivationCode('ACT-ELV');
@@ -1675,11 +1677,16 @@ platformRouter.post('/platform-admin/schools/:organizationId/personnel',
       const matricule = data.matricule.toUpperCase();
       const [duplicate] = await db.select({ id: personnel.id }).from(personnel)
         .where(and(eq(personnel.organizationId, organizationId), eq(personnel.matricule, matricule))).limit(1);
-      if (duplicate) return res.status(409).json({ error: 'Ce matricule existe déjà dans cet établissement.' });
+      const [existingAccount] = await db.select({ id: users.id }).from(users)
+        .where(and(eq(users.organizationId, organizationId), eq(users.institutionalId, matricule))).limit(1);
+      if (duplicate || existingAccount) return res.status(409).json({ error: 'Ce matricule est déjà utilisé dans cet établissement.' });
       if (data.email) {
+        const normalizedEmail = data.email.toLowerCase();
         const [emailOwner] = await db.select({ id: users.id }).from(users)
-          .where(and(eq(users.organizationId, organizationId), eq(users.email, data.email.toLowerCase()))).limit(1);
-        if (emailOwner) return res.status(409).json({ error: 'Cet email est déjà associé à un compte de cet établissement.' });
+          .where(and(eq(users.organizationId, organizationId), eq(users.email, normalizedEmail))).limit(1);
+        const [personnelEmailOwner] = await db.select({ id: personnel.id }).from(personnel)
+          .where(and(eq(personnel.organizationId, organizationId), eq(personnel.email, normalizedEmail))).limit(1);
+        if (emailOwner || personnelEmailOwner) return res.status(409).json({ error: 'Cet email est déjà utilisé dans cet établissement.' });
       }
       if (data.role === 'DIRECTION') {
         const [existingDirection] = await db.select({ id: users.id }).from(users)
