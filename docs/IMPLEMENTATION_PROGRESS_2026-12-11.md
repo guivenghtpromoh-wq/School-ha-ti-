@@ -58,11 +58,13 @@ Ces résultats ne constituent pas encore une validation complète de toutes les 
 
 ## Travaux restant à faire
 
-- Auditer et terminer chaque espace métier et chaque parcours utilisateur.
-- Compléter les modules spécialisés qui ne sont pas encore validés : santé scolaire, transport, restauration, bibliothèque, internat, cours vidéo, classes virtuelles et réseau éducatif.
-- Vérifier les parcours complets d’admission, de scolarité, de comptabilité, de RH et de communication.
+- Terminer l’audit fonctionnel de chacun des dix espaces et vérifier les parcours réels de bout en bout.
+- Finaliser la visioconférence de groupe hébergée dans School Haïti ; les séances planifiées et le suivi des présences déclarées sont présents, mais le lien de réunion est encore externe.
+- Compléter le registre de présence avec la liste complète des élèves attendus, absences et validations par l’enseignant.
+- Terminer les flux de modification, d’annulation et de consultation détaillée des dossiers pour les modules spécialisés.
 - Compléter la couverture française et créole de l’ensemble des écrans.
 - Tester chaque rôle, les refus d’accès, l’isolation multi-établissement, les flux de données et les vues mobiles.
+- Ajouter les tests dédiés aux composants E2EE, au fil social et aux nouveaux parcours métier.
 - Réaliser une revue de sécurité, de migrations et de sauvegarde avant toute mise en production.
 - Effectuer la fusion finale uniquement après validation complète et autorisation explicite.
 
@@ -93,16 +95,15 @@ Commits ajoutés à la même branche de travail après le premier rapport :
 
 ## Compléments opérationnels — 11 décembre 2026
 
-- `f4cae5b` : ajout d’interfaces de sous-modules pour les prêts de bibliothèque, les itinéraires et affectations de transport, les abonnements de cantine, les contrats, congés et paie RH.
-- `b84010c` : suppression de la dépendance injustifiée à `hr.payroll.manage` pour créer un dossier de personnel ; la permission RH de gestion des dossiers suffit pour cette opération.
+- Ajout de sous-modules dédiés pour les prêts de bibliothèque, les itinéraires et affectations de transport, les abonnements de cantine, les contrats, congés et paie RH.
+- Séparation du droit de gestion des dossiers du personnel et du droit de paie : la création d’un dossier RH ne requiert plus l’accès à la paie.
 - `726f9ff` et `375b163` : contrôle séparé des permissions de lecture et de gestion de la paie dans l’interface, et correction de l’ordre des déclarations TypeScript.
 - `11de04f` : nettoyage des libellés du tableau de gestion.
 - `cd84edb` : ajout de la lecture des affectations de transport, limitée à l’établissement connecté.
 - `aa10857` : affichage des élèves et itinéraires dans le registre des affectations de transport et ajout des décisions d’approbation/refus des congés.
 - `b54318a` : omission des champs facultatifs laissés vides afin de préserver les valeurs par défaut côté serveur, notamment pour les calculs de paie.
 
-Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas les contrôles d’autorisation serveur. Les identifiants de compte, d’élève, de livre, d’itinéraire et de dossier employé sont encore saisis manuellement dans certains formulaires ; des sélecteurs de référence reliés aux listes autorisées restent à réaliser. Les nouvelles modifications doivent encore passer la CI complète avant d’être considérées comme validées.
-
+Ces interfaces ne créent aucune donnée de démonstration et ne remplacent pas les contrôles d’autorisation serveur. Les principaux champs de référence (livre, emprunteur, élève, itinéraire, véhicule, article, classe et compte du personnel) utilisent maintenant des listes tenant-scoped et protégées par les permissions correspondantes. Il reste à compléter les listes de présence avec les élèves absents, les flux de modification/annulation de certains dossiers et la validation de bout en bout avec des comptes réels de chaque rôle.
 
 
 ## Modules complémentaires — séances virtuelles et références réelles
