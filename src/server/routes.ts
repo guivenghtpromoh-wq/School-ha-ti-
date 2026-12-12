@@ -120,6 +120,8 @@ import {
   getLocalFilePath,
   getDocumentDownload,
   validateSchoolDocumentFile,
+  createCampusLinkVideoUpload,
+  verifyCampusLinkVideo,
 } from './storage.ts';
 import {
   loginSchema,
