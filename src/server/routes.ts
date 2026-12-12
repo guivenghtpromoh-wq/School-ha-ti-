@@ -4856,6 +4856,26 @@ apiRouter.get('/platform/campuslink/reports', requireAuth, requirePlatformAdmin,
   }
 });
 
+apiRouter.get('/platform/campuslink/moderation/history', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({
+      id: auditLogs.id,
+      action: auditLogs.action,
+      entityId: auditLogs.entityId,
+      details: auditLogs.details,
+      createdAt: auditLogs.createdAt,
+      moderatorName: users.fullName,
+      moderatorEmail: users.email,
+    }).from(auditLogs)
+      .innerJoin(users, eq(users.id, auditLogs.userId))
+      .where(eq(auditLogs.entity, 'CAMPUSLINK_REPORT'))
+      .orderBy(desc(auditLogs.createdAt)).limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MODERATION_HISTORY');
+  }
+});
+
 apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const action = typeof req.body?.action === 'string' ? req.body.action : '';
@@ -4883,6 +4903,16 @@ apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatform
         await tx.update(socialReports).set({ status: 'RESOLVED' })
           .where(and(eq(socialReports.postId, report.postId), eq(socialReports.status, 'PENDING')));
       }
+      await tx.insert(auditLogs).values({
+        id: 'aud_' + crypto.randomUUID(),
+        organizationId: null,
+        userId: req.user!.id,
+        action: action === 'REMOVE_POST' ? 'CAMPUSLINK_POST_REMOVED' : 'CAMPUSLINK_REPORT_DISMISSED',
+        entity: 'CAMPUSLINK_REPORT',
+        entityId: report.id,
+        details: JSON.stringify({ postId: report.postId, note: decisionNote || null }),
+        ip: req.ip || '',
+      });
     });
     return res.json({ processed: true, decision: action, note: decisionNote || null });
   } catch (err: any) {
