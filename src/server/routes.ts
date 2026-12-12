@@ -3744,6 +3744,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
           title: invoices.title,
           amount: invoices.amount,
           balance: invoices.balance,
+          currency: sql<string>`COALESCE((SELECT currency FROM invoices invoice_currency WHERE invoice_currency.id = ${invoices.id}), 'HTG')`,
           dueDate: invoices.dueDate,
           status: invoices.status,
           createdAt: invoices.createdAt,
@@ -3858,7 +3859,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 
       // 2. Lock invoice row FOR UPDATE
       const invRows = await tx.execute(
-        sql`SELECT id, organization_id, student_id, title, amount, balance, status FROM invoices WHERE id = ${invoiceId} AND organization_id = ${orgId} FOR UPDATE`
+        sql`SELECT id, organization_id, student_id, title, amount, balance, status, COALESCE(currency, 'HTG') AS currency FROM invoices WHERE id = ${invoiceId} AND organization_id = ${orgId} FOR UPDATE`
       );
       const invoicesFound = invRows.rows || invRows;
       if (!invoicesFound || invoicesFound.length === 0) {
@@ -3898,7 +3899,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       if (amt > currentBalance) {
         throw {
           status: 400,
-          message: `Le montant reçu (${amt.toFixed(2)} HTG) excède le solde restant de la facture (${currentBalance.toFixed(2)} HTG).`,
+          message: `Le montant reçu (${amt.toFixed(2)} ${invoice.currency || 'HTG'}) excède le solde restant de la facture (${currentBalance.toFixed(2)} ${invoice.currency || 'HTG'}).`,
         };
       }
 
@@ -3955,7 +3956,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentMatricule: student.matricule,
         className: student.class_name || 'Non assigné',
         amount: amt.toFixed(2),
-        currency: 'HTG',
+        currency: invoice.currency || 'HTG',
         cashierName: req.user!.fullName,
         invoiceTitle: invoice.title,
         balanceRemaining: newBalance.toFixed(2),
