@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +19,13 @@ export const CashFinance: React.FC = () => {
   const [processing, setProcessing] = useState(false);
 
   const [lastReceipt, setLastReceipt] = useState<any | null>(null);
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [receiptSearch, setReceiptSearch] = useState('');
+
+  const openInvoices = useMemo(() => invoices.filter((invoice) => invoice.status !== 'PAID'), [invoices]);
+  const filteredOpenInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return openInvoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [openInvoices, invoiceSearch]);
+  const filteredReceipts = useMemo(() => { const term=receiptSearch.trim().toLocaleLowerCase('fr'); return receipts.filter((receipt) => !term || [receipt.receiptNumber, receipt.id, receipt.studentName, receipt.amount, receipt.currency, receipt.createdAt].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [receipts, receiptSearch]);
+  const openBalanceTotal = openInvoices.reduce((sum, invoice) => sum + (Number(invoice.balance ?? invoice.amount) || 0), 0);
 
   const loadData = async () => {
     setLoading(true);
@@ -79,15 +86,13 @@ export const CashFinance: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">{canManageCash ? 'Caisse & Finances scolaires' : 'Mes frais de scolarité'}</h2>
-          <p className="text-xs text-[#69736D]">{canManageCash ? 'Encaissements en espèces, factures et quittances.' : 'Consultez vos factures et les reçus de paiement de votre famille.'}</p>
-        </div>
-        <div className="flex gap-2 text-xs font-semibold">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canManageCash?'Gestion financière':'Espace famille'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canManageCash ? 'Caisse & finances scolaires' : 'Mes frais de scolarité'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{canManageCash ? 'Encaissements en espèces, suivi des factures et consultation des quittances.' : 'Consultez les factures et les reçus de paiement de votre famille.'}</p></div>
+        <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <button type="button" onClick={loadData} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"><History className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser</button>
           <button
             onClick={() => setActiveTab('COUNTER')}
-            className={`px-4 py-2 rounded-xl transition cursor-pointer ${
+            className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'COUNTER' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
@@ -95,13 +100,19 @@ export const CashFinance: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('HISTORY')}
-            className={`px-4 py-2 rounded-xl transition cursor-pointer ${
+            className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'HISTORY' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
             {user?.role === 'PARENT' ? 'Mes reçus' : `Historique des reçus (${receipts.length})`}
           </button>
         </div>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{openInvoices.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{receipts.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Solde facturé restant</p><p className="mt-2 text-xl font-bold tabular-nums text-[#0B3D2E]">{openBalanceTotal.toLocaleString('fr-FR')} HTG</p></div>
       </div>
 
       {activeTab === 'COUNTER' ? (
@@ -131,11 +142,10 @@ export const CashFinance: React.FC = () => {
                   className="min-h-11 w-full px-3 py-2.5 border border-[#E8ECEA] rounded-xl text-sm focus:border-[#18A66A] focus:outline-none"
                 >
                   <option value="">Sélectionnez une facture en attente...</option>
-                  {invoices
-                    .filter((i) => i.status !== 'PAID')
+                  {filteredOpenInvoices
                     .map((inv) => (
                       <option key={inv.id} value={inv.id}>
-                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance || inv.amount} HTG)
+                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance ?? inv.amount} HTG)
                       </option>
                     ))}
                 </select>
@@ -230,14 +240,16 @@ export const CashFinance: React.FC = () => {
                 <div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div>
               </div>
               <div className="text-right">
-                <div className="text-xs font-bold text-[#14231D]">{invoice.balance || invoice.amount} HTG</div>
+                <div className="text-xs font-bold text-[#14231D]">{invoice.balance ?? invoice.amount} HTG</div>
                 <div className="text-[10px] text-[#69736D]">{invoice.status}</div>
               </div>
             </div>
-          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucune facture disponible.'}</p>}
+          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : openInvoices.length ? 'Aucune facture ne correspond à la recherche.' : 'Aucune facture disponible.'}</p>}
         </div>
       )) : (
-        <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
+        <div className="space-y-3">
+          <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#46534B]">Rechercher une quittance<input type="search" value={receiptSearch} onChange={event=>setReceiptSearch(event.target.value)} placeholder="Numéro, élève ou montant…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><p className="mt-2 text-[11px] text-[#69736D]">{filteredReceipts.length} résultat(s) sur {receipts.length} quittance(s).</p></div>
+        <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white shadow-xs">
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
@@ -250,14 +262,14 @@ export const CashFinance: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8ECEA]">
-                {receipts.length === 0 ? (
+                {filteredReceipts.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="p-8 text-center text-[#69736D]">
                       {loading ? 'Chargement...' : 'Aucun paiement enregistré.'}
                     </td>
                   </tr>
                 ) : (
-                  receipts.map((rec) => (
+                  filteredReceipts.map((rec) => (
                     <tr key={rec.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
                       <td className="p-3.5 font-bold text-[#0B3D2E]">{rec.receiptNumber || rec.id}</td>
                       <td className="p-3.5 font-sans font-semibold text-[#0A0A0A]">{rec.studentName || '—'}</td>
@@ -277,9 +289,9 @@ export const CashFinance: React.FC = () => {
             </table>
           </div>
           <div className="divide-y divide-[#E8ECEA] md:hidden">
-            {receipts.length === 0 ? (
+            {filteredReceipts.length === 0 ? (
               <p className="p-8 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun paiement enregistré.'}</p>
-            ) : receipts.map((rec) => (
+            ) : filteredReceipts.map((rec) => (
               <article key={rec.id} className="space-y-2 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -295,6 +307,7 @@ export const CashFinance: React.FC = () => {
               </article>
             ))}
           </div>
+        </div>
         </div>
       )}
     </div>
