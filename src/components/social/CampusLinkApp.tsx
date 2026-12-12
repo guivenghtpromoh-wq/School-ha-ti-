@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Home, ImagePlus, MessageCircle,
-  MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck,
+  MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
@@ -64,6 +64,7 @@ export const CampusLinkApp: React.FC = () => {
   const [peopleQuery, setPeopleQuery] = useState('');
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [followActionId, setFollowActionId] = useState<string | null>(null);
+  const [blockedActionId, setBlockedActionId] = useState<string | null>(null);
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
@@ -187,6 +188,20 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setFollowActionId(null); }
   };
 
+
+  const blockMember = async (person: any) => {
+    if (blockedActionId) return;
+    setBlockedActionId(person.id);
+    try {
+      await apiFetch(`/social/users/${encodeURIComponent(person.id)}/block`, { method: 'POST', body: JSON.stringify({}) });
+      setPeople(previous => previous.filter(item => item.id !== person.id));
+      setPosts(previous => previous.filter(item => item.authorId !== person.id));
+      setMemberResults(previous => previous.filter(item => item.id !== person.id));
+      showToast('Membre bloqué. Ses contenus et ses interactions ne seront plus visibles.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de bloquer ce membre.', 'error');
+    } finally { setBlockedActionId(null); }
+  };
 
   const createGroup = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -627,7 +642,7 @@ export const CampusLinkApp: React.FC = () => {
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEEAFE] text-sm font-bold text-[#5141B8]">{person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover"/> : (person.name || 'M').slice(0,1).toUpperCase()}</div>
                   <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#242638]">{person.name}</h2><p className="mt-1 truncate text-[11px] text-[#777C87]">{person.role || 'Membre'} · {person.institution}</p><p className="mt-2 line-clamp-2 text-xs leading-5 text-[#5E6370]">{person.bio || 'Membre de la communauté School Haïti.'}</p></div>
                 </div>
-                <div className="mt-4 flex items-center justify-between border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#5141B8] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/>}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div>
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><div className="flex items-center gap-2"><button type="button" onClick={() => blockMember(person)} disabled={blockedActionId === person.id} title="Bloquer ce membre" aria-label={`Bloquer ${person.name}`} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#E5D7D7] px-3 text-xs font-semibold text-[#9A3D48] disabled:opacity-50"><Ban size={14}/>{blockedActionId === person.id ? '…' : 'Bloquer'}</button><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#5141B8] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/>}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div></div>
               </article>)}</div>}
           </section> : section === 'PROFILE' ? <section className="space-y-4">
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement du profil…</div> : profileData ? <>
