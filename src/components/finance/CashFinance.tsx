@@ -145,7 +145,7 @@ export const CashFinance: React.FC = () => {
           </button>
           {user?.role === 'DIRECTION' && <button type="button" onClick={() => setShowInstallmentSetup((value) => !value)} className="min-h-10 rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10">{showInstallmentSetup ? 'Fermer les versements' : 'Configurer les versements'}</button>}
           <button
-            onClick={() => setActiveTab('HISTORY')
+            onClick={() => setActiveTab('HISTORY')}
             className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'HISTORY' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
