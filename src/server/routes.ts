@@ -2123,7 +2123,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
         activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(guardians)
-      .innerJoin(users, eq(users.id, guardians.userId))
+      .innerJoin(users, and(eq(users.id, guardians.userId), eq(users.organizationId, orgId)))
       .leftJoin(
         activationCodes,
         and(
@@ -2166,7 +2166,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
         className: classes.name,
       })
       .from(studentGuardians)
-      .innerJoin(students, eq(students.id, studentGuardians.studentId))
+      .innerJoin(students, and(eq(students.id, studentGuardians.studentId), eq(students.organizationId, orgId)))
       .leftJoin(classes, eq(classes.id, students.classId))
       .where(and(inArray(studentGuardians.guardianId, guardianIds), eq(studentGuardians.organizationId, orgId)));
 
@@ -2477,8 +2477,8 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
         subjectName: subjects.name,
       })
       .from(attendanceSessions)
-      .innerJoin(classes, eq(classes.id, attendanceSessions.classId))
-      .leftJoin(subjects, eq(subjects.id, attendanceSessions.subjectId))
+      .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+      .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(...attendanceConditions))
       .orderBy(desc(attendanceSessions.date));
 
@@ -2708,9 +2708,9 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
         teacherName: users.fullName,
       })
       .from(timetables)
-      .innerJoin(classes, eq(classes.id, timetables.classId))
-      .innerJoin(subjects, eq(subjects.id, timetables.subjectId))
-      .leftJoin(teachers, eq(teachers.id, timetables.teacherId))
+      .innerJoin(classes, and(eq(classes.id, timetables.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, timetables.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(teachers, and(eq(teachers.id, timetables.teacherId), eq(teachers.organizationId, orgId)))
       .leftJoin(users, eq(users.id, teachers.userId))
       .where(and(...timetableConditions))
       .orderBy(timetables.dayOfWeek, timetables.startTime);
@@ -2914,8 +2914,8 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
         subjectName: subjects.name,
       })
       .from(assessments)
-      .innerJoin(classes, eq(classes.id, assessments.classId))
-      .innerJoin(subjects, eq(subjects.id, assessments.subjectId))
+      .innerJoin(classes, and(eq(classes.id, assessments.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(...assessmentConditions))
       .orderBy(desc(assessments.date));
 
