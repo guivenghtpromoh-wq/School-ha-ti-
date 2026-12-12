@@ -20,7 +20,7 @@ const parseCsv = (source: string): string[][] => {
   row.push(cell.trim()); if (row.some(Boolean)) rows.push(row);
   return rows;
 };
-const norm = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\\s_-]+/g, '');
+const norm = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_-]+/g, '');
 
 export const BulkDirectoryImport: React.FC<{ kind: ImportKind }> = ({ kind }) => {
   const { showToast } = useToast();
