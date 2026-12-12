@@ -19,6 +19,7 @@ export interface User {
   phone?: string | null;
   avatarUrl?: string | null;
   bio?: string | null;
+  dateOfBirth?: string | null;
   publicKeyE2ee?: string | null;
   keyVersion?: number;
   keyFingerprint?: string | null;
