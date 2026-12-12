@@ -184,7 +184,7 @@ export const StudentsManager: React.FC = () => {
       </form>
 
       <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]">
               <tr><th className="p-3">{ht ? 'Elèv' : 'Élève'}</th><th className="p-3">Matikil</th><th className="p-3">{ht ? 'Klas' : 'Classe'}</th><th className="p-3">{ht ? 'Dat nesans' : 'Naissance'}</th><th className="p-3">{ht ? 'Aksè' : 'Accès'}</th><th className="p-3">{ht ? 'Estati' : 'Statut'}</th><th className="p-3">{ht ? 'Aksyon' : 'Actions'}</th></tr>
@@ -209,6 +209,28 @@ export const StudentsManager: React.FC = () => {
               {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? (ht ? 'Ap chaje…' : 'Chargement…') : (ht ? 'Pa gen elèv ki koresponn ak rechèch sa a.' : 'Aucun élève ne correspond à cette recherche.')}</td></tr>}
             </tbody>
           </table>
+        </div>
+        <div className="divide-y divide-[#E8EDE9] md:hidden">
+          {students.map((student) => (
+            <article key={student.id} className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
+                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{statusLabel[student.status] || student.status}</span>
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div><dt className="text-[#87928C]">Classe</dt><dd className="mt-1 font-medium text-[#26372E]">{student.className || 'Non affecté'}</dd></div>
+                <div><dt className="text-[#87928C]">Accès</dt><dd className="mt-1 font-medium text-[#26372E]">{student.userId ? 'Compte activé' : student.activationCode ? 'Activation en attente' : 'Code à générer'}</dd></div>
+              </dl>
+              {canManageStudents && <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => openEdit(student)} className="mobile-action flex-1 border border-[#D8DED9] text-xs text-[#26372E]">Modifier</button>
+                {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="mobile-action flex-1 border border-[#087C4B] text-xs text-[#087C4B]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
+              </div>}
+            </article>
+          ))}
+          {students.length === 0 && <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement…' : 'Aucun élève.'}</p>}
         </div>
         <div className="flex items-center justify-between border-t border-[#E8ECEA] px-4 py-3">
           <span className="text-[11px] text-[#69736D]">{ht ? 'Paj' : 'Page'} {page} {ht ? 'sou' : 'sur'} {totalPages}</span>
