@@ -183,14 +183,14 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = getMenuItems();
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS'],
-    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES'],
-    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES'],
-    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'BULLETINS'],
-    PARENT: ['OVERVIEW', 'BULLETINS', 'FINANCE'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE', 'SOCIAL'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'SOCIAL'],
+    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'SOCIAL'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'SOCIAL'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'BULLETINS', 'SOCIAL'],
+    PARENT: ['OVERVIEW', 'BULLETINS', 'FINANCE', 'SOCIAL'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
