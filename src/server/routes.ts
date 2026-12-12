@@ -1036,6 +1036,85 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res: Re
   }
 });
 
+// Self-service profile: only the authenticated user's own personal fields can be changed.
+apiRouter.get('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [account] = await db.select({
+      id: users.id, fullName: users.fullName, email: users.email, phone: users.phone,
+      birthDate: users.birthDate, gender: users.gender, address: users.address,
+      city: users.city, country: users.country, emergencyContact: users.emergencyContact,
+      avatarUrl: users.avatarUrl, bio: users.bio, institutionalId: users.institutionalId,
+      role: users.role,
+    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    if (!account) return res.status(404).json({ error: 'Profil introuvable.' });
+    return res.json({ profile: account });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_OWN_PROFILE');
+  }
+});
+
+apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const profileSchema = z.object({
+      fullName: z.string().trim().min(2).max(120),
+      phone: z.string().trim().max(40).optional().default(''),
+      birthDate: z.string().regex(/^$|^\\d{4}-\\d{2}-\\d{2}$/).optional().default(''),
+      gender: z.enum(['', 'M', 'F', 'OTHER', 'PREFER_NOT_TO_SAY']).optional().default(''),
+      address: z.string().trim().max(240).optional().default(''),
+      city: z.string().trim().max(100).optional().default(''),
+      country: z.string().trim().max(100).optional().default(''),
+      emergencyContact: z.string().trim().max(40).optional().default(''),
+      bio: z.string().trim().max(500).optional().default(''),
+      avatarData: z.string().max(2_500_000).optional(),
+    });
+    const data = profileSchema.parse(req.body);
+    let avatarUrl: string | undefined;
+    if (data.avatarData) {
+      const match = data.avatarData.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WEBP.' });
+      const imageBuffer = Buffer.from(match[2], 'base64');
+      if (!imageBuffer.length || imageBuffer.length > 1_500_000) {
+        return res.status(400).json({ error: 'La photo doit faire 1,5 Mo maximum.' });
+      }
+      const orgId = req.user!.organizationId || 'platform';
+      const ext = match[1] === 'image/png' ? 'png' : match[1] === 'image/webp' ? 'webp' : 'jpg';
+      const uploaded = await uploadFile({
+        fileName: 'profile-avatar.' + ext,
+        buffer: imageBuffer,
+        contentType: match[1],
+        organizationId: orgId,
+        category: 'profile-avatar',
+      });
+      avatarUrl = uploaded.fileUrl;
+    }
+    const updateValues: Record<string, any> = {
+      fullName: data.fullName, phone: data.phone, birthDate: data.birthDate,
+      gender: data.gender, address: data.address, city: data.city,
+      country: data.country, emergencyContact: data.emergencyContact, bio: data.bio,
+    };
+    if (avatarUrl) updateValues.avatarUrl = avatarUrl;
+    await db.update(users).set(updateValues).where(eq(users.id, req.user!.id));
+    await logAudit({
+      organizationId: req.user!.organizationId,
+      userId: req.user!.id,
+      action: 'PROFILE_UPDATED',
+      entity: 'USER',
+      entityId: req.user!.id,
+      details: 'L’utilisateur a modifié ses propres informations de profil.',
+    });
+    const [profile] = await db.select({
+      id: users.id, fullName: users.fullName, email: users.email, phone: users.phone,
+      birthDate: users.birthDate, gender: users.gender, address: users.address,
+      city: users.city, country: users.country, emergencyContact: users.emergencyContact,
+      avatarUrl: users.avatarUrl, bio: users.bio, institutionalId: users.institutionalId,
+      role: users.role,
+    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    return res.json({ success: true, profile });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_OWN_PROFILE');
+  }
+});
+
 // Return only the current user's active school-personnel capabilities.
 apiRouter.get('/auth/permissions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
