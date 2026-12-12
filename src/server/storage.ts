@@ -6,7 +6,7 @@ import crypto from 'crypto';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const endpoint = process.env.S3_ENDPOINT;
-const region = process.env.S3_REGION || 'us-west-2';
+const region = process.env.S3_REGION || (endpoint?.includes('s3.filebase.io') ? 'auto' : 'us-west-2');
 const bucket = process.env.S3_BUCKET || 'school-haiti-bucket';
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
@@ -59,7 +59,7 @@ export interface UploadResult {
 }
 
 /**
- * Upload a document or asset to S3 (Supabase Storage) with resilient local fallback for dev/test.
+ * Upload a document or asset to any configured S3-compatible provider with resilient local fallback for dev/test.
  * In production, S3 is mandatory: any missing configuration or S3 error fails explicitly.
  */
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
