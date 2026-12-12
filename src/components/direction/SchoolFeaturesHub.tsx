@@ -28,9 +28,13 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
   const [status, setStatus] = useState('ACTIVE');
   const [payload, setPayload] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [featureSearch, setFeatureSearch] = useState('');
+  const [groupFilter, setGroupFilter] = useState('ALL');
 
   const activeFeature = useMemo(() => features.find((item) => item.key === selected), [features, selected]);
   const editableFeatures = useMemo(() => features.filter((item) => !item.existingTab), [features]);
+  const filteredFeatures = useMemo(() => { const query = featureSearch.trim().toLocaleLowerCase('fr'); return features.filter((item) => (groupFilter === 'ALL' || item.group === groupFilter) && (!query || [item.title, item.description, groupLabels[item.group] || item.group].some((value) => String(value || '').toLocaleLowerCase('fr').includes(query)))); }, [features, featureSearch, groupFilter]);
+  const featureGroups = useMemo(() => Array.from(new Set(features.map((item) => item.group))), [features]);
 
   const loadFeatures = async () => {
     setLoading(true);
@@ -123,30 +127,46 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
   if (loading && !features.length) return <div className="p-6 text-sm text-[#69736D]">Chargement des modules scolaires…</div>;
 
   return (
-    <section className="space-y-5">
-      <header>
-        <h2 className="text-lg font-bold text-[#0A0A0A]">Modules complémentaires de l’établissement</h2>
-        <p className="mt-1 text-sm text-[#69736D]">Les fonctions déjà présentes ouvrent leur espace existant. Les autres disposent de formulaires dédiés et de validations côté serveur.</p>
+    <section className="space-y-6">
+      <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6">
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gestion des services</p>
+        <h2 className="mt-1 text-xl font-bold sm:text-2xl">Modules complémentaires</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Accédez aux services de l’établissement, consultez leurs dossiers et gérez les informations selon vos autorisations.</p>
+        <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{features.length} modules disponibles</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{editableFeatures.length} avec dossiers dédiés</span></div>
       </header>
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
 
+      <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+          <label className="block text-xs font-semibold text-[#46534B]">Rechercher un module
+            <input type="search" value={featureSearch} onChange={event=>setFeatureSearch(event.target.value)} placeholder="Nom du service ou description…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10" />
+          </label>
+          <label className="block text-xs font-semibold text-[#46534B]">Catégorie
+            <select value={groupFilter} onChange={event=>setGroupFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Toutes les catégories</option>{featureGroups.map(group=><option key={group} value={group}>{groupLabels[group]||group}</option>)}</select>
+          </label>
+        </div>
+        <p className="mt-3 text-[11px] text-[#69736D]">{filteredFeatures.length} module(s) correspondent à votre recherche.</p>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {features.map((feature) => (
+        {filteredFeatures.map((feature) => (
           <button key={feature.key} type="button"
             onClick={() => feature.existingTab ? onNavigate?.(feature.existingTab) : setSelected(feature.key)}
-            className={`rounded-xl border p-4 text-left transition ${selected === feature.key ? 'border-[#0B3D2E] bg-[#EFF5F1]' : 'border-[#E8ECEA] bg-white hover:border-[#9AA9A0]'}`}>
+            className={`group min-h-[156px] rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#0B3D2E]/20 ${selected === feature.key ? 'border-[#0B3D2E] bg-[#EFF5F1] ring-1 ring-[#0B3D2E]/10' : 'border-[#E3EAE5] bg-white hover:border-[#9AA9A0]'}`}>
             <span className="text-[10px] font-bold uppercase tracking-wide text-[#68756D]">{groupLabels[feature.group] || feature.group}</span>
             <span className="mt-1 block text-sm font-bold text-[#0A0A0A]">{feature.title}</span>
             <span className="mt-1 block text-xs leading-5 text-[#69736D]">{feature.description}</span>
-            {feature.existingTab && <span className="mt-2 inline-block text-[10px] font-semibold text-[#0B3D2E]">Ouvrir le module existant →</span>}
+            <span className="mt-3 flex items-center justify-between border-t border-[#EDF1ED] pt-2 text-[10px] font-semibold text-[#0B3D2E]"><span>{feature.existingTab ? 'Espace déjà disponible' : 'Gestion des dossiers'}</span><span aria-hidden="true">{feature.existingTab ? 'Ouvrir →' : selected===feature.key ? 'Sélectionné' : 'Gérer →'}</span></span>
           </button>
         ))}
       </div>
 
+      {filteredFeatures.length===0 && <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><h3 className="text-sm font-bold text-[#14251C]">Aucun module trouvé</h3><p className="mt-1 text-xs text-[#69736D]">Modifiez votre recherche ou choisissez une autre catégorie.</p></div>}
+
       {activeFeature && !activeFeature.existingTab && (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]">
-          <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]">
+          <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-[#0A0A0A]">{activeFeature.title}</h3>
@@ -180,7 +200,7 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
             )}
           </div>
 
-          <form onSubmit={saveRecord} className="h-fit space-y-3 rounded-xl border border-[#E8ECEA] bg-white p-4">
+          <form onSubmit={saveRecord} className="h-fit space-y-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5 xl:sticky xl:top-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold text-[#0A0A0A]">{editingId ? 'Modifier le dossier' : 'Créer un dossier'}</h3>
               {editingId && <button type="button" onClick={resetForm} className="text-xs text-[#69736D] underline">Annuler</button>}
