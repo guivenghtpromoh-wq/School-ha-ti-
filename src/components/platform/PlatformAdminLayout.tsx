@@ -22,7 +22,7 @@ import {
   Headset,
   Settings,
   KeyRound,
-  ChartNoAxesCombined,
+  BarChart3,
   ShieldCheck,
   ScrollText,
   GraduationCap,
@@ -397,7 +397,7 @@ export const PlatformAdminLayout: React.FC = () => {
     ]},
     { title: 'ACCOMPAGNEMENT', items: [
       { id: 'SUPPORT', label: 'Support', icon: Headset },
-      { id: 'REPORTS', label: 'Rapports', icon: ChartNoAxesCombined },
+      { id: 'REPORTS', label: 'Rapports', icon: BarChart3 },
     ]},
     { title: 'CONFIGURATION', items: [
       { id: 'SETTINGS', label: 'Paramètres', icon: Settings },
@@ -450,7 +450,7 @@ export const PlatformAdminLayout: React.FC = () => {
                         className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-white text-[#075448] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {item.count !== undefined && <span className={'text-xs tabular-nums ' + (selected ? 'text-[#075448]/65' : 'text-white/45')}>{item.count}</span>}
+                        {'count' in item && <span className={'text-xs tabular-nums ' + (selected ? 'text-[#075448]/65' : 'text-white/45')}>{item.count}</span>}
                       </button>
                     );
                   })}
