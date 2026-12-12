@@ -4765,6 +4765,80 @@ async function requireActiveCampusLinkMember(userId: string) {
     .limit(1);
   return rows[0] || null;
 }
+ 
+// CampusLink people directory and social graph. Active school members only.
+apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères pour rechercher.' });
+    const conditions = [eq(users.isActive, true), sql`${users.id} <> ${req.user!.id}`];
+    if (q.length >= 2) conditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
+    const people = await db.select({
+      id: users.id, name: users.fullName, role: users.role,
+      avatarUrl: users.avatarUrl, bio: users.bio, institution: organizations.name,
+    }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...conditions)).orderBy(users.fullName).limit(25);
+    const result = await Promise.all(people.map(async person => {
+      const [following, followers, mine] = await Promise.all([
+        db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, person.id)),
+        db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, person.id)),
+        db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, person.id))).limit(1),
+      ]);
+      return { ...person, followingCount: following.length, followerCount: followers.length, isFollowing: mine.length > 0 };
+    }));
+    return res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PEOPLE_DIRECTORY');
+  }
+});
+
+apiRouter.post('/social/users/:id/follow', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous suivre vous-même.' });
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target?.organizationId) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    const inserted = await db.insert(follows).values({
+      id: 'flw_' + crypto.randomUUID(), organizationId: actor.organizationId!,
+      followerId: actor.id, followingId: targetId,
+    }).onConflictDoNothing().returning({ id: follows.id });
+    if (inserted.length) {
+      await db.insert(notifications).values({
+        id: 'ntf_' + crypto.randomUUID(), organizationId: target.organizationId,
+        userId: targetId, type: 'SOCIAL_FOLLOW', title: 'Nouvel abonné',
+        body: actor.fullName + ' suit maintenant votre profil CampusLink.',
+        link: '/campuslink?section=PROFILE',
+      });
+    }
+    return res.status(inserted.length ? 201 : 200).json({ following: true, created: inserted.length > 0 });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_FOLLOW');
+  }
+});
+
+apiRouter.delete('/social/users/:id/follow', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Action impossible sur ce profil.' });
+    await db.delete(follows).where(and(eq(follows.followerId, actor.id), eq(follows.followingId, targetId)));
+    return res.json({ following: false });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_UNFOLLOW');
+  }
+});
+
 
 apiRouter.get('/social/messages/members', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
