@@ -144,8 +144,12 @@ export const TimetableManager: React.FC = () => {
                   {periodStr}
                 </div>
                 {DAYS.map((day) => {
-                  const periodStart = periodStr.split(' - ')[0];
-                  const entry = schedule.find((s) => Number(s.dayOfWeek) === DAYS.indexOf(day) + 1 && s.startTime === periodStart);
+                  const [periodStart, periodEnd] = periodStr.split(' - ');
+                  const entry = schedule.find((s) =>
+                    Number(s.dayOfWeek) === DAYS.indexOf(day) + 1 &&
+                    s.startTime === periodStart &&
+                    s.endTime === periodEnd
+                  );
                   return (
                     <div
                       key={day}
