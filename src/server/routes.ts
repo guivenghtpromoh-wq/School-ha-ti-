@@ -1058,7 +1058,7 @@ apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
     const profileSchema = z.object({
       fullName: z.string().trim().min(2).max(120),
       phone: z.string().trim().max(40).optional().default(''),
-      birthDate: z.string().regex(/^$|^\\d{4}-\\d{2}-\\d{2}$/).optional().default(''),
+      birthDate: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/).optional().default(''),
       gender: z.enum(['', 'M', 'F', 'OTHER', 'PREFER_NOT_TO_SAY']).optional().default(''),
       address: z.string().trim().max(240).optional().default(''),
       city: z.string().trim().max(100).optional().default(''),
@@ -1070,7 +1070,7 @@ apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
     const data = profileSchema.parse(req.body);
     let avatarUrl: string | undefined;
     if (data.avatarData) {
-      const match = data.avatarData.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      const match = data.avatarData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
       if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WEBP.' });
       const imageBuffer = Buffer.from(match[2], 'base64');
       if (!imageBuffer.length || imageBuffer.length > 1_500_000) {
