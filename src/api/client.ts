@@ -173,7 +173,7 @@ export async function exportE2EERecoveryBackup(userId: string, passphrase: strin
   return JSON.stringify({ version: 1, algorithm: 'PBKDF2-SHA256/AES-256-GCM', salt: bufferToBase64(salt), iv: bufferToBase64(iv), ciphertext: bufferToBase64(new Uint8Array(encrypted)) });
 }
 
-export async function restoreE2EERecoveryBackup(userId: string, backupText: string, passphrase: string): Promise<void> {
+export async function restoreE2EERecoveryBackup(userId: string, backupText: string, passphrase: string, expectedPublicKeyJwk: string): Promise<void> {
   const crypto = getWebCrypto();
   const backup = JSON.parse(backupText);
   if (backup?.version !== 1 || backup?.algorithm !== 'PBKDF2-SHA256/AES-256-GCM') throw new Error('Format de sauvegarde non reconnu.');
@@ -184,6 +184,9 @@ export async function restoreE2EERecoveryBackup(userId: string, backupText: stri
   const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as unknown as BufferSource }, wrappingKey, ciphertext as unknown as BufferSource);
   const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const privateJwk = await crypto.subtle.exportKey('jwk', privateKey);
+  const expected = typeof expectedPublicKeyJwk === 'string' ? JSON.parse(expectedPublicKeyJwk) : expectedPublicKeyJwk;
+  if (!privateJwk.x || !privateJwk.y || privateJwk.x !== expected.x || privateJwk.y !== expected.y) throw new Error('Cette sauvegarde ne correspond pas à la clé publique enregistrée pour ce compte.');
   await storePrivateKey(userId, privateKey);
 }
 export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<{ changed: boolean; currentFingerprint: string; previousFingerprint?: string }> {
