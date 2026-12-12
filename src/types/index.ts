@@ -20,6 +20,8 @@ export interface User {
   avatarUrl?: string | null;
   bio?: string | null;
   dateOfBirth?: string | null;
+  gender?: string | null;
+  address?: string | null;
   publicKeyE2ee?: string | null;
   keyVersion?: number;
   keyFingerprint?: string | null;
