@@ -298,7 +298,9 @@ schoolOperationsRouter.post('/operations/library/loans', ...libraryManage, async
   try {
     const b = req.body || {}; const bookId = requiredText(b.bookId, 'Livre', 100);
     const borrowerUserId = requiredText(b.borrowerUserId, 'Emprunteur', 100);
-    const dueDate = validDate(b.dueDate, 'Date de retour prévue'); const borrowDate = validDate(b.borrowDate || new Date().toISOString().slice(0, 10), 'Date d’emprunt');
+    const dueDate = validDate(b.dueDate, 'Date de retour prévue');
+    const borrowDate = validDate(b.borrowDate || new Date().toISOString().slice(0, 10), 'Date d’emprunt');
+    if (dueDate < borrowDate) throw new Error('La date de retour prévue ne peut pas précéder la date d’emprunt.');
     const row = await db.transaction(async (tx) => {
       const [book] = await tx.select().from(libraryBooks).where(and(eq(libraryBooks.id, bookId), eq(libraryBooks.organizationId, org))).for('update');
       if (!book || book.availableCopies < 1) throw new Error('Livre indisponible ou introuvable.');
