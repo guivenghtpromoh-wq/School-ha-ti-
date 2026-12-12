@@ -65,6 +65,8 @@ export const CampusLinkApp: React.FC = () => {
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [followActionId, setFollowActionId] = useState<string | null>(null);
   const [blockedActionId, setBlockedActionId] = useState<string | null>(null);
+  const [blockedMembers, setBlockedMembers] = useState<any[]>([]);
+  const [blockedMembersLoading, setBlockedMembersLoading] = useState(false);
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
@@ -143,7 +145,29 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setProfileLoading(false); }
   };
 
-  useEffect(() => { if (section === 'PROFILE') loadProfile(); }, [section, user?.id]);
+  const loadBlockedMembers = async () => {
+    setBlockedMembersLoading(true);
+    try {
+      const result = await apiFetch<any[]>('/social/blocks');
+      setBlockedMembers(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les membres bloqués.', 'error');
+    } finally { setBlockedMembersLoading(false); }
+  };
+
+  const unblockMember = async (member: any) => {
+    if (blockedActionId) return;
+    setBlockedActionId(member.id);
+    try {
+      await apiFetch(`/social/users/${encodeURIComponent(member.id)}/block`, { method: 'DELETE' });
+      setBlockedMembers(previous => previous.filter(item => item.id !== member.id));
+      showToast('Membre débloqué.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de débloquer ce membre.', 'error');
+    } finally { setBlockedActionId(null); }
+  };
+
+  useEffect(() => { if (section === 'PROFILE') { loadProfile(); loadBlockedMembers(); } }, [section, user?.id]);
 
 
   const loadNotifications = async () => {
@@ -658,6 +682,11 @@ export const CampusLinkApp: React.FC = () => {
                   <div><p className="text-lg font-bold text-[#25283A]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></div>
                 </div>
                 <div className="mt-4 flex items-center gap-2 text-[11px] text-[#626879]"><ShieldCheck size={15} className="text-[#5141B8]"/>Profil réservé aux membres actifs de CampusLink.</div>
+              </div>
+              <div className="rounded-xl border border-[#E4E7EC] bg-white p-5">
+                <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#292641]">Membres bloqués</h3><p className="mt-1 text-xs text-[#777C87]">Ils ne verront plus vos publications et ne pourront pas vous contacter.</p></div><span className="rounded-full bg-[#F5F3FB] px-2.5 py-1 text-xs font-semibold text-[#5141B8]">{blockedMembers.length}</span></div>
+                {blockedMembersLoading ? <p className="mt-4 text-xs text-[#777C87]">Chargement…</p> : blockedMembers.length === 0 ? <p className="mt-4 text-xs text-[#777C87]">Aucun membre bloqué.</p> :
+                  <div className="mt-3 divide-y divide-[#EEF0F3]">{blockedMembers.map(member => <div key={member.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-semibold text-[#292641]">{member.name}</p><p className="mt-1 truncate text-[10px] text-[#777C87]">{member.role} · {member.institution}</p></div><button type="button" onClick={() => unblockMember(member)} disabled={blockedActionId === member.id} className="min-h-9 shrink-0 rounded-lg border border-[#D8DCE4] px-3 text-xs font-semibold text-[#414656] disabled:opacity-50">{blockedActionId === member.id ? '…' : 'Débloquer'}</button></div>)}</div>}
               </div>
             </> : <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white p-8 text-center text-sm text-[#777C87]">Profil indisponible.</div>}
           </section> : section === 'NOTIFICATIONS' ? <section className="space-y-3">
