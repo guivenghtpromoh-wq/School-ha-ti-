@@ -509,7 +509,7 @@ export const CampusLinkApp: React.FC = () => {
               </div>
               {memberSearching && <p className="py-3 text-xs text-[#89849A]">Recherche…</p>}
               {memberResults.map(member => <button key={member.id} disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="mt-2 flex w-full items-center justify-between rounded-xl border border-[#F0EDF5] p-3 text-left hover:bg-[#FAF9FD]">
-                <span><span className="block text-xs font-bold text-[#292641]">{member.name}</span><span className="mt-1 block text-[10px] text-[#89849A]">{member.role} · {member.institution}</span></span><MessageCircle size={16} className="text-[#6554D7]"/>
+                <span><span className="block text-xs font-bold text-[#292641]">{member.name}</span><span className="mt-1 block text-[10px] text-[#89849A]">{member.role} · {member.institution}</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span><MessageCircle size={16} className="text-[#6554D7]"/>
               </button>)}
               {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#89849A]">Aucun membre actif trouvé.</p>}
               <div className="my-4 border-t border-[#F0EDF5]"/>
