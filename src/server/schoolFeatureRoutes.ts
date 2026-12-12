@@ -231,20 +231,3 @@ schoolFeatureRouter.patch('/operations/features/:featureKey/records/:id', ...dir
     return res.status(400).json({ error: error instanceof Error ? error.message : 'Données invalides.' });
   }
 });
-
-schoolFeatureRouter.delete('/operations/features/:featureKey/records/:id', ...directionOnly, async (req: AuthenticatedRequest, res) => {
-  const org = getOrganizationId(req, res); if (!org) return;
-  const featureKey = req.params.featureKey;
-  if (!featureByKey.has(featureKey)) return res.status(404).json({ error: 'Module scolaire inconnu.' });
-  try {
-    const [row] = await db.update(schoolFeatureRecords).set({ status: 'ARCHIVED', updatedAt: new Date() }).where(and(
-      eq(schoolFeatureRecords.id, req.params.id), eq(schoolFeatureRecords.organizationId, org),
-      eq(schoolFeatureRecords.featureKey, featureKey),
-    )).returning();
-    if (!row) return res.status(404).json({ error: 'Élément introuvable.' });
-    await audit(req, org, 'SCHOOL_FEATURE_RECORD_ARCHIVED', row.id, featureKey);
-    return res.json({ success: true, id: row.id, status: row.status });
-  } catch {
-    return res.status(500).json({ error: 'Impossible d’archiver cet élément.' });
-  }
-});
