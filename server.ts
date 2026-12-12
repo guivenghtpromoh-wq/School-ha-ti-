@@ -73,7 +73,7 @@ export async function createExpressApp() {
   }));
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '200kb' }));
+  app.use(express.json({ limit: '3mb' }));
   app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 
   // Ensure CSRF cookie is set on every initial request
