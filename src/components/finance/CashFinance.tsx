@@ -24,6 +24,7 @@ export const CashFinance: React.FC = () => {
 
   const openInvoices = useMemo(() => invoices.filter((invoice) => invoice.status !== 'PAID'), [invoices]);
   const filteredOpenInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return openInvoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [openInvoices, invoiceSearch]);
+  const filteredInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return invoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [invoices, invoiceSearch]);
   const filteredReceipts = useMemo(() => { const term=receiptSearch.trim().toLocaleLowerCase('fr'); return receipts.filter((receipt) => !term || [receipt.receiptNumber, receipt.id, receipt.studentName, receipt.amount, receipt.currency, receipt.createdAt].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [receipts, receiptSearch]);
   const openBalanceTotal = openInvoices.reduce((sum, invoice) => sum + (Number(invoice.balance ?? invoice.amount) || 0), 0);
 
@@ -135,6 +136,7 @@ export const CashFinance: React.FC = () => {
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
                   Facture scolaire / Frais d'inscription *
                 </label>
+                <input type="search" value={invoiceSearch} onChange={(e)=>setInvoiceSearch(e.target.value)} placeholder="Filtrer par élève ou facture…" className="mb-2 min-h-10 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
                 <select
                   required
                   value={selectedInvoiceId}
@@ -231,20 +233,16 @@ export const CashFinance: React.FC = () => {
           </div>
         </div>
         ) : (
-        <div className="bg-white rounded-2xl border border-[#E8ECEA] p-4 space-y-3">
-          <h3 className="text-sm font-bold text-[#14231D]">Factures scolaires</h3>
-          {invoices.length ? invoices.map((invoice) => (
-            <div key={invoice.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E8ECEA] py-3 last:border-0">
-              <div>
-                <div className="text-xs font-semibold text-[#14231D]">{invoice.title}</div>
-                <div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-bold text-[#14231D]">{invoice.balance ?? invoice.amount} HTG</div>
-                <div className="text-[10px] text-[#69736D]">{invoice.status}</div>
-              </div>
+        <div className="space-y-4 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+          <div><h3 className="text-sm font-bold text-[#14231D]">Factures scolaires</h3><p className="mt-1 text-[11px] text-[#69736D]">Consultez les montants et le statut de chaque facture.</p></div>
+          <input type="search" value={invoiceSearch} onChange={event=>setInvoiceSearch(event.target.value)} placeholder="Rechercher une facture ou un élève…" className="min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
+          {filteredInvoices.length ? filteredInvoices.map((invoice) => (
+            <div key={invoice.id} className="flex flex-col gap-2 border-b border-[#E8ECEA] py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between">
+              <div><div className="text-xs font-semibold text-[#14231D]">{invoice.title}</div><div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div></div>
+              <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><div className="text-xs font-bold text-[#14231D]">{invoice.balance ?? invoice.amount} HTG</div><div className="rounded-md bg-[#F4F7F4] px-2 py-1 text-[10px] font-semibold text-[#69736D]">{invoice.status}</div></div>
             </div>
-          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : openInvoices.length ? 'Aucune facture ne correspond à la recherche.' : 'Aucune facture disponible.'}</p>}
+          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading?'Chargement…':invoices.length?'Aucune facture ne correspond à la recherche.':'Aucune facture disponible.'}</p>}
+        </div>
         </div>
       )) : (
         <div className="space-y-3">
