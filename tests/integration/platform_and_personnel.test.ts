@@ -273,6 +273,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .post('/api/auth/activate')
       .send({
         code: generatedDirectionCode,
+        identifier: 'DIR-001',
         password: 'DirectionSecure2026!Pass',
         email: 'direction@sainterose.edu.ht',
         phone: '+50937001122',
@@ -292,6 +293,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .post('/api/auth/activate')
       .send({
         code: generatedDirectionCode,
+        identifier: 'DIR-001',
         password: 'AnotherPassword123!',
       });
 
