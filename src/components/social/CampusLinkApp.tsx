@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Bell, Bookmark, Compass, Home, ImagePlus, MessageCircle,
-  MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video, UserPlus, UserCheck,
+  ArrowLeft, Bell, Compass, Home, ImagePlus, MessageCircle,
+  MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
@@ -26,26 +26,16 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; creatorId: string; creatorName?: string; memberCount: number; isMember: boolean; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SAVED';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
   { id: 'FOR_YOU', label: 'Pour toi', icon: Home },
   { id: 'EXPLORE', label: 'Explorer', icon: Compass },
-  { id: 'VIDEOS', label: 'Vidéos', icon: Video },
   { id: 'GROUPS', label: 'Groupes', icon: Users },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
-  { id: 'SAVED', label: 'Enregistrés', icon: Bookmark },
-  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+undefined  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
 ];
-
-const sectionCopy: Record<Exclude<SocialSection, 'FOR_YOU' | 'EXPLORE' | 'PROFILE'>, { title: string; description: string }> = {
-  VIDEOS: { title: 'Vidéos', description: 'Les vidéos publiées par les membres des établissements vérifiés apparaîtront ici.' },
-  GROUPS: { title: 'Groupes', description: 'Les communautés inter-établissements seront organisées ici : clubs, matières, projets et centres d’intérêt.' },
-  MESSAGES: { title: 'Messages', description: 'La messagerie de CampusLink sera séparée des échanges administratifs de School Haïti.' },
-  NOTIFICATIONS: { title: 'Notifications', description: 'Les interactions et les actualités de votre réseau apparaîtront ici.' },
-  SAVED: { title: 'Publications enregistrées', description: 'Les publications que vous choisirez de conserver seront regroupées ici.' },
-};
 
 export const CampusLinkApp: React.FC = () => {
   const navigate = useNavigate();
@@ -64,6 +54,8 @@ export const CampusLinkApp: React.FC = () => {
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
   const [people, setPeople] = useState<any[]>([]);
+  const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [followActionId, setFollowActionId] = useState<string | null>(null);
@@ -133,6 +125,30 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => { if (section === 'EXPLORE') loadPeople(); }, [section]);
+
+  const loadNotifications = async () => {
+    setNotificationsLoading(true);
+    try {
+      const result = await apiFetch<any[]>('/social/notifications');
+      setSocialNotifications(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les notifications.', 'error');
+    } finally { setNotificationsLoading(false); }
+  };
+
+  useEffect(() => { loadNotifications(); }, []);
+  useEffect(() => { if (section === 'NOTIFICATIONS') loadNotifications(); }, [section]);
+
+  const markNotificationRead = async (notification: any) => {
+    if (notification.isRead) return;
+    try {
+      await apiFetch(`/social/notifications/${encodeURIComponent(notification.id)}/read`, { method: 'PATCH', body: JSON.stringify({}) });
+      setSocialNotifications(previous => previous.map(item => item.id === notification.id ? { ...item, isRead: true } : item));
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de mettre la notification à jour.', 'error');
+    }
+  };
+
 
   const toggleFollow = async (person: any) => {
     if (followActionId) return;
@@ -574,7 +590,16 @@ export const CampusLinkApp: React.FC = () => {
             <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAE5FF] text-2xl font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div><div><h2 className="text-lg font-extrabold">{user?.name || 'Membre'}</h2><p className="text-xs text-[#89849A]">{user?.role || 'Membre'} · {organization?.name}</p></div></div>
             <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
             <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
-          </div> : section === 'GROUPS' ? <div className="space-y-5">
+          </div>  : section === 'NOTIFICATIONS' ? <section className="space-y-3">
+            <div className="flex items-center justify-between"><p className="text-xs text-[#777C87]">Les alertes liées à votre activité sur CampusLink.</p><button type="button" onClick={loadNotifications} disabled={notificationsLoading} className="text-xs font-semibold text-[#5141B8] disabled:opacity-50">Actualiser</button></div>
+            {notificationsLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des notifications…</div> :
+              socialNotifications.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Bell size={24} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucune notification</h2><p className="mt-2 text-xs text-[#777C87]">Les nouvelles interactions apparaîtront ici.</p></div> :
+              socialNotifications.map(notification => <button key={notification.id} type="button" onClick={() => markNotificationRead(notification)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${notification.isRead ? 'border-[#E4E7EC] bg-white' : 'border-[#D9D2F7] bg-[#F8F7FF]'}`}>
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEEAFE] text-[#5141B8]"><Bell size={16}/></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#242638]">{notification.title}</span><span className="mt-1 block text-xs leading-5 text-[#626879]">{notification.body}</span><span className="mt-2 block text-[10px] text-[#858B98]">{notification.createdAt ? new Date(notification.createdAt).toLocaleString('fr-FR') : ''}</span></span>
+                {!notification.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#6554D7]"/>}
+              </button>)}
+          </section> : section === 'GROUPS' ? <div className="space-y-5">
             <form onSubmit={createGroup} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
               <div className="mb-4"><h2 className="text-sm font-extrabold text-[#292641]">Créer une communauté</h2><p className="mt-1 text-xs text-[#89849A]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
