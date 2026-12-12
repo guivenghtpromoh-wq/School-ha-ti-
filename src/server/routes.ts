@@ -932,6 +932,8 @@ apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, 
       phone: z.string().trim().max(30).optional().default(''),
       bio: z.string().trim().max(300).optional().default(''),
       dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      gender: z.enum(['F', 'M', 'OTHER', 'PREFER_NOT_TO_SAY']).optional().nullable(),
+      address: z.string().trim().max(240).optional().default(''),
       avatarDataUrl: z.string().max(3_000_000).optional(),
     });
     const input = profileSchema.parse(req.body);
@@ -940,6 +942,8 @@ apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, 
       phone: input.phone,
       bio: input.bio,
       dateOfBirth: input.dateOfBirth || null,
+      gender: input.gender || null,
+      address: input.address || '',
     };
 
     if (input.avatarDataUrl) {
@@ -982,6 +986,8 @@ apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, 
       phone: users.phone,
       bio: users.bio,
       dateOfBirth: users.dateOfBirth,
+      gender: users.gender,
+      address: users.address,
       avatarUrl: users.avatarUrl,
       role: users.role,
       institutionalId: users.institutionalId,
