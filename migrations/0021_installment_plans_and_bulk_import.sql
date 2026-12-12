@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS fee_installments (
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (organization_id, academic_year_id, installment_number)
+  CONSTRAINT fee_installments_org_year_number_unique UNIQUE (organization_id, academic_year_id, installment_number)
 );
 
 CREATE TABLE IF NOT EXISTS student_fee_installments (
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS student_fee_installments (
   fee_installment_id TEXT NOT NULL REFERENCES fee_installments(id),
   invoice_id TEXT NOT NULL UNIQUE REFERENCES invoices(id),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (organization_id, student_id, fee_installment_id)
+  CONSTRAINT student_fee_installments_student_installment_unique UNIQUE (organization_id, student_id, fee_installment_id)
 );
 
 CREATE INDEX IF NOT EXISTS fee_installments_org_year_idx
