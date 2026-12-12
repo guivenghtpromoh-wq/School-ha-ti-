@@ -125,11 +125,11 @@ const workflows: Record<string, WorkflowConfig[]> = {
   ],
 };
 
-const SchoolOperations: React.FC = () => {
+const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModuleId }) => {
   const { showToast } = useToast();
   const { language } = useLanguage();
   const { user } = useAuth();
-  const [activeId, setActiveId] = useState('admissions');
+  const [activeId, setActiveId] = useState(initialModuleId || 'admissions');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [boardingStudents, setBoardingStudents] = useState<any[]>([]);
@@ -184,10 +184,13 @@ const SchoolOperations: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (visibleModules.length > 0 && !visibleModules.some((module) => module.id === activeId)) {
+    if (initialModuleId && visibleModules.some((module) => module.id === initialModuleId)) setActiveId(initialModuleId);
+  }, [initialModuleId, visibleModules]);
+  useEffect(() => {
+    if (!initialModuleId && visibleModules.length > 0 && !visibleModules.some((module) => module.id === activeId)) {
       setActiveId(visibleModules[0].id);
     }
-  }, [activeId, visibleModules]);
+  }, [activeId, visibleModules, initialModuleId]);
   useEffect(() => {
     if (activeId !== 'boardingAssignments') return;
     let cancelled = false;
@@ -366,18 +369,18 @@ const SchoolOperations: React.FC = () => {
   return (
     <div className="space-y-5">
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{language === 'ht' ? 'Administrasyon lekòl' : 'Administration de l’établissement'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{language === 'ht' ? 'Jesyon operasyon lekòl' : 'Opérations scolaires'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{language === 'ht' ? 'Jere sèvis lekòl yo selon otorizasyon kont ou.' : 'Pilotez les services de l’établissement depuis un espace organisé par module et par activité.'}</p></div>
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{language === 'ht' ? 'Administrasyon lekòl' : 'Administration de l’établissement'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{active.title}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{active.description}</p></div>
         <div className="flex gap-2">
           <button onClick={load} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/30 px-3 py-2.5 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-50" title="Actualiser"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Actualiser</button>
           {canManage && <button onClick={() => setShowForm(v => !v)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] hover:bg-[#F0F5F1]"><Plus className="h-4 w-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
         </div>
       </header>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {!initialModuleId && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Modules accessibles</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{visibleModules.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Dossiers du module</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{rows.length}</p></div>
         <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#69736D]">Module sélectionné</p><p className="mt-2 truncate text-sm font-bold text-[#0B3D2E]">{active.title}</p></div>
       </div>
-      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+      {!initialModuleId && <div className="-mx-1 overflow-x-auto px-1 pb-1">
         <div className="flex min-w-max gap-2">
           {visibleModules.map(module => {
             const Icon = module.icon;
@@ -388,7 +391,7 @@ const SchoolOperations: React.FC = () => {
             </button>;
           })}
         </div>
-      </div>
+      </div>}
 
       <div className="space-y-4 rounded-2xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
