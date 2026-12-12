@@ -1852,7 +1852,7 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     if (status) updateData.status = status;
     if (birthDate) updateData.birthDate = birthDate;
 
-    await db.update(students).set(updateData).where(eq(students.id, studentId));
+    await db.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
 
     await logAudit({
       organizationId: orgId,
@@ -3745,7 +3745,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
           status: 'CLOSED',
           closedAt: new Date(),
         })
-        .where(eq(cashSessions.id, sessionId));
+         .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.status, 'OPEN')));
 
       await tx
         .update(cashRegisters)
@@ -4076,13 +4076,13 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 
       // 9. Update Cash Register & Session theoretical balance
       if (cashSessionId) {
-        const sess = await tx.select().from(cashSessions).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN'))).limit(1);
+        const sess = await tx.select().from(cashSessions).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.organizationId, orgId), eq(cashSessions.status, 'OPEN'))).limit(1);
         if (sess.length > 0) {
           const curTheor = parseFloat(sess[0].theoreticalBalance);
           await tx
             .update(cashSessions)
             .set({ theoreticalBalance: (curTheor + amt).toFixed(2) })
-            .where(eq(cashSessions.id, cashSessionId));
+            .where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.organizationId, orgId), eq(cashSessions.status, 'OPEN')));
 
           const reg = await tx.select().from(cashRegisters).where(and(eq(cashRegisters.id, sess[0].cashRegisterId), eq(cashRegisters.organizationId, orgId))).limit(1);
           if (reg.length > 0) {
@@ -4090,7 +4090,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
             await tx
               .update(cashRegisters)
               .set({ currentBalance: (curRegBal + amt).toFixed(2) })
-              .where(eq(cashRegisters.id, reg[0].id));
+              .where(and(eq(cashRegisters.id, reg[0].id), eq(cashRegisters.organizationId, orgId)));
           }
         }
       }
@@ -4505,7 +4505,7 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .limit(1);
 
     if (existing.length > 0) {
-      await db.delete(reactions).where(eq(reactions.id, existing[0].id));
+      await db.delete(reactions).where(and(eq(reactions.id, existing[0].id), eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)));
       return res.json({ liked: false });
     } else {
       await db.insert(reactions).values({
