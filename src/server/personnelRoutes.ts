@@ -331,7 +331,7 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
     const createdPersonnelList = await db
       .select()
       .from(personnel)
-      .where(eq(personnel.id, personnelId))
+      .where(and(eq(personnel.id, personnelId), eq(personnel.organizationId, orgId)))
       .limit(1);
 
     res.status(201).json({
@@ -385,7 +385,7 @@ personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIREC
           notes: data.notes !== undefined ? data.notes : current.notes,
           updatedAt: new Date(),
         })
-        .where(eq(personnel.id, id));
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
 
       // Administrative History log
       await tx.insert(personnelHistory).values({
