@@ -34,7 +34,7 @@ const navigation: { id: SocialSection; label: string; icon: React.ElementType }[
   { id: 'GROUPS', label: 'Groupes', icon: Users },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
-undefined  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
 ];
 
 export const CampusLinkApp: React.FC = () => {
