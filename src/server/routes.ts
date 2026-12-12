@@ -4915,6 +4915,11 @@ apiRouter.post('/social/messages/conversations/:id', requireAuth, async (req: Au
         eq(socialConversationMembers.userId, req.user!.id)
       )).limit(1);
     if (!member.length) return res.status(404).json({ error: 'Conversation introuvable.' });
+    const [registeredKey] = await db.select({ publicKeyE2ee: users.publicKeyE2ee }).from(users)
+      .where(eq(users.id, req.user!.id)).limit(1);
+    if (!registeredKey?.publicKeyE2ee || registeredKey.publicKeyE2ee !== senderPublicKey) {
+      return res.status(409).json({ error: 'La clé publique envoyée ne correspond pas à la clé enregistrée pour ce compte.' });
+    }
     const activeParticipants = await db.select({ id: users.id }).from(socialConversationMembers)
       .innerJoin(users, and(eq(users.id, socialConversationMembers.userId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
