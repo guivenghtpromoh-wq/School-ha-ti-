@@ -45,6 +45,7 @@ export const CampusLinkApp: React.FC = () => {
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');\n  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [posting, setPosting] = useState(false);
   const [search, setSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -295,12 +296,23 @@ export const CampusLinkApp: React.FC = () => {
           method: 'POST',
           body: JSON.stringify({ fileName: videoFile.name, contentType, contentLength: videoFile.size }),
         });
-        const uploadResponse = await fetch(ticket.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': contentType },
-          body: videoFile,
+        setUploadProgress(0);
+        await new Promise<void>((resolve, reject) => {
+          const request = new XMLHttpRequest();
+          request.open('PUT', ticket.uploadUrl);
+          request.setRequestHeader('Content-Type', contentType);
+          request.upload.onprogress = event => {
+            if (event.lengthComputable) setUploadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+          };
+          request.onload = () => {
+            if (request.status >= 200 && request.status < 300) resolve();
+            else reject(new Error('Le stockage a refusé la vidéo. Vérifiez la configuration CORS du bucket.'));
+          };
+          request.onerror = () => reject(new Error('Connexion interrompue pendant le téléversement de la vidéo.'));
+          request.onabort = () => reject(new Error('Téléversement de la vidéo interrompu.'));
+          request.send(videoFile);
         });
-        if (!uploadResponse.ok) throw new Error('Le stockage a refusé la vidéo. Vérifiez la configuration CORS du bucket.');
+        setUploadProgress(100);
         post = await apiFetch<SocialPost>('/social/posts/video', {
           method: 'POST',
           body: JSON.stringify({ content: text, storageKey: ticket.storageKey }),
@@ -314,12 +326,14 @@ export const CampusLinkApp: React.FC = () => {
       setPosts(previous => [post, ...previous]);
       setDraft('');
       setVideoFile(null);
+      setUploadProgress(0);
       setSection('FOR_YOU');
       showToast('Publication ajoutée à CampusLink.', 'success');
     } catch (error: any) {
       showToast(error?.message || 'La publication n’a pas pu être créée.', 'error');
     } finally {
       setPosting(false);
+      setUploadProgress(0);
     }
   };
 
@@ -619,10 +633,12 @@ export const CampusLinkApp: React.FC = () => {
                         <input type="file" accept="video/mp4,video/webm,.mp4,.webm" className="sr-only" onChange={event => setVideoFile(event.target.files?.[0] || null)}/>
                       </label>
                       <span className="text-[11px] text-[#8B869C]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 / WebM · 100 Mo maximum'}</span>
+                      {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#6554D7]">{uploadProgress}%</span>}
                       {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                     </div>
                     <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
                   </div>
+                  {videoFile && posting && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full rounded-full bg-[#6554D7] transition-[width] duration-150" style={{ width: `${uploadProgress}%` }}/></div>}
                 </div>
               </div>
             </form>}
