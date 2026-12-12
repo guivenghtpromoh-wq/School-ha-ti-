@@ -281,17 +281,18 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setMemberSearching(false); }
   };
 
-  const openConversation = async (id: string) => {
+  const openConversation = async (id: string, participantOverride?: any) => {
     setActiveConversationId(id);
     setHistoryLoading(true);
     try {
       const result = await apiFetch<any[]>(`/social/messages/conversations/${encodeURIComponent(id)}`);
       setMessageHistory(Array.isArray(result) ? result : []);
       const selected = conversations.find(item => item.id === id);
-      const peerKey = selected?.participant?.publicKeyE2ee;
+      const participant = selected?.participant || participantOverride;
+      const peerKey = participant?.publicKeyE2ee;
       if (!privateKey || !peerKey) { setKeyWarning('Clé de chiffrement du correspondant indisponible.'); setDecryptedMessages({}); }
       else {
-        const trust = await checkPeerKeyFingerprint(selected.participant.id, peerKey);
+        const trust = await checkPeerKeyFingerprint(participant.id, peerKey);
         if (trust.changed) { setKeyWarning('La clé de sécurité de ce contact a changé. Vérifiez son empreinte avant de poursuivre.'); setDecryptedMessages({}); }
         else {
           const decoded: Record<string, string> = {};
@@ -333,7 +334,7 @@ export const CampusLinkApp: React.FC = () => {
       setMemberQuery('');
       setMemberResults([]);
       await loadConversations();
-      await openConversation(result.id);
+      await openConversation(result.id, { id: member.id, fullName: member.name, organizationName: member.institution, publicKeyE2ee: member.publicKeyE2ee });
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer la conversation.', 'error');
     }
