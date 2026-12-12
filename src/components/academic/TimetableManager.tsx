@@ -23,6 +23,10 @@ export const TimetableManager: React.FC = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
   const [form, setForm] = useState({ subjectId: '', teacherId: '', dayOfWeek: '1', startTime: '08:00', endTime: '09:00', room: '' });
   const [saving, setSaving] = useState(false);
+  const displayPeriods = Array.from(new Set([
+    ...PERIODS,
+    ...schedule.map((entry) => `${entry.startTime} - ${entry.endTime}`),
+  ])).sort((a, b) => a.localeCompare(b));
 
   useEffect(() => {
     async function loadClasses() {
@@ -119,12 +123,12 @@ export const TimetableManager: React.FC = () => {
       </section>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Cours planifiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{schedule.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{new Set(schedule.map(entry=>entry.day)).size}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{new Set(schedule.map(entry=>entry.dayOfWeek)).size}</p></div>
         <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#14251C]">{classes.find(item=>item.id===selectedClassId)?.name||'—'}</p></div>
       </div>
       <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white p-4 md:block">
         <div className="min-w-[700px]">
-          <div className="grid grid-cols-6 gap-2 text-center text-xs font-bold pb-3 border-b border-[#E8ECEA] text-[#69736D]">
+          <div className="grid grid-cols-8 gap-2 text-center text-xs font-bold pb-3 border-b border-[#E8ECEA] text-[#69736D]">
             <div>Horaire</div>
             {DAYS.map((d) => (
               <div key={d} className="text-[#0B3D2E] font-bold">
@@ -134,8 +138,8 @@ export const TimetableManager: React.FC = () => {
           </div>
 
           <div className="divide-y divide-[#E8ECEA]">
-            {PERIODS.map((periodStr) => (
-              <div key={periodStr} className="grid grid-cols-6 gap-2 py-3 items-center text-xs">
+            {displayPeriods.map((periodStr) => (
+              <div key={periodStr} className="grid grid-cols-8 gap-2 py-3 items-center text-xs">
                 <div className="font-mono text-[11px] text-[#69736D] text-center font-semibold">
                   {periodStr}
                 </div>
