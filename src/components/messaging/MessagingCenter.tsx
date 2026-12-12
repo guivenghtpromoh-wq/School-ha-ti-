@@ -8,7 +8,7 @@ import {
   encryptE2EEMessage,
   decryptE2EEMessage,
 } from '../../api/client';
-import { ShieldCheck, Send, Phone, Video, Lock } from 'lucide-react';
+import { ShieldCheck, Send, Phone, Video, Lock, ChevronLeft } from 'lucide-react';
 
 export const MessagingCenter: React.FC = () => {
   const { user } = useAuth();
@@ -137,9 +137,9 @@ export const MessagingCenter: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs h-[calc(100vh-190px)] flex flex-col md:flex-row">
+    <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-none md:h-[calc(100vh-190px)] md:flex-row">
       {/* Conversations sidebar */}
-      <div className="w-full md:w-80 border-r border-[#E8ECEA] flex flex-col bg-[#F7F8F7]/30">
+      <div className={`w-full shrink-0 flex-col border-r border-[#E8ECEA] bg-[#F7F8F7]/30 md:flex md:w-80 ${activeConv ? "hidden" : "flex"}`}>
         <div className="p-4 border-b border-[#E8ECEA] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-[#18A66A]" />
@@ -185,8 +185,10 @@ export const MessagingCenter: React.FC = () => {
 
       {/* Chat pane */}
       {activeConv ? (
-        <div className="flex-1 flex flex-col justify-between h-full bg-white">
-          <div className="p-3.5 border-b border-[#E8ECEA] flex items-center justify-between">
+        <div className={`h-full min-w-0 flex-1 flex-col justify-between bg-white ${activeConv ? "flex" : "hidden md:flex"}`}>
+          <div className="flex items-center justify-between gap-2 border-b border-[#E8ECEA] p-3.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button type="button" onClick={() => setActiveConvId(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E3EAE5] text-[#315C48] md:hidden" aria-label="Retour aux conversations"><ChevronLeft className="h-5 w-5" /></button>
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-[#18A66A]/20 text-[#0B3D2E] flex items-center justify-center font-bold text-xs">
                 {activeConv.peerName ? activeConv.peerName.charAt(0) : 'C'}
@@ -199,8 +201,9 @@ export const MessagingCenter: React.FC = () => {
                 </div>
               </div>
             </div>
+            </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 onClick={() => startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')}
                 className="p-2 rounded-xl border border-[#E8ECEA] hover:bg-[#F7F8F7] text-[#0B3D2E] cursor-pointer"
