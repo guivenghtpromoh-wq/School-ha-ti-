@@ -303,7 +303,8 @@ export const DashboardLayout: React.FC = () => {
             />
           )}
 
-          <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+          <React.Suspense fallback={<div className="border border-[#DDE5DF] bg-white p-6 text-sm text-[#68776E]">Chargement du module...</div>}>
+            <div className="school-module min-w-0">
             {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
@@ -323,6 +324,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'MESSAGES' && <MessagingCenter />}
             {activeTab === 'SOCIAL' && <SocialFeed />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
+            </div>
           </React.Suspense>
         </main>
       </div>
