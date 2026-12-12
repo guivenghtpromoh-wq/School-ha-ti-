@@ -194,8 +194,8 @@ export async function restoreE2EERecoveryBackup(userId: string, backupText: stri
   const iv = base64ToBuffer(backup.iv);
   const ciphertext = base64ToBuffer(backup.ciphertext);
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
-  const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-  const pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as unknown as BufferSource }, wrappingKey, ciphertext as unknown as BufferSource);
+  const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: new Uint8Array(salt).buffer as ArrayBuffer, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv).buffer as ArrayBuffer }, wrappingKey, new Uint8Array(ciphertext).buffer as ArrayBuffer);
   const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
   const privateJwk = await crypto.subtle.exportKey('jwk', privateKey);
   const expected = typeof expectedPublicKeyJwk === 'string' ? JSON.parse(expectedPublicKeyJwk) : expectedPublicKeyJwk;
