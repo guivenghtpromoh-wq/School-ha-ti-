@@ -243,7 +243,6 @@ export const CashFinance: React.FC = () => {
             </div>
           )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading?'Chargement…':invoices.length?'Aucune facture ne correspond à la recherche.':'Aucune facture disponible.'}</p>}
         </div>
-        </div>
       )) : (
         <div className="space-y-3">
           <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#46534B]">Rechercher une quittance<input type="search" value={receiptSearch} onChange={event=>setReceiptSearch(event.target.value)} placeholder="Numéro, élève ou montant…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><p className="mt-2 text-[11px] text-[#69736D]">{filteredReceipts.length} résultat(s) sur {receipts.length} quittance(s).</p></div>
