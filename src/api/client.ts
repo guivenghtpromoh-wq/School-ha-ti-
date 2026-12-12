@@ -24,18 +24,7 @@ export async function apiFetch<T = any>(endpoint: string, options: RequestInit =
     credentials: 'include',
   });
 
-  if (!response.ok) {
-    let errorMessage = 'Une erreur est survenue.';
-    try {
-      const errorJson = await response.json();
-      errorMessage = errorJson.error || errorJson.message || errorMessage;
-    } catch {
-      // ignore
-    }
-    throw new Error(errorMessage);
-  }
-
-  return response.json();
+  const contentType = response.headers.get('content-type') || '';\n  if (!response.ok) {\n    let errorMessage = 'Une erreur est survenue.';\n    if (contentType.includes('application/json')) {\n      try {\n        const errorJson = await response.json();\n        errorMessage = errorJson.error || errorJson.message || errorMessage;\n      } catch { errorMessage = 'Le serveur a renvoyé une réponse JSON invalide.'; }\n    } else {\n      errorMessage = 'Le serveur API a renvoyé une page HTML au lieu de JSON. Le raccordement du backend doit être vérifié.';\n    }\n    throw new Error(errorMessage);\n  }\n  if (!contentType.includes('application/json')) {\n    throw new Error('Réponse API invalide : le serveur a renvoyé du HTML au lieu de JSON. Vérifiez le service backend et son URL.');\n  }\n  try { return await response.json(); }\n  catch { throw new Error('Le serveur API a renvoyé un JSON illisible.'); }
 }
 
 // ==========================================
