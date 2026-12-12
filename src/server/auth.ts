@@ -579,6 +579,9 @@ export function requireStudentDirectoryPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
     if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
     if (['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(req.user.role || '')) return next();
     return res.status(403).json({ error: 'Accès aux dossiers élèves non autorisé.' });
@@ -589,6 +592,9 @@ export function requireGuardianDirectoryPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
     if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
     if (req.user.role === 'DIRECTION' || req.user.role === 'PARENT') return next();
     return res.status(403).json({ error: 'Accès aux dossiers des parents non autorisé.' });
@@ -599,6 +605,9 @@ export function requireDocumentDirectoryPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
     if (req.user.role === 'DIRECTION') return next();
     if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
     if (['PROFESSEUR', 'ELEVE', 'PARENT'].includes(req.user.role || '')) return next();
@@ -610,6 +619,9 @@ export function requireDocumentUploadPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
     if (req.user.role === 'DIRECTION' || req.user.role === 'PROFESSEUR') return next();
     if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
     return res.status(403).json({ error: 'Téléversement de documents non autorisé.' });
@@ -622,6 +634,9 @@ export function requireFinanceStaffPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
     if (req.user.role === 'COMPTABILITE') return staffPermission(req, res, next);
     if (req.user.role === 'DIRECTION' || req.user.role === 'ELEVE' || req.user.role === 'PARENT') return next();
     return res.status(403).json({ error: 'Accès financier non autorisé.' });
