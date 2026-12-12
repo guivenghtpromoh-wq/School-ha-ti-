@@ -89,6 +89,7 @@ import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
   requireAuth,
+  requirePlatformAdmin,
   requireRole,
   hashPassword,
   comparePassword,
@@ -4822,6 +4823,72 @@ async function isCampusLinkBlocked(firstUserId: string, secondUserId: string, qu
     )).limit(1);
   return rows.length > 0;
 }
+
+// Platform-wide CampusLink moderation: restricted to an active platform identity.
+apiRouter.get('/platform/campuslink/reports', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : 'PENDING';
+    if (!['PENDING', 'RESOLVED', 'DISMISSED'].includes(status)) {
+      return res.status(400).json({ error: 'Statut de signalement invalide.' });
+    }
+    const rows = await db.select({
+      id: socialReports.id,
+      reason: socialReports.reason,
+      status: socialReports.status,
+      createdAt: socialReports.createdAt,
+      postId: posts.id,
+      postContent: posts.content,
+      postStatus: posts.status,
+      authorId: users.id,
+      authorName: users.fullName,
+      reporterId: socialReports.reporterId,
+      reporterName: sql<string>`(SELECT full_name FROM users WHERE id = ${socialReports.reporterId})`,
+      institutionName: organizations.name,
+    }).from(socialReports)
+      .innerJoin(posts, eq(posts.id, socialReports.postId))
+      .innerJoin(users, eq(users.id, posts.authorId))
+      .innerJoin(organizations, eq(organizations.id, socialReports.organizationId))
+      .where(eq(socialReports.status, status))
+      .orderBy(desc(socialReports.createdAt)).limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MODERATION_LIST');
+  }
+});
+
+apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const action = typeof req.body?.action === 'string' ? req.body.action : '';
+    const decisionNote = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+    if (!['DISMISS', 'REMOVE_POST'].includes(action)) {
+      return res.status(400).json({ error: 'Décision de modération invalide.' });
+    }
+    if (decisionNote.length > 1000) {
+      return res.status(400).json({ error: 'La note ne peut pas dépasser 1 000 caractères.' });
+    }
+    const [report] = await db.select({
+      id: socialReports.id,
+      postId: socialReports.postId,
+      status: socialReports.status,
+    }).from(socialReports)
+      .where(eq(socialReports.id, req.params.id)).limit(1);
+    if (!report) return res.status(404).json({ error: 'Signalement introuvable.' });
+    if (report.status !== 'PENDING') return res.status(409).json({ error: 'Ce signalement a déjà été traité.' });
+
+    await db.transaction(async tx => {
+      await tx.update(socialReports).set({ status: action === 'DISMISS' ? 'DISMISSED' : 'RESOLVED' })
+        .where(and(eq(socialReports.id, report.id), eq(socialReports.status, 'PENDING')));
+      if (action === 'REMOVE_POST') {
+        await tx.update(posts).set({ status: 'REMOVED' }).where(eq(posts.id, report.postId));
+        await tx.update(socialReports).set({ status: 'RESOLVED' })
+          .where(and(eq(socialReports.postId, report.postId), eq(socialReports.status, 'PENDING')));
+      }
+    });
+    return res.json({ processed: true, decision: action, note: decisionNote || null });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MODERATION_DECISION');
+  }
+});
 
 apiRouter.get('/social/blocks', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
