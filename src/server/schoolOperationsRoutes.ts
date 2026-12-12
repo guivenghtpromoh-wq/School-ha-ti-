@@ -583,8 +583,11 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: Au
     if (!['ANNUAL', 'SICK', 'MATERNITY', 'SPECIAL'].includes(leaveType)) throw new Error('Type de congé invalide.');
     const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
     if (!employee) throw new Error('Employé introuvable.');
+    const startDate = validDate(b.startDate, 'Début');
+    const endDate = validDate(b.endDate, 'Fin');
+    if (endDate < startDate) throw new Error('La date de fin du congé doit être égale ou postérieure à la date de début.');
     const id = 'leave_' + crypto.randomUUID();
-    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate: validDate(b.startDate, 'Début'), endDate: validDate(b.endDate, 'Fin'), reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING' }).returning();
+    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate, endDate, reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING' }).returning();
     await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', id, employeeId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -594,8 +597,18 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
   try {
     const status = String(req.body?.status || '');
     if (!['APPROVED', 'REJECTED'].includes(status)) throw new Error('Décision invalide.');
-    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: req.user!.id }).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org))).returning();
-    if (!row) return res.status(404).json({ error: 'Demande de congé introuvable.' });
+    const [existing] = await db.select({ id: hrLeaves.id, status: hrLeaves.status })
+      .from(hrLeaves)
+      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
+      .limit(1);
+    if (!existing) return res.status(404).json({ error: 'Demande de congé introuvable.' });
+    if (existing.status !== 'PENDING') {
+      return res.status(409).json({ error: 'Cette demande a déjà été traitée et ne peut plus être décidée.' });
+    }
+    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: req.user!.id })
+      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING')))
+      .returning();
+    if (!row) return res.status(409).json({ error: 'Cette demande vient d’être traitée par un autre utilisateur.' });
     await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', row.id, status);
     return res.json(row);
   } catch (e) { return fail(res, e); }
