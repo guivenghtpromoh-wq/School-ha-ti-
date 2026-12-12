@@ -224,53 +224,16 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
   const words = labels[language];
 
   return (
-    <section className="space-y-6" aria-labelledby="role-overview-title">
-      <header className="border-b border-[#E4E9E6] pb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#527064]">{organizationName || 'SCHOOL HAÏT'}</p>
-        <h2 id="role-overview-title" className="mt-2 text-2xl font-semibold tracking-tight text-[#14231D]">
-          {language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}
-        </h2>
-        <h3 className="mt-4 text-base font-semibold text-[#14231D]">{content.title}</h3>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-[#66736C]">{content.description}</p>
-      </header>
-
-      {role === 'DIRECTION' && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            { label: words.students, value: stats?.studentsCount },
-            { label: words.teachers, value: stats?.teachersCount },
-            { label: words.classes, value: stats?.classesCount },
-          ].map((metric) => (
-            <div key={metric.label} className="border border-[#E1E7E3] bg-white p-4">
-              <p className="text-xs font-medium text-[#66736C]">{metric.label}</p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-[#14231D]">
-                {typeof metric.value === 'number' ? metric.value : words.noData}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {content.actions.map((action: Action) => {
-          const Icon = action.icon;
-          return (
     <section className="mx-auto w-full max-w-[1440px] space-y-7" aria-labelledby="role-overview-title">
       <header className="relative overflow-hidden rounded-[22px] bg-[#071C15] px-5 py-7 text-white sm:px-8 sm:py-9">
         <span className="absolute -right-10 -top-16 h-56 w-56 rounded-full border border-white/10" aria-hidden="true" />
         <span className="absolute -right-2 -top-8 h-36 w-36 rounded-full border border-[#F2C94C]/30" aria-hidden="true" />
-        <p className="relative flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C9E4D5]">
-          <span className="h-2 w-2 rounded-full bg-[#F2C94C]" />
-          {organizationName || 'SCHOOL HAÏT'}
-        </p>
-        <h2 id="role-overview-title" className="relative mt-4 text-[27px] font-semibold leading-tight tracking-[-0.035em] sm:text-3xl">
-          {language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}
-        </h2>
+        <p className="relative flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C9E4D5]"><span className="h-2 w-2 rounded-full bg-[#F2C94C]" />{organizationName || 'SCHOOL HAÏT'}</p>
+        <h2 id="role-overview-title" className="relative mt-4 text-[27px] font-semibold leading-tight tracking-[-0.035em] sm:text-3xl">{language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}</h2>
         <h3 className="relative mt-3 max-w-2xl text-base font-semibold text-white sm:text-lg">{content.title}</h3>
         <p className="relative mt-1 max-w-2xl text-sm leading-6 text-[#D2DFD8]">{content.description}</p>
         <div className="relative mt-6 h-[3px] w-14 rounded-full bg-[#F2C94C]" />
       </header>
-
       {role === 'DIRECTION' && (
         <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-[#E1E7E3] bg-white sm:grid-cols-3">
           {[
@@ -280,46 +243,27 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
           ].map((metric, index) => (
             <div key={metric.label} className={'px-5 py-4 ' + (index ? 'border-t border-[#E8EDE9] sm:border-l sm:border-t-0' : '')}>
               <p className="text-xs font-medium text-[#68766E]">{metric.label}</p>
-              <p className="mt-2 text-[27px] font-semibold tracking-tight tabular-nums text-[#10251B]">
-                {typeof metric.value === 'number' ? metric.value : words.noData}
-              </p>
+              <p className="mt-2 text-[27px] font-semibold tracking-tight tabular-nums text-[#10251B]">{typeof metric.value === 'number' ? metric.value : words.noData}</p>
             </div>
           ))}
         </div>
       )}
-
       <section aria-labelledby="overview-actions-title" className="overflow-hidden rounded-xl border border-[#E1E7E3] bg-white">
         <div className="flex items-end justify-between gap-3 border-b border-[#E8EDE9] px-5 py-4 sm:px-6">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8A968F]">{language === 'fr' ? 'Votre espace de travail' : 'Espas travay ou'}</p>
-            <h3 id="overview-actions-title" className="mt-1 text-base font-semibold tracking-tight text-[#10251B]">
-              {language === 'fr' ? 'Accès aux rubriques' : 'Aksè ak seksyon yo'}
-            </h3>
+            <h3 id="overview-actions-title" className="mt-1 text-base font-semibold tracking-tight text-[#10251B]">{language === 'fr' ? 'Accès aux rubriques' : 'Aksè ak seksyon yo'}</h3>
           </div>
-          <span className="hidden rounded-full bg-[#EAF7EF] px-3 py-1 text-[11px] font-semibold text-[#087C4B] sm:inline-flex">
-            {content.actions.length} {language === 'fr' ? 'rubriques' : 'seksyon'}
-          </span>
+          <span className="hidden rounded-full bg-[#EAF7EF] px-3 py-1 text-[11px] font-semibold text-[#087C4B] sm:inline-flex">{content.actions.length} {language === 'fr' ? 'rubriques' : 'seksyon'}</span>
         </div>
         <div className="divide-y divide-[#EDF0ED]">
           {content.actions.map((action: Action) => {
             const Icon = action.icon;
             return (
-              <button
-                key={action.tab}
-                type="button"
-                onClick={() => onNavigate(action.tab)}
-                className="group flex min-h-[82px] w-full items-center gap-4 border-l-[3px] border-l-transparent px-5 py-4 text-left transition-colors hover:border-l-[#F2C94C] hover:bg-[#F7FBF8] focus:outline-none focus-visible:bg-[#F7FBF8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00A85F] sm:px-6"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B] transition-colors group-hover:bg-[#DDF3E5]">
-                  <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-[#17251D]">{action.title}</span>
-                  <span className="mt-1 block text-xs leading-5 text-[#69766F]">{action.description}</span>
-                </span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#87948C] transition-colors group-hover:bg-[#F2C94C] group-hover:text-[#10251B]" aria-hidden="true">
-                  <span className="text-xl leading-none">›</span>
-                </span>
+              <button key={action.tab} type="button" onClick={() => onNavigate(action.tab)} className="group flex min-h-[82px] w-full items-center gap-4 border-l-[3px] border-l-transparent px-5 py-4 text-left transition-colors hover:border-l-[#F2C94C] hover:bg-[#F7FBF8] focus:outline-none focus-visible:bg-[#F7FBF8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00A85F] sm:px-6">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B] transition-colors group-hover:bg-[#DDF3E5]"><Icon size={19} strokeWidth={1.9} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#17251D]">{action.title}</span><span className="mt-1 block text-xs leading-5 text-[#69766F]">{action.description}</span></span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#87948C] transition-colors group-hover:bg-[#F2C94C] group-hover:text-[#10251B]" aria-hidden="true"><span className="text-xl leading-none">›</span></span>
               </button>
             );
           })}
