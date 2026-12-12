@@ -383,6 +383,8 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         avatarUrl: user.avatarUrl || '',
         bio: user.bio || '',
         dateOfBirth: user.dateOfBirth || null,
+        gender: user.gender || null,
+        address: user.address || '',
         publicKeyE2ee: user.publicKeyE2ee || '',
         keyVersion: user.keyVersion || 1,
         keyFingerprint: user.keyFingerprint || '',
