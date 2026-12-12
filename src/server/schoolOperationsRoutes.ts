@@ -142,8 +142,8 @@ schoolOperationsRouter.get('/operations/boarding/assignments', ...boardingRead, 
       studentFirstName: students.firstName, studentLastName: students.lastName,
       studentMatricule: students.matricule,
     }).from(boardingAssignments)
-      .innerJoin(boardingRooms, eq(boardingAssignments.roomId, boardingRooms.id))
-      .innerJoin(students, eq(boardingAssignments.studentId, students.id))
+      .innerJoin(boardingRooms, and(eq(boardingAssignments.roomId, boardingRooms.id), eq(boardingRooms.organizationId, org)))
+      .innerJoin(students, and(eq(boardingAssignments.studentId, students.id), eq(students.organizationId, org)))
       .where(eq(boardingAssignments.organizationId, org))
       .orderBy(desc(boardingAssignments.createdAt));
     return res.json(rows);
@@ -401,8 +401,8 @@ schoolOperationsRouter.get('/operations/transport/assignments', ...transportRead
       studentFirstName: students.firstName, studentLastName: students.lastName,
       studentMatricule: students.matricule, routeName: transportRoutes.name,
     }).from(transportAssignments)
-      .innerJoin(students, eq(transportAssignments.studentId, students.id))
-      .innerJoin(transportRoutes, eq(transportAssignments.routeId, transportRoutes.id))
+      .innerJoin(students, and(eq(transportAssignments.studentId, students.id), eq(students.organizationId, org)))
+      .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
       .where(eq(transportAssignments.organizationId, org));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les affectations de transport.' }); }
@@ -506,7 +506,7 @@ schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRea
       date: inventoryTransactions.date, notes: inventoryTransactions.notes,
       createdAt: inventoryTransactions.createdAt,
     }).from(inventoryTransactions)
-      .innerJoin(inventoryItems, eq(inventoryTransactions.itemId, inventoryItems.id))
+      .innerJoin(inventoryItems, and(eq(inventoryTransactions.itemId, inventoryItems.id), eq(inventoryItems.organizationId, org)))
       .where(eq(inventoryTransactions.organizationId, org))
       .orderBy(desc(inventoryTransactions.createdAt));
     return res.json(rows);
