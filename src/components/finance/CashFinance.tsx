@@ -21,6 +21,12 @@ export const CashFinance: React.FC = () => {
   const [lastReceipt, setLastReceipt] = useState<any | null>(null);
   const [invoiceSearch, setInvoiceSearch] = useState('');
   const [receiptSearch, setReceiptSearch] = useState('');
+  const [showInstallmentSetup, setShowInstallmentSetup] = useState(false);
+  const [academicYears, setAcademicYears] = useState<any[]>([]);
+  const [installments, setInstallments] = useState<any[]>([]);
+  const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', name: '', installmentNumber: '1', amount: '', currency: 'USD', dueDate: '', requiredForReportCard: true });
+  const [savingInstallment, setSavingInstallment] = useState(false);
+
 
   const openInvoices = useMemo(() => invoices.filter((invoice) => invoice.status !== 'PAID'), [invoices]);
   const filteredOpenInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return openInvoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [openInvoices, invoiceSearch]);
@@ -37,6 +43,16 @@ export const CashFinance: React.FC = () => {
       ]);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
+      if (user?.role === 'DIRECTION') {
+        const [feeRows, yearRows] = await Promise.all([
+          apiFetch<any[]>('/finance/installments').catch(() => []),
+          apiFetch<any[]>('/finance/installment-context').catch(() => []),
+        ]);
+        setInstallments(feeRows || []);
+        setAcademicYears(yearRows || []);
+        const current = (yearRows || []).find((year: any) => year.isCurrent) || (yearRows || [])[0];
+        if (current) setInstallmentForm((previous) => ({ ...previous, academicYearId: previous.academicYearId || current.id }));
+      }
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données financières.', 'error');
     } finally {
@@ -81,6 +97,28 @@ export const CashFinance: React.FC = () => {
     }
   };
 
+  const createInstallment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!installmentForm.academicYearId || !installmentForm.name.trim() || !installmentForm.amount || !installmentForm.dueDate) {
+      showToast('Complétez tous les champs du versement.', 'error'); return;
+    }
+    setSavingInstallment(true);
+    try {
+      const result = await apiFetch<any>('/finance/installments', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...installmentForm,
+          installmentNumber: Number(installmentForm.installmentNumber),
+          amount: Number(installmentForm.amount),
+        }),
+      });
+      showToast('Versement créé et factures générées pour ' + result.assignedStudents + ' élèves.', 'success');
+      setInstallmentForm((previous) => ({ ...previous, name: '', amount: '', dueDate: '', installmentNumber: String(Number(previous.installmentNumber) + 1) }));
+      await loadData();
+    } catch (error: any) { showToast(error.message || 'Impossible de créer le versement.', 'error'); }
+    finally { setSavingInstallment(false); }
+  };
+
   const handlePrintReceipt = () => {
     window.print();
   };
@@ -99,8 +137,9 @@ export const CashFinance: React.FC = () => {
           >
             {canManageCash ? 'Guichet Encaissement' : (user?.role === 'PARENT' ? 'Mes factures' : 'Factures')}
           </button>
+          {user?.role === 'DIRECTION' && <button type="button" onClick={() => setShowInstallmentSetup((value) => !value)} className="min-h-10 rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10">{showInstallmentSetup ? 'Fermer les versements' : 'Configurer les versements'}</button>}
           <button
-            onClick={() => setActiveTab('HISTORY')}
+            onClick={() => setActiveTab('HISTORY')
             className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'HISTORY' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
@@ -110,6 +149,22 @@ export const CashFinance: React.FC = () => {
         </div>
       </header>
 
+      {showInstallmentSetup && user?.role === 'DIRECTION' && (
+        <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5 space-y-4">
+          <div><h3 className="text-sm font-bold text-[#14251C]">Planifier un versement</h3><p className="mt-1 text-xs text-[#69736D]">Le système crée une facture pour chaque élève inscrit. Tout solde restant bloque le bulletin si le versement est obligatoire.</p></div>
+          <form onSubmit={createInstallment} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="text-xs font-semibold text-[#46534B]">Année scolaire<select required value={installmentForm.academicYearId} onChange={(event) => setInstallmentForm({ ...installmentForm, academicYearId: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir une année</option>{academicYears.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isCurrent ? ' — en cours' : ''}</option>)}</select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Nom du versement<input required maxLength={120} value={installmentForm.name} onChange={(event) => setInstallmentForm({ ...installmentForm, name: event.target.value })} placeholder="Ex. Premier versement" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Numéro<input required type="number" min="1" max="30" value={installmentForm.installmentNumber} onChange={(event) => setInstallmentForm({ ...installmentForm, installmentNumber: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Montant<input required type="number" min="0.01" step="0.01" value={installmentForm.amount} onChange={(event) => setInstallmentForm({ ...installmentForm, amount: event.target.value })} placeholder="50.00" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Devise<select value={installmentForm.currency} onChange={(event) => setInstallmentForm({ ...installmentForm, currency: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"><option value="USD">Dollar américain (USD)</option><option value="HTG">Gourde (HTG)</option></select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Date limite<input required type="date" value={installmentForm.dueDate} onChange={(event) => setInstallmentForm({ ...installmentForm, dueDate: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#46534B] sm:col-span-2"><input type="checkbox" checked={installmentForm.requiredForReportCard} onChange={(event) => setInstallmentForm({ ...installmentForm, requiredForReportCard: event.target.checked })}/> Ce versement doit être intégralement payé pour débloquer le bulletin.</label>
+            <button type="submit" disabled={savingInstallment || !academicYears.length} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Création…' : 'Créer le versement et les factures'}</button>
+          </form>
+          <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.installmentNumber}. {item.name}</p><p className="text-[#69736D]">{item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
+        </section>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{openInvoices.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{receipts.length}</p></div>
