@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'fs';
 import path from 'path';
@@ -341,6 +341,61 @@ export function validateSchoolDocumentFile(
   }
 
   return { safeFileName, verifiedMime };
+}
+
+
+/**
+ * Create a short-lived direct-upload ticket for a CampusLink video.
+ * The object remains private; a post is created only after server-side HEAD verification.
+ */
+export async function createCampusLinkVideoUpload(options: {
+  organizationId: string;
+  fileName: string;
+  contentType: string;
+  contentLength: number;
+}): Promise<{ uploadUrl: string; storageKey: string; contentType: string; method: 'PUT' }> {
+  const allowed: Record<string, string> = {
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+  };
+  const extension = path.extname(options.fileName || '').toLowerCase();
+  if (!allowed[extension] || allowed[extension] !== options.contentType) {
+    throw new Error('Format vidéo non autorisé. Utilisez MP4 ou WebM.');
+  }
+  if (!Number.isInteger(options.contentLength) || options.contentLength < 1 || options.contentLength > 100 * 1024 * 1024) {
+    throw new Error('La vidéo doit peser au maximum 100 Mo.');
+  }
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) {
+    throw new Error('Identifiant d’établissement invalide.');
+  }
+  if (!s3Client || !bucket) {
+    throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
+  }
+  const storageKey = `organizations/${options.organizationId}/social/videos/${crypto.randomUUID()}${extension}`;
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: storageKey,
+    ContentType: options.contentType,
+    ContentLength: options.contentLength,
+  });
+  const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 600 });
+  return { uploadUrl, storageKey, contentType: options.contentType, method: 'PUT' };
+}
+
+/** Verify the uploaded object before allowing it to become a CampusLink post. */
+export async function verifyCampusLinkVideo(storageKey: string, organizationId: string): Promise<{ contentType: string; contentLength: number }> {
+  if (!s3Client || !bucket) throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
+  const prefix = `organizations/${organizationId}/social/videos/`;
+  if (!storageKey.startsWith(prefix) || storageKey.includes('..') || storageKey.length > 300) {
+    throw new Error('Référence de vidéo invalide.');
+  }
+  const result = await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: storageKey }));
+  const contentType = result.ContentType || '';
+  const contentLength = Number(result.ContentLength || 0);
+  if (!['video/mp4', 'video/webm'].includes(contentType) || contentLength < 1 || contentLength > 100 * 1024 * 1024) {
+    throw new Error('La vidéo téléversée ne respecte pas les formats ou la taille autorisés.');
+  }
+  return { contentType, contentLength };
 }
 
 /**
