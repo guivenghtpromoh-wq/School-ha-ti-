@@ -1,4 +1,5 @@
-import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
 export const organizations = pgTable('organizations', {
@@ -436,7 +437,9 @@ export const follows = pgTable('follows', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
   followerFollowingUnique: uniqueIndex('follows_follower_following_unique').on(table.followerId, table.followingId),
-  followingLookup: index('follows_following_lookup').on(table.followingId, table.createdAt),
+  followerLookup: index('follows_follower_idx').on(table.followerId, table.createdAt),
+  followingLookup: index('follows_following_idx').on(table.followingId, table.createdAt),
+  noSelfFollow: check('follows_not_self', sql`${table.followerId} <> ${table.followingId}`),
 }));
 
 export const socialReports = pgTable('social_reports', {
