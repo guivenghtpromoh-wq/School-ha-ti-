@@ -192,7 +192,7 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
                     </div>
                     <div className="flex shrink-0 flex-col gap-1">
                       <button type="button" onClick={() => editRecord(record)} className="rounded-lg border border-[#E8ECEA] px-2.5 py-1.5 text-xs text-[#46534B]">Modifier</button>
-                      <button type="button" onClick={() => archiveRecord(record.id)} className="rounded-lg border border-[#E8ECEA] px-2.5 py-1.5 text-xs text-[#69736D] hover:border-red-200 hover:text-red-700">Archiver</button>
+
                     </div>
                   </li>
                 ))}
