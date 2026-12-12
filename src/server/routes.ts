@@ -1942,6 +1942,24 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
         isRevoked: false,
         isUsed: false,
       });
+      const activePlansResult: any = await tx.execute(sql`
+        SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+        FROM fee_installments fi
+        INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+        WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+      `);
+      const activePlans = activePlansResult.rows || activePlansResult;
+      for (const plan of activePlans) {
+        const invoiceId = 'inv_' + crypto.randomUUID();
+        await tx.execute(sql`
+          INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+          VALUES (${invoiceId}, ${orgId}, ${studentId}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+        `);
+        await tx.execute(sql`
+          INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+          VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${studentId}, ${plan.id}, ${invoiceId})
+        `);
+      }
     });
 
     await logAudit({
@@ -2020,6 +2038,24 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
           targetName: row.firstName + ' ' + row.lastName,
           expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
         });
+        const activePlansResult: any = await tx.execute(sql`
+          SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+          FROM fee_installments fi
+          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+          WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+        `);
+        const activePlans = activePlansResult.rows || activePlansResult;
+        for (const plan of activePlans) {
+          const invoiceId = 'inv_' + crypto.randomUUID();
+          await tx.execute(sql`
+            INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+            VALUES (${invoiceId}, ${orgId}, ${id}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+          `);
+          await tx.execute(sql`
+            INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+            VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${id}, ${plan.id}, ${invoiceId})
+          `);
+        }
         created.push({ id, matricule: row.matricule, activationCode: activation.rawCode, studentName: row.firstName + ' ' + row.lastName });
       }
     });
