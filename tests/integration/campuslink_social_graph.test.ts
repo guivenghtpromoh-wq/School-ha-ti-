@@ -40,7 +40,7 @@ describe('CampusLink social graph security and persistence', () => {
       request(app).get('/api/social/people'),
       request(app).post('/api/social/users/' + followingId + '/follow').send({}),
       request(app).delete('/api/social/users/' + followingId + '/follow'),
-      request(app).get('/api/social/notifications'),
+      request(app).get('/api/social/notifications'),\n      request(app).post('/api/social/posts/post_not_owned/report').send({ reason: 'Contenu à vérifier.' }),
       request(app).patch('/api/social/notifications/not-owned/read').send({}),
     ]);
     for (const response of responses) expect(response.status).toBe(401);
