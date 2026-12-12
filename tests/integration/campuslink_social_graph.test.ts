@@ -3,7 +3,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { follows, organizations, users } from '../../src/db/schema.ts';
+import { follows, organizations, socialBlocks, users } from '../../src/db/schema.ts';
 
 describe('CampusLink social graph security and persistence', () => {
   const organizationId = 'org_campuslink_test';
@@ -33,6 +33,7 @@ describe('CampusLink social graph security and persistence', () => {
       },
     ]).onConflictDoNothing();
     await db.delete(follows).where(eq(follows.followerId, followerId));
+    await db.delete(socialBlocks).where(eq(socialBlocks.blockerId, followerId));
   });
 
   it('rejects unauthenticated access to member discovery and follow actions', async () => {
@@ -41,6 +42,9 @@ describe('CampusLink social graph security and persistence', () => {
       request(app).post('/api/social/users/' + followingId + '/follow').send({}),
       request(app).delete('/api/social/users/' + followingId + '/follow'),
       request(app).get('/api/social/notifications'),
+      request(app).get('/api/social/blocks'),
+      request(app).post('/api/social/users/' + followingId + '/block').send({}),
+      request(app).delete('/api/social/users/' + followingId + '/block'),
       request(app).post('/api/social/posts/post_not_owned/report').send({ reason: 'Contenu à vérifier.' }),
       request(app).patch('/api/social/notifications/not-owned/read').send({}),
     ]);
@@ -70,7 +74,20 @@ describe('CampusLink social graph security and persistence', () => {
     })).rejects.toThrow();
   });
 
+  it('persists one-way member blocks and rejects duplicate or self-block edges', async () => {
+    const block = { id: 'sblk_campuslink_test_1', blockerId: followerId, blockedId: followingId };
+    await db.insert(socialBlocks).values(block).onConflictDoNothing();
+    await db.insert(socialBlocks).values({ ...block, id: 'sblk_campuslink_test_2' }).onConflictDoNothing();
+    const rows = await db.select().from(socialBlocks).where(eq(socialBlocks.blockerId, followerId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].blockedId).toBe(followingId);
+    await expect(db.insert(socialBlocks).values({
+      id: 'sblk_campuslink_self_test', blockerId: followerId, blockedId: followerId,
+    })).rejects.toThrow();
+  });
+
   afterAll(async () => {
+    await db.delete(socialBlocks).where(eq(socialBlocks.blockerId, followerId));
     await db.delete(follows).where(eq(follows.followerId, followerId));
     await db.delete(users).where(eq(users.id, followerId));
     await db.delete(users).where(eq(users.id, followingId));
