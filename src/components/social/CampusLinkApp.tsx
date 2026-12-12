@@ -25,7 +25,7 @@ type SocialPost = {
   hasLiked: boolean;
 };
 
-type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; creatorName?: string; memberCount: number; isMember: boolean; };
+type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; creatorId: string; creatorName?: string; memberCount: number; isMember: boolean; };
 type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SAVED';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
@@ -373,7 +373,7 @@ export const CampusLinkApp: React.FC = () => {
                 <h3 className="mt-4 text-sm font-extrabold text-[#292641]">{group.name}</h3>
                 <p className="mt-1 min-h-10 text-xs leading-5 text-[#89849A]">{group.description || 'Communauté CampusLink ouverte aux membres des établissements actifs.'}</p>
                 <p className="mt-3 text-[10px] text-[#8E899F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
-                <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E5E0F0] bg-white text-[#6554D7]' : 'bg-[#6554D7] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>
+                {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F5F3FB] text-xs font-bold text-[#6554D7]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E5E0F0] bg-white text-[#6554D7]' : 'bg-[#6554D7] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
               </article>)}</div>}
           </div> : <div className="rounded-2xl border border-[#E9E5F2] bg-white px-6 py-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><Settings size={22}/></div>
