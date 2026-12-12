@@ -4833,8 +4833,8 @@ apiRouter.get('/social/blocks', requireAuth, async (req: AuthenticatedRequest, r
       avatarUrl: users.avatarUrl, institution: organizations.name,
       blockedAt: socialBlocks.createdAt,
     }).from(socialBlocks)
-      .innerJoin(users, and(eq(users.id, socialBlocks.blockedId), eq(users.isActive, true)))
-      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, eq(users.id, socialBlocks.blockedId))
+      .leftJoin(organizations, eq(organizations.id, users.organizationId))
       .where(eq(socialBlocks.blockerId, req.user!.id))
       .orderBy(desc(socialBlocks.createdAt)).limit(100);
     return res.json(rows);
