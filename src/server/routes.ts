@@ -4674,7 +4674,7 @@ apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, 
     return res.status(201).json({
       id: groupId,
       organizationId: req.user!.organizationId,
-      institutionName: req.user!.organizationName || '',
+      institutionName: '',
       name,
       description,
       creatorId: req.user!.id,
