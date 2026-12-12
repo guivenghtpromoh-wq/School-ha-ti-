@@ -1,0 +1,285 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, Bell, Bookmark, Compass, Home, ImagePlus, MessageCircle,
+  MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video,
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound
+} from 'lucide-react';
+import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+
+type SocialPost = {
+  id: string;
+  organizationId: string;
+  institutionName?: string;
+  authorId: string;
+  authorName: string;
+  authorRole?: string;
+  authorAvatar?: string;
+  content: string;
+  mediaUrl?: string;
+  mediaType?: string;
+  createdAt: string;
+  likesCount: number;
+  hasLiked: boolean;
+};
+
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SAVED';
+
+const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
+  { id: 'FOR_YOU', label: 'Pour toi', icon: Home },
+  { id: 'EXPLORE', label: 'Explorer', icon: Compass },
+  { id: 'VIDEOS', label: 'Vidéos', icon: Video },
+  { id: 'GROUPS', label: 'Groupes', icon: Users },
+  { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
+  { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
+  { id: 'SAVED', label: 'Enregistrés', icon: Bookmark },
+  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+];
+
+const sectionCopy: Record<Exclude<SocialSection, 'FOR_YOU' | 'EXPLORE' | 'PROFILE'>, { title: string; description: string }> = {
+  VIDEOS: { title: 'Vidéos', description: 'Les vidéos publiées par les membres des établissements vérifiés apparaîtront ici.' },
+  GROUPS: { title: 'Groupes', description: 'Les communautés inter-établissements seront organisées ici : clubs, matières, projets et centres d’intérêt.' },
+  MESSAGES: { title: 'Messages', description: 'La messagerie de CampusLink sera séparée des échanges administratifs de School Haïti.' },
+  NOTIFICATIONS: { title: 'Notifications', description: 'Les interactions et les actualités de votre réseau apparaîtront ici.' },
+  SAVED: { title: 'Publications enregistrées', description: 'Les publications que vous choisirez de conserver seront regroupées ici.' },
+};
+
+export const CampusLinkApp: React.FC = () => {
+  const navigate = useNavigate();
+  const { user, organization } = useAuth();
+  const { showToast } = useToast();
+  const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  const [posts, setPosts] = useState<SocialPost[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const loadPosts = async () => {
+    setLoading(true);
+    try {
+      const result = await apiFetch<SocialPost[]>('/social/posts');
+      setPosts(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger le fil CampusLink.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadPosts(); }, []);
+
+  const visiblePosts = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase('fr');
+    let result = posts;
+    if (section === 'PROFILE') result = result.filter(post => post.authorId === user?.id);
+    if (query) result = result.filter(post =>
+      [post.content, post.authorName, post.institutionName, post.authorRole]
+        .some(value => String(value || '').toLocaleLowerCase('fr').includes(query))
+    );
+    return result;
+  }, [posts, search, section, user?.id]);
+
+  const publish = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || posting) return;
+    setPosting(true);
+    try {
+      const post = await apiFetch<SocialPost>('/social/posts', {
+        method: 'POST',
+        body: JSON.stringify({ content: text, mediaType: 'TEXT' }),
+      });
+      setPosts(previous => [post, ...previous]);
+      setDraft('');
+      setSection('FOR_YOU');
+      showToast('Publication ajoutée à CampusLink.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'La publication n’a pas pu être créée.', 'error');
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const toggleLike = async (post: SocialPost) => {
+    try {
+      const result = await apiFetch<{ liked: boolean }>(`/social/posts/${encodeURIComponent(post.id)}/react`, {
+        method: 'POST',
+        body: JSON.stringify({ reactionType: 'LIKE' }),
+      });
+      setPosts(previous => previous.map(item => item.id !== post.id ? item : {
+        ...item,
+        hasLiked: result.liked,
+        likesCount: Math.max(0, item.likesCount + (result.liked ? 1 : -1)),
+      }));
+    } catch (error: any) {
+      showToast(error?.message || 'Réaction impossible.', 'error');
+    }
+  };
+
+  const currentNav = navigation.find(item => item.id === section);
+  const isFeed = section === 'FOR_YOU' || section === 'EXPLORE' || section === 'PROFILE';
+
+  return (
+    <div className="campuslink min-h-screen bg-[#F5F4FA] text-[#19172B]">
+      <header className="sticky top-0 z-40 border-b border-[#E9E5F2] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-4 px-4 sm:px-6">
+          <button onClick={() => navigate('/')} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#77738D] transition hover:bg-[#F2EFF9]" aria-label="Retour à School Haïti" title="Retour à School Haïti">
+            <ArrowLeft size={19} />
+          </button>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#111126]">
+              <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true">
+                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#FFB703"/><stop offset=".48" stopColor="#F45B83"/><stop offset="1" stopColor="#6554E8"/></linearGradient></defs>
+                <path d="M19.5 8.5c-5.8-4.2-13.2.5-12 7.2.7 3.7 4.4 5.2 8.3 6.2 5.7 1.4 9.3 3.1 9.3 7.3 0 4.2-4.3 7-8.7 5.6-3.1-1-5.1-3.4-5.5-6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
+                <path d="M20.5 31.5c5.8 4.2 13.2-.5 12-7.2-.7-3.7-4.4-5.2-8.3-6.2-5.7-1.4-9.3-3.1-9.3-7.3 0-4.2 4.3-7 8.7-5.6 3.1 1 5.1 3.4 5.5 6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
+                <circle cx="10" cy="6" r="3.3" fill="#A54CD4"/><circle cx="31" cy="5.5" r="3.3" fill="#F45B83"/>
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[18px] font-extrabold tracking-[-.04em] text-[#17152B]">Campus<span className="bg-gradient-to-r from-[#F45B83] to-[#6554E8] bg-clip-text text-transparent">Link</span></p>
+              <p className="hidden text-[10px] font-semibold uppercase tracking-[.16em] text-[#8A849F] sm:block">Connecter. Partager. Grandir.</p>
+            </div>
+          </div>
+          <div className="mx-auto hidden max-w-[460px] flex-1 md:block">
+            <label className="flex h-11 items-center gap-2 rounded-full bg-[#F4F2F8] px-4 text-[#8B879B] focus-within:ring-2 focus-within:ring-[#7762E8]/20">
+              <Search size={17}/>
+              <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher dans CampusLink" className="w-full bg-transparent text-sm text-[#25223B] outline-none placeholder:text-[#9A96A8]"/>
+            </label>
+          </div>
+          <div className="ml-auto flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <p className="max-w-[180px] truncate text-xs font-bold text-[#28253E]">{user?.name || 'Membre'}</p>
+              <p className="max-w-[180px] truncate text-[10px] text-[#8A849F]">{organization?.name || 'Établissement vérifié'}</p>
+            </div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EAE5FF] text-xs font-bold text-[#5945C7]">{(user?.name || 'M').slice(0, 1).toUpperCase()}</div>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-7 px-3 pb-24 pt-6 sm:px-6 lg:grid-cols-[230px_minmax(0,1fr)_280px]">
+        <aside className="hidden lg:block">
+          <div className="sticky top-[92px] space-y-5">
+            <div className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
+              <p className="px-2 pb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#A09AAF]">Navigation</p>
+              <nav className="space-y-1">
+                {navigation.map(item => {
+                  const Icon = item.icon;
+                  const active = section === item.id;
+                  return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#F0EDFF] text-[#5D49D7]' : 'text-[#666178] hover:bg-[#F8F7FB] hover:text-[#292541]'}`}>
+                    <Icon size={18} strokeWidth={active ? 2.3 : 1.8}/>{item.label}
+                    {item.id === 'NOTIFICATIONS' && <span className="ml-auto h-2 w-2 rounded-full bg-[#F45B83]"/>}
+                  </button>;
+                })}
+              </nav>
+            </div>
+            <div className="rounded-2xl bg-[#15142B] p-4 text-white">
+              <div className="flex items-center gap-2 text-[#BEB4FF]"><ShieldCheck size={17}/><span className="text-xs font-bold">Réseau privé</span></div>
+              <p className="mt-2 text-xs leading-5 text-white/65">CampusLink est réservé aux membres actifs des établissements inscrits sur School Haïti.</p>
+              <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold text-[#D4CCFF]"><Building2 size={13}/> Accès institutionnel vérifié</div>
+            </div>
+          </div>
+        </aside>
+
+        <main className="min-w-0">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8C83B6]">CampusLink / {currentNav?.label || 'Accueil'}</p>
+              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#1B1931]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'EXPLORE' ? 'Découvrir les établissements' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
+            </div>
+            <button onClick={() => setSection('FOR_YOU')} className="hidden rounded-full border border-[#E5E0F0] bg-white px-3 py-2 text-xs font-semibold text-[#6554C9] hover:bg-[#F8F6FF] sm:inline-flex">Actualiser le fil</button>
+          </div>
+
+          {isFeed ? <>
+            {section !== 'PROFILE' && <form onSubmit={publish} className="mb-5 rounded-2xl border border-[#E9E5F2] bg-white p-4 shadow-[0_8px_30px_rgba(32,22,74,.035)] sm:p-5">
+              <div className="flex gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
+                <div className="min-w-0 flex-1">
+                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-xl bg-[#F8F7FB] p-3 text-sm leading-6 text-[#26233D] outline-none placeholder:text-[#9B97A9] focus:ring-2 focus:ring-[#7762E8]/20"/>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0EDF5] pt-3">
+                    <div className="flex items-center gap-2 text-[11px] text-[#8B869C]"><ShieldCheck size={14} className="text-[#6554D7]"/> Publication visible aux membres vérifiés</div>
+                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white transition hover:bg-[#5542C6] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Publication…' : 'Publier'}</button>
+                  </div>
+                </div>
+              </div>
+            </form>}
+
+            {section !== 'PROFILE' && <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
+              <button onClick={() => setSection('FOR_YOU')} className={`rounded-full px-4 py-2 text-xs font-bold ${section === 'FOR_YOU' ? 'bg-[#1B1931] text-white' : 'bg-white text-[#777188]'}`}>Pour toi</button>
+              <button onClick={() => setSection('EXPLORE')} className={`rounded-full px-4 py-2 text-xs font-bold ${section === 'EXPLORE' ? 'bg-[#1B1931] text-white' : 'bg-white text-[#777188]'}`}>Explorer</button>
+            </div>}
+
+            <div className="space-y-4">
+              {loading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement du fil…</div> :
+                visiblePosts.length === 0 ? <div className="rounded-2xl border border-dashed border-[#DCD6EA] bg-white px-6 py-12 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><MessageSquare size={22}/></div>
+                  <h2 className="mt-4 text-sm font-bold text-[#2B2842]">{section === 'PROFILE' ? 'Aucune publication personnelle' : 'Le fil commence ici'}</h2>
+                  <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#8B869C]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
+                </div> :
+                visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-2xl border border-[#E9E5F2] bg-white shadow-[0_8px_30px_rgba(32,22,74,.035)]">
+                  <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F7B267] via-[#EF6B91] to-[#6656E8] p-[2px]">
+                      <div className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold text-[#5E4ACB]">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-bold text-[#27243D]">{post.authorName || 'Membre CampusLink'}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[#8E899F]">
+                        <span>{post.authorRole || 'Membre'}</span><span>·</span><span>{post.institutionName || 'Établissement membre'}</span><span>·</span><span>{post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</span>
+                      </div>
+                    </div>
+                    <button className="rounded-lg p-2 text-[#9A95A8] hover:bg-[#F7F5FB]" aria-label="Plus d’options"><MoreHorizontal size={19}/></button>
+                  </div>
+                  <p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#39364D] sm:px-5">{post.content}</p>
+                  <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#89849A] sm:px-5">
+                    <span>{post.likesCount || 0} réactions</span><span>Publication institutionnelle</span>
+                  </div>
+                  <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1">
+                    <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#F8F6FC] ${post.hasLiked ? 'text-[#E34E83]' : 'text-[#777188]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
+                    <button onClick={() => showToast('Les commentaires seront ajoutés dans la prochaine étape de CampusLink.', 'info')} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#777188] transition hover:bg-[#F8F6FC]"><MessageCircle size={16}/>Commenter</button>
+                  </div>
+                </article>)}
+            </div>
+          </> : section === 'PROFILE' ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-6">
+            <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAE5FF] text-2xl font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div><div><h2 className="text-lg font-extrabold">{user?.name || 'Membre'}</h2><p className="text-xs text-[#89849A]">{user?.role || 'Membre'} · {organization?.name}</p></div></div>
+            <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
+            <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
+          </div> : <div className="rounded-2xl border border-[#E9E5F2] bg-white px-6 py-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><Settings size={22}/></div>
+            <h2 className="mt-4 text-base font-bold text-[#292641]">{sectionCopy[section].title}</h2>
+            <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-[#89849A]">{sectionCopy[section].description}</p>
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#F5F2FF] px-3 py-2 text-[10px] font-bold text-[#6554D7]"><ShieldCheck size={13}/>Espace réservé aux membres vérifiés</p>
+          </div>}
+        </main>
+
+        <aside className="hidden lg:block">
+          <div className="sticky top-[92px] space-y-4">
+            <div className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
+              <h2 className="text-xs font-extrabold text-[#292641]">Votre établissement</h2>
+              <div className="mt-3 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0EDFF] text-[#6554D7]"><GraduationCap size={20}/></div><div className="min-w-0"><p className="truncate text-xs font-bold">{organization?.name || 'Établissement'}</p><p className="mt-1 text-[10px] text-[#928DA1]">Membre de CampusLink</p></div></div>
+              <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F5F3FB] p-2.5 text-[10px] leading-4 text-[#777188]"><ShieldCheck size={14} className="shrink-0 text-[#6554D7]"/>Votre accès dépend de votre compte scolaire actif.</div>
+            </div>
+            <div className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
+              <h2 className="text-xs font-extrabold text-[#292641]">À propos de CampusLink</h2>
+              <p className="mt-2 text-[11px] leading-5 text-[#89849A]">Un espace privé pour les élèves, parents, enseignants et personnels des établissements inscrits sur School Haïti.</p>
+              <p className="mt-3 text-[10px] font-semibold text-[#6554D7]">Connecter. Partager. Grandir.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E9E5F2] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
+        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
+          {navigation.filter(item => ['FOR_YOU','EXPLORE','GROUPS','NOTIFICATIONS','PROFILE'].includes(item.id)).map(item => {
+            const Icon = item.icon; const active = section === item.id;
+            return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#6554D7]' : 'text-[#8E899F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+};
+
+export default CampusLinkApp;
