@@ -101,6 +101,8 @@ export const PlatformAdminLayout: React.FC = () => {
   const [userSearch, setUserSearch] = useState('');
   const [personnelSearch, setPersonnelSearch] = useState('');
   const [auditSearch, setAuditSearch] = useState('');
+  const [supportSearch, setSupportSearch] = useState('');
+  const [supportStatusFilter, setSupportStatusFilter] = useState('ALL');
 
   // New school modal
   const [newSchoolModal, setNewSchoolModal] = useState(false);
@@ -124,6 +126,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const filteredGlobalUsers = useMemo(() => filterPlatformRows(globalUsers, userSearch, ['fullName', 'email', 'institutionalId', 'role', 'organizationName', 'isActive']), [globalUsers, userSearch]);
   const filteredPersonnel = useMemo(() => filterPlatformRows(globalPersonnel, personnelSearch, ['firstName', 'lastName', 'matricule', 'functionTitle', 'organizationName', 'status']), [globalPersonnel, personnelSearch]);
   const filteredAuditLogs = useMemo(() => filterPlatformRows(auditLogs, auditSearch, ['action', 'userEmail', 'userFullName', 'userId', 'details', 'ip', 'entity']), [auditLogs, auditSearch]);
+  const filteredSupportTickets = useMemo(() => filterPlatformRows(supportTickets.filter((ticket) => supportStatusFilter === 'ALL' || ticket.status === supportStatusFilter), supportSearch, ['subject', 'organizationName', 'requesterName', 'requesterEmail', 'category', 'priority', 'status']), [supportTickets, supportSearch, supportStatusFilter]);
 
   const loadData = async () => {
     setLoading(true);
@@ -784,22 +787,20 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'SUPPORT' && (
           <section className="space-y-5">
-            <div>
-              <h2 className="text-base font-bold">Centre de support</h2>
-              <p className="text-xs text-[#69736D]">Demandes des établissements, échanges, priorités et résolution.</p>
-            </div>
+            <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Accompagnement des établissements</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Centre de support</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Suivez les demandes, échangez avec les établissements et gérez les priorités jusqu’à leur résolution.</p><div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{supportTickets.length} tickets au total</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{supportTickets.filter(t=>!["RESOLVED","CLOSED"].includes(t.status)).length} à traiter</span></div></header>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between"><h3 className="text-sm font-bold">Tickets ouverts et récents</h3><span className="text-[11px] text-[#69736D]">{supportTickets.length} ticket(s)</span></div>
+              <div className="min-w-0 space-y-3">
+                <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#14251C]">Demandes de support</h3><span className="text-[11px] text-[#69736D]">{filteredSupportTickets.length} résultat(s)</span></div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_170px]"><input type="search" value={supportSearch} onChange={event=>setSupportSearch(event.target.value)} placeholder="Rechercher un ticket…" className="min-h-11 min-w-0 rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm outline-none focus:border-[#0B3D2E]" /><select value={supportStatusFilter} onChange={event=>setSupportStatusFilter(event.target.value)} className="min-h-11 rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Tous les statuts</option><option value="OPEN">Ouverts</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_SCHOOL">En attente école</option><option value="RESOLVED">Résolus</option><option value="CLOSED">Clôturés</option></select></div>
                 <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
-                  {supportTickets.map((ticket) => (
+                  {filteredSupportTickets.map((ticket) => (
                     <button key={ticket.id} type="button" onClick={() => void loadSupportTicket(ticket.id)} className={`block w-full border-b border-[#E8ECEA] p-3 text-left last:border-b-0 hover:bg-[#F7F8F7] ${selectedSupportTicketId === ticket.id ? 'bg-[#EEF4F0]' : ''}`}>
                       <div className="flex items-start justify-between gap-2"><strong className="text-xs">{ticket.subject}</strong><span className="shrink-0 text-[10px] font-semibold text-[#0B3D2E]">{ticket.status}</span></div>
                       <p className="mt-1 text-[11px] text-[#69736D]">{ticket.organizationName} · {ticket.requesterName}</p>
                       <p className="mt-1 text-[10px] text-[#69736D]">Priorité : {ticket.priority} · {ticket.category}</p>
                     </button>
                   ))}
-                  {supportTickets.length === 0 && <p className="p-5 text-xs text-[#69736D]">Aucun ticket de support enregistré.</p>}
+                  {filteredSupportTickets.length === 0 && <p className="p-8 text-center text-xs text-[#69736D]">{supportTickets.length?"Aucun ticket ne correspond aux filtres.":"Aucun ticket de support enregistré."}</p>}
                 </div>
                 <div className="rounded-xl border border-[#E8ECEA] bg-white p-3">
                   <h3 className="text-xs font-bold">Demandes d’ouverture d’établissement</h3>
@@ -807,7 +808,7 @@ export const PlatformAdminLayout: React.FC = () => {
                   {(supportData?.activeRequests || []).map((item: any) => <p key={item.id} className="mt-2 border-t border-[#E8ECEA] pt-2 text-[11px]">{item.institutionName || item.id} · {item.status}</p>)}
                 </div>
               </div>
-              <div className="min-w-0 rounded-xl border border-[#E8ECEA] bg-white p-4">
+              <div className="min-w-0 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
                 {!selectedSupportTicket ? <p className="py-10 text-center text-xs text-[#69736D]">{supportLoading ? 'Chargement…' : 'Sélectionnez un ticket pour consulter la conversation.'}</p> : (
                   <div className="space-y-4">
                     <div>
@@ -825,20 +826,20 @@ export const PlatformAdminLayout: React.FC = () => {
                     </div>
                     <form onSubmit={sendSupportReply} className="space-y-2">
                       <label className="block text-xs font-semibold">Réponse à l’établissement
-                        <textarea required maxLength={6000} rows={4} value={supportReply} onChange={(event) => setSupportReply(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] p-3 text-xs" placeholder="Écrivez une réponse claire et exploitable…" />
+                        <textarea required maxLength={6000} rows={4} value={supportReply} onChange={(event) => setSupportReply(event.target.value)} className="mt-1 min-h-24 w-full rounded-lg border border-[#D8E1DA] p-3 text-sm outline-none focus:border-[#0B3D2E]" placeholder="Écrivez une réponse claire et exploitable…" />
                       </label>
                       <div className="flex justify-end"><button type="submit" disabled={supportLoading || !supportReply.trim()} className="rounded-lg bg-[#0B3D2E] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Envoyer la réponse</button></div>
                     </form>
                     <div className="grid gap-2 border-t border-[#E8ECEA] pt-3 sm:grid-cols-2">
                       <label className="text-xs font-semibold">Statut
-                        <select value={supportStatus} onChange={(event) => setSupportStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs"><option value="OPEN">Ouvert</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_SCHOOL">En attente de l’établissement</option><option value="RESOLVED">Résolu</option><option value="CLOSED">Clôturé</option></select>
+                        <select value={supportStatus} onChange={(event) => setSupportStatus(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#D8E1DA] px-3 py-2 text-sm"><option value="OPEN">Ouvert</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_SCHOOL">En attente de l’établissement</option><option value="RESOLVED">Résolu</option><option value="CLOSED">Clôturé</option></select>
                       </label>
                       <label className="text-xs font-semibold">Priorité
                         <select value={supportPriority} onChange={(event) => setSupportPriority(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs"><option value="LOW">Basse</option><option value="NORMAL">Normale</option><option value="HIGH">Haute</option><option value="URGENT">Urgente</option></select>
                       </label>
                     </div>
                     <label className="block text-xs font-semibold sm:col-span-2">Note de résolution
-                        <textarea rows={2} maxLength={2000} value={supportResolution} onChange={(event) => setSupportResolution(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] p-2 text-xs" placeholder="Obligatoire pour marquer le ticket comme résolu ou clôturé." />
+                        <textarea rows={2} maxLength={2000} value={supportResolution} onChange={(event) => setSupportResolution(event.target.value)} className="mt-1 min-h-16 w-full rounded-lg border border-[#D8E1DA] p-3 text-sm outline-none focus:border-[#0B3D2E]" placeholder="Obligatoire pour marquer le ticket comme résolu ou clôturé." />
                       </label>
                       <div className="flex justify-end sm:col-span-2"><button type="button" onClick={updateSupportTicket} disabled={supportLoading} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-xs font-semibold disabled:opacity-50">Enregistrer le suivi</button></div>
                   </div>
