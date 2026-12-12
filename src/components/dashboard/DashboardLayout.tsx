@@ -23,6 +23,7 @@ import {
   X,
   Search,
   UserRound,
+  MoreHorizontal,
 } from 'lucide-react';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
@@ -159,6 +160,18 @@ export const DashboardLayout: React.FC = () => {
 
   const menuItems = getMenuItems();
 
+  const mobilePrimaryIds: Record<string, string[]> = {
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS'],
+    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'BULLETINS'],
+    PARENT: ['OVERVIEW', 'BULLETINS', 'FINANCE'],
+  };
+  const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
+
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
       { title: 'MON COMPTE', ids: ['PROFILE'] },
@@ -274,7 +287,7 @@ export const DashboardLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC] px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E3EAE5] p-2 text-[#31564A] hover:bg-[#F1F6F2] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
@@ -287,7 +300,7 @@ export const DashboardLayout: React.FC = () => {
             <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>HT</button>
           </div>
         </header>
-        <main className="min-w-0 flex-1 px-4 pb-8 pt-5 sm:px-6 sm:py-7 lg:px-9 lg:py-8">
+        <main className="min-w-0 flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-7 sm:pb-10 lg:px-9 lg:py-8">
           {activeTab === 'OVERVIEW' && (
             <RoleOverview
               role={role as 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
@@ -327,6 +340,27 @@ export const DashboardLayout: React.FC = () => {
           </React.Suspense>
         </main>
       </div>
+      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg lg:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+          {mobileNavItems.map((item) => {
+            if (!item) return null;
+            const Icon = item.icon;
+            const selected = activeTab === item.id;
+            return (
+              <button key={item.id} type="button" onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
+                aria-current={selected ? 'page' : undefined}
+                className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
+                <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
+                <span className="max-w-full truncate">{item.label}</span>
+              </button>
+            );
+          })}
+          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold text-[#718078] active:bg-[#F1F5F2]" aria-label="Ouvrir toutes les rubriques">
+            <MoreHorizontal className="h-[19px] w-[19px]" strokeWidth={1.9} />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 };
