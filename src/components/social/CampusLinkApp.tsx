@@ -48,7 +48,10 @@ export const CampusLinkApp: React.FC = () => {
   const [posting, setPosting] = useState(false);
   const [search, setSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);\n  const [reportingPostId, setReportingPostId] = useState<string | null>(null);\n  const [reportReason, setReportReason] = useState('');\n  const [reportSending, setReportSending] = useState(false);
+  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
+  const [reportingPostId, setReportingPostId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportSending, setReportSending] = useState(false);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
