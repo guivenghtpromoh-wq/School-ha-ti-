@@ -442,6 +442,18 @@ export const follows = pgTable('follows', {
   noSelfFollow: check('follows_not_self', sql`${table.followerId} <> ${table.followingId}`),
 }));
 
+export const socialBlocks = pgTable('social_blocks', {
+  id: text('id').primaryKey(),
+  blockerId: text('blocker_id').references(() => users.id).notNull(),
+  blockedId: text('blocked_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  blockerBlockedUnique: uniqueIndex('social_blocks_blocker_blocked_unique').on(table.blockerId, table.blockedId),
+  blockerLookup: index('social_blocks_blocker_idx').on(table.blockerId, table.createdAt),
+  blockedLookup: index('social_blocks_blocked_idx').on(table.blockedId, table.createdAt),
+  noSelfBlock: check('social_blocks_not_self', sql`${table.blockerId} <> ${table.blockedId}`),
+}));
+
 export const socialReports = pgTable('social_reports', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
