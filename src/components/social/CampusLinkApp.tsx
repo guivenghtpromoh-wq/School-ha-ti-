@@ -68,6 +68,15 @@ export const CampusLinkApp: React.FC = () => {
   const [groupDescription, setGroupDescription] = useState('');
   const [groupCreating, setGroupCreating] = useState(false);
   const [groupActionId, setGroupActionId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberResults, setMemberResults] = useState<any[]>([]);
+  const [memberSearching, setMemberSearching] = useState(false);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messageHistory, setMessageHistory] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
 
   const loadPosts = async () => {
     setLoading(true);
@@ -217,6 +226,57 @@ export const CampusLinkApp: React.FC = () => {
       setCommentSendingPostId(null);
     }
   };
+
+
+  const loadConversations = async () => {
+    setConversationsLoading(true);
+    try {
+      const result = await apiFetch<any[]>('/social/messages/conversations');
+      setConversations(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les conversations.', 'error');
+    } finally { setConversationsLoading(false); }
+  };
+
+  const searchMembers = async (value: string) => {
+    setMemberQuery(value);
+    if (value.trim().length < 2) { setMemberResults([]); return; }
+    setMemberSearching(true);
+    try {
+      const result = await apiFetch<any[]>(`/social/messages/members?q=${encodeURIComponent(value.trim())}`);
+      setMemberResults(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Recherche des membres impossible.', 'error');
+    } finally { setMemberSearching(false); }
+  };
+
+  const openConversation = async (id: string) => {
+    setActiveConversationId(id);
+    setHistoryLoading(true);
+    try {
+      const result = await apiFetch<any[]>(`/social/messages/conversations/${encodeURIComponent(id)}`);
+      setMessageHistory(Array.isArray(result) ? result : []);
+      await loadConversations();
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger cette conversation.', 'error');
+    } finally { setHistoryLoading(false); }
+  };
+
+  const startConversation = async (member: any) => {
+    try {
+      const result = await apiFetch<{ id: string }>('/social/messages/conversations', {
+        method: 'POST', body: JSON.stringify({ userId: member.id }),
+      });
+      setMemberQuery('');
+      setMemberResults([]);
+      await loadConversations();
+      await openConversation(result.id);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de créer la conversation.', 'error');
+    }
+  };
+
+  useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
   const isFeed = section === 'FOR_YOU' || section === 'EXPLORE';
@@ -375,6 +435,34 @@ export const CampusLinkApp: React.FC = () => {
                 <p className="mt-3 text-[10px] text-[#8E899F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
                 {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F5F3FB] text-xs font-bold text-[#6554D7]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E5E0F0] bg-white text-[#6554D7]' : 'bg-[#6554D7] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
               </article>)}</div>}
+          </div> : section === 'MESSAGES' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
+            <section className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
+              <h2 className="text-sm font-extrabold text-[#292641]">Nouvelle conversation</h2>
+              <p className="mt-1 text-xs leading-5 text-[#89849A]">Recherchez un membre actif de n’importe quel établissement inscrit.</p>
+              <div className="relative mt-3">
+                <Search size={15} className="absolute left-3 top-3 text-[#928DA1]"/>
+                <input value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] pl-9 pr-3 text-xs outline-none focus:border-[#7762E8]"/>
+              </div>
+              {memberSearching && <p className="py-3 text-xs text-[#89849A]">Recherche…</p>}
+              {memberResults.map(member => <button key={member.id} onClick={() => startConversation(member)} className="mt-2 flex w-full items-center justify-between rounded-xl border border-[#F0EDF5] p-3 text-left hover:bg-[#FAF9FD]">
+                <span><span className="block text-xs font-bold text-[#292641]">{member.name}</span><span className="mt-1 block text-[10px] text-[#89849A]">{member.role} · {member.institution}</span></span><MessageCircle size={16} className="text-[#6554D7]"/>
+              </button>)}
+              {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#89849A]">Aucun membre actif trouvé.</p>}
+              <div className="my-4 border-t border-[#F0EDF5]"/>
+              <h3 className="text-xs font-extrabold text-[#292641]">Vos conversations</h3>
+              {conversationsLoading ? <p className="py-5 text-center text-xs text-[#89849A]">Chargement…</p> : conversations.length === 0 ? <p className="py-5 text-center text-xs text-[#89849A]">Aucune conversation pour le moment.</p> : conversations.map(conversation => <button key={conversation.id} onClick={() => openConversation(conversation.id)} className={`mt-2 flex w-full items-center gap-3 rounded-xl p-3 text-left ${activeConversationId === conversation.id ? 'bg-[#F0EDFF]' : 'hover:bg-[#FAF9FD]'}`}>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] text-xs font-bold text-[#5945C7]">{(conversation.participant?.fullName || 'M').slice(0,1).toUpperCase()}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#292641]">{conversation.participant?.fullName || 'Membre'}</span><span className="block truncate text-[10px] text-[#89849A]">{conversation.participant?.organizationName || 'Établissement'}</span></span>
+                {conversation.unreadCount > 0 && <span className="rounded-full bg-[#6554D7] px-2 py-1 text-[9px] font-bold text-white">{conversation.unreadCount}</span>}
+              </button>)}
+            </section>
+            <section className="flex min-h-[420px] flex-col rounded-2xl border border-[#E9E5F2] bg-white p-4">
+              <h2 className="text-sm font-extrabold text-[#292641]">Conversation privée</h2>
+              {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#B3A9D8]"/><p className="mt-3 text-xs text-[#89849A]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
+                historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#89849A]">Chargement des messages…</p> :
+                <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#89849A]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#F0EDFF] text-[#4D3CB7]' : 'bg-[#F6F4FA] text-[#514C61]'}`}><p className="font-semibold">Message chiffré</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
+              <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>L’interface de chiffrement côté appareil et l’échange sécurisé des clés ne sont pas encore intégrés. L’envoi reste désactivé pour ne pas transmettre de texte non chiffré.</div>
+            </section>
           </div> : <div className="rounded-2xl border border-[#E9E5F2] bg-white px-6 py-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><Settings size={22}/></div>
             <h2 className="mt-4 text-base font-bold text-[#292641]">{sectionCopy[section].title}</h2>
