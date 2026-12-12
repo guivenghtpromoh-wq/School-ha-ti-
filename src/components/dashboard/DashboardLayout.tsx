@@ -135,6 +135,7 @@ export const DashboardLayout: React.FC = () => {
       case 'PARENT':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
+          { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'ATTENDANCE', label: language === 'ht' ? 'Swivi Prezans' : 'Suivi des Présences', icon: UserCheck },
           { id: 'GRADES', label: t('my_grades'), icon: Award },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
@@ -147,6 +148,7 @@ export const DashboardLayout: React.FC = () => {
       default:
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
+          { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'GRADES', label: t('my_grades'), icon: Award },
