@@ -140,9 +140,6 @@ const SchoolOperations: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<Record<string, string>>({});
-  const [demoRecords, setDemoRecords] = useState<any[]>([]);
-  const [demoForm, setDemoForm] = useState({ tableName: 'admissions', recordId: '', label: '' });
-  const [demoLoading, setDemoLoading] = useState(false);
   const [workflowId, setWorkflowId] = useState('');
   const [workflowRows, setWorkflowRows] = useState<any[]>([]);
   const [workflowForm, setWorkflowForm] = useState<Record<string, string>>({});
@@ -206,34 +203,6 @@ const SchoolOperations: React.FC = () => {
     });
     return () => { cancelled = true; };
   }, [activeId, showToast]);
-
-  const loadDemoRecords = useCallback(async () => {
-    setDemoLoading(true);
-    try { const data = await apiFetch<any[]>('/operations/demo-data'); setDemoRecords(Array.isArray(data) ? data : []); }
-    catch { setDemoRecords([]); }
-    finally { setDemoLoading(false); }
-  }, []);
-
-  const registerDemoRecord = async (event: React.FormEvent) => {
-    event.preventDefault();
-    try {
-      await apiFetch('/operations/demo-data/register', { method: 'POST', body: JSON.stringify(demoForm) });
-      setDemoForm({ tableName: 'admissions', recordId: '', label: '' });
-      showToast('Donnée enregistrée dans le registre de démonstration.', 'success');
-      await loadDemoRecords();
-    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer cette donnée.', 'error'); }
-  };
-
-  const purgeDemoRecords = async () => {
-    if (!demoRecords.length) return;
-    if (!window.confirm(`Supprimer ${demoRecords.length} enregistrement(s) explicitement marqué(s) comme données de démonstration ? Les données métier non marquées seront conservées.`)) return;
-    try {
-      const result = await apiFetch<{ deleted: number }>('/operations/demo-data', { method: 'DELETE', body: JSON.stringify({ confirmation: 'SUPPRIMER DONNEES TEST' }) });
-      showToast(`${result.deleted} donnée(s) de démonstration supprimée(s).`, 'success');
-      await loadDemoRecords();
-    } catch (error: any) { showToast(error?.message || 'Nettoyage impossible. Vérifiez les dépendances.', 'error'); }
-  };
-
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -344,7 +313,6 @@ const SchoolOperations: React.FC = () => {
     } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut.', 'error'); }
   };
 
-  useEffect(() => { if (user?.role === 'DIRECTION') loadDemoRecords(); }, [loadDemoRecords, user?.role]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
