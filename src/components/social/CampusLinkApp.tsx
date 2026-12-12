@@ -57,6 +57,10 @@ export const CampusLinkApp: React.FC = () => {
   const [posting, setPosting] = useState(false);
   const [search, setSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
+  const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
 
   const loadPosts = async () => {
     setLoading(true);
@@ -117,6 +121,38 @@ export const CampusLinkApp: React.FC = () => {
       }));
     } catch (error: any) {
       showToast(error?.message || 'Réaction impossible.', 'error');
+    }
+  };
+
+  const toggleComments = async (postId: string) => {
+    if (openCommentsPostId === postId) { setOpenCommentsPostId(null); return; }
+    setOpenCommentsPostId(postId);
+    if (commentsByPost[postId]) return;
+    try {
+      const result = await apiFetch<any[]>(`/social/posts/${encodeURIComponent(postId)}/comments`);
+      setCommentsByPost(previous => ({ ...previous, [postId]: Array.isArray(result) ? result : [] }));
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les commentaires.', 'error');
+    }
+  };
+
+  const submitComment = async (event: React.FormEvent, postId: string) => {
+    event.preventDefault();
+    const content = (commentDrafts[postId] || '').trim();
+    if (!content || commentSendingPostId) return;
+    setCommentSendingPostId(postId);
+    try {
+      const comment = await apiFetch<any>(`/social/posts/${encodeURIComponent(postId)}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ content }),
+      });
+      setCommentsByPost(previous => ({ ...previous, [postId]: [...(previous[postId] || []), comment] }));
+      setCommentDrafts(previous => ({ ...previous, [postId]: '' }));
+      showToast('Commentaire publié.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de publier le commentaire.', 'error');
+    } finally {
+      setCommentSendingPostId(null);
     }
   };
 
@@ -238,8 +274,21 @@ export const CampusLinkApp: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1">
                     <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#F8F6FC] ${post.hasLiked ? 'text-[#E34E83]' : 'text-[#777188]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
-                    <button onClick={() => showToast('Les commentaires seront ajoutés dans la prochaine étape de CampusLink.', 'info')} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#777188] transition hover:bg-[#F8F6FC]"><MessageCircle size={16}/>Commenter</button>
+                    <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#777188] transition hover:bg-[#F8F6FC]"><MessageCircle size={16}/>Commenter</button>
                   </div>
+                  {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFBFE] px-4 py-4 sm:px-5">
+                    {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#918CA0]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] text-[10px] font-bold text-[#5945C7]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                      <div className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2">
+                        <p className="text-[11px] font-bold text-[#39354D]">{comment.authorName || 'Membre'}</p>
+                        <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[#625D72]">{comment.content}</p>
+                      </div>
+                    </div>)}
+                    <form onSubmit={event => submitComment(event, post.id)} className="flex gap-2">
+                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Écrire un commentaire…" className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#E9E5F2] bg-white px-3 text-xs outline-none focus:border-[#7762E8]"/>
+                      <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-xl bg-[#6554D7] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
+                    </form>
+                  </div>}
                 </article>)}
             </div>
           </> : section === 'PROFILE' ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-6">
