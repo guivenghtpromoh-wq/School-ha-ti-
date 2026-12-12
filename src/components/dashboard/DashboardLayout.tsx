@@ -274,8 +274,6 @@ export const DashboardLayout: React.FC = () => {
           </div>
         </header>
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-        {/* Content Pane */}
-        <main className="flex-1 min-w-0">
           {activeTab === 'OVERVIEW' && (
             <RoleOverview
               role={role as 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
