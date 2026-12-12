@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch } from '../../api/client';
@@ -48,6 +49,7 @@ const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
+  const navigate = useNavigate();
   const { language, setLanguage, t } = useLanguage();
 
   const role = user?.role || 'ELEVE';
@@ -286,7 +288,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { if (item.id === 'SOCIAL') { navigate('/campuslink'); } else { setActiveTab(item.id); } setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -366,7 +368,7 @@ export const DashboardLayout: React.FC = () => {
             const Icon = item.icon;
             const selected = activeTab === item.id;
             return (
-              <button key={item.id} type="button" onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
+              <button key={item.id} type="button" onClick={() => { if (item.id === 'SOCIAL') { navigate('/campuslink'); } else { setActiveTab(item.id); } setMobileMenuOpen(false); }}
                 aria-current={selected ? 'page' : undefined}
                 className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
                 <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
