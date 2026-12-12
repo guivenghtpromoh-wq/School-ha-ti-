@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
+  ChevronRight,
   ClipboardCheck,
   FileText,
   GraduationCap,
@@ -223,58 +224,119 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
   const content = copy[language][role];
   const words = labels[language];
 
+  const roleNames = {
+    fr: {
+      DIRECTION: 'Direction',
+      ADMINISTRATION: 'Administration',
+      COMPTABILITE: 'Comptabilité',
+      RH: 'Ressources humaines',
+      SERVICES_SCOLAIRES: 'Services scolaires',
+      PROFESSEUR: 'Enseignement',
+      ELEVE: 'Élève',
+      PARENT: 'Parent',
+    },
+    ht: {
+      DIRECTION: 'Direksyon',
+      ADMINISTRATION: 'Administrasyon',
+      COMPTABILITE: 'Kontablite',
+      RH: 'Resous imèn',
+      SERVICES_SCOLAIRES: 'Sèvis lekòl',
+      PROFESSEUR: 'Ansèyman',
+      ELEVE: 'Elèv',
+      PARENT: 'Paran',
+    },
+  } as const;
+
   return (
-    <section className="space-y-6" aria-labelledby="role-overview-title">
-      <header className="border-b border-[#E4E9E6] pb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#527064]">{organizationName || 'SCHOOL HAÏT'}</p>
-        <h2 id="role-overview-title" className="mt-2 text-2xl font-semibold tracking-tight text-[#14231D]">
-          {language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}
-        </h2>
-        <h3 className="mt-4 text-base font-semibold text-[#14231D]">{content.title}</h3>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-[#66736C]">{content.description}</p>
+    <section className="mx-auto w-full max-w-[1440px] space-y-7" aria-labelledby="role-overview-title">
+      <header className="flex flex-col gap-5 border-b border-[#DDE5DF] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#64766B]">
+            <span>{organizationName || 'SCHOOL HAÏT'}</span>
+            <span aria-hidden="true" className="text-[#B0BDB4]">/</span>
+            <span>{roleNames[language][role]}</span>
+          </div>
+          <h1 id="role-overview-title" className="mt-3 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[#172B22] sm:text-[30px]">
+            {language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name || (language === 'fr' ? 'bienvenue' : 'byenveni')}
+          </h1>
+          <h2 className="mt-3 text-base font-semibold text-[#244B3B]">{content.title}</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#68776E]">{content.description}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3 border-l-2 border-[#D5A84B] bg-white px-4 py-3 sm:max-w-[220px]">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#78877E]">
+              {language === 'fr' ? 'Espace de travail' : 'Espas travay'}
+            </p>
+            <p className="mt-1 truncate text-sm font-semibold text-[#244B3B]">{roleNames[language][role]}</p>
+          </div>
+        </div>
       </header>
 
       {role === 'DIRECTION' && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            { label: words.students, value: stats?.studentsCount },
-            { label: words.teachers, value: stats?.teachersCount },
-            { label: words.classes, value: stats?.classesCount },
-          ].map((metric) => (
-            <div key={metric.label} className="border border-[#E1E7E3] bg-white p-4">
-              <p className="text-xs font-medium text-[#66736C]">{metric.label}</p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-[#14231D]">
-                {typeof metric.value === 'number' ? metric.value : words.noData}
-              </p>
-            </div>
-          ))}
-        </div>
+        <section aria-labelledby="school-indicators-title" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="school-indicators-title" className="text-sm font-semibold text-[#243D31]">
+              {language === 'fr' ? 'Indicateurs de l’établissement' : 'Endikatè etablisman an'}
+            </h3>
+            <span className="text-[11px] text-[#7A887F]">
+              {language === 'fr' ? 'Données disponibles' : 'Done ki disponib'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[
+              { label: words.students, value: stats?.studentsCount },
+              { label: words.teachers, value: stats?.teachersCount },
+              { label: words.classes, value: stats?.classesCount },
+            ].map((metric) => (
+              <div key={metric.label} className="border border-[#DDE5DF] bg-white px-4 py-4">
+                <p className="text-xs font-medium text-[#68776E]">{metric.label}</p>
+                <p className="mt-2 text-[26px] font-semibold leading-none tabular-nums text-[#173D32]">
+                  {typeof metric.value === 'number' ? metric.value : '—'}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {content.actions.map((action: Action) => {
-          const Icon = action.icon;
-          return (
-            <button
-              key={action.tab}
-              type="button"
-              onClick={() => onNavigate(action.tab)}
-              className="group flex min-h-28 items-start gap-3 border border-[#E1E7E3] bg-white p-4 text-left transition hover:border-[#7B9B8A] hover:bg-[#F8FAF9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#315D49]"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E1E7E3] bg-[#F4F7F5] text-[#315D49]">
-                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-[#14231D]">{action.title}</span>
-                <span className="mt-1 block text-xs leading-5 text-[#66736C]">{action.description}</span>
-                <span className="mt-2 block text-xs font-semibold text-[#315D49]">
-                  {language === 'fr' ? 'Ouvrir le module' : 'Louvri modil la'}
+      <section aria-labelledby="quick-access-title" className="space-y-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h3 id="quick-access-title" className="text-sm font-semibold text-[#243D31]">
+              {language === 'fr' ? 'Accès rapides' : 'Aksè rapid'}
+            </h3>
+            <p className="mt-1 text-xs text-[#77867D]">
+              {language === 'fr' ? 'Ouvrez directement les modules de votre espace.' : 'Louvri modil espas ou yo dirèkteman.'}
+            </p>
+          </div>
+          <span className="text-xs tabular-nums text-[#77867D]">
+            {content.actions.length} {language === 'fr' ? 'rubriques disponibles' : 'ribrik disponib'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          {content.actions.map((action: Action) => {
+            const Icon = action.icon;
+            return (
+              <button
+                key={action.tab}
+                type="button"
+                onClick={() => onNavigate(action.tab)}
+                className="group flex min-h-[104px] items-center gap-3 border border-[#DDE5DF] bg-white px-4 py-4 text-left transition-colors hover:border-[#8DA99A] hover:bg-[#FAFCFA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#315D49] focus-visible:ring-offset-2"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E0E8E2] bg-[#F2F6F3] text-[#315D49]">
+                  <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
                 </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-[#203A2D]">{action.title}</span>
+                  <span className="mt-1 block text-xs leading-5 text-[#6B7A71]">{action.description}</span>
+                </span>
+                <ChevronRight size={17} strokeWidth={1.8} className="shrink-0 text-[#98A69D] transition-transform group-hover:translate-x-0.5 group-hover:text-[#315D49]" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </section>
   );
 };
