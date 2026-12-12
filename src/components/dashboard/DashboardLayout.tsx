@@ -300,6 +300,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
