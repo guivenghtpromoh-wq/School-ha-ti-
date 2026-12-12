@@ -1094,14 +1094,30 @@ apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
     };
     if (avatarUrl) updateValues.avatarUrl = avatarUrl;
     await db.update(users).set(updateValues).where(eq(users.id, req.user!.id));
-    if (req.user!.role === 'ELEVE' && req.user!.organizationId) {
+    if (req.user!.organizationId) {
       const nameParts = data.fullName.trim().split(/\s+/);
       const firstName = nameParts.shift() || data.fullName;
-      const lastName = nameParts.join(' ');
-      await db.update(students).set({
-        firstName, lastName: lastName || firstName, birthDate: data.birthDate,
-        ...(data.gender === 'M' || data.gender === 'F' ? { gender: data.gender } : {}),
-      }).where(and(eq(students.userId, req.user!.id), eq(students.organizationId, req.user!.organizationId)));
+      const lastName = nameParts.join(' ') || firstName;
+
+      if (req.user!.role === 'ELEVE') {
+        await db.update(students).set({
+          firstName, lastName, birthDate: data.birthDate,
+          ...(data.gender === 'M' || data.gender === 'F' ? { gender: data.gender } : {}),
+        }).where(and(eq(students.userId, req.user!.id), eq(students.organizationId, req.user!.organizationId)));
+      }
+
+      // Personnel records keep a school-directory copy of names and contact details.
+      // Keep that record synchronized with the authenticated user's profile so edits
+      // are reflected consistently in staff lists and HR views.
+      if (['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'].includes(req.user!.role || '')) {
+        await db.update(personnel).set({
+          firstName, lastName, gender: data.gender === 'M' || data.gender === 'F' ? data.gender : sql`gender`,
+          phone: data.phone, address: data.address, updatedAt: new Date(),
+        }).where(and(
+          eq(personnel.userId, req.user!.id),
+          eq(personnel.organizationId, req.user!.organizationId),
+        ));
+      }
     }
     await logAudit({
       organizationId: req.user!.organizationId,
