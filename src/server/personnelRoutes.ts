@@ -165,7 +165,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
         authorName: users.fullName,
       })
       .from(personnelHistory)
-      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId), eq(personnelHistory.organizationId, orgId)))
       .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
       .orderBy(desc(personnelHistory.createdAt));
 
@@ -763,7 +763,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
     const [doc] = await db
       .select({ id: personnelDocuments.id, fileUrl: personnelDocuments.fileUrl })
       .from(personnelDocuments)
-      .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+      .innerJoin(personnel, and(eq(personnel.id, personnelDocuments.personnelId), eq(personnel.organizationId, orgId)))
       .where(and(
         eq(personnelDocuments.id, req.params.id),
         eq(personnelDocuments.organizationId, orgId),
@@ -912,7 +912,7 @@ personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole
         authorName: users.fullName,
       })
       .from(personnelHistory)
-      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId), eq(personnelHistory.organizationId, orgId)))
       .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
       .orderBy(desc(personnelHistory.createdAt));
 
