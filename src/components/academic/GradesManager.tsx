@@ -111,7 +111,7 @@ export const GradesManager: React.FC = () => {
           <Check className="w-4 h-4" />
           <span>{saving ? 'Enregistrement...' : 'Enregistrer les notes'}</span>
         </button>
-      </div>
+      </header>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs">
         <div>
@@ -157,7 +157,7 @@ export const GradesManager: React.FC = () => {
             <option value="EXAMEN_FINAL">Examen Général de Fin d'Année</option>
           </select>
         </div>
-      </header>
+      </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Élèves de la classe</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{students.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Notes saisies</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{gradeStats.graded}</p></div>
