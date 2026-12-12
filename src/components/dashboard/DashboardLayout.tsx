@@ -86,8 +86,6 @@ export const DashboardLayout: React.FC = () => {
       case 'PARENT':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
-          { id: 'ATTENDANCE', label: language === 'ht' ? 'Swivi Prezans' : 'Suivi des Présences', icon: UserCheck },
-          { id: 'GRADES', label: t('my_grades'), icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'FINANCE', label: language === 'ht' ? 'Peman & Fakti' : 'Frais de Scolarité', icon: Banknote },
@@ -98,10 +96,8 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
-          { id: 'GRADES', label: t('my_grades'), icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
-          { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: t('social_network'), icon: Globe },
         ];
@@ -259,7 +255,8 @@ export const DashboardLayout: React.FC = () => {
                 </div>
               </div>
 
-              {/* Quick modules overview */}
+              {/* Quick modules overview: data-entry actions are only shown to authorized school staff. */}
+              {(role === 'DIRECTION' || role === 'PROFESSEUR') && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div
                   onClick={() => setActiveTab('ATTENDANCE')}
@@ -294,6 +291,7 @@ export const DashboardLayout: React.FC = () => {
                   <p className="text-xs text-[#69736D]">Communications chiffrées & appels vocaux</p>
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -303,8 +301,13 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}
-            {activeTab === 'ATTENDANCE' && <AttendanceManager />}
-            {activeTab === 'GRADES' && <GradesManager />}
+            {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'ATTENDANCE' && <AttendanceManager />}
+            {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'GRADES' && <GradesManager />}
+            {(role === 'ELEVE' || role === 'PARENT') && (activeTab === 'ATTENDANCE' || activeTab === 'GRADES') && (
+              <div role="status" className="rounded-xl border border-[#E8ECEA] bg-white p-5 text-sm text-[#69736D]">
+                Cette rubrique est réservée au personnel scolaire autorisé. Consultez vos bulletins pour voir les résultats publiés.
+              </div>
+            )}
             {activeTab === 'BULLETINS' && <ReportCardsManager />}
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
