@@ -53,6 +53,12 @@ export const users = pgTable('users', {
   role: text('role'), // Nullable for Platform Admin; 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' for school users
   fullName: text('full_name').notNull(),
   phone: text('phone').default(''),
+  birthDate: text('birth_date').default(''),
+  gender: text('gender').default(''),
+  address: text('address').default(''),
+  city: text('city').default(''),
+  country: text('country').default(''),
+  emergencyContact: text('emergency_contact').default(''),
   avatarUrl: text('avatar_url').default(''),
   bio: text('bio').default(''),
   publicKeyE2ee: text('public_key_e2ee').default(''), // ECDH public key JWK string for E2EE
