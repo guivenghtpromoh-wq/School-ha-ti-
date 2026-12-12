@@ -1963,6 +1963,79 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
   } catch (err: any) {
     return sendError(res, err, req, 'CREATE_STUDENT');
   }
+
+});
+
+// Bulk student enrollment: validates the full batch, then creates student records and one-time activation codes.
+apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rowSchema = z.object({
+      firstName: z.string().trim().min(1).max(100),
+      lastName: z.string().trim().min(1).max(100),
+      gender: z.enum(['M', 'F']),
+      birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      classId: z.string().trim().min(1),
+      matricule: z.string().trim().max(80).optional(),
+    });
+    const input = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+
+    const classesInOrg = await db.select({ id: classes.id }).from(classes).where(eq(classes.organizationId, orgId));
+    const allowedClasses = new Set(classesInOrg.map((item) => item.id));
+    const seen = new Set<string>();
+    const prepared = input.rows.map((row, index) => {
+      const birth = new Date(row.birthDate + 'T00:00:00.000Z');
+      if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== row.birthDate) {
+        throw Object.assign(new Error('Date de naissance invalide à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      if (!allowedClasses.has(row.classId)) {
+        throw Object.assign(new Error('Classe inconnue ou hors établissement à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      const matricule = (row.matricule || ('ELV-' + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex'))).trim().toUpperCase();
+      if (seen.has(matricule)) throw Object.assign(new Error('Matricule en double dans le fichier : ' + matricule), { status: 400 });
+      seen.add(matricule);
+      return { ...row, matricule };
+    });
+
+    const existing = await db.select({ matricule: students.matricule }).from(students)
+      .where(and(eq(students.organizationId, orgId), inArray(students.matricule, prepared.map((row) => row.matricule))));
+    const existingSet = new Set(existing.map((item) => item.matricule));
+    if (existingSet.size) return res.status(409).json({ error: 'Matricules déjà utilisés : ' + [...existingSet].join(', ') });
+
+    const created: Array<{ id: string; matricule: string; activationCode: string; studentName: string }> = [];
+    await db.transaction(async (tx: any) => {
+      for (const row of prepared) {
+        const id = 'std_' + crypto.randomUUID();
+        const activation = generateActivationCode('ACT-ELV');
+        await tx.insert(students).values({
+          id, organizationId: orgId, matricule: row.matricule,
+          firstName: row.firstName, lastName: row.lastName, gender: row.gender,
+          birthDate: row.birthDate, classId: row.classId, status: 'ENROLLED',
+        });
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId: orgId,
+          codeHash: activation.codeHash, codeMasked: activation.codeMasked,
+          role: 'ELEVE', targetIdentifier: row.matricule,
+          targetName: row.firstName + ' ' + row.lastName,
+          expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
+        });
+        created.push({ id, matricule: row.matricule, activationCode: activation.rawCode, studentName: row.firstName + ' ' + row.lastName });
+      }
+    });
+    await logAudit({
+      organizationId: orgId, userId: req.user!.id, action: 'BULK_IMPORT_STUDENTS',
+      entity: 'STUDENT', entityId: orgId,
+      details: 'Importation en masse : ' + created.length + ' dossiers élèves créés.',
+    });
+    return res.status(201).json({
+      success: true, imported: created.length,
+      note: 'Codes d’activation affichés une seule fois. Remettez-les individuellement aux familles par un canal sécurisé.',
+      students: created,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'BULK_IMPORT_STUDENTS');
+  }
 });
 
 // Reissue an activation code only while the student's account has never been activated.
