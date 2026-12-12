@@ -1991,7 +1991,7 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
       firstName: z.string().trim().min(1).max(100),
       lastName: z.string().trim().min(1).max(100),
       gender: z.enum(['M', 'F']),
-      birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       classId: z.string().trim().min(1),
       matricule: z.string().trim().max(80).optional(),
     });
@@ -3515,7 +3515,7 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
       installmentNumber: z.number().int().positive().max(30),
       amount: z.coerce.number().finite().positive().max(100000000),
       currency: z.enum(['USD', 'HTG']).default('USD'),
-      dueDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       requiredForReportCard: z.boolean().default(true),
     }).parse(req.body);
     const orgId = req.user!.organizationId;
