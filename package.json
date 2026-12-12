@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline",
     "start": "tsx server.ts",
-    "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts"
+    "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts",
+    "prebuild": "npm run typecheck && NODE_ENV=test SESSION_SECRET=test_session_secret_for_vitest_isolated_runs_32_chars npm test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1140.0",
