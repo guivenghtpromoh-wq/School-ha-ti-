@@ -4508,6 +4508,11 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
 
     // Check post belongs to tenant
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const activeMember = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
+      .limit(1);
+    if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
     const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0) {
       return res.status(404).json({ error: 'Publication introuvable.' });
@@ -4559,6 +4564,7 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
       })
       .from(comments)
       .innerJoin(users, and(eq(users.id, comments.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(comments.postId, postId))
       .orderBy(comments.createdAt);
 
