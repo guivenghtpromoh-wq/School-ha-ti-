@@ -51,17 +51,14 @@ export const TimetableManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Emploi du Temps Hebdomadaire</h2>
-          <p className="text-xs text-[#69736D]">Planning officiel des cours par classe</p>
-        </div>
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Organisation pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Emploi du temps hebdomadaire</h2><p className="mt-2 text-sm leading-6 text-white/75">Consultez le planning des cours par classe et par journée.</p></div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
-          <label className="text-xs font-semibold text-[#0A0A0A]">Classe :</label>
+          <label className="text-xs font-semibold text-white/80">Classe :</label>
           <select
             value={selectedClassId}
             onChange={(e) => setSelectedClassId(e.target.value)}
-            className="mobile-field sm:min-w-48"
+            className="min-h-11 w-full rounded-lg border border-white/25 bg-white px-3 py-2 text-sm font-semibold text-[#14251C] sm:min-w-48"
           >
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
@@ -70,9 +67,13 @@ export const TimetableManager: React.FC = () => {
             ))}
           </select>
         </div>
+      </header>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Cours planifiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{schedule.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{new Set(schedule.map(entry=>entry.day)).size}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#14251C]">{classes.find(item=>item.id===selectedClassId)?.name||'—'}</p></div>
       </div>
-
-      <div className="hidden overflow-x-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-none md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white p-4 md:block">
         <div className="min-w-[700px]">
           <div className="grid grid-cols-6 gap-2 text-center text-xs font-bold pb-3 border-b border-[#E8ECEA] text-[#69736D]">
             <div>Horaire</div>
@@ -111,6 +112,7 @@ export const TimetableManager: React.FC = () => {
             ))}
           </div>
         </div>
+      </div>
 
       <section className="space-y-3 md:hidden">
         {DAYS.map((day) => {
@@ -136,7 +138,6 @@ export const TimetableManager: React.FC = () => {
         })}
         {!loading && schedule.length === 0 && <p className="rounded-2xl border border-dashed border-[#D8E2DB] bg-white p-8 text-center text-sm text-[#69766F]">Aucun cours planifié pour cette classe.</p>}
       </section>
-      </div>
     </div>
   );
 };
