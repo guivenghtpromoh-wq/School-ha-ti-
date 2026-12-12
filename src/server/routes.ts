@@ -5096,11 +5096,12 @@ apiRouter.get('/social/messages/conversations', requireAuth, async (req: Authent
         unreadCount: Number(unread?.count || 0),
       };
     }));
-    const visible = await Promise.all(result.filter(item => item.participant).map(async item => ({
-      ...item,
-      hiddenByBlock: await isCampusLinkBlocked(req.user!.id, item.participant.id),
-    })));
-    return res.json(visible.filter(item => !item.hiddenByBlock).map(({ hiddenByBlock, ...item }) => item));
+    const visible = await Promise.all(result.map(async item => {
+      const peer = item.participant;
+      if (!peer || await isCampusLinkBlocked(req.user!.id, peer.id)) return null;
+      return item;
+    }));
+    return res.json(visible.filter((item): item is NonNullable<typeof item> => item !== null));
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_CONVERSATION_LIST');
   }
