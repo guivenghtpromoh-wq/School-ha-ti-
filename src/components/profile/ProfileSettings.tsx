@@ -131,7 +131,7 @@ export const ProfileSettings: React.FC<{ onClose: () => void }> = ({ onClose }) 
             <form onSubmit={saveProfile} className="space-y-4">
               <div className="flex items-center gap-4">
                 <div className="w-20 h-20 rounded-full bg-[#E8F1EC] overflow-hidden flex items-center justify-center shrink-0">
-                  {(avatarDataUrl || profile.avatarUrl) ? <img src={avatarDataUrl || profile.avatarUrl} alt="Photo de profil" className="w-full h-full object-cover" /> : <UserRound className="w-9 h-9 text-[#0B3D2E]" />}
+                  {(avatarDataUrl || profile.avatarUrl) ? <img src={avatarDataUrl || '/api/auth/avatar'} alt="Photo de profil" className="w-full h-full object-cover" /> : <UserRound className="w-9 h-9 text-[#0B3D2E]" />}
                 </div>
                 <label className="inline-flex items-center gap-2 px-3 py-2 border border-[#D8E2DC] rounded-lg text-sm font-semibold text-[#0B3D2E] cursor-pointer hover:bg-[#F5F8F6]">
                   <Camera className="w-4 h-4" /> Modifier la photo
