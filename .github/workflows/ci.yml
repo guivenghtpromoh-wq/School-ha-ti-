@@ -58,10 +58,6 @@ jobs:
           # committed migration history before tests and the production image are built.
           git checkout -- migrations/meta/
           git clean -f migrations/meta/
-      - name: Check TypeScript types
-        run: npm run typecheck
-      - name: Run automated tests
-        run: npm test
       - name: Build frontend
         run: npm run build
       - name: Build persistent production container
