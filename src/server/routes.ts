@@ -3722,7 +3722,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
         .select()
         .from(cashSessions)
         .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
-        .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.organizationId, orgId), eq(cashRegisters.organizationId, orgId)))
+        .where(and(eq(cashSessions.id, sessionId), eq(cashRegisters.organizationId, orgId)))
         .for('update').limit(1);
 
       if (sessionList.length === 0) {
@@ -3748,7 +3748,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
           status: 'CLOSED',
           closedAt: new Date(),
         })
-        .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.organizationId, orgId), eq(cashSessions.status, 'OPEN')));
+        .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.status, 'OPEN')));
 
       await tx
         .update(cashRegisters)
@@ -4079,13 +4079,20 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 
       // 9. Update Cash Register & Session theoretical balance
       if (cashSessionId) {
-        const sess = await tx.select().from(cashSessions).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.organizationId, orgId), eq(cashSessions.status, 'OPEN'))).limit(1);
+        const sess = await tx.select({
+          id: cashSessions.id,
+          theoreticalBalance: cashSessions.theoreticalBalance,
+          cashRegisterId: cashSessions.cashRegisterId,
+        }).from(cashSessions)
+          .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
+          .where(and(eq(cashSessions.id, cashSessionId), eq(cashRegisters.organizationId, orgId), eq(cashSessions.status, 'OPEN')))
+          .limit(1);
         if (sess.length > 0) {
           const curTheor = parseFloat(sess[0].theoreticalBalance);
           await tx
             .update(cashSessions)
             .set({ theoreticalBalance: (curTheor + amt).toFixed(2) })
-            .where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.organizationId, orgId), eq(cashSessions.status, 'OPEN')));
+            .where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.cashRegisterId, sess[0].cashRegisterId), eq(cashSessions.status, 'OPEN')));
 
           const reg = await tx.select().from(cashRegisters).where(and(eq(cashRegisters.id, sess[0].cashRegisterId), eq(cashRegisters.organizationId, orgId))).limit(1);
           if (reg.length > 0) {
