@@ -26,8 +26,11 @@ import {
   ShieldCheck,
   ScrollText,
   GraduationCap,
+  UserRound,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+const ProfileSettings = React.lazy(() => import('../dashboard/ProfileSettings'));
+
 const platformPermissionOptions = [
   ['platform.schools.read', 'Lire les établissements'],
   ['platform.schools.create', 'Créer un établissement'],
@@ -55,7 +58,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT' | 'PROFILE'>('OVERVIEW');
   const [menuSearch, setMenuSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -385,7 +388,7 @@ export const PlatformAdminLayout: React.FC = () => {
   };
 
   const navigationGroups = [
-    { title: 'GÉNÉRAL', items: [{ id: 'OVERVIEW', label: 'Vue générale', icon: LayoutDashboard }] },
+    { title: 'GÉNÉRAL', items: [{ id: 'OVERVIEW', label: 'Vue générale', icon: LayoutDashboard }, { id: 'PROFILE', label: 'Mon profil', icon: UserRound }] },
     { title: 'ÉTABLISSEMENTS', items: [
       { id: 'INSTITUTIONS', label: 'Établissements', icon: GraduationCap, count: schools.length },
       { id: 'REQUESTS', label: 'Demandes d’adhésion', icon: Inbox, count: requests.filter((r) => r.status === 'PENDING').length },
@@ -481,6 +484,8 @@ export const PlatformAdminLayout: React.FC = () => {
         </header>
       {/* Main Content Body */}
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+
+        {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">
