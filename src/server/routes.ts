@@ -2365,6 +2365,32 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
+    // Server-side payment gate: a required installment with any remaining balance blocks report-card delivery.
+    if (paymentGateStudentIds.length > 0) {
+      const blockedStudents: string[] = [];
+      for (const studentId of paymentGateStudentIds) {
+        const gateResult: any = await db.execute(sql`
+          SELECT COUNT(*)::int AS blocked_count
+          FROM student_fee_installments sfi
+          INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
+          INNER JOIN invoices inv ON inv.id = sfi.invoice_id
+          WHERE sfi.organization_id = ${orgId}
+            AND sfi.student_id = ${studentId}
+            AND fi.is_active = TRUE
+            AND fi.is_required_for_report_card = TRUE
+            AND (COALESCE(inv.balance, inv.amount)::numeric > 0 OR inv.status <> 'PAID')
+        `);
+        const gateRows = gateResult.rows || gateResult;
+        if (Number(gateRows?.[0]?.blocked_count || 0) > 0) blockedStudents.push(studentId);
+      }
+      if (blockedStudents.length > 0) {
+        return res.status(403).json({
+          error: 'Bulletin verrouillé : au moins un versement obligatoire n’est pas intégralement réglé.',
+          code: 'REPORT_CARD_PAYMENT_REQUIRED',
+        });
+      }
+    }
+
     const list = await db
       .select({
         id: attendanceSessions.id,
@@ -3351,6 +3377,7 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
     const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
     const termId = typeof req.query.termId === 'string' && req.query.termId.trim() ? req.query.termId.trim() : null;
 
+    let paymentGateStudentIds: string[] = [];
     let rpcConditions = [
       eq(reportCards.organizationId, orgId),
       classId ? eq(reportCards.classId, classId) : sql`1=1`,
@@ -3370,9 +3397,11 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       const student = await getStudentForUser(req.user!.id, orgId);
       if (!student) return res.json([]);
       rpcConditions.push(eq(reportCards.studentId, student.id));
+      paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
+      paymentGateStudentIds = childrenIds;
       rpcConditions.push(inArray(reportCards.studentId, childrenIds));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
@@ -3413,6 +3442,76 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
 
 apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
 apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
+
+
+ // Configure an installment and create one invoice for every enrolled student.
+apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const result: any = await db.execute(sql`
+      SELECT fi.id, fi.academic_year_id AS "academicYearId", fi.name,
+        fi.installment_number AS "installmentNumber", fi.amount, fi.currency,
+        fi.due_date AS "dueDate", fi.is_required_for_report_card AS "requiredForReportCard",
+        fi.is_active AS "isActive", COUNT(sfi.id)::int AS "assignedStudents"
+      FROM fee_installments fi
+      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id
+      WHERE fi.organization_id = ${orgId}
+      GROUP BY fi.id
+      ORDER BY fi.academic_year_id DESC, fi.installment_number ASC
+    `);
+    return res.json(result.rows || result);
+  } catch (err: any) { return sendError(res, err, req, 'GET_FEE_INSTALLMENTS'); }
+});
+
+apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const input = z.object({
+      academicYearId: z.string().min(1),
+      name: z.string().trim().min(1).max(120),
+      installmentNumber: z.number().int().positive().max(30),
+      amount: z.coerce.number().finite().positive().max(100000000),
+      currency: z.enum(['USD', 'HTG']).default('USD'),
+      dueDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      requiredForReportCard: z.boolean().default(true),
+    }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+    const [year] = await db.select({ id: academicYears.id }).from(academicYears)
+      .where(and(eq(academicYears.id, input.academicYearId), eq(academicYears.organizationId, orgId))).limit(1);
+    if (!year) return res.status(400).json({ error: 'Année scolaire invalide pour cet établissement.' });
+    const amount = input.amount.toFixed(2);
+    const installmentId = 'fee_' + crypto.randomUUID();
+    const enrolled = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
+    let assigned = 0;
+    await db.transaction(async (tx: any) => {
+      await tx.execute(sql`
+        INSERT INTO fee_installments
+          (id, organization_id, academic_year_id, name, installment_number, amount, currency, due_date, is_required_for_report_card, is_active, created_by)
+        VALUES
+          (${installmentId}, ${orgId}, ${input.academicYearId}, ${input.name}, ${input.installmentNumber}, ${amount}, ${input.currency}, ${input.dueDate}, ${input.requiredForReportCard}, TRUE, ${req.user!.id})
+      `);
+      for (const student of enrolled) {
+        const invoiceId = 'inv_' + crypto.randomUUID();
+        await tx.execute(sql`
+          INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+          VALUES (${invoiceId}, ${orgId}, ${student.id}, ${input.name}, ${amount}, ${amount}, ${input.dueDate}, 'PENDING', ${input.currency})
+        `);
+        await tx.execute(sql`
+          INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+          VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${student.id}, ${installmentId}, ${invoiceId})
+        `);
+        assigned++;
+      }
+    });
+    await logAudit({
+      organizationId: orgId, userId: req.user!.id, action: 'CREATE_FEE_INSTALLMENT',
+      entity: 'FEE_INSTALLMENT', entityId: installmentId,
+      details: 'Versement ' + input.installmentNumber + ' configuré (' + amount + ' ' + input.currency + '), factures créées pour ' + assigned + ' élèves.',
+    });
+    return res.status(201).json({ success: true, installmentId, assignedStudents: assigned, amount, currency: input.currency });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_FEE_INSTALLMENT'); }
+});
 
 // ============================================================
 // 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
