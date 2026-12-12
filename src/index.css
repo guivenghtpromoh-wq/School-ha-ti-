@@ -3,5 +3,78 @@
 @layer base {
   body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    color: #202925;
+    background: #F7F8F5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
+
+  button, input, select, textarea {
+    font: inherit;
+  }
+
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid #315D49;
+    outline-offset: 2px;
+  }
+}
+
+/* Shared institutional treatment for existing school modules.
+   This layer intentionally changes presentation only; module logic and API
+   permissions remain in their existing components and server routes. */
+.school-module {
+  min-width: 0;
+  color: #202925;
+}
+
+.school-module :where(h1, h2, h3) {
+  color: #202925;
+  letter-spacing: -0.012em;
+}
+
+.school-module :where(input, select, textarea) {
+  border-color: #DDE5DF;
+  border-radius: 0.375rem;
+}
+
+.school-module :where(input, select, textarea):focus {
+  border-color: #315D49;
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(49 93 73 / 12%);
+}
+
+.school-module [class*="rounded-2xl"],
+.school-module [class*="rounded-xl"],
+.school-module [class*="rounded-lg"] {
+  border-radius: 0.5rem;
+}
+
+.school-module [class*="shadow"] {
+  box-shadow: none !important;
+}
+
+.school-module [class*="border-[#E8ECEA]"],
+.school-module [class*="border-[#E3E9E5]"] {
+  border-color: #DDE5DF;
+}
+
+.school-module [class*="text-[#0A0A0A]"] {
+  color: #202925;
+}
+
+.school-module button[class*="bg-[#0B3D2E]"],
+.school-module button[class*="bg-[#123D32]"] {
+  background-color: #153D32;
+}
+
+.school-module button[class*="bg-[#18A66A]"] {
+  background-color: #245747;
+}
+
+.school-module button {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.school-module button:disabled {
+  cursor: not-allowed;
 }
