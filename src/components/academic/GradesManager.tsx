@@ -159,7 +159,7 @@ export const GradesManager: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
               <tr>
@@ -225,6 +225,26 @@ export const GradesManager: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="divide-y divide-[#E8EDE9] md:hidden">
+          {students.length === 0 ? <p className="px-4 py-10 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}</p> : students.map((st) => {
+            const score = grades[st.id] ?? '';
+            const score20 = typeof score === 'number' ? (score / 5).toFixed(1) : '—';
+            const mention = typeof score === 'number' ? score >= 80 ? 'Très Bien' : score >= 70 ? 'Bien' : score >= 60 ? 'Assez Bien' : score >= 50 ? 'Passable' : 'Insuffisant' : '—';
+            return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 truncate text-sm font-semibold text-[#17251D]">{st.name}</p>
+                <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[11px] font-semibold text-[#087C4B]">{mention}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-[11px] font-semibold text-[#69766F]">Note sur 100
+                  <input type="number" min={0} max={100} value={score} placeholder="0 – 100" onChange={(e) => handleGradeChange(st.id, e.target.value)} className="mobile-field mt-1 font-mono text-base font-bold text-[#087C4B]" />
+                </label>
+                <div className="flex flex-col justify-end rounded-xl bg-[#F4F7F4] p-3"><span className="text-[11px] text-[#69766F]">Équivalent sur 20</span><strong className="mt-1 text-lg tabular-nums text-[#17251D]">{score20} / 20</strong></div>
+              </div>
+            </article>;
+          })}
         </div>
       </div>
     </div>
