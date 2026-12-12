@@ -9,6 +9,8 @@ type Profile = {
   phone: string;
   bio: string;
   dateOfBirth: string;
+  gender: string;
+  address: string;
   avatarUrl: string;
   institutionalId: string;
 };
@@ -41,6 +43,8 @@ export const ProfileSettings: React.FC<{ onClose: () => void }> = ({ onClose }) 
           phone: user?.phone || user?.telephone || '',
           bio: user?.bio || '',
           dateOfBirth: user?.dateOfBirth || '',
+          gender: user?.gender || '',
+          address: user?.address || '',
           avatarUrl: user?.avatarUrl || '',
           institutionalId: user?.institutionalId || '',
         });
@@ -79,6 +83,8 @@ export const ProfileSettings: React.FC<{ onClose: () => void }> = ({ onClose }) 
           phone: profile.phone,
           bio: profile.bio,
           dateOfBirth: profile.dateOfBirth || null,
+          gender: profile.gender || null,
+          address: profile.address,
           ...(avatarDataUrl ? { avatarDataUrl } : {}),
         }),
       });
@@ -149,6 +155,14 @@ export const ProfileSettings: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 </label>
                 <label className="block text-sm font-medium text-[#26352E]">Téléphone
                   <input type="tel" maxLength={30} value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} className="mt-1 w-full rounded-lg border border-[#D8E2DC] px-3 py-2.5 text-sm" />
+                </label>
+                <label className="block text-sm font-medium text-[#26352E]">Genre
+                  <select value={profile.gender} onChange={(e) => setProfile({ ...profile, gender: e.target.value })} className="mt-1 w-full rounded-lg border border-[#D8E2DC] px-3 py-2.5 text-sm">
+                    <option value="">Non renseigné</option><option value="F">Féminin</option><option value="M">Masculin</option><option value="OTHER">Autre</option><option value="PREFER_NOT_TO_SAY">Préfère ne pas répondre</option>
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-[#26352E] sm:col-span-2">Adresse
+                  <input maxLength={240} value={profile.address} onChange={(e) => setProfile({ ...profile, address: e.target.value })} className="mt-1 w-full rounded-lg border border-[#D8E2DC] px-3 py-2.5 text-sm" />
                 </label>
                 <label className="block text-sm font-medium text-[#26352E]">Adresse e-mail
                   <input type="email" value={profile.email} readOnly className="mt-1 w-full rounded-lg border border-[#D8E2DC] bg-[#F5F6F5] px-3 py-2.5 text-sm text-[#69736D]" />
