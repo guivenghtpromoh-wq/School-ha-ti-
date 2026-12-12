@@ -909,6 +909,75 @@ apiRouter.post('/auth/update-public-key', requireAuth, async (req: Authenticated
   }
 });
 
+// Update the authenticated user's own profile. Email and institutional identity remain immutable here.
+apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const profileSchema = z.object({
+      fullName: z.string().trim().min(2).max(120),
+      phone: z.string().trim().max(30).optional().default(''),
+      bio: z.string().trim().max(300).optional().default(''),
+      dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      avatarDataUrl: z.string().max(3_000_000).optional(),
+    });
+    const input = profileSchema.parse(req.body);
+    const updates: Record<string, any> = {
+      fullName: input.fullName,
+      phone: input.phone,
+      bio: input.bio,
+      dateOfBirth: input.dateOfBirth || null,
+    };
+
+    if (input.avatarDataUrl) {
+      const match = input.avatarDataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) return res.status(400).json({ error: 'Photo invalide. Formats acceptés : JPG, PNG ou WEBP.' });
+      const mime = match[1];
+      const buffer = Buffer.from(match[2], 'base64');
+      if (!buffer.length || buffer.length > 2 * 1024 * 1024) {
+        return res.status(400).json({ error: 'La photo doit peser au maximum 2 Mo.' });
+      }
+      const validImage =
+        (mime === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) ||
+        (mime === 'image/png' && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+        (mime === 'image/webp' && buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP');
+      if (!validImage) return res.status(400).json({ error: 'Le contenu du fichier ne correspond pas à son format image.' });
+      const extension = mime === 'image/jpeg' ? '.jpg' : mime === 'image/png' ? '.png' : '.webp';
+      const stored = await uploadFile({
+        fileName: 'profile-photo' + extension,
+        buffer,
+        contentType: mime,
+        organizationId: req.user!.organizationId || 'platform',
+        category: 'profile',
+      });
+      updates.avatarUrl = stored.fileUrl;
+    }
+
+    await db.update(users).set(updates).where(eq(users.id, req.user!.id));
+    await logAudit({
+      organizationId: req.user!.organizationId,
+      userId: req.user!.id,
+      action: 'PROFILE_UPDATED',
+      entity: 'USER',
+      entityId: req.user!.id,
+      details: 'Informations personnelles du profil mises à jour.',
+    });
+    const saved = await db.select({
+      id: users.id,
+      email: users.email,
+      fullName: users.fullName,
+      phone: users.phone,
+      bio: users.bio,
+      dateOfBirth: users.dateOfBirth,
+      avatarUrl: users.avatarUrl,
+      role: users.role,
+      institutionalId: users.institutionalId,
+    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ success: true, user: saved[0] });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_PROFILE');
+  }
+});
+
 // Change Password
 apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
