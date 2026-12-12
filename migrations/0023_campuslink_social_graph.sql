@@ -5,7 +5,7 @@ WHERE older.follower_id = newer.follower_id
   AND older.following_id = newer.following_id
   AND (older.created_at, older.id) < (newer.created_at, newer.id);
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -16,7 +16,7 @@ BEGIN
     ALTER TABLE follows
       ADD CONSTRAINT follows_not_self CHECK (follower_id <> following_id);
   END IF;
-END $;
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS follows_follower_following_unique
   ON follows (follower_id, following_id);
