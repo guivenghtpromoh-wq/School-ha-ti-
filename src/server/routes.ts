@@ -4545,6 +4545,40 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
 });
 
 // Get Comments for Post
+
+apiRouter.post('/social/posts/:id/report', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const postId = req.params.id;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length < 5 || reason.length > 500) {
+      return res.status(400).json({ error: 'Expliquez le signalement en 5 à 500 caractères.' });
+    }
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (post.authorId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
+    const existing = await db.select({ id: socialReports.id }).from(socialReports)
+      .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
+    if (existing.length) return res.status(409).json({ error: 'Vous avez déjà signalé cette publication.' });
+    await db.insert(socialReports).values({
+      id: 'srep_' + crypto.randomUUID(),
+      organizationId: actor.organizationId!,
+      reporterId: actor.id,
+      postId,
+      reason,
+      status: 'PENDING',
+    });
+    return res.status(201).json({ submitted: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_POST_REPORT');
+  }
+});
+
 apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postId = req.params.id;
