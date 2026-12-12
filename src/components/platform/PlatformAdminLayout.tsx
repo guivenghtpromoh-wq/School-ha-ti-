@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
+import ProfileSettings from '../profile/ProfileSettings';
 import {
   ShieldAlert,
   Building2,
@@ -28,6 +29,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const [requests, setRequests] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // New school modal
   const [newSchoolModal, setNewSchoolModal] = useState(false);
@@ -163,10 +165,10 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-right hidden sm:block">
-            <div className="text-xs font-semibold">{user?.email}</div>
-            <div className="text-[10px] text-[#18A66A] font-mono">Super-Administrateur</div>
-          </div>
+          <button type="button" onClick={() => setProfileOpen(true)} className="text-right rounded-lg px-2 py-1 hover:bg-white/10 transition" aria-label="Ouvrir mon profil">
+            <span className="block text-xs font-semibold">{user?.email}</span>
+            <span className="block text-[10px] text-[#18A66A] font-mono">Mon profil · Super-administrateur</span>
+          </button>
           <button
             onClick={async () => {
               await logout();
@@ -621,6 +623,7 @@ export const PlatformAdminLayout: React.FC = () => {
           </div>
         </div>
       )}
+      {profileOpen && <ProfileSettings onClose={() => setProfileOpen(false)} />}
     </div>
   );
 };
