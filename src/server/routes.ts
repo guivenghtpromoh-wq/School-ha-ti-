@@ -4472,7 +4472,7 @@ apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, r
       id,
       organizationId: req.user!.organizationId,
       authorId: req.user!.id,
-      content: content.trim(),
+      content,
       mediaUrl: mediaUrl || '',
       mediaType: mediaType || 'TEXT',
       status: 'ACTIVE',
@@ -4485,7 +4485,7 @@ apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, r
       authorName: req.user!.fullName,
       authorRole: req.user!.role,
       authorAvatar: req.user!.avatarUrl || '',
-      content: content.trim(),
+      content,
       mediaUrl: mediaUrl || '',
       mediaType: mediaType || 'TEXT',
       createdAt: new Date().toISOString(),
@@ -4572,9 +4572,9 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
 apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postId = req.params.id;
-    const { content } = req.body;
-    if (!content || !content.trim()) {
-      return res.status(400).json({ error: 'Le contenu du commentaire est requis.' });
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 2000) {
+      return res.status(400).json({ error: 'Le commentaire doit contenir entre 1 et 2 000 caractères.' });
     }
 
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
@@ -4612,6 +4612,11 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
     }
+    const activeMember = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
+      .limit(1);
+    if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
     const rows = await db.select({
       id: groups.id,
       organizationId: groups.organizationId,
@@ -4695,6 +4700,11 @@ apiRouter.post('/social/groups/:id/join', requireAuth, async (req: Authenticated
     }
     const groupId = req.params.id;
     await db.transaction(async tx => {
+      const activeMember = await tx.select({ id: users.id }).from(users)
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId!)))
+        .limit(1);
+      if (!activeMember.length) throw Object.assign(new Error('Votre accès institutionnel n’est plus actif.'), { status: 403 });
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${groupId + ':' + req.user!.id}))`);
       const group = await tx.select({ id: groups.id }).from(groups)
         .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
@@ -4718,6 +4728,11 @@ apiRouter.delete('/social/groups/:id/membership', requireAuth, async (req: Authe
       return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
     }
     const groupId = req.params.id;
+    const activeMember = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
+      .limit(1);
+    if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
     const group = await db.select({ creatorId: groups.creatorId }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
