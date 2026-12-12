@@ -74,7 +74,20 @@ export const DashboardLayout: React.FC = () => {
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
-          { id: 'NEW_FEATURES', label: '15 nouveaux modules', icon: Layers },
+                    { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: Layers },
+          { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
+          { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Layers },
+          { id: 'FEATURE_student-portfolio', label: 'Portfolio académique', icon: Layers },
+          { id: 'FEATURE_school-events', label: 'Événements scolaires', icon: Layers },
+          { id: 'FEATURE_visitor-register', label: 'Registre des visiteurs', icon: Layers },
+          { id: 'FEATURE_student-clubs', label: 'Clubs et activités', icon: Layers },
+          { id: 'FEATURE_career-guidance', label: 'Orientation professionnelle', icon: Layers },
+          { id: 'FEATURE_scholarships', label: 'Bourses scolaires', icon: Layers },
+          { id: 'FEATURE_staff-development', label: 'Formation du personnel', icon: Layers },
+          { id: 'OPERATION_maintenance', label: 'Maintenance', icon: Layers },
+          { id: 'OPERATION_inventory', label: 'Stocks et fournitures', icon: Layers },
+          { id: 'OPERATION_transport', label: 'Transport scolaire', icon: Layers },
+          { id: 'OPERATION_canteen', label: 'Cantine scolaire', icon: Layers },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: GraduationCap },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
@@ -175,9 +188,10 @@ export const DashboardLayout: React.FC = () => {
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
       { title: 'MON COMPTE', ids: ['PROFILE'] },
-      { title: 'PILOTAGE', ids: ['OVERVIEW', 'NEW_FEATURES', 'AUDIT'] },
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS', 'OPERATIONS'] },
+      { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen"] },
       { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
       { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SOCIAL', 'SUPPORT'] },
     ],
@@ -318,7 +332,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
-            {activeTab === 'NEW_FEATURES' && <SchoolFeaturesHub onNavigate={setActiveTab} />}
+            {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
+            {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
             {activeTab === 'SUPPORT' && <SupportCenter />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
