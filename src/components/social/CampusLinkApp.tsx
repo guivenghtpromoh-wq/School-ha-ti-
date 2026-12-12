@@ -48,7 +48,7 @@ export const CampusLinkApp: React.FC = () => {
   const [posting, setPosting] = useState(false);
   const [search, setSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
+  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);\n  const [reportingPostId, setReportingPostId] = useState<string | null>(null);\n  const [reportReason, setReportReason] = useState('');\n  const [reportSending, setReportSending] = useState(false);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
@@ -256,6 +256,25 @@ export const CampusLinkApp: React.FC = () => {
     } finally {
       setPosting(false);
     }
+  };
+
+
+  const submitPostReport = async (event: React.FormEvent, postId: string) => {
+    event.preventDefault();
+    const reason = reportReason.trim();
+    if (reason.length < 5 || reportSending) return;
+    setReportSending(true);
+    try {
+      await apiFetch(`/social/posts/${encodeURIComponent(postId)}/report`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+      setReportingPostId(null);
+      setReportReason('');
+      showToast('Signalement transmis à la modération.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de transmettre le signalement.', 'error');
+    } finally { setReportSending(false); }
   };
 
   const toggleLike = async (post: SocialPost) => {
@@ -559,7 +578,7 @@ export const CampusLinkApp: React.FC = () => {
                         <span>{post.authorRole || 'Membre'}</span><span>·</span><span>{post.institutionName || 'Établissement membre'}</span><span>·</span><span>{post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</span>
                       </div>
                     </div>
-                    <button className="rounded-lg p-2 text-[#9A95A8] hover:bg-[#F7F5FB]" aria-label="Plus d’options"><MoreHorizontal size={19}/></button>
+                    <button type="button" onClick={() => { setReportingPostId(reportingPostId === post.id ? null : post.id); setReportReason(''); }} className="rounded-lg p-2 text-[#9A95A8] hover:bg-[#F7F5FB]" aria-label="Signaler cette publication" title="Signaler cette publication"><MoreHorizontal size={19}/></button>
                   </div>
                   <p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#39364D] sm:px-5">{post.content}</p>
                   <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#89849A] sm:px-5">
@@ -569,6 +588,11 @@ export const CampusLinkApp: React.FC = () => {
                     <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#F8F6FC] ${post.hasLiked ? 'text-[#E34E83]' : 'text-[#777188]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
                     <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#777188] transition hover:bg-[#F8F6FC]"><MessageCircle size={16}/>Commenter</button>
                   </div>
+                  {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-3 border-t border-[#F0EDF5] bg-[#FFFCFC] px-4 py-4 sm:px-5">
+                    <label className="block text-xs font-semibold text-[#34364A]" htmlFor={`report-${post.id}`}>Pourquoi signalez-vous cette publication ?</label>
+                    <textarea id={`report-${post.id}`} value={reportReason} onChange={event => setReportReason(event.target.value)} minLength={5} maxLength={500} rows={3} required placeholder="Décrivez le problème de manière précise…" className="w-full rounded-lg border border-[#E4DDE1] bg-white p-3 text-xs leading-5 outline-none focus:border-[#B64A65]"/>
+                    <div className="flex justify-end gap-2"><button type="button" onClick={() => setReportingPostId(null)} className="min-h-9 rounded-lg border border-[#E0E3E9] px-3 text-xs font-semibold text-[#626879]">Annuler</button><button type="submit" disabled={reportSending || reportReason.trim().length < 5} className="min-h-9 rounded-lg bg-[#8F3048] px-3 text-xs font-semibold text-white disabled:opacity-50">{reportSending ? 'Envoi…' : 'Envoyer le signalement'}</button></div>
+                  </form>}
                   {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFBFE] px-4 py-4 sm:px-5">
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#918CA0]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] text-[10px] font-bold text-[#5945C7]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
