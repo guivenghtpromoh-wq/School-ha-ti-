@@ -638,7 +638,7 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
     const [employee] = await db.select().from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
     if (!employee) throw new Error('Employé introuvable.');
     const period = requiredText(b.period, 'Période', 7);
-    if (!/^\d{4}-\d{2}$/.test(period)) throw new Error('La période doit être au format AAAA-MM.');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('La période doit être un mois valide au format AAAA-MM.');
     const base = Number(b.baseSalary ?? employee.baseSalary), deductions = Number(b.deductions || 0), allowances = Number(b.allowances || 0);
     if (![base, deductions, allowances].every(n => Number.isFinite(n) && n >= 0) || deductions > base + allowances) throw new Error('Montants de paie invalides.');
     // Serialize payroll creation for this employee and period so concurrent requests
