@@ -67,6 +67,23 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) =
   };
 
   useEffect(() => { loadFeatures(); }, []);
+  // DashboardLayout keeps this component mounted while switching FEATURE_* tabs.
+  // Synchronize the selected module with the new route prop instead of retaining
+  // the previous module's form and records.
+  useEffect(() => {
+    if (featureKey && featureKey !== selected) {
+      setSelected(featureKey);
+      setRecords([]);
+      setError('');
+      setEditingId(null);
+      setTitle('');
+      setDescription('');
+      setStartDate('');
+      setEndDate('');
+      setStatus('ACTIVE');
+      setPayload({});
+    }
+  }, [featureKey, selected]);
   useEffect(() => { if (selected && !activeFeature?.existingTab) loadRecords(selected); }, [selected, activeFeature?.existingTab]);
 
   const resetForm = () => {
