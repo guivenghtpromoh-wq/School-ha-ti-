@@ -44,7 +44,7 @@ export const CampusLinkApp: React.FC = () => {
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState('');\n  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [posting, setPosting] = useState(false);
   const [search, setSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -285,12 +285,35 @@ export const CampusLinkApp: React.FC = () => {
     if (!text || posting) return;
     setPosting(true);
     try {
-      const post = await apiFetch<SocialPost>('/social/posts', {
-        method: 'POST',
-        body: JSON.stringify({ content: text, mediaType: 'TEXT' }),
-      });
+      let post: SocialPost;
+      if (videoFile) {
+        const extension = videoFile.name.toLowerCase().split('.').pop();
+        const contentType = extension === 'webm' ? 'video/webm' : extension === 'mp4' ? 'video/mp4' : '';
+        if (!contentType || videoFile.type !== contentType) throw new Error('Choisissez une vidéo MP4 ou WebM valide.');
+        if (videoFile.size > 100 * 1024 * 1024) throw new Error('La vidéo ne peut pas dépasser 100 Mo.');
+        const ticket = await apiFetch<{ uploadUrl: string; storageKey: string; method: 'PUT' }>('/social/videos/upload-url', {
+          method: 'POST',
+          body: JSON.stringify({ fileName: videoFile.name, contentType, contentLength: videoFile.size }),
+        });
+        const uploadResponse = await fetch(ticket.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': contentType },
+          body: videoFile,
+        });
+        if (!uploadResponse.ok) throw new Error('Le stockage a refusé la vidéo. Vérifiez la configuration CORS du bucket.');
+        post = await apiFetch<SocialPost>('/social/posts/video', {
+          method: 'POST',
+          body: JSON.stringify({ content: text, storageKey: ticket.storageKey }),
+        });
+      } else {
+        post = await apiFetch<SocialPost>('/social/posts', {
+          method: 'POST',
+          body: JSON.stringify({ content: text, mediaType: 'TEXT' }),
+        });
+      }
       setPosts(previous => [post, ...previous]);
       setDraft('');
+      setVideoFile(null);
       setSection('FOR_YOU');
       showToast('Publication ajoutée à CampusLink.', 'success');
     } catch (error: any) {
@@ -590,8 +613,15 @@ export const CampusLinkApp: React.FC = () => {
                 <div className="min-w-0 flex-1">
                   <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F8F9FB] p-3 text-sm leading-6 text-[#26233D] outline-none placeholder:text-[#9B97A9] focus:ring-2 focus:ring-[#7762E8]/20"/>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0EDF5] pt-3">
-                    <div className="flex items-center gap-2 text-[11px] text-[#8B869C]"><ShieldCheck size={14} className="text-[#6554D7]"/> Publication visible aux membres vérifiés</div>
-                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Publication…' : 'Publier'}</button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#E5E0F0] px-3 text-[11px] font-semibold text-[#6554D7] hover:bg-[#F8F6FF]">
+                        <ImagePlus size={15}/> Ajouter une vidéo
+                        <input type="file" accept="video/mp4,video/webm,.mp4,.webm" className="sr-only" onChange={event => setVideoFile(event.target.files?.[0] || null)}/>
+                      </label>
+                      <span className="text-[11px] text-[#8B869C]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 / WebM · 100 Mo maximum'}</span>
+                      {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
+                    </div>
+                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
                   </div>
                 </div>
               </div>
@@ -623,6 +653,18 @@ export const CampusLinkApp: React.FC = () => {
                     <button type="button" onClick={() => { setReportingPostId(reportingPostId === post.id ? null : post.id); setReportReason(''); }} className="rounded-lg p-2 text-[#9A95A8] hover:bg-[#F7F5FB]" aria-label="Signaler cette publication" title="Signaler cette publication"><MoreHorizontal size={19}/></button>
                   </div>
                   <p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#39364D] sm:px-5">{post.content}</p>
+                  {post.mediaType === 'VIDEO' && <div className="border-y border-[#F0EDF5] bg-black">
+                    <video
+                      className="max-h-[560px] w-full"
+                      controls
+                      playsInline
+                      preload="metadata"
+                      src={`/api/social/videos/${encodeURIComponent(post.id)}`}
+                      aria-label={`Vidéo publiée par ${post.authorName}`}
+                    >
+                      Votre navigateur ne prend pas en charge la lecture vidéo.
+                    </video>
+                  </div>}
                   <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#89849A] sm:px-5">
                     <span>{post.likesCount || 0} réactions</span><span>Publication institutionnelle</span>
                   </div>
