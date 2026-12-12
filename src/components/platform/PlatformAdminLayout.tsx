@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
@@ -90,6 +90,11 @@ export const PlatformAdminLayout: React.FC = () => {
   const [platformSettings, setPlatformSettings] = useState<any>({ platformName: 'SCHOOL HAÏT', allowPublicSchoolRequests: true });
   const [reportsData, setReportsData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [institutionSearch, setInstitutionSearch] = useState('');
+  const [requestSearch, setRequestSearch] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+  const [personnelSearch, setPersonnelSearch] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
 
   // New school modal
   const [newSchoolModal, setNewSchoolModal] = useState(false);
@@ -107,6 +112,17 @@ export const PlatformAdminLayout: React.FC = () => {
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
   const [pendingAction, setPendingAction] = useState<((reauthToken: string) => Promise<void>) | null>(null);
+
+  const filterRows = (rows: any[], query: string, fields: string[]) => {
+    const term = query.trim().toLocaleLowerCase('fr');
+    if (!term) return rows;
+    return rows.filter((row) => fields.some((field) => String(field.split('.').reduce((value: any, key) => value?.[key], row) ?? '').toLocaleLowerCase('fr').includes(term)));
+  };
+  const filteredSchools = useMemo(() => filterRows(schools, institutionSearch, ['name', 'code', 'email', 'phone', 'status']), [schools, institutionSearch]);
+  const filteredRequests = useMemo(() => filterRows(requests, requestSearch, ['institutionName', 'department', 'city', 'responsibleName', 'email', 'phone', 'status']), [requests, requestSearch]);
+  const filteredGlobalUsers = useMemo(() => filterRows(globalUsers, userSearch, ['fullName', 'email', 'institutionalId', 'role', 'organizationName', 'isActive']), [globalUsers, userSearch]);
+  const filteredPersonnel = useMemo(() => filterRows(globalPersonnel, personnelSearch, ['firstName', 'lastName', 'matricule', 'functionTitle', 'organizationName', 'status']), [globalPersonnel, personnelSearch]);
+  const filteredAuditLogs = useMemo(() => filterRows(auditLogs, auditSearch, ['action', 'userEmail', 'userFullName', 'userId', 'details', 'ip', 'entity']), [auditLogs, auditSearch]);
 
   const loadData = async () => {
     setLoading(true);
@@ -506,11 +522,8 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'INSTITUTIONS' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-[#0A0A0A]">Établissements scolaires partenaires</h2>
-                <p className="text-xs text-[#69736D]">Instances scolaires déployées et isolées</p>
-              </div>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Réseau scolaire</p><h2 className="mt-1 text-xl font-bold text-[#14251C]">Établissements partenaires</h2><p className="mt-1 text-xs text-[#69736D]">Suivi des instances scolaires et de leur statut.</p></div>
               <button
                 onClick={() => setNewSchoolModal(true)}
                 className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2 transition cursor-pointer shadow-xs"
@@ -520,7 +533,8 @@ export const PlatformAdminLayout: React.FC = () => {
               </button>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
+            <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#46534B]">Rechercher un établissement<input type="search" value={institutionSearch} onChange={event=>setInstitutionSearch(event.target.value)} placeholder="Nom, code, contact ou statut…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><p className="mt-2 text-[11px] text-[#69736D]">{filteredSchools.length} résultat(s) sur {schools.length} établissement(s).</p></div>
+            <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white shadow-xs md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
@@ -533,14 +547,14 @@ export const PlatformAdminLayout: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8ECEA]">
-                    {schools.length === 0 ? (
+                    {filteredSchools.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="p-8 text-center text-[#69736D]">
                           Aucun établissement enregistré pour le moment.
                         </td>
                       </tr>
                     ) : (
-                      schools.map((s) => (
+                      filteredSchools.map((s) => (
                         <tr key={s.id} className="hover:bg-[#F7F8F7]/50">
                           <td className="p-3.5 font-bold text-[#0A0A0A]">{s.name}</td>
                           <td className="p-3.5 font-mono text-[#0B3D2E] font-semibold">{s.code}</td>
@@ -560,17 +574,19 @@ export const PlatformAdminLayout: React.FC = () => {
                 </table>
               </div>
             </div>
+            <div className="space-y-2 md:hidden">
+              {filteredSchools.map(s=><article key={s.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-bold text-[#14251C]">{s.name}</h3><p className="mt-1 font-mono text-[11px] text-[#0B3D2E]">{s.code}</p></div><span className="shrink-0 rounded-md bg-[#EEF4F0] px-2 py-1 text-[10px] font-bold text-[#0B3D2E]">{s.status}</span></div><p className="mt-3 break-words text-xs text-[#69736D]">{s.email||s.phone||'Contact non renseigné'}</p><p className="mt-1 text-[10px] text-[#87918A]">Créé le {s.createdAt?new Date(s.createdAt).toLocaleDateString('fr-FR'):'—'}</p></article>)}
+              {filteredSchools.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69736D]">Aucun établissement ne correspond à cette recherche.</div>}
+            </div>
           </div>
         )}
 
         {activeTab === 'REQUESTS' && (
           <div className="space-y-6">
-            <div>
-              <h2 className="text-base font-bold text-[#0A0A0A]">Demandes d'adhésion en attente</h2>
-              <p className="text-xs text-[#69736D]">Vérification préalable avant création d'instance</p>
-            </div>
+            <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Admission des établissements</p><h2 className="mt-1 text-xl font-bold text-[#14251C]">Demandes d’adhésion</h2><p className="mt-1 text-xs text-[#69736D]">Examinez les dossiers avant tout provisionnement.</p><p className="mt-2 text-[11px] font-semibold text-[#0B3D2E]">{requests.filter(r=>r.status==='PENDING').length} demande(s) en attente</p></div>
+            <label className="block rounded-xl border border-[#E3EAE5] bg-white p-3 text-xs font-semibold text-[#46534B]">Rechercher une demande<input type="search" value={requestSearch} onChange={event=>setRequestSearch(event.target.value)} placeholder="École, responsable, ville, contact…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label>
 
-            <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
+            <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white shadow-xs md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
@@ -584,14 +600,14 @@ export const PlatformAdminLayout: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8ECEA]">
-                    {requests.length === 0 ? (
+                    {filteredRequests.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="p-8 text-center text-[#69736D]">
                           Aucune demande en attente.
                         </td>
                       </tr>
                     ) : (
-                      requests.map((r) => (
+                      filteredRequests.map((r) => (
                         <tr key={r.id} className="hover:bg-[#F7F8F7]/50">
                           <td className="p-3.5 font-bold text-[#0A0A0A]">{r.institutionName}</td>
                           <td className="p-3.5">{r.department} - {r.city}</td>
@@ -630,6 +646,10 @@ export const PlatformAdminLayout: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+            </div>
+            <div className="space-y-2 md:hidden">
+              {filteredRequests.map(r=><article key={r.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-[#14251C]">{r.institutionName}</h3><span className="rounded-md bg-[#F4F7F4] px-2 py-1 text-[10px] font-semibold">{r.status}</span></div><p className="mt-1 text-xs text-[#69736D]">{r.department} · {r.city}</p><p className="mt-3 text-xs font-semibold">{r.responsibleName}</p><p className="text-[11px] text-[#69736D]">{r.email} · {r.phone}</p><p className="mt-2 text-[11px] text-[#69736D]">Effectif estimé : {r.estimatedStudentCount??'—'}</p>{r.status==='PENDING'&&<div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>handleApproveRequest(r.id)} className="min-h-10 rounded-lg bg-[#0B3D2E] px-2 text-xs font-bold text-white">Approuver</button><button type="button" onClick={()=>handleRejectRequest(r.id)} className="min-h-10 rounded-lg bg-red-50 px-2 text-xs font-bold text-red-700">Rejeter</button></div>}</article>)}
+              {filteredRequests.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69736D]">Aucune demande correspondante.</div>}
             </div>
           </div>
         )}
