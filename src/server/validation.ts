@@ -48,7 +48,7 @@ export const classCreateSchema = z.object({
 export const subjectCreateSchema = z.object({
   name: z.string().min(1, 'Le nom de la matière est requis.'),
   code: z.string().min(1).max(10),
-  coefficient: z.coerce.number().int().min(1).max(20).default(1),
+  coefficient: z.coerce.number().int().min(1).default(1),
   color: z.string().default('#0B3D2E'),
 });
 
