@@ -165,7 +165,7 @@ export const DashboardLayout: React.FC = () => {
           {/* Profile settings */}
           <button type="button" onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-[#F2F5F3] transition text-left" aria-label="Ouvrir mon profil">
             <span className="w-9 h-9 rounded-full bg-[#E8F1EC] overflow-hidden flex items-center justify-center text-[#0B3D2E] font-bold text-xs">
-              {user?.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" /> : (user?.name || 'U').slice(0, 1).toUpperCase()}
+              {user?.avatarUrl ? <img src="/api/auth/avatar" alt="" className="w-full h-full object-cover" /> : (user?.name || 'U').slice(0, 1).toUpperCase()}
             </span>
             <span className="hidden sm:block">
               <span className="block text-xs font-bold text-[#0A0A0A]">{user?.name || user?.fullName}</span>
