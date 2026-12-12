@@ -4606,6 +4606,132 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
   }
 });
 
+// CampusLink groups: discoverable across active School Haïti institutions.
+apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    }
+    const rows = await db.select({
+      id: groups.id,
+      organizationId: groups.organizationId,
+      institutionName: organizations.name,
+      name: groups.name,
+      description: groups.description,
+      imageUrl: groups.imageUrl,
+      creatorId: groups.creatorId,
+      creatorName: users.fullName,
+      createdAt: groups.createdAt,
+    }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
+      .orderBy(desc(groups.createdAt))
+      .limit(100);
+    const result = await Promise.all(rows.map(async group => {
+      const [members, mine] = await Promise.all([
+        db.select({ id: groupMembers.id }).from(groupMembers).where(eq(groupMembers.groupId, group.id)),
+        db.select({ id: groupMembers.id }).from(groupMembers).where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, req.user!.id))).limit(1),
+      ]);
+      return { ...group, memberCount: members.length, isMember: mine.length > 0 };
+    }));
+    return res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_LIST');
+  }
+});
+
+apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Seuls les membres d’un établissement peuvent créer un groupe.' });
+    }
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    if (name.length < 3 || name.length > 80 || description.length > 500) {
+      return res.status(400).json({ error: 'Le nom doit contenir 3 à 80 caractères et la description au maximum 500 caractères.' });
+    }
+    const groupId = 'grp_' + crypto.randomUUID();
+    await db.transaction(async tx => {
+      const org = await tx.select({ id: organizations.id }).from(organizations)
+        .innerJoin(users, and(eq(users.organizationId, organizations.id), eq(users.id, req.user!.id), eq(users.isActive, true)))
+        .where(and(eq(organizations.id, req.user!.organizationId!), eq(organizations.status, 'ACTIVE')))
+        .limit(1);
+      if (!org.length) throw Object.assign(new Error('Votre établissement ou votre compte n’est plus actif.'), { status: 403 });
+      await tx.insert(groups).values({
+        id: groupId,
+        organizationId: req.user!.organizationId!,
+        name,
+        description,
+        creatorId: req.user!.id,
+      });
+      await tx.insert(groupMembers).values({
+        id: 'gmb_' + crypto.randomUUID(),
+        groupId,
+        userId: req.user!.id,
+        role: 'ADMIN',
+      });
+    });
+    return res.status(201).json({
+      id: groupId,
+      organizationId: req.user!.organizationId,
+      institutionName: req.user!.organizationName || '',
+      name,
+      description,
+      creatorId: req.user!.id,
+      creatorName: req.user!.fullName,
+      createdAt: new Date().toISOString(),
+      memberCount: 1,
+      isMember: true,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_CREATE');
+  }
+});
+
+apiRouter.post('/social/groups/:id/join', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    }
+    const groupId = req.params.id;
+    await db.transaction(async tx => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${groupId + ':' + req.user!.id}))`);
+      const group = await tx.select({ id: groups.id }).from(groups)
+        .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(eq(groups.id, groupId)).limit(1);
+      if (!group.length) throw Object.assign(new Error('Groupe introuvable ou établissement inactif.'), { status: 404 });
+      const member = await tx.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!member.length) {
+        await tx.insert(groupMembers).values({ id: 'gmb_' + crypto.randomUUID(), groupId, userId: req.user!.id, role: 'MEMBER' });
+      }
+    });
+    return res.json({ joined: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_JOIN');
+  }
+});
+
+apiRouter.delete('/social/groups/:id/membership', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    }
+    const groupId = req.params.id;
+    const group = await db.select({ creatorId: groups.creatorId }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!group.length) return res.status(404).json({ error: 'Groupe introuvable.' });
+    if (group[0].creatorId === req.user!.id) {
+      return res.status(409).json({ error: 'Le créateur doit transférer la gestion du groupe avant de le quitter.' });
+    }
+    await db.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id)));
+    return res.json({ left: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_LEAVE');
+  }
+});
+
 // User Search (within organization only - strict tenant isolation)
 // Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone, no sensitive ID)
 apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
