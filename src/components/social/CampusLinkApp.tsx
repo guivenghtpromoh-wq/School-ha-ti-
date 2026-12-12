@@ -25,6 +25,7 @@ type SocialPost = {
   hasLiked: boolean;
 };
 
+type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; creatorName?: string; memberCount: number; isMember: boolean; };
 type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SAVED';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
@@ -61,6 +62,12 @@ export const CampusLinkApp: React.FC = () => {
   const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
+  const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [groupDescription, setGroupDescription] = useState('');
+  const [groupCreating, setGroupCreating] = useState(false);
+  const [groupActionId, setGroupActionId] = useState<string | null>(null);
 
   const loadPosts = async () => {
     setLoading(true);
@@ -75,6 +82,61 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => { loadPosts(); }, []);
+
+  const loadGroups = async () => {
+    setGroupsLoading(true);
+    try {
+      const result = await apiFetch<SocialGroup[]>('/social/groups');
+      setGroupsList(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les groupes.', 'error');
+    } finally {
+      setGroupsLoading(false);
+    }
+  };
+
+  useEffect(() => { if (section === 'GROUPS') loadGroups(); }, [section]);
+
+  const createGroup = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (groupCreating || groupName.trim().length < 3) return;
+    setGroupCreating(true);
+    try {
+      const group = await apiFetch<SocialGroup>('/social/groups', {
+        method: 'POST',
+        body: JSON.stringify({ name: groupName.trim(), description: groupDescription.trim() }),
+      });
+      setGroupsList(previous => [group, ...previous]);
+      setGroupName('');
+      setGroupDescription('');
+      showToast('Groupe créé.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de créer le groupe.', 'error');
+    } finally {
+      setGroupCreating(false);
+    }
+  };
+
+  const changeMembership = async (group: SocialGroup) => {
+    if (groupActionId) return;
+    setGroupActionId(group.id);
+    try {
+      if (group.isMember) {
+        await apiFetch(`/social/groups/${encodeURIComponent(group.id)}/membership`, { method: 'DELETE' });
+      } else {
+        await apiFetch(`/social/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST', body: JSON.stringify({}) });
+      }
+      setGroupsList(previous => previous.map(item => item.id !== group.id ? item : {
+        ...item,
+        isMember: !group.isMember,
+        memberCount: Math.max(0, item.memberCount + (group.isMember ? -1 : 1)),
+      }));
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de modifier votre adhésion.', 'error');
+    } finally {
+      setGroupActionId(null);
+    }
+  };
 
   const visiblePosts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fr');
@@ -157,7 +219,7 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   const currentNav = navigation.find(item => item.id === section);
-  const isFeed = section === 'FOR_YOU' || section === 'EXPLORE' || section === 'PROFILE';
+  const isFeed = section === 'FOR_YOU' || section === 'EXPLORE';
 
   return (
     <div className="campuslink min-h-screen bg-[#F5F4FA] text-[#19172B]">
@@ -295,6 +357,24 @@ export const CampusLinkApp: React.FC = () => {
             <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAE5FF] text-2xl font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div><div><h2 className="text-lg font-extrabold">{user?.name || 'Membre'}</h2><p className="text-xs text-[#89849A]">{user?.role || 'Membre'} · {organization?.name}</p></div></div>
             <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
             <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
+          </div> : section === 'GROUPS' ? <div className="space-y-5">
+            <form onSubmit={createGroup} className="rounded-2xl border border-[#E9E5F2] bg-white p-5">
+              <div className="mb-4"><h2 className="text-sm font-extrabold text-[#292641]">Créer une communauté</h2><p className="mt-1 text-xs text-[#89849A]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] px-3 text-xs outline-none focus:border-[#7762E8]"/>
+                <input value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] px-3 text-xs outline-none focus:border-[#7762E8]"/>
+              </div>
+              <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
+            </form>
+            {groupsLoading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement des communautés…</div> :
+              groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#DCD6EA] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#89849A]">Créez la première communauté de CampusLink.</p></div> :
+              <div className="grid gap-3 md:grid-cols-2">{groupsList.map(group => <article key={group.id} className="rounded-2xl border border-[#E9E5F2] bg-white p-5">
+                <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0EDFF] text-[#6554D7]"><Users size={19}/></div><span className="rounded-full bg-[#F5F3FB] px-2.5 py-1 text-[10px] font-semibold text-[#777188]">{group.memberCount} membre(s)</span></div>
+                <h3 className="mt-4 text-sm font-extrabold text-[#292641]">{group.name}</h3>
+                <p className="mt-1 min-h-10 text-xs leading-5 text-[#89849A]">{group.description || 'Communauté CampusLink ouverte aux membres des établissements actifs.'}</p>
+                <p className="mt-3 text-[10px] text-[#8E899F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
+                <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E5E0F0] bg-white text-[#6554D7]' : 'bg-[#6554D7] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>
+              </article>)}</div>}
           </div> : <div className="rounded-2xl border border-[#E9E5F2] bg-white px-6 py-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><Settings size={22}/></div>
             <h2 className="mt-4 text-base font-bold text-[#292641]">{sectionCopy[section].title}</h2>
