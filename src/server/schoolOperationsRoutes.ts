@@ -159,6 +159,8 @@ schoolOperationsRouter.post('/operations/boarding/assignments', ...boardingManag
     const startDate = validDate(b.startDate, 'Date de début');
     const bedLabel = typeof b.bedLabel === 'string' ? b.bedLabel.trim().slice(0, 40) : '';
     const result = await db.transaction(async (tx: any) => {
+      // Serialize concurrent assignments for the same student, even when they target different rooms.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [room] = await tx.select().from(boardingRooms)
         .where(and(eq(boardingRooms.id, roomId), eq(boardingRooms.organizationId, org), eq(boardingRooms.status, 'ACTIVE')))
         .for('update').limit(1);
