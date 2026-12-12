@@ -47,3 +47,21 @@
     background: #FBE9A6;
   }
 }
+
+/* Mobile application ergonomics */
+@layer base {
+  html, body, #root { min-height: 100%; }
+  body { overscroll-behavior-y: contain; }
+  button, [role="button"], input, select, textarea { touch-action: manipulation; }
+  input, select, textarea { max-width: 100%; }
+  @media (max-width: 1023px) {
+    main { min-width: 0; overflow-x: clip; }
+    table { font-variant-numeric: tabular-nums; }
+    .overflow-x-auto { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  }
+}
+@layer components {
+  .mobile-field { min-height: 48px; width: 100%; border-radius: 12px; border: 1px solid var(--school-border); background: white; padding: 0.75rem 0.875rem; color: var(--school-ink); font-size: 16px; }
+  .mobile-action { min-height: 46px; border-radius: 12px; padding: 0.75rem 1rem; font-weight: 600; }
+  .mobile-section { border: 1px solid var(--school-border); border-radius: 16px; background: var(--school-surface); padding: 1rem; }
+}
