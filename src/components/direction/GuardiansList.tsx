@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { BulkDirectoryImport } from './BulkDirectoryImport';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -175,6 +176,7 @@ export const GuardiansList: React.FC = () => {
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{ht ? 'Dosye fanmi yo' : 'Relations avec les familles'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{ht ? 'Paran ak responsab legal' : 'Parents et tuteurs légaux'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{ht ? 'Jere kont responsab yo, elèv yo ak wòl kontak yo.' : 'Gérez les comptes des responsables, les élèves associés et les rôles de contact.'}</p></div>
         {canCreateGuardians && <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] hover:bg-[#F0F5F1]">{ht ? 'Ajoute yon paran' : 'Ajouter un parent'}</button>}
       </header>
+      {canCreateGuardians && <BulkDirectoryImport kind="guardians" />}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">{ht?'Responsab yo':'Responsables'}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{guardians.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">{ht?'Rezilta yo':'Résultats affichés'}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{filteredGuardians.length}</p></div>
