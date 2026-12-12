@@ -413,15 +413,15 @@ export const PlatformAdminLayout: React.FC = () => {
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
   return (
     <div className="min-h-screen bg-[#F4F7F4] flex text-[#17211C]">
-      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
-      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[280px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
+      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white text-[#075448] text-lg font-extrabold tracking-tight">SH</div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold tracking-wide">{platformSettings.platformName || 'SCHOOL HAÏT'}</p>
             <p className="mt-0.5 text-xs text-white/60">Administration centrale</p>
           </div>
-          <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
         <div className="border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -473,7 +473,7 @@ export const PlatformAdminLayout: React.FC = () => {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-[#183B30]">{platformSettings.platformName || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ Administration</span></p>
               <p className="hidden text-xs text-[#87928C] sm:block">Gestion centrale de la plateforme</p>
@@ -484,7 +484,7 @@ export const PlatformAdminLayout: React.FC = () => {
           </button>
         </header>
       {/* Main Content Body */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 lg:pb-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
 
         {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
 
@@ -1130,7 +1130,7 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       )}
       </div>
-      <nav aria-label="Navigation mobile super administrateur" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg lg:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+      <nav aria-label="Navigation mobile super administrateur" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
           {[
             { id: 'OVERVIEW', label: 'Accueil', icon: LayoutDashboard },
