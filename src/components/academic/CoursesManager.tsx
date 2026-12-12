@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -45,6 +45,9 @@ export const CoursesManager: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [newModal, setNewModal] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [courseClassFilter, setCourseClassFilter] = useState('ALL');
+  const [courseSubjectFilter, setCourseSubjectFilter] = useState('ALL');
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -74,6 +77,11 @@ export const CoursesManager: React.FC = () => {
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [activeVirtualSessionId, setActiveVirtualSessionId] = useState('');
 
+
+  const filteredCourses = useMemo(() => {
+    const query = courseSearch.trim().toLocaleLowerCase('fr');
+    return courses.filter((course) => (courseClassFilter === 'ALL' || course.classId === courseClassFilter) && (courseSubjectFilter === 'ALL' || course.subjectId === courseSubjectFilter) && (!query || [course.title, course.description, course.className, course.subjectName, course.teacherName].some((value) => String(value || '').toLocaleLowerCase('fr').includes(query))));
+  }, [courses, courseSearch, courseClassFilter, courseSubjectFilter]);
 
   const loadData = async () => {
     setLoading(true);
@@ -275,32 +283,48 @@ export const CoursesManager: React.FC = () => {
   };
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Supports pédagogiques et leçons</h2>
-          <p className="mt-1 text-xs text-[#69736D]">Publiez des contenus réels, associés à une classe, une matière et un enseignant responsable.</p>
+    <section className="space-y-6">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Espace pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Cours et ressources</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Organisez les supports, les leçons et les séances virtuelles par classe et par matière.</p></div>
+        {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] hover:bg-[#F0F5F1]"><Plus className="h-4 w-4" />Publier un support</button>}
+      </header>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Supports publiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{courses.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Leçons consultées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{lessons.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#69736D]">Classes concernées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{new Set(courses.map(course=>course.classId)).size}</p></div>
+      </div>
+      <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_200px_200px]">
+          <label className="block text-xs font-semibold text-[#46534B]">Rechercher un support
+            <input type="search" value={courseSearch} onChange={event=>setCourseSearch(event.target.value)} placeholder="Titre, enseignant, matière…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
+          </label>
+          <label className="block text-xs font-semibold text-[#46534B]">Classe
+            <select value={courseClassFilter} onChange={event=>setCourseClassFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Toutes les classes</option>{Array.from(new Map(courses.map(course=>[course.classId,course.className||course.classId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+          </label>
+          <label className="block text-xs font-semibold text-[#46534B]">Matière
+            <select value={courseSubjectFilter} onChange={event=>setCourseSubjectFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Toutes les matières</option>{Array.from(new Map(courses.map(course=>[course.subjectId,course.subjectName||course.subjectId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+          </label>
         </div>
-        {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="flex items-center gap-2 self-start rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]"><Plus className="h-4 w-4" />Publier un support</button>}
+        <p className="mt-3 text-[11px] text-[#69736D]">{filteredCourses.length} support(s) affiché(s) sur {courses.length}.</p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {courses.map((course) => (
-          <button key={course.id} type="button" onClick={() => void openCourse(course)} className="rounded-xl border border-[#E8ECEA] bg-white p-4 text-left transition hover:border-[#9AA9A0] hover:bg-[#FAFBFA]">
+        {filteredCourses.map((course) => (
+          <button key={course.id} type="button" onClick={() => void openCourse(course)} className="group flex min-h-[230px] flex-col rounded-xl border border-[#E3EAE5] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#AFC1B4] hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#0B3D2E]/20">
             <div className="flex items-start justify-between gap-3">
               <span className="rounded-md bg-[#EFF5F1] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#0B3D2E]">{course.subjectName || 'Matière'}</span>
               <BookOpen className="h-4 w-4 text-[#69736D]" />
             </div>
-            <h3 className="mt-3 text-sm font-bold text-[#0A0A0A]">{course.title}</h3>
+            <h3 className="mt-3 text-sm font-bold text-[#14251C]">{course.title}</h3>
             <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#69736D]">{course.description || 'Aucune description.'}</p>
             <div className="mt-3 space-y-1 border-t border-[#E8ECEA] pt-3 text-[11px] text-[#69736D]">
               <p><span className="font-semibold text-[#34423A]">Classe :</span> {course.className || '—'}</p>
               <p><span className="font-semibold text-[#34423A]">Enseignant :</span> {course.teacherName || '—'}</p>
             </div>
-            <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B3D2E]">Consulter le contenu <ExternalLink className="h-3 w-3" /></span>
+            <span className="mt-auto inline-flex items-center gap-1 border-t border-[#EDF1ED] pt-3 text-[11px] font-semibold text-[#0B3D2E]">Consulter le contenu <ExternalLink className="h-3 w-3" /></span>
           </button>
         ))}
-        {courses.length === 0 && <div className="col-span-full rounded-xl border border-dashed border-[#D8DED9] bg-white p-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement…' : 'Aucun support pédagogique publié pour cet établissement.'}</div>}
+        {filteredCourses.length === 0 && <div className="col-span-full rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><BookOpen className="mx-auto h-9 w-9 text-[#9BAAA0]" /><h3 className="mt-3 text-sm font-bold text-[#14251C]">{loading?'Chargement des supports…':courses.length?'Aucun résultat':'Aucun support pédagogique'}</h3><p className="mt-1 text-xs text-[#69736D]">{courses.length?'Modifiez les filtres pour afficher d’autres ressources.':'Les supports publiés par les enseignants apparaîtront ici.'}</p></div>}
       </div>
 
       {selectedCourse && (
