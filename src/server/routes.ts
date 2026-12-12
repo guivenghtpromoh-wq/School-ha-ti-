@@ -620,7 +620,7 @@ apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, re
 // Activate account with institutional single-use code (Strict transaction & lock, hash-only)
 apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
-    const { code, password, email, phone } = activateSchema.parse(req.body);
+    const { code, identifier, password, email, phone } = activateSchema.parse(req.body);
     const cleanCode = code.trim().toUpperCase();
     const enteredHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
@@ -688,9 +688,22 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
         }
       }
 
+      const normalizedIdentifier = identifier.trim().toLowerCase();
+      const targetIdentifier = String(actCode.target_identifier || '').trim().toLowerCase();
+      const existingEmail = String(existingUser?.email || '').trim().toLowerCase();
+      const identifierIsEmail = normalizedIdentifier.includes('@');
+      if (normalizedIdentifier !== targetIdentifier && normalizedIdentifier !== existingEmail && !identifierIsEmail) {
+        throw { status: 400, message: 'Identifiant incorrect. Saisissez votre matricule ou votre adresse e-mail.' };
+      }
+      if (identifierIsEmail && existingEmail && normalizedIdentifier !== existingEmail) {
+        throw { status: 400, message: 'Cette adresse e-mail ne correspond pas au compte associé à ce code.' };
+      }
+
       const userId = existingUser ? existingUser.id : 'usr_' + crypto.randomUUID();
       const pwdHash = await hashPassword(password);
-      const userEmail = email && email.trim() ? email.toLowerCase().trim() : (existingUser?.email || `${actCode.target_identifier.toLowerCase()}@activation.schoolhait.local`);
+      const userEmail = identifierIsEmail
+        ? normalizedIdentifier
+        : (email && email.trim() ? email.toLowerCase().trim() : (existingUser?.email || `${actCode.target_identifier.toLowerCase()}@activation.schoolhait.local`));
 
       if (existingUser) {
         await tx
