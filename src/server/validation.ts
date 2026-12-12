@@ -10,6 +10,7 @@ export const loginSchema = z.object({
 
 export const activateSchema = z.object({
   code: z.string().min(4, 'Code d’activation requis.'),
+  identifier: z.string().trim().min(1, 'Identifiant ou adresse e-mail requis.'),
   password: z.string().min(8, 'Le mot de passe doit comporter au moins 8 caractères.'),
   email: z.string().email().optional().or(z.literal('')),
   phone: z.string().optional().or(z.literal('')),
