@@ -66,7 +66,7 @@ export const StudentsManager: React.FC = () => {
     if (!file.name.toLowerCase().endsWith('.csv')) { showToast('Importez un CSV UTF-8. Enregistrez votre fichier Excel au format CSV.', 'error'); return; }
     const matrix = parseCsvRows(await file.text());
     if (matrix.length < 2) { showToast('Le fichier ne contient aucune ligne.', 'error'); return; }
-    const headers = matrix[0].map((value) => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ''));
+    const headers = matrix[0].map((value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ''));
     const index = (names: string[]) => headers.findIndex((header) => names.includes(header));
     const first = index(['prenom','firstname']), last = index(['nom','lastname']), gender = index(['sexe','gender']);
     const birth = index(['datenaissance','birthdate']), classIndex = index(['classe','classid']), matricule = index(['matricule','studentid']);
