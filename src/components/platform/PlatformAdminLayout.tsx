@@ -27,6 +27,7 @@ import {
   ScrollText,
   GraduationCap,
   UserRound,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 const ProfileSettings = React.lazy(() => import('../dashboard/ProfileSettings'));
@@ -411,7 +412,7 @@ export const PlatformAdminLayout: React.FC = () => {
   ];
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
   return (
-    <div className="min-h-screen bg-[#F5F7F6] flex text-[#17211C]">
+    <div className="min-h-screen bg-[#F4F7F4] flex text-[#17211C]">
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
       <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[280px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
@@ -470,7 +471,7 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E5EAE7] bg-white/95 px-4 shadow-sm backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
@@ -483,7 +484,7 @@ export const PlatformAdminLayout: React.FC = () => {
           </button>
         </header>
       {/* Main Content Body */}
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 lg:pb-6">
 
         {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
 
@@ -1129,6 +1130,25 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       )}
       </div>
+      <nav aria-label="Navigation mobile super administrateur" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg lg:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+          {[
+            { id: 'OVERVIEW', label: 'Accueil', icon: LayoutDashboard },
+            { id: 'INSTITUTIONS', label: 'Écoles', icon: GraduationCap },
+            { id: 'REQUESTS', label: 'Demandes', icon: Inbox },
+          ].map((item) => {
+            const Icon = item.icon;
+            const selected = activeTab === item.id;
+            return <button key={item.id} type="button" onClick={() => { setActiveTab(item.id as typeof activeTab); setMobileMenuOpen(false); }} aria-current={selected ? 'page' : undefined}
+              className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078]')}>
+              <Icon className="h-[19px] w-[19px]" /><span>{item.label}</span>
+            </button>;
+          })}
+          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold text-[#718078]" aria-label="Ouvrir toutes les rubriques">
+            <MoreHorizontal className="h-[19px] w-[19px]" /><span>Menu</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 };
