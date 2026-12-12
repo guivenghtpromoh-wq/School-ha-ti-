@@ -909,6 +909,21 @@ apiRouter.post('/auth/update-public-key', requireAuth, async (req: Authenticated
   }
 });
 
+// Serve the current user's private profile photo through a short-lived authenticated URL.
+apiRouter.get('/auth/avatar', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({ avatarUrl: users.avatarUrl }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const avatarUrl = rows[0]?.avatarUrl;
+    if (!avatarUrl) return res.status(404).end();
+    const download = await getDocumentDownload(avatarUrl);
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (download.type === 'REDIRECT') return res.redirect(download.target);
+    return res.sendFile(download.target);
+  } catch (err: any) {
+    return sendError(res, err, req, 'PROFILE_AVATAR');
+  }
+});
+
 // Update the authenticated user's own profile. Email and institutional identity remain immutable here.
 apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
