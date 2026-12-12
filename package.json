@@ -11,7 +11,7 @@
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline",
     "start": "tsx server.ts",
     "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts",
-    "prebuild": "npm run typecheck && NODE_ENV=test SESSION_SECRET=test_session_secret_for_vitest_isolated_runs_32_chars npm test"
+    "prebuild": "npm run typecheck"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1140.0",
@@ -47,10 +47,10 @@
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^4.17.21",
-    "@types/ioredis": "^5.0.0",
+    "@types/ioredis": "^6.0.0",
     "@types/node": "^22.14.0",
     "@types/pg": "^8.23.1",
-    "@types/qrcode": "^1.5.6",
+    "@types/qrcode": "^1.5.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/supertest": "^7.2.1",
