@@ -37,8 +37,8 @@ const payrollRead = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePerso
 const payrollManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.payroll.manage')] as const;
 const boardingRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('boarding.read')] as const;
 const boardingManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('boarding.manage')] as const;
-const healthRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.read')] as const;
-const healthManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.manage')] as const;
+const healthRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.read')] as const;
+const healthManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.manage')] as const;
 const disciplineRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.read')] as const;
 const disciplineManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.manage')] as const;
 
