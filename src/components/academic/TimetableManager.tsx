@@ -99,8 +99,8 @@ export const TimetableManager: React.FC = () => {
           <label className="text-xs font-semibold text-[#46534B]">Matière *
             <select required value={form.subjectId} onChange={e => setForm(v => ({...v, subjectId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Enseignant
-            <select value={form.teacherId} onChange={e => setForm(v => ({...v, teacherId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Non affecté</option>{teachers.map(x => <option key={x.id} value={x.id}>{x.fullName || x.name || x.id}</option>)}</select>
+          <label className="text-xs font-semibold text-[#46534B]">Enseignant *
+            <select required value={form.teacherId} onChange={e => setForm(v => ({...v, teacherId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir un enseignant</option>{teachers.map(x => <option key={x.id} value={x.id}>{x.fullName || x.name || x.id}</option>)}</select>
           </label>
           <label className="text-xs font-semibold text-[#46534B]">Jour *
             <select value={form.dayOfWeek} onChange={e => setForm(v => ({...v, dayOfWeek:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">{DAYS.map((d,i) => <option key={d} value={i+1}>{d}</option>)}</select>
@@ -114,7 +114,7 @@ export const TimetableManager: React.FC = () => {
           <label className="text-xs font-semibold text-[#46534B]">Salle
             <input value={form.room} onChange={e => setForm(v => ({...v, room:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
           </label>
-          <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button disabled={saving || !selectedClassId || !subjects.length} className="min-h-11 rounded-lg bg-[#0B3D2E] px-5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Ajouter au planning'}</button></div>
+          <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button disabled={saving || !selectedClassId || !subjects.length || !teachers.length || !form.teacherId} className="min-h-11 rounded-lg bg-[#0B3D2E] px-5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Ajouter au planning'}</button></div>
         </form>
       </section>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
