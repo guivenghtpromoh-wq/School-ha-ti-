@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Bookmark, Compass, Home, ImagePlus, MessageCircle,
-  MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video,
+  MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video, UserPlus, UserCheck,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
@@ -63,6 +63,10 @@ export const CampusLinkApp: React.FC = () => {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
+  const [people, setPeople] = useState<any[]>([]);
+  const [peopleQuery, setPeopleQuery] = useState('');
+  const [peopleLoading, setPeopleLoading] = useState(false);
+  const [followActionId, setFollowActionId] = useState<string | null>(null);
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
@@ -116,6 +120,38 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => { if (section === 'GROUPS') loadGroups(); }, [section]);
+ 
+  const loadPeople = async (query = '') => {
+    setPeopleLoading(true);
+    try {
+      const suffix = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+      const result = await apiFetch<any[]>(`/social/people${suffix}`);
+      setPeople(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les membres.', 'error');
+    } finally { setPeopleLoading(false); }
+  };
+
+  useEffect(() => { if (section === 'EXPLORE') loadPeople(); }, [section]);
+
+  const toggleFollow = async (person: any) => {
+    if (followActionId) return;
+    setFollowActionId(person.id);
+    try {
+      if (person.isFollowing) {
+        await apiFetch(`/social/users/${encodeURIComponent(person.id)}/follow`, { method: 'DELETE' });
+      } else {
+        await apiFetch(`/social/users/${encodeURIComponent(person.id)}/follow`, { method: 'POST', body: JSON.stringify({}) });
+      }
+      setPeople(previous => previous.map(item => item.id === person.id ? {
+        ...item, isFollowing: !person.isFollowing,
+        followerCount: Math.max(0, item.followerCount + (person.isFollowing ? -1 : 1)),
+      } : item));
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de modifier cet abonnement.', 'error');
+    } finally { setFollowActionId(null); }
+  };
+
 
   const createGroup = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -371,7 +407,7 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
-  const isFeed = section === 'FOR_YOU' || section === 'EXPLORE';
+  const isFeed = section === 'FOR_YOU';
 
   return (
     <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
@@ -516,7 +552,25 @@ export const CampusLinkApp: React.FC = () => {
                   </div>}
                 </article>)}
             </div>
-          </> : section === 'PROFILE' ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-6">
+          </> : section === 'EXPLORE' ? <section className="space-y-4">
+            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
+              <label className="block text-xs font-semibold text-[#34364A]" htmlFor="campuslink-people-search">Découvrir les membres</label>
+              <div className="mt-2 flex gap-2">
+                <input id="campuslink-people-search" value={peopleQuery} onChange={event => setPeopleQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') loadPeople(peopleQuery); }} placeholder="Nom ou établissement…" className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#DDE2E8] bg-[#F8F9FB] px-3 text-sm outline-none focus:border-[#6554D7]" />
+                <button type="button" onClick={() => loadPeople(peopleQuery)} disabled={peopleLoading || peopleQuery.trim().length === 1} className="min-h-11 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white disabled:opacity-50">Rechercher</button>
+              </div>
+              <p className="mt-2 text-[11px] text-[#777C87]">Annuaire réservé aux membres actifs des établissements School Haïti.</p>
+            </div>
+            {peopleLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des membres…</div> :
+              people.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Users size={24} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucun membre trouvé</h2><p className="mt-2 text-xs text-[#777C87]">Essayez un autre nom ou établissement.</p></div> :
+              <div className="grid gap-3 sm:grid-cols-2">{people.map(person => <article key={person.id} className="rounded-xl border border-[#E4E7EC] bg-white p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEEAFE] text-sm font-bold text-[#5141B8]">{person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover"/> : (person.name || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#242638]">{person.name}</h2><p className="mt-1 truncate text-[11px] text-[#777C87]">{person.role || 'Membre'} · {person.institution}</p><p className="mt-2 line-clamp-2 text-xs leading-5 text-[#5E6370]">{person.bio || 'Membre de la communauté School Haïti.'}</p></div>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#5141B8] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/ >}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div>
+              </article>)}</div>}
+          </section> : section === 'PROFILE' ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-6">
             <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAE5FF] text-2xl font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div><div><h2 className="text-lg font-extrabold">{user?.name || 'Membre'}</h2><p className="text-xs text-[#89849A]">{user?.role || 'Membre'} · {organization?.name}</p></div></div>
             <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
             <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
