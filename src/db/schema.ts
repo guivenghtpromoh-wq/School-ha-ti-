@@ -522,6 +522,7 @@ export const invoices = pgTable('invoices', {
   title: text('title').notNull(), // e.g. "Frais de scolarité"
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   balance: numeric('balance', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('HTG').notNull(),
   dueDate: text('due_date').notNull(),
   status: text('status').default('PENDING').notNull(), // 'PENDING' | 'PARTIAL' | 'PAID'
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -556,6 +557,7 @@ export const payments = pgTable('payments', {
   cashSessionId: text('cash_session_id').references(() => cashSessions.id),
   cashierId: text('cashier_id').references(() => users.id).notNull(),
   amountReceived: numeric('amount_received', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('HTG').notNull(),
   paymentMethod: text('payment_method').default('CASH').notNull(), // STRICTLY CASH ONLY
   receiptNumber: text('receipt_number').notNull().unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
