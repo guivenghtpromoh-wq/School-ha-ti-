@@ -2167,7 +2167,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
       })
       .from(studentGuardians)
       .innerJoin(students, and(eq(students.id, studentGuardians.studentId), eq(students.organizationId, orgId)))
-      .leftJoin(classes, eq(classes.id, students.classId))
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
       .where(and(inArray(studentGuardians.guardianId, guardianIds), eq(studentGuardians.organizationId, orgId)));
 
     const linksByGuardianId = new Map<string, typeof allLinks>();
