@@ -3444,6 +3444,14 @@ apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
 apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
 
 
+apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
+      .from(academicYears).where(eq(academicYears.organizationId, req.user!.organizationId));
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'GET_INSTALLMENT_CONTEXT'); }
+});
+
  // Configure an installment and create one invoice for every enrolled student.
 apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), async (req: AuthenticatedRequest, res: Response) => {
   try {
