@@ -497,30 +497,6 @@ const SchoolOperations: React.FC = () => {
         <div className="text-[10px] text-[#69736D] border-t border-[#E8ECEA] pt-3">{filtered.length} enregistrement(s) affiché(s). Les données sont isolées par établissement et les actions sont journalisées.</div>
       </div>
 
-      {user?.role === 'DIRECTION' && (
-      <section className="bg-white rounded-2xl border border-[#E8ECEA] p-4 md:p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-[#0B3D2E]">Nettoyage des données de démonstration</h3>
-          <p className="text-xs text-[#69736D] mt-1">Seuls les enregistrements explicitement identifiés comme données de test peuvent être supprimés. Les élèves, comptes, notes, présences, paiements et journaux d’audit ne sont jamais ciblés par cet outil.</p>
-        </div>
-        <form onSubmit={registerDemoRecord} className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <select value={demoForm.tableName} onChange={e => setDemoForm(v => ({ ...v, tableName: e.target.value }))} className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs bg-white">
-            {['admissions','library_books','transport_vehicles','transport_routes','canteen_menus','inventory_items','maintenance_tickets'].map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <input required value={demoForm.recordId} onChange={e => setDemoForm(v => ({ ...v, recordId: e.target.value }))} placeholder="Identifiant exact de l’enregistrement" className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
-          <input required value={demoForm.label} onChange={e => setDemoForm(v => ({ ...v, label: e.target.value }))} placeholder="Pourquoi est-ce une donnée de test ?" className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
-          <div className="md:col-span-3 flex justify-end"><button type="submit" className="px-4 py-2 bg-[#0B3D2E] text-white rounded-lg text-xs font-bold">Marquer comme donnée de test</button></div>
-        </form>
-        <div className="space-y-2">
-          {demoRecords.map(item => <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-[#F7F8F7] border border-[#E8ECEA] text-xs"><div><div className="font-bold text-[#0B3D2E]">{item.label}</div><div className="text-[#69736D] font-mono">{item.tableName} · {item.recordId}</div></div><span className="text-[10px] text-[#69736D]">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</span></div>)}
-          {!demoRecords.length && <p className="text-xs text-[#69736D]">{demoLoading ? 'Chargement du registre...' : 'Aucune donnée de démonstration marquée.'}</p>}
-        </div>
-        <div className="flex flex-col sm:flex-row justify-between gap-2">
-          <button onClick={loadDemoRecords} disabled={demoLoading} className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs text-[#46534B]">Actualiser le registre</button>
-          <button onClick={purgeDemoRecords} disabled={!demoRecords.length || demoLoading} className="px-4 py-2 rounded-lg text-xs font-bold bg-[#9B2C2C] text-white disabled:opacity-40">Supprimer les données marquées ({demoRecords.length})</button>
-        </div>
-      </section>
-      )}
     </div>
   );
 };
