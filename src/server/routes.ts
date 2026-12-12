@@ -4408,10 +4408,14 @@ apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTA
 // Get Social Posts (with reaction counts and author info)
 apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Le réseau social est réservé aux membres actifs des établissements.' });
+    }
     const postList = await db
       .select({
         id: posts.id,
         organizationId: posts.organizationId,
+        institutionName: organizations.name,
         authorId: posts.authorId,
         authorName: users.fullName,
         authorRole: users.role,
@@ -4422,9 +4426,11 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
         createdAt: posts.createdAt,
       })
       .from(posts)
-      .innerJoin(users, eq(users.id, posts.authorId))
-      .where(and(eq(posts.organizationId, req.user!.organizationId), eq(posts.status, 'ACTIVE')))
-      .orderBy(desc(posts.createdAt));
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(posts.status, 'ACTIVE'))
+      .orderBy(desc(posts.createdAt))
+      .limit(100);
 
     // Attach real reaction counts and whether user liked
     const enriched = await Promise.all(
@@ -4451,11 +4457,16 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
 // Create Social Post
 apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { content, mediaUrl, mediaType } = req.body;
-    if (!content || !content.trim()) {
-      return res.status(400).json({ error: 'Le contenu de la publication est requis.' });
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
     }
-
+    const { content, mediaUrl, mediaType } = req.body;
+    if (typeof content !== 'string' || !content.trim() || content.trim().length > 5000) {
+      return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
+    }
+    if (mediaType !== undefined && !['TEXT', 'PHOTO', 'VIDEO'].includes(mediaType)) {
+      return res.status(400).json({ error: 'Type de média non autorisé.' });
+    }
     const id = 'pst_' + crypto.randomUUID();
     await db.insert(posts).values({
       id,
@@ -4493,7 +4504,8 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
     const { reactionType } = req.body;
 
     // Check post belongs to tenant
-    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0) {
       return res.status(404).json({ error: 'Publication introuvable.' });
     }
@@ -4525,7 +4537,8 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
 apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postId = req.params.id;
-    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0) {
       return res.status(404).json({ error: 'Publication introuvable.' });
     }
@@ -4542,7 +4555,7 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
         authorAvatar: users.avatarUrl,
       })
       .from(comments)
-      .innerJoin(users, eq(users.id, comments.authorId))
+      .innerJoin(users, and(eq(users.id, comments.authorId), eq(users.isActive, true)))
       .where(eq(comments.postId, postId))
       .orderBy(comments.createdAt);
 
