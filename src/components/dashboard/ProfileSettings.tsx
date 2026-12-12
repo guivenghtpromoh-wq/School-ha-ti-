@@ -9,7 +9,7 @@ type Profile = {
   institutionalId?: string; role?: string;
 };
 
-const field = 'mt-1 w-full rounded-md border border-[#DCE4DF] bg-white px-3 py-2.5 text-sm text-[#17211C] outline-none focus:border-[#087A60] focus:ring-2 focus:ring-[#087A60]/10';
+const field = 'mt-1 min-h-12 w-full rounded-xl border border-[#DCE4DF] bg-white px-3.5 py-3 text-base text-[#17211C] outline-none focus:border-[#087A60] focus:ring-2 focus:ring-[#087A60]/10';
 const label = 'block text-sm font-medium text-[#35483E]';
 
 export default function ProfileSettings() {
@@ -67,11 +67,11 @@ export default function ProfileSettings() {
 
   if (!profile) return <div className="rounded-lg border border-[#E3E9E5] bg-white p-6 text-sm text-[#66736B]">{error || 'Chargement du profil...'}</div>;
 
-  return <div className="mx-auto max-w-4xl space-y-6">
+  return <div className="mx-auto w-full max-w-4xl space-y-4 pb-2 sm:space-y-6">
     <div><p className="text-xs font-semibold tracking-widest text-[#718078]">MON COMPTE</p><h1 className="mt-1 text-2xl font-semibold text-[#173D31]">Mon profil</h1><p className="mt-1 text-sm text-[#718078]">Consultez et mettez à jour vos informations personnelles.</p></div>
     {message && <div role="status" className="rounded-md border border-[#B8DFCE] bg-[#F0FAF5] px-4 py-3 text-sm text-[#176345]">{message}</div>}
     {error && <div role="alert" className="rounded-md border border-[#EBC5C5] bg-[#FFF4F3] px-4 py-3 text-sm text-[#9B2525]">{error}</div>}
-    <form onSubmit={saveProfile} className="rounded-lg border border-[#E3E9E5] bg-white p-5 sm:p-7">
+    <form onSubmit={saveProfile} className="rounded-2xl border border-[#E3E9E5] bg-white p-4 sm:p-7">
       <h2 className="text-lg font-semibold text-[#173D31]">Informations personnelles</h2>
       <div className="mt-5 flex flex-wrap items-center gap-4">
         <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-[#E8F1EC] text-xl font-semibold text-[#17634F]">
@@ -92,7 +92,7 @@ export default function ProfileSettings() {
         <label className={label}>Adresse e-mail<input className={field+' bg-[#F4F6F5]'} readOnly value={profile.email}/><span className="mt-1 block text-xs font-normal text-[#7A8780]">La modification de l’e-mail nécessitera une vérification de sécurité.</span></label>
         <label className={label}>Identifiant institutionnel<input className={field+' bg-[#F4F6F5]'} readOnly value={profile.institutionalId || '—'}/></label>
       </div>
-      <div className="mt-6 flex justify-end"><button disabled={busy} className="rounded-md bg-[#075448] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Enregistrement...' : 'Enregistrer les modifications'}</button></div>
+      <div className="mt-6 flex justify-stretch sm:justify-end"><button disabled={busy} className="mobile-action w-full bg-[#00A85F] text-[#062016] disabled:opacity-60 sm:w-auto">{busy ? 'Enregistrement...' : 'Enregistrer les modifications'}</button></div>
     </form>
     <form onSubmit={changePassword} className="rounded-lg border border-[#E3E9E5] bg-white p-5 sm:p-7">
       <h2 className="text-lg font-semibold text-[#173D31]">Sécurité du compte</h2><p className="mt-1 text-sm text-[#718078]">Pour changer votre mot de passe, confirmez d’abord le mot de passe actuel.</p>
@@ -100,7 +100,7 @@ export default function ProfileSettings() {
         <label className={label}>Mot de passe actuel<input className={field} type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
         <label className={label}>Nouveau mot de passe<input className={field} type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
       </div>
-      <div className="mt-6 flex justify-end"><button disabled={busy} className="rounded-md border border-[#075448] px-5 py-2.5 text-sm font-semibold text-[#075448] disabled:opacity-60">Modifier le mot de passe</button></div>
+      <div className="mt-6 flex justify-end"><button disabled={busy} className="mobile-action w-full border border-[#087C4B] text-[#087C4B] disabled:opacity-60 sm:w-auto">Modifier le mot de passe</button></div>
     </form>
   </div>;
 }
