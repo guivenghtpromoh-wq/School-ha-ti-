@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { Plus, KeyRound, UserX, UserCheck, ShieldCheck, Link2 } from 'lucide-react';
@@ -115,7 +115,10 @@ export const PersonnelManager: React.FC = () => {
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
   const [permissionsSaving, setPermissionsSaving] = useState(false);
+  const [personnelSearch, setPersonnelSearch] = useState('');
+  const [personnelStatusFilter, setPersonnelStatusFilter] = useState('ALL');
 
+  const filteredPersonnel = useMemo(() => { const term=personnelSearch.trim().toLocaleLowerCase('fr'); return personnel.filter((person) => (personnelStatusFilter==='ALL'||person.status===personnelStatusFilter) && (!term || [person.firstName,person.lastName,person.matricule,person.email,person.phone,person.functionTitle].some(value=>String(value||'').toLocaleLowerCase('fr').includes(term)))); }, [personnel, personnelSearch, personnelStatusFilter]);
   const loadPersonnel = async () => {
     setLoading(true);
     try {
@@ -272,22 +275,30 @@ export const PersonnelManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Gestion du personnel</h2>
-          <p className="text-xs text-[#69736D]">Fiches administratives et profils enseignants de votre établissement.</p>
-        </div>
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Ressources humaines</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Gestion du personnel</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Gérez les fiches administratives, les accès et les profils professionnels de l’établissement.</p></div>
         <button
           onClick={() => {
             setCreatedInvite(null);
             setFormData(EMPTY_FORM);
             setModalOpen(true);
           }}
-          className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2 transition cursor-pointer shadow-xs self-start"
+          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1]"
         >
           <Plus className="w-4 h-4" />
           <span>Ajouter un membre</span>
         </button>
+      </header>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Membres enregistrés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{personnel.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Comptes actifs</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{personnel.filter(person=>person.status==='ACTIVE'&&person.userId).length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Fiches sans compte</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{personnel.filter(person=>person.status==='ACTIVE'&&!person.userId).length}</p></div>
+      </div>
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E3EAE5] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
+        <input type="search" value={personnelSearch} onChange={event=>setPersonnelSearch(event.target.value)} placeholder="Rechercher par nom, matricule, fonction…" className="min-h-11 min-w-0 rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
+        <select value={personnelStatusFilter} onChange={event=>setPersonnelStatusFilter(event.target.value)} className="min-h-11 rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Tous les statuts</option><option value="ACTIVE">Actifs</option><option value="SUSPENDED">Suspendus</option><option value="ARCHIVED">Archivés</option></select>
+        <button type="button" onClick={loadPersonnel} disabled={loading} className="min-h-11 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#0B3D2E] disabled:opacity-50">Actualiser</button>
+        <p className="text-[11px] text-[#69736D] sm:col-span-3">{filteredPersonnel.length} résultat(s) sur {personnel.length} fiche(s).</p>
       </div>
 
       {createdInvite && (
@@ -321,14 +332,14 @@ export const PersonnelManager: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
-              {personnel.length === 0 ? (
+              {filteredPersonnel.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-[#69736D]">
-                    {loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}
+                    {loading ? 'Chargement...' : 'Aucun membre ne correspond à la recherche.'}
                   </td>
                 </tr>
               ) : (
-                personnel.map((person) => (
+                filteredPersonnel.map((person) => (
                   <tr key={person.id} className="hover:bg-[#F7F8F7]/50">
                     <td className="p-3.5">
                       <div className="font-bold text-[#0A0A0A]">{person.firstName} {person.lastName}</div>
@@ -376,9 +387,9 @@ export const PersonnelManager: React.FC = () => {
       </div>
 
       <div className="divide-y divide-[#E8ECEA] md:hidden">
-        {personnel.length === 0 ? (
+        {filteredPersonnel.length === 0 ? (
           <p className="p-8 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}</p>
-        ) : personnel.map((person) => (
+        ) : filteredPersonnel.map((person) => (
           <article key={person.id} className="space-y-3 border-b border-[#E8ECEA] bg-white p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
