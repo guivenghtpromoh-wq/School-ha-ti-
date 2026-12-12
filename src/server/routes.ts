@@ -4573,7 +4573,7 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
     const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
       .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (!post) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
     if (post.authorId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
     const existing = await db.select({ id: socialReports.id }).from(socialReports)
       .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
