@@ -392,8 +392,25 @@ export async function verifyCampusLinkVideo(storageKey: string, organizationId: 
   const result = await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: storageKey }));
   const contentType = result.ContentType || '';
   const contentLength = Number(result.ContentLength || 0);
-  if (!['video/mp4', 'video/webm'].includes(contentType) || contentLength < 1 || contentLength > 100 * 1024 * 1024) {
+  if (!['video/mp4', 'video/webm'].includes(contentType) || contentLength < 12 || contentLength > 100 * 1024 * 1024) {
     throw new Error('La vidéo téléversée ne respecte pas les formats ou la taille autorisés.');
+  }
+
+  // Do not trust the browser-provided MIME type or file extension alone.
+  const sample = await s3Client.send(new GetObjectCommand({
+    Bucket: bucket,
+    Key: storageKey,
+    Range: 'bytes=0-63',
+  }));
+  const bytes = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
+  const isMp4 = contentType === 'video/mp4'
+    && bytes.length >= 12
+    && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
+  const isWebm = contentType === 'video/webm'
+    && bytes.length >= 4
+    && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  if (!isMp4 && !isWebm) {
+    throw new Error('Le contenu réel du fichier ne correspond pas au format vidéo annoncé.');
   }
   return { contentType, contentLength };
 }
