@@ -388,10 +388,21 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100); const routeId = requiredText(b.routeId, 'Itinéraire', 100);
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    const [route] = await db.select({ id: transportRoutes.id }).from(transportRoutes).where(and(eq(transportRoutes.id, routeId), eq(transportRoutes.organizationId, org))).limit(1);
-    if (!student || !route) throw new Error('Élève ou itinéraire introuvable dans cet établissement.');
-    const [row] = await db.insert(transportAssignments).values({ id: 'tassign_' + crypto.randomUUID(), organizationId: org, studentId, routeId, status: 'ACTIVE' }).returning();
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
+      const [student] = await tx.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+      const [route] = await tx.select({ id: transportRoutes.id }).from(transportRoutes)
+        .where(and(eq(transportRoutes.id, routeId), eq(transportRoutes.organizationId, org))).limit(1);
+      if (!student || !route) throw new Error('Élève inscrit ou itinéraire introuvable dans cet établissement.');
+      const [existing] = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+        .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.studentId, studentId), eq(transportAssignments.status, 'ACTIVE'))).limit(1);
+      if (existing) throw new Error('Cet élève possède déjà une affectation de transport active.');
+      const [created] = await tx.insert(transportAssignments).values({
+        id: 'tassign_' + crypto.randomUUID(), organizationId: org, studentId, routeId, status: 'ACTIVE',
+      }).returning();
+      return created;
+    });
     await audit(req, org, 'TRANSPORT_STUDENT_ASSIGNED', 'TRANSPORT_ASSIGNMENT', row.id, studentId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
