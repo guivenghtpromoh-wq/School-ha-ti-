@@ -14,7 +14,7 @@ import {
   sessions,
   activationCodes,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, or, ilike } from 'drizzle-orm';
+import { eq, and, desc, sql, or, ilike, inArray } from 'drizzle-orm';
 import {
   type AuthenticatedRequest,
   requireAuth,
