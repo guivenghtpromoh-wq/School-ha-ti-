@@ -128,7 +128,7 @@ export const CashFinance: React.FC = () => {
                   required
                   value={selectedInvoiceId}
                   onChange={(e) => setSelectedInvoiceId(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs focus:border-[#18A66A] focus:outline-none"
+                  className="min-h-11 w-full px-3 py-2.5 border border-[#E8ECEA] rounded-xl text-sm focus:border-[#18A66A] focus:outline-none"
                 >
                   <option value="">Sélectionnez une facture en attente...</option>
                   {invoices
@@ -152,14 +152,14 @@ export const CashFinance: React.FC = () => {
                   placeholder="ex: 2500"
                   value={cashAmount || ''}
                   onChange={(e) => setCashAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3.5 py-2.5 border border-[#E8ECEA] rounded-xl text-base font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
+                  className="min-h-12 w-full px-3.5 py-3 border border-[#E8ECEA] rounded-xl text-base font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={processing}
-                className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md flex items-center justify-center gap-2"
+                className="min-h-12 w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-sm font-bold transition disabled:opacity-50 cursor-pointer shadow-none flex items-center justify-center gap-2"
               >
                 <Banknote className="w-4 h-4" />
                 <span>{processing ? 'Validation du paiement...' : 'Encaisser et émettre le reçu'}</span>
