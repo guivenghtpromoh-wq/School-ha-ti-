@@ -12,6 +12,9 @@ export interface User {
   publicKeyE2ee?: string | null;
   avatarUrl?: string | null;
   telephone?: string | null;
+  fullName?: string;
+  bio?: string | null;
+  dateOfBirth?: string | null;
   mfaEnabled?: boolean;
 }
 
