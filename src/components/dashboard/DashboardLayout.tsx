@@ -24,7 +24,6 @@ import {
   X,
   Search,
   UserRound,
-  MoreHorizontal,
 } from 'lucide-react';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
@@ -189,8 +188,8 @@ export const DashboardLayout: React.FC = () => {
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
     PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'SOCIAL'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'BULLETINS', 'SOCIAL'],
-    PARENT: ['OVERVIEW', 'BULLETINS', 'FINANCE', 'SOCIAL'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'SOCIAL'],
+    PARENT: ['OVERVIEW', 'ASSIGNMENTS', 'FINANCE', 'SOCIAL'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
@@ -378,10 +377,6 @@ export const DashboardLayout: React.FC = () => {
               </button>
             );
           })}
-          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold text-[#718078] active:bg-[#F1F5F2]" aria-label="Ouvrir toutes les rubriques">
-            <MoreHorizontal className="h-[19px] w-[19px]" strokeWidth={1.9} />
-            <span>Menu</span>
-          </button>
         </div>
       </nav>
     </div>
