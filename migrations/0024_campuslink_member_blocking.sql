@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS social_blocks (
   id TEXT PRIMARY KEY,
-  blocker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocker_id TEXT NOT NULL REFERENCES users(id),
   blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT social_blocks_not_self CHECK (blocker_id <> blocked_id)
