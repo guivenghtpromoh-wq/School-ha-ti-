@@ -6,6 +6,7 @@ import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, users, sessions, platformPermissions, platformIdentities } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { generateTotpForCounter, secretToBuffer } from '../../src/utils/totp.ts';
+import { hashRecoveryCode } from '../../src/utils/recoveryCodes.ts';
 import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
@@ -80,7 +81,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       realPlatId = platIdentityDb[0].id;
       await db
         .update(platformIdentities)
-        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex })
+        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex, recoveryCodesHash: JSON.stringify([hashRecoveryCode('A1B2C3D4E5F6')]) })
         .where(eq(platformIdentities.id, realPlatId));
     } else {
       await db.insert(platformIdentities).values({
@@ -89,6 +90,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         status: 'ACTIVE',
         mfaEnabled: true,
         mfaSecret: mfaSecretHex,
+        recoveryCodesHash: JSON.stringify([hashRecoveryCode('A1B2C3D4E5F6')]),
       });
     }
 
@@ -202,17 +204,21 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         });
 
       const newChallenge = loginRes.body.mfaChallengeToken;
-      const emergencyKey = mfaSecretHex.slice(0, 16).toUpperCase();
+      const emergencyKey = 'A1B2-C3D4-E5F6';
 
       const verifyRes = await request(app)
         .post('/api/auth/mfa-verify')
         .send({
           mfaChallengeToken: newChallenge,
-          mfaCode: emergencyKey,
+          recoveryCode: emergencyKey,
         });
 
       expect(verifyRes.status).toBe(200);
       expect(verifyRes.body.user.email).toBe(platformAdminEmail);
+
+      const replayLogin = await request(app).post('/api/auth/login').send({ identifier: platformAdminEmail, password: platformPassword });
+      const replay = await request(app).post('/api/auth/mfa-verify').send({ mfaChallengeToken: replayLogin.body.mfaChallengeToken, recoveryCode: emergencyKey });
+      expect(replay.status).toBe(401);
     });
   });
 
