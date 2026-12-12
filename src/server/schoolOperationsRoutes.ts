@@ -578,8 +578,14 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
     if (!['CDI', 'CDD', 'VACATION'].includes(type)) throw new Error('Type de contrat invalide.');
     const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
     if (!employee) throw new Error('Employé introuvable.');
+    const startDate = validDate(b.startDate, 'Début du contrat');
+    const endDate = b.endDate ? validDate(b.endDate, 'Fin du contrat') : null;
+    if (endDate && endDate < startDate) throw new Error('La fin du contrat ne peut pas précéder son début.');
     const id = 'contract_' + crypto.randomUUID();
-    const [row] = await db.insert(hrContracts).values({ id, organizationId: org, employeeId, contractType: type, startDate: validDate(b.startDate, 'Début du contrat'), endDate: b.endDate ? validDate(b.endDate, 'Fin du contrat') : null, terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE' }).returning();
+    const [row] = await db.insert(hrContracts).values({
+      id, organizationId: org, employeeId, contractType: type, startDate, endDate,
+      terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE',
+    }).returning();
     await audit(req, org, 'HR_CONTRACT_CREATED', 'HR_CONTRACT', id, employeeId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
