@@ -553,7 +553,7 @@ export const studentFeeInstallments = pgTable('student_fee_installments', {
   invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
-  studentInstallmentUnique: unique('student_fee_installments_student_installment_unique').on(table.studentId, table.feeInstallmentId),
+  studentInstallmentUnique: unique('student_fee_installments_student_installment_unique').on(table.organizationId, table.studentId, table.feeInstallmentId),
   invoiceUnique: unique('student_fee_installments_invoice_unique').on(table.invoiceId),
 }));
 
