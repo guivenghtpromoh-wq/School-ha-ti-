@@ -565,6 +565,9 @@ export function requireOperationalPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
     if (req.user.role === 'DIRECTION') return next();
     return staffPermission(req, res, next);
   };
