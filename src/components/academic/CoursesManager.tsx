@@ -24,7 +24,7 @@ type TeacherOption = { id: string; fullName: string };
 type Lesson = { id: string; title: string; content?: string; videoUrl?: string; orderIndex: number };
 type VirtualClassSession = { id: string; title: string; description?: string; scheduledAt: string; durationMinutes: number; meetingUrl?: string; status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; lessonId?: string | null; myAttendance?: string | null };
 
-const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
+const inputClass = 'mt-1 min-h-11 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-base outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
 
 const isPlayableVideo = (value?: string) => {
   if (!value) return false;
@@ -340,7 +340,7 @@ export const CoursesManager: React.FC = () => {
               <label className="text-xs font-semibold sm:col-span-2">Description
                 <textarea rows={2} maxLength={2000} value={sessionDescription} onChange={event => setSessionDescription(event.target.value)} className={inputClass} />
               </label>
-              <div className="sm:col-span-2 flex justify-end"><button type="submit" disabled={sessionSaving || !sessionTitle.trim() || !sessionScheduledAt} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{sessionSaving ? 'Planification…' : 'Planifier la séance'}</button></div>
+              <div className="sm:col-span-2 flex justify-end"><button type="submit" disabled={sessionSaving || !sessionTitle.trim() || !sessionScheduledAt} className="min-h-11 w-full rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{sessionSaving ? 'Planification…' : 'Planifier la séance'}</button></div>
             </form>}
             <div className="space-y-2">
               {virtualSessions.map(session => <article key={session.id} className="rounded-lg border border-[#E8ECEA] p-3">
@@ -382,7 +382,7 @@ export const CoursesManager: React.FC = () => {
 
       {newModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
+          <div className="max-h-[min(92dvh,900px)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E8ECEA] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
             <div className="flex items-start justify-between gap-3"><div><h3 id="course-modal-title" className="text-base font-bold text-[#0A0A0A]">Publier un support pédagogique</h3><p className="mt-1 text-xs text-[#69736D]">Associez le support aux données réelles de l’établissement.</p></div><button type="button" onClick={() => setNewModal(false)} aria-label="Fermer" className="px-2 text-lg text-[#69736D]">×</button></div>
             <form onSubmit={handleCreateCourse} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -408,7 +408,7 @@ export const CoursesManager: React.FC = () => {
                   <input type="url" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} className={inputClass} placeholder="https://" />
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setNewModal(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || (isDirection && !teacherId)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
+              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#D8DED9] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || (isDirection && !teacherId)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
             </form>
           </div>
         </div>
