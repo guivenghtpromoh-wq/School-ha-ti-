@@ -379,7 +379,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Modules accessibles</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{visibleModules.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Dossiers du module</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{rows.length}</p></div>
         <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#69736D]">Module sélectionné</p><p className="mt-2 truncate text-sm font-bold text-[#0B3D2E]">{active.title}</p></div>
-      </div>
+      </div>}
       {!initialModuleId && <div className="-mx-1 overflow-x-auto px-1 pb-1">
         <div className="flex min-w-max gap-2">
           {visibleModules.map(module => {
