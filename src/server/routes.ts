@@ -3780,7 +3780,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
           title: invoices.title,
           amount: invoices.amount,
           balance: invoices.balance,
-          currency: sql<string>`COALESCE((SELECT currency FROM invoices invoice_currency WHERE invoice_currency.id = ${invoices.id}), 'HTG')`,
+          currency: invoices.currency,
           dueDate: invoices.dueDate,
           status: invoices.status,
           createdAt: invoices.createdAt,
@@ -3979,6 +3979,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         cashSessionId: cashSessionId || null,
         cashierId: req.user!.id,
         amountReceived: amt.toFixed(2),
+        currency: invoice.currency || 'HTG',
         paymentMethod: 'CASH',
         receiptNumber,
       });
