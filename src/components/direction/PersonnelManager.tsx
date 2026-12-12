@@ -405,7 +405,7 @@ export const PersonnelManager: React.FC = () => {
 
       {permissionsTarget && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-2xl w-full p-4 sm:p-5 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div>
               <h3 className="text-base font-bold text-[#0A0A0A]">Permissions de {permissionsTarget.firstName} {permissionsTarget.lastName}</h3>
               <p className="text-xs text-[#69736D]">Attribuez uniquement les accès nécessaires à la fonction de cette personne. Les droits de paie, de santé et de discipline sont séparés.</p>
@@ -450,7 +450,7 @@ export const PersonnelManager: React.FC = () => {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <h3 className="text-base font-bold text-[#0A0A0A]">Créer une fiche de personnel</h3>
             <form onSubmit={handleCreate} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
