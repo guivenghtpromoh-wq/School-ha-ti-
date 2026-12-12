@@ -4806,19 +4806,22 @@ apiRouter.post('/social/users/:id/follow', requireAuth, async (req: Authenticate
     if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous suivre vous-même.' });
     const target = await requireActiveCampusLinkMember(targetId);
     if (!target?.organizationId) return res.status(404).json({ error: 'Membre actif introuvable.' });
-    const inserted = await db.insert(follows).values({
-      id: 'flw_' + crypto.randomUUID(), organizationId: actor.organizationId!,
-      followerId: actor.id, followingId: targetId,
-    }).onConflictDoNothing().returning({ id: follows.id });
-    if (inserted.length) {
-      await db.insert(notifications).values({
-        id: 'ntf_' + crypto.randomUUID(), organizationId: target.organizationId,
-        userId: targetId, type: 'SOCIAL_FOLLOW', title: 'Nouvel abonné',
-        body: actor.fullName + ' suit maintenant votre profil CampusLink.',
-        link: '/campuslink?section=PROFILE',
-      });
-    }
-    return res.status(inserted.length ? 201 : 200).json({ following: true, created: inserted.length > 0 });
+    const created = await db.transaction(async tx => {
+      const inserted = await tx.insert(follows).values({
+        id: 'flw_' + crypto.randomUUID(), organizationId: actor.organizationId!,
+        followerId: actor.id, followingId: targetId,
+      }).onConflictDoNothing().returning({ id: follows.id });
+      if (inserted.length) {
+        await tx.insert(notifications).values({
+          id: 'ntf_' + crypto.randomUUID(), organizationId: target.organizationId!,
+          userId: targetId, type: 'SOCIAL_FOLLOW', title: 'Nouvel abonné',
+          body: actor.fullName + ' suit maintenant votre profil CampusLink.',
+          link: '/campuslink?section=PROFILE',
+        });
+      }
+      return inserted.length > 0;
+    });
+    return res.status(created ? 201 : 200).json({ following: true, created });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_FOLLOW');
   }
