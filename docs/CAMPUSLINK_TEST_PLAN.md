@@ -16,6 +16,10 @@ La commande de build Cloudflare Pages est configurée pour exécuter d'abord le 
 - Un membre actif peut rechercher d'autres membres actifs de tous les établissements actifs.
 - Un compte désactivé ou rattaché à un établissement suspendu ne peut ni rechercher, ni publier, ni suivre, ni lire les notifications.
 - Un membre ne peut pas se suivre lui-même.
+- Un blocage est unique, interdit l'auto-blocage et masque les contenus dans les deux sens.
+- Un membre bloqué n'apparaît pas dans l'annuaire ni la recherche de messagerie.
+- Les deux membres ne peuvent plus ouvrir ou envoyer de messages dans une conversation directe existante.
+- Le déblocage retire uniquement la restriction ; les abonnements précédents ne sont pas restaurés.
 - Une paire d'abonnements identique ne peut pas être créée deux fois.
 - Un abonnement et sa notification sont validés dans une même transaction.
 - Un membre ne peut marquer comme lue qu'une notification qui lui appartient.
