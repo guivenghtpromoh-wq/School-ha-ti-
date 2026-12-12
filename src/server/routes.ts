@@ -4426,7 +4426,7 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
         createdAt: posts.createdAt,
       })
       .from(posts)
-      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.organizationId, posts.organizationId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(posts.status, 'ACTIVE'))
       .orderBy(desc(posts.createdAt))
@@ -4502,6 +4502,9 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
   try {
     const postId = req.params.id;
     const { reactionType } = req.body;
+    if (reactionType !== undefined && !['LIKE', 'LOVE', 'APPLAUD'].includes(reactionType)) {
+      return res.status(400).json({ error: 'Type de réaction invalide.' });
+    }
 
     // Check post belongs to tenant
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
@@ -4574,7 +4577,8 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
       return res.status(400).json({ error: 'Le contenu du commentaire est requis.' });
     }
 
-    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0) {
       return res.status(404).json({ error: 'Publication introuvable.' });
     }
