@@ -16,7 +16,7 @@ type Profile = {
 };
 
 const emptyProfile: Profile = {
-  fullName: '', email: '', phone: '', bio: '', dateOfBirth: '', avatarUrl: '', institutionalId: '',
+  fullName: '', email: '', phone: '', bio: '', dateOfBirth: '', gender: '', address: '', avatarUrl: '', institutionalId: '',
 };
 
 export const ProfileSettings: React.FC<{ onClose: () => void }> = ({ onClose }) => {
