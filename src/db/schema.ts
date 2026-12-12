@@ -528,6 +528,35 @@ export const invoices = pgTable('invoices', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+export const feeInstallments = pgTable('fee_installments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  name: text('name').notNull(),
+  installmentNumber: integer('installment_number').notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('USD').notNull(),
+  dueDate: text('due_date').notNull(),
+  isRequiredForReportCard: boolean('is_required_for_report_card').default(true).notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+  createdBy: text('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  organizationYearNumberUnique: unique('fee_installments_org_year_number_unique').on(table.organizationId, table.academicYearId, table.installmentNumber),
+}));
+
+export const studentFeeInstallments = pgTable('student_fee_installments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  feeInstallmentId: text('fee_installment_id').references(() => feeInstallments.id).notNull(),
+  invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  studentInstallmentUnique: unique('student_fee_installments_student_installment_unique').on(table.studentId, table.feeInstallmentId),
+  invoiceUnique: unique('student_fee_installments_invoice_unique').on(table.invoiceId),
+}));
+
 export const cashRegisters = pgTable('cash_registers', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
