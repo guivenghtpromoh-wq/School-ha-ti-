@@ -96,6 +96,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const [platformSettings, setPlatformSettings] = useState<any>({ platformName: 'SCHOOL HAÏT', allowPublicSchoolRequests: true });
   const [reportsData, setReportsData] = useState<any>(null);
   const [campusReports, setCampusReports] = useState<any[]>([]);
+  const [campusModerationHistory, setCampusModerationHistory] = useState<any[]>([]);
   const [campusReportsLoading, setCampusReportsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [institutionSearch, setInstitutionSearch] = useState('');
@@ -189,8 +190,12 @@ export const PlatformAdminLayout: React.FC = () => {
   const loadCampusReports = async () => {
     setCampusReportsLoading(true);
     try {
-      const rows = await apiFetch<any[]>('/platform/campuslink/reports?status=PENDING');
+      const [rows, history] = await Promise.all([
+        apiFetch<any[]>('/platform/campuslink/reports?status=PENDING'),
+        apiFetch<any[]>('/platform/campuslink/moderation/history'),
+      ]);
       setCampusReports(Array.isArray(rows) ? rows : []);
+      setCampusModerationHistory(Array.isArray(history) ? history : []);
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les signalements CampusLink.', 'error');
     } finally {
@@ -902,6 +907,14 @@ export const PlatformAdminLayout: React.FC = () => {
                 <p className="mt-2 text-[11px] text-[#7A8580]">État de la publication : {report.postStatus}</p>
                 <div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" disabled={campusReportsLoading} onClick={() => decideCampusReport(report.id, 'DISMISS')} className="rounded-md border border-[#D8DED9] px-3 py-2 text-xs font-semibold text-[#46534B] disabled:opacity-50">Classer sans suite</button><button type="button" disabled={campusReportsLoading} onClick={() => decideCampusReport(report.id, 'REMOVE_POST')} className="rounded-md bg-[#8B2635] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Retirer la publication</button></div>
               </article>)}</div>}
+            <div className="space-y-3 pt-3">
+              <div><h3 className="text-sm font-bold text-[#14251C]">Historique des décisions</h3><p className="mt-1 text-xs text-[#69736D]">Journal des actions de modération effectuées par l’administration centrale.</p></div>
+              {campusModerationHistory.length === 0 ? <p className="rounded-lg border border-dashed border-[#C9D6CD] bg-white p-4 text-center text-xs text-[#69736D]">Aucune décision enregistrée.</p> : <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">{campusModerationHistory.map((entry: any) => {
+                let detail: any = {};
+                try { detail = JSON.parse(entry.details || '{}'); } catch { detail = {}; }
+                return <div key={entry.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EDF0ED] p-3 last:border-b-0"><div><p className="text-xs font-semibold text-[#26362D]">{entry.action === 'CAMPUSLINK_POST_REMOVED' ? 'Publication retirée' : 'Signalement classé sans suite'}</p><p className="mt-1 text-[11px] text-[#69736D]">Par {entry.moderatorName || entry.moderatorEmail || 'Administration'} · Référence {entry.entityId}</p>{detail.note && <p className="mt-1 text-xs text-[#59665E]">{detail.note}</p>}</div><time className="text-[11px] text-[#7A8580]">{entry.createdAt ? new Date(entry.createdAt).toLocaleString('fr-FR') : ''}</time></div>;
+              })}</div>}
+            </div>
           </section>
         )}
 
