@@ -50,6 +50,17 @@ export const DashboardLayout: React.FC = () => {
   const { language, setLanguage, t } = useLanguage();
 
   const role = user?.role || 'ELEVE';
+  const roleDisplayNames: Record<string, { fr: string; ht: string }> = {
+    DIRECTION: { fr: 'Direction', ht: 'Direksyon' },
+    ADMINISTRATION: { fr: 'Administration', ht: 'Administrasyon' },
+    COMPTABILITE: { fr: 'Comptabilité', ht: 'Kontablite' },
+    RH: { fr: 'Ressources humaines', ht: 'Resous imèn' },
+    SERVICES_SCOLAIRES: { fr: 'Services scolaires', ht: 'Sèvis lekòl' },
+    PROFESSEUR: { fr: 'Professeur', ht: 'Pwofesè' },
+    ELEVE: { fr: 'Élève', ht: 'Elèv' },
+    PARENT: { fr: 'Parent', ht: 'Paran' },
+  };
+  const roleDisplayName = roleDisplayNames[role]?.[language] || role;
   const [stats, setStats] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>('OVERVIEW');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -262,14 +273,14 @@ export const DashboardLayout: React.FC = () => {
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/12 text-sm font-semibold">{(user?.name || user?.email || 'SH').slice(0, 2).toUpperCase()}</div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{user?.name || user?.email || 'Utilisateur'}</p>
-              <p className="mt-0.5 text-xs text-white/60">{role}</p>
+              <p className="mt-0.5 text-xs text-white/60">{roleDisplayName}</p>
             </div>
           </div>
         </div>
         <div className="px-4 pt-4">
           <label className="flex h-11 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 text-white/70 focus-within:border-white/40">
             <Search className="h-4 w-4 shrink-0" />
-            <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher dans le menu..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
+            <input aria-label={language === 'ht' ? 'Chèche nan meni an' : 'Rechercher dans le menu'} value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder={language === 'ht' ? 'Chèche nan meni an...' : 'Rechercher dans le menu...'} className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
           </label>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
@@ -284,7 +295,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md border-l-2 border-transparent px-3 text-left text-sm transition-colors ' + (selected ? 'border-l-[#D5A84B] bg-white/12 text-white font-semibold' : 'text-white/75 hover:bg-white/8 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} aria-current={selected ? 'page' : undefined} className={'flex min-h-11 w-full items-center gap-3 rounded-md border-l-2 border-transparent px-3 text-left text-sm transition-colors ' + (selected ? 'border-l-[#D5A84B] bg-white/12 text-white font-semibold' : 'text-white/75 hover:bg-white/8 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -307,7 +318,7 @@ export const DashboardLayout: React.FC = () => {
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-[#183B30]">{organization?.name || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ {role}</span></p>
+              <p className="truncate text-sm font-semibold text-[#183B30]">{organization?.name || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ {roleDisplayName}</span></p>
               <p className="hidden text-xs text-[#87928C] sm:block">Espace de travail sécurisé</p>
             </div>
           </div>
