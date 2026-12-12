@@ -21,6 +21,7 @@ import {
   Building2,
   Menu,
   X,
+  Search,
 } from 'lucide-react';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
@@ -50,6 +51,7 @@ export const DashboardLayout: React.FC = () => {
   const [stats, setStats] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>('OVERVIEW');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
 
   useEffect(() => {
     if (role === 'DIRECTION') {
@@ -151,121 +153,127 @@ export const DashboardLayout: React.FC = () => {
 
   const menuItems = getMenuItems();
 
+  const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
+    DIRECTION: [
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'NEW_FEATURES', 'AUDIT'] },
+      { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
+      { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS', 'OPERATIONS'] },
+      { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
+      { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SOCIAL', 'SUPPORT'] },
+    ],
+    PROFESSEUR: [
+      { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'TIMETABLE'] },
+      { title: 'SUIVI PÉDAGOGIQUE', ids: ['ATTENDANCE', 'GRADES', 'COURSES', 'ASSIGNMENTS', 'BULLETINS'] },
+      { title: 'COMMUNICATION', ids: ['MESSAGES', 'SOCIAL'] },
+    ],
+    ELEVE: [
+      { title: 'MON ESPACE', ids: ['OVERVIEW', 'TIMETABLE'] },
+      { title: 'APPRENTISSAGE', ids: ['COURSES', 'ASSIGNMENTS', 'GRADES', 'BULLETINS'] },
+      { title: 'VIE SCOLAIRE', ids: ['ATTENDANCE', 'MESSAGES', 'SOCIAL'] },
+    ],
+    PARENT: [
+      { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ATTENDANCE', 'TIMETABLE'] },
+      { title: 'SCOLARITÉ', ids: ['GRADES', 'ASSIGNMENTS', 'BULLETINS', 'FINANCE'] },
+      { title: 'COMMUNICATION', ids: ['MESSAGES', 'SOCIAL'] },
+    ],
+    ADMINISTRATION: [
+      { title: 'ACCUEIL', ids: ['OVERVIEW'] },
+      { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
+      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'MESSAGES'] },
+    ],
+    COMPTABILITE: [
+      { title: 'ESPACE FINANCIER', ids: ['OVERVIEW', 'FINANCE'] },
+      { title: 'RELATIONS INTERNES', ids: ['MESSAGES'] },
+    ],
+    RH: [
+      { title: 'RESSOURCES HUMAINES', ids: ['OVERVIEW', 'OPERATIONS'] },
+      { title: 'COMMUNICATION', ids: ['MESSAGES'] },
+    ],
+    SERVICES_SCOLAIRES: [
+      { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS'] },
+      { title: 'COMMUNICATION', ids: ['MESSAGES'] },
+    ],
+  };
+  const usedMenuIds = new Set((groupDefinitions[role] || []).flatMap((group) => group.ids));
+  const navigationGroups = (groupDefinitions[role] || [{ title: 'MENU', ids: menuItems.map((item) => item.id) }])
+    .map((group) => ({ title: group.title, items: menuItems.filter((item) => group.ids.includes(item.id)) }))
+    .filter((group) => group.items.length > 0);
+  const ungroupedItems = menuItems.filter((item) => !usedMenuIds.has(item.id));
+  if (ungroupedItems.length) navigationGroups.push({ title: 'AUTRES RUBRIQUES', items: ungroupedItems });
+  const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
+
   return (
-    <div className="min-h-screen bg-[#F7F8F7] flex flex-col text-[#0A0A0A]">
-      {/* Top navbar */}
-      <header className="bg-white border-b border-[#E8ECEA] px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-[#69736D] hover:text-[#0A0A0A] rounded-xl cursor-pointer"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-
-          <div className="w-9 h-9 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-sm shadow-xs">
-            SH
+    <div className="min-h-screen bg-[#F5F7F6] flex text-[#17211C]">
+      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
+      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[280px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+        <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white text-[#075448] text-lg font-extrabold tracking-tight">SH</div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-bold tracking-wide">{organization?.name || 'SCHOOL HAÏT'}</p>
+            <p className="mt-0.5 text-xs text-white/60">{organization?.code || 'Établissement scolaire'}</p>
           </div>
-
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold text-[#0A0A0A]">{organization?.name || 'SCHOOL HAÏT'}</h1>
-              {organization?.code && (
-                <span className="px-2 py-0.5 rounded-full bg-[#18A66A]/15 text-[#0B3D2E] text-[10px] font-mono font-bold">
-                  {organization.code}
-                </span>
-              )}
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="border-b border-white/10 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">{(user?.name || user?.email || 'SH').slice(0, 2).toUpperCase()}</div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{user?.name || user?.email || 'Utilisateur'}</p>
+              <p className="mt-0.5 text-xs text-white/60">{role}</p>
             </div>
-            <p className="text-[11px] text-[#69736D]">Tout l’établissement. Un seul système.</p>
           </div>
         </div>
-
-        <div className="flex items-center gap-3">
-          {/* Language Switcher */}
-          <div className="flex items-center bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] p-0.5 text-xs font-semibold">
-            <button
-              onClick={() => setLanguage('fr')}
-              className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                language === 'fr' ? 'bg-white text-[#0B3D2E] shadow-xs' : 'text-[#69736D]'
-              }`}
-            >
-              FR
-            </button>
-            <button
-              onClick={() => setLanguage('ht')}
-              className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                language === 'ht' ? 'bg-white text-[#0B3D2E] shadow-xs' : 'text-[#69736D]'
-              }`}
-            >
-              HT
-            </button>
-          </div>
-
-          {/* User Profile */}
-          <div className="hidden sm:block text-right">
-            <div className="text-xs font-bold text-[#0A0A0A]">{user?.name}</div>
-            <div className="text-[10px] text-[#18A66A] font-semibold">{t(`role_${role.toLowerCase()}`) || role}</div>
-          </div>
-
-          <button
-            onClick={() => logout()}
-            className="p-2 border border-[#E8ECEA] hover:bg-red-50 text-[#69736D] hover:text-red-700 rounded-xl transition cursor-pointer"
-            title={t('logout')}
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+        <div className="px-4 pt-4">
+          <label className="flex h-11 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 text-white/70 focus-within:border-white/40">
+            <Search className="h-4 w-4 shrink-0" />
+            <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher dans le menu..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
+          </label>
         </div>
-      </header>
-
-      {/* Main app container */}
-      <div className="flex-1 flex max-w-7xl w-full mx-auto p-4 md:p-6 gap-6">
-        {/* Desktop Sidebar navigation */}
-        <aside className="w-64 shrink-0 hidden md:block space-y-1">
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+          {navigationGroups.map((group) => {
+            const visibleItems = group.items.filter((item) => !normalizedMenuSearch || item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch));
+            if (!visibleItems.length) return null;
             return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                  isActive
-                    ? 'bg-[#0B3D2E] text-white shadow-xs'
-                    : 'text-[#69736D] hover:bg-white hover:text-[#0A0A0A]'
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-[#18A66A]' : 'text-[#69736D]'}`} />
-                <span>{item.label}</span>
-              </button>
+              <div key={group.title} className="mb-5">
+                <p className="px-3 pb-2 text-[10px] font-bold tracking-[0.13em] text-white/45">{group.title}</p>
+                <div className="space-y-1">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const selected = activeTab === item.id;
+                    return (
+                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-white text-[#075448] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
-        </aside>
-
-        {/* Mobile menu dropdown */}
-        {mobileMenuOpen && (
-          <div className="md:hidden fixed inset-x-0 top-[60px] bg-white border-b border-[#E8ECEA] p-4 shadow-xl z-50 space-y-1">
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                    isActive ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+          {normalizedMenuSearch && navigationGroups.every((group) => group.items.every((item) => !item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch))) && <p className="px-3 py-4 text-sm text-white/55">Aucune rubrique trouvée.</p>}
+        </nav>
+        <div className="border-t border-white/10 p-3">
+          <button onClick={async () => { await logout(); }} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white">
+            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.8} /><span>{t('logout') || 'Déconnexion'}</span>
+          </button>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E5EAE7] bg-white px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-[#183B30]">{organization?.name || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ {role}</span></p>
+              <p className="hidden text-xs text-[#87928C] sm:block">Espace de travail sécurisé</p>
+            </div>
           </div>
-        )}
-
+          <div className="flex items-center gap-2 rounded-md border border-[#E5EAE7] bg-[#F5F7F6] p-1 text-xs font-semibold">
+            <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>FR</button>
+            <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>HT</button>
+          </div>
+        </header>
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
         {/* Content Pane */}
         <main className="flex-1 min-w-0">
           {activeTab === 'OVERVIEW' && (
