@@ -329,7 +329,7 @@ export const CampusLinkApp: React.FC = () => {
     if (!user?.id || !recoveryBackup.trim() || recoveryPassphrase.length < 12) return;
     setRecoveryBusy(true);
     try {
-      await restoreE2EERecoveryBackup(user.id, recoveryBackup, recoveryPassphrase);
+      await restoreE2EERecoveryBackup(user.id, recoveryBackup, recoveryPassphrase, ownPublicKey);
       const restored = await getPrivateKey(user.id);
       if (!restored) throw new Error('La clé restaurée est introuvable.');
       setPrivateKey(restored); setKeyReady(true); setKeyWarning(''); setRecoveryBackup('');
