@@ -212,9 +212,34 @@ export const DashboardLayout: React.FC = () => {
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
   };
+  const groupTitleHT: Record<string, string> = {
+    'MON COMPTE': 'KONT MWEN',
+    PILOTAGE: 'JESYON',
+    'COMMUNAUTÉ SCOLAIRE': 'KOMINOTE LEKÒL LA',
+    ORGANISATION: 'ÒGANIZASYON',
+    PÉDAGOGIE: 'PEDAGOJI',
+    'FINANCES ET COMMUNICATION': 'FINANS AK KOMINIKASYON',
+    'ESPACE PERSONNEL': 'ESPAS PÈSONÈL',
+    'SUIVI PÉDAGOGIQUE': 'SWIVI PEDAGOJIK',
+    COMMUNICATION: 'KOMINIKASYON',
+    'MON ESPACE': 'ESPAS MWEN',
+    APPRENTISSAGE: 'APRANTISAJ',
+    'VIE SCOLAIRE': 'LAVI LEKÒL',
+    'SUIVI DE MON ENFANT': 'SWIVI PITIT MWEN',
+    SCOLARITÉ: 'EDIKASYON',
+    ACCUEIL: 'AKÈY',
+    'DOSSIERS SCOLAIRES': 'DOSYE LEKÒL',
+    'GESTION ADMINISTRATIVE': 'JESYON ADMINISTRATIF',
+    'ESPACE FINANCIER': 'ESPAS FINANSYE',
+    'RELATIONS INTERNES': 'RELASYON ANNDAN',
+    'RESSOURCES HUMAINES': 'RESOUS IMÈN',
+    SERVICES: 'SÈVIS',
+    MENU: 'MENI',
+    'AUTRES RUBRIQUES': 'LÒT RUBRIK',
+  };
   const usedMenuIds = new Set((groupDefinitions[role] || []).flatMap((group) => group.ids));
   const navigationGroups = (groupDefinitions[role] || [{ title: 'MENU', ids: menuItems.map((item) => item.id) }])
-    .map((group) => ({ title: group.title, items: menuItems.filter((item) => group.ids.includes(item.id)) }))
+    .map((group) => ({ title: language === 'ht' ? (groupTitleHT[group.title] || group.title) : group.title, items: menuItems.filter((item) => group.ids.includes(item.id)) }))
     .filter((group) => group.items.length > 0);
   const ungroupedItems = menuItems.filter((item) => !usedMenuIds.has(item.id));
   if (ungroupedItems.length) navigationGroups.push({ title: 'AUTRES RUBRIQUES', items: ungroupedItems });
