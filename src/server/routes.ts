@@ -4765,6 +4765,40 @@ async function requireActiveCampusLinkMember(userId: string) {
     .limit(1);
   return rows[0] || null;
 }
+
+apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const rows = await db.select({
+      id: notifications.id, type: notifications.type, title: notifications.title,
+      body: notifications.body, link: notifications.link, isRead: notifications.isRead,
+      createdAt: notifications.createdAt,
+    }).from(notifications)
+      .where(eq(notifications.userId, req.user!.id))
+      .orderBy(desc(notifications.createdAt)).limit(50);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS');
+  }
+});
+
+apiRouter.patch('/social/notifications/:id/read', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const updated = await db.update(notifications).set({ isRead: true })
+      .where(and(eq(notifications.id, req.params.id), eq(notifications.userId, req.user!.id)))
+      .returning({ id: notifications.id });
+    if (!updated.length) return res.status(404).json({ error: 'Notification introuvable.' });
+    return res.json({ isRead: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATION_READ');
+  }
+});
+
  
 // CampusLink people directory and social graph. Active school members only.
 apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
