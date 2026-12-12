@@ -458,7 +458,7 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
-  const isFeed = section === 'FOR_YOU';
+  const isFeed = ['FOR_YOU'].includes(section);
 
   return (
     <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
