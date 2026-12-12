@@ -32,7 +32,13 @@ export const CashFinance: React.FC = () => {
   const filteredOpenInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return openInvoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [openInvoices, invoiceSearch]);
   const filteredInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return invoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [invoices, invoiceSearch]);
   const filteredReceipts = useMemo(() => { const term=receiptSearch.trim().toLocaleLowerCase('fr'); return receipts.filter((receipt) => !term || [receipt.receiptNumber, receipt.id, receipt.studentName, receipt.amount, receipt.currency, receipt.createdAt].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [receipts, receiptSearch]);
-  const openBalanceTotal = openInvoices.reduce((sum, invoice) => sum + (Number(invoice.balance ?? invoice.amount) || 0), 0);
+  const openBalanceByCurrency = openInvoices.reduce((totals: Record<string, number>, invoice) => {
+    const currency = invoice.currency || 'HTG';
+    totals[currency] = (totals[currency] || 0) + (Number(invoice.balance ?? invoice.amount) || 0);
+    return totals;
+  }, {});
+  const selectedInvoice = invoices.find((invoice) => invoice.id === selectedInvoiceId);
+  const paymentCurrency = selectedInvoice?.currency || 'HTG';
 
   const loadData = async () => {
     setLoading(true);
@@ -168,7 +174,7 @@ export const CashFinance: React.FC = () => {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{openInvoices.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{receipts.length}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Solde facturé restant</p><p className="mt-2 text-xl font-bold tabular-nums text-[#0B3D2E]">{openBalanceTotal.toLocaleString('fr-FR')} HTG</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Solde facturé restant</p><p className="mt-2 text-xl font-bold tabular-nums text-[#0B3D2E]">{Object.entries(openBalanceByCurrency).map(([currency, amount]) => `${Number(amount).toLocaleString('fr-FR')} ${currency}`).join(' · ') || '0.00'}</p></div>
       </div>
 
       {activeTab === 'COUNTER' ? (
@@ -202,7 +208,7 @@ export const CashFinance: React.FC = () => {
                   {filteredOpenInvoices
                     .map((inv) => (
                       <option key={inv.id} value={inv.id}>
-                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance ?? inv.amount} HTG)
+                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance ?? inv.amount} {inv.currency || 'HTG'})
                       </option>
                     ))}
                 </select>
@@ -210,13 +216,13 @@ export const CashFinance: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-                  Montant en espèces encaissé (Gourdes HTG) *
+                  Montant en espèces encaissé ({paymentCurrency}) *
                 </label>
                 <input
                   type="number"
                   min={1}
                   required
-                  placeholder="ex: 2500"
+                  placeholder="ex: 50.00"
                   value={cashAmount || ''}
                   onChange={(e) => setCashAmount(parseFloat(e.target.value) || 0)}
                   className="min-h-12 w-full px-3.5 py-3 border border-[#E8ECEA] rounded-xl text-base font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
@@ -294,7 +300,7 @@ export const CashFinance: React.FC = () => {
           {filteredInvoices.length ? filteredInvoices.map((invoice) => (
             <div key={invoice.id} className="flex flex-col gap-2 border-b border-[#E8ECEA] py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between">
               <div><div className="text-xs font-semibold text-[#14231D]">{invoice.title}</div><div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div></div>
-              <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><div className="text-xs font-bold text-[#14231D]">{invoice.balance ?? invoice.amount} HTG</div><div className="rounded-md bg-[#F4F7F4] px-2 py-1 text-[10px] font-semibold text-[#69736D]">{invoice.status}</div></div>
+              <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><div className="text-xs font-bold text-[#14231D]">{invoice.balance ?? invoice.amount} {invoice.currency || 'HTG'}</div><div className="rounded-md bg-[#F4F7F4] px-2 py-1 text-[10px] font-semibold text-[#69736D]">{invoice.status}</div></div>
             </div>
           )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading?'Chargement…':invoices.length?'Aucune facture ne correspond à la recherche.':'Aucune facture disponible.'}</p>}
         </div>
