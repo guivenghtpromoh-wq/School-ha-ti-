@@ -12,11 +12,11 @@ const groupLabels: Record<string, string> = {
   PEOPLE: 'Personnel',
 };
 
-type Props = { onNavigate?: (tab: string) => void };
+type Props = { onNavigate?: (tab: string) => void; featureKey?: string };
 
-export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
+export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) => {
   const [features, setFeatures] = useState<Feature[]>([]);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(featureKey || '');
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -42,7 +42,8 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
     try {
       const data = await apiFetch<Feature[]>('/operations/features');
       setFeatures(data);
-      if (!selected && data.length) setSelected(data.find((item) => !item.existingTab)?.key || data[0].key);
+      if (featureKey && data.some((item) => item.key === featureKey)) setSelected(featureKey);
+      else if (!selected && data.length) setSelected(data.find((item) => !item.existingTab)?.key || data[0].key);
     } catch (err: any) {
       setError(err?.message || 'Impossible de charger les modules.');
     } finally {
@@ -128,16 +129,16 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
 
   return (
     <section className="space-y-6">
-      <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6">
+      {!featureKey && <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gestion des services</p>
         <h2 className="mt-1 text-xl font-bold sm:text-2xl">Modules complémentaires</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Accédez aux services de l’établissement, consultez leurs dossiers et gérez les informations selon vos autorisations.</p>
         <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{features.length} modules disponibles</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{editableFeatures.length} avec dossiers dédiés</span></div>
-      </header>
+      </header>}
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
 
-      <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
+      {!featureKey && <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
           <label className="block text-xs font-semibold text-[#46534B]">Rechercher un module
             <input type="search" value={featureSearch} onChange={event=>setFeatureSearch(event.target.value)} placeholder="Nom du service ou description…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10" />
@@ -147,9 +148,9 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
           </label>
         </div>
         <p className="mt-3 text-[11px] text-[#69736D]">{filteredFeatures.length} module(s) correspondent à votre recherche.</p>
-      </div>
+      </div>}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {!featureKey && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {filteredFeatures.map((feature) => (
           <button key={feature.key} type="button"
             onClick={() => feature.existingTab ? onNavigate?.(feature.existingTab) : setSelected(feature.key)}
@@ -160,9 +161,9 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
             <span className="mt-3 flex items-center justify-between border-t border-[#EDF1ED] pt-2 text-[10px] font-semibold text-[#0B3D2E]"><span>{feature.existingTab ? 'Espace déjà disponible' : 'Gestion des dossiers'}</span><span aria-hidden="true">{feature.existingTab ? 'Ouvrir →' : selected===feature.key ? 'Sélectionné' : 'Gérer →'}</span></span>
           </button>
         ))}
-      </div>
+      </div>}
 
-      {filteredFeatures.length===0 && <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><h3 className="text-sm font-bold text-[#14251C]">Aucun module trouvé</h3><p className="mt-1 text-xs text-[#69736D]">Modifiez votre recherche ou choisissez une autre catégorie.</p></div>}
+      {!featureKey && filteredFeatures.length===0 && <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><h3 className="text-sm font-bold text-[#14251C]">Aucun module trouvé</h3><p className="mt-1 text-xs text-[#69736D]">Modifiez votre recherche ou choisissez une autre catégorie.</p></div>}
 
       {activeFeature && !activeFeature.existingTab && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]">
@@ -242,7 +243,7 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate }) => {
         </div>
       )}
 
-      <p className="text-[11px] text-[#69736D]">{editableFeatures.length} modules complémentaires disposent de dossiers dédiés. Les modules déjà couverts réutilisent les écrans et les données existants afin d’éviter les doublons.</p>
+      {!featureKey && <p className="text-[11px] text-[#69736D]">{editableFeatures.length} modules complémentaires disposent de dossiers dédiés. Les modules déjà couverts réutilisent les écrans et les données existants afin d’éviter les doublons.</p>}
     </section>
   );
 };
