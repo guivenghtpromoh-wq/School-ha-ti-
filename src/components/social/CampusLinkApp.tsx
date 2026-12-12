@@ -5,7 +5,7 @@ import {
   MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
-import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint } from '../../api/client';
+import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -82,6 +82,7 @@ export const CampusLinkApp: React.FC = () => {
   const [keyReady, setKeyReady] = useState(false);
   const [decryptedMessages, setDecryptedMessages] = useState<Record<string, string>>({});
   const [keyWarning, setKeyWarning] = useState('');
+  const [pendingPeerFingerprint, setPendingPeerFingerprint] = useState<{ id: string; key: string; fingerprint: string } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
 
@@ -293,14 +294,14 @@ export const CampusLinkApp: React.FC = () => {
       if (!privateKey || !peerKey) { setKeyWarning('Clé de chiffrement du correspondant indisponible.'); setDecryptedMessages({}); }
       else {
         const trust = await checkPeerKeyFingerprint(participant.id, peerKey);
-        if (trust.changed) { setKeyWarning('La clé de sécurité de ce contact a changé. Vérifiez son empreinte avant de poursuivre.'); setDecryptedMessages({}); }
+        if (trust.changed) { setPendingPeerFingerprint({ id: participant.id, key: peerKey, fingerprint: trust.currentFingerprint }); setKeyWarning('La clé de sécurité de ce contact a changé. Comparez son empreinte avec le correspondant par un autre canal avant de l’accepter.'); setDecryptedMessages({}); }
         else {
           const decoded: Record<string, string> = {};
           for (const item of Array.isArray(result) ? result : []) {
-            const senderKey = item.senderId === user?.id ? peerKey : item.senderPublicKey;
+            const senderKey = item.senderId === user?.id ? ownPublicKey : item.senderPublicKey;
             decoded[item.id] = senderKey ? await decryptE2EEMessage(item.ciphertext, item.iv, privateKey, senderKey) : '[Clé de chiffrement indisponible]';
           }
-          setDecryptedMessages(decoded); setKeyWarning('');
+          setDecryptedMessages(decoded); setKeyWarning(''); setPendingPeerFingerprint(null);
         }
       }
       await loadConversations();
@@ -525,7 +526,7 @@ export const CampusLinkApp: React.FC = () => {
               {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#B3A9D8]"/><p className="mt-3 text-xs text-[#89849A]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
                 historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#89849A]">Chargement des messages…</p> :
                 <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#89849A]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#F0EDFF] text-[#4D3CB7]' : 'bg-[#F6F4FA] text-[#514C61]'}`}><p className="font-semibold">{decryptedMessages[message.id] || "[Message chiffré]"}</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
-              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 flex gap-2 border-t border-[#F0EDF5] pt-3"><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E9E5F2] px-3 text-xs outline-none focus:border-[#7762E8]"/><button type="submit" disabled={!messageDraft.trim() || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></form>}
+              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}{pendingPeerFingerprint && <><p className="mt-2 break-all font-mono text-[10px]">{pendingPeerFingerprint.fingerprint}</p><button type="button" onClick={async () => { await acceptPeerKeyFingerprint(pendingPeerFingerprint.id, pendingPeerFingerprint.key); setPendingPeerFingerprint(null); setKeyWarning(""); if (activeConversationId) await openConversation(activeConversationId); }} className="mt-2 rounded-lg bg-[#6554D7] px-3 py-2 text-[10px] font-bold text-white">J’ai vérifié et j’accepte cette clé</button></>}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 flex gap-2 border-t border-[#F0EDF5] pt-3"><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E9E5F2] px-3 text-xs outline-none focus:border-[#7762E8]"/><button type="submit" disabled={!messageDraft.trim() || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></form>}
             </section>
           </div> : <div className="rounded-2xl border border-[#E9E5F2] bg-white px-6 py-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><Settings size={22}/></div>
