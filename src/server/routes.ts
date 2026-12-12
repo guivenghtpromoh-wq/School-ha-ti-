@@ -2401,31 +2401,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
-    // Server-side payment gate: a required installment with any remaining balance blocks report-card delivery.
-    if (paymentGateStudentIds.length > 0) {
-      const blockedStudents: string[] = [];
-      for (const studentId of paymentGateStudentIds) {
-        const gateResult: any = await db.execute(sql`
-          SELECT COUNT(*)::int AS blocked_count
-          FROM student_fee_installments sfi
-          INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
-          INNER JOIN invoices inv ON inv.id = sfi.invoice_id
-          WHERE sfi.organization_id = ${orgId}
-            AND sfi.student_id = ${studentId}
-            AND fi.is_active = TRUE
-            AND fi.is_required_for_report_card = TRUE
-            AND (COALESCE(inv.balance, inv.amount)::numeric > 0 OR inv.status <> 'PAID')
-        `);
-        const gateRows = gateResult.rows || gateResult;
-        if (Number(gateRows?.[0]?.blocked_count || 0) > 0) blockedStudents.push(studentId);
-      }
-      if (blockedStudents.length > 0) {
-        return res.status(403).json({
-          error: 'Bulletin verrouillé : au moins un versement obligatoire n’est pas intégralement réglé.',
-          code: 'REPORT_CARD_PAYMENT_REQUIRED',
-        });
-      }
-    }
+    
 
     const list = await db
       .select({
@@ -3441,6 +3417,32 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       rpcConditions.push(inArray(reportCards.studentId, childrenIds));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
+// Server-side payment gate: a required installment with any remaining balance blocks report-card delivery.
+    if (paymentGateStudentIds.length > 0) {
+      const blockedStudents: string[] = [];
+      for (const studentId of paymentGateStudentIds) {
+        const gateResult: any = await db.execute(sql`
+          SELECT COUNT(*)::int AS blocked_count
+          FROM student_fee_installments sfi
+          INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
+          INNER JOIN invoices inv ON inv.id = sfi.invoice_id
+          WHERE sfi.organization_id = ${orgId}
+            AND sfi.student_id = ${studentId}
+            AND fi.is_active = TRUE
+            AND fi.is_required_for_report_card = TRUE
+            AND (COALESCE(inv.balance, inv.amount)::numeric > 0 OR inv.status <> 'PAID')
+        `);
+        const gateRows = gateResult.rows || gateResult;
+        if (Number(gateRows?.[0]?.blocked_count || 0) > 0) blockedStudents.push(studentId);
+      }
+      if (blockedStudents.length > 0) {
+        return res.status(403).json({
+          error: 'Bulletin verrouillé : au moins un versement obligatoire n’est pas intégralement réglé.',
+          code: 'REPORT_CARD_PAYMENT_REQUIRED',
+        });
+      }
     }
 
     const list = await db
