@@ -253,7 +253,7 @@ export const DashboardLayout: React.FC = () => {
     .map((group) => ({ title: language === 'ht' ? (groupTitleHT[group.title] || group.title) : group.title, items: menuItems.filter((item) => group.ids.includes(item.id)) }))
     .filter((group) => group.items.length > 0);
   const ungroupedItems = menuItems.filter((item) => !usedMenuIds.has(item.id));
-  if (ungroupedItems.length) navigationGroups.push({ title: 'AUTRES RUBRIQUES', items: ungroupedItems });
+  if (ungroupedItems.length) navigationGroups.push({ title: language === 'ht' ? groupTitleHT['AUTRES RUBRIQUES'] : 'AUTRES RUBRIQUES', items: ungroupedItems });
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
 
   return (
