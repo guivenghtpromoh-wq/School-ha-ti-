@@ -56,6 +56,8 @@ export const users = pgTable('users', {
   avatarUrl: text('avatar_url').default(''),
   bio: text('bio').default(''),
   dateOfBirth: text('date_of_birth'),
+  gender: text('gender'),
+  address: text('address').default(''),
   publicKeyE2ee: text('public_key_e2ee').default(''), // ECDH public key JWK string for E2EE
   keyVersion: integer('key_version').default(1).notNull(),
   keyFingerprint: text('key_fingerprint').default(''),
