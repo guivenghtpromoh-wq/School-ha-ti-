@@ -4471,6 +4471,94 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
   }
 });
 
+// CampusLink video upload ticket: direct-to-private-S3 upload, limited to active school members.
+apiRouter.post('/social/videos/upload-url', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const input = z.object({
+      fileName: z.string().min(1).max(180),
+      contentType: z.enum(['video/mp4', 'video/webm']),
+      contentLength: z.number().int().min(1).max(100 * 1024 * 1024),
+    }).parse(req.body);
+    const ticket = await createCampusLinkVideoUpload({
+      organizationId: req.user!.organizationId,
+      ...input,
+    });
+    return res.json(ticket);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_PRESIGN');
+  }
+});
+
+// Finalize a video post only after the server confirms the object exists and matches policy.
+apiRouter.post('/social/posts/video', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
+    }
+    const input = z.object({
+      content: z.string().trim().min(1).max(5000),
+      storageKey: z.string().min(1).max(300),
+    }).parse(req.body);
+    await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId);
+    const id = 'pst_' + crypto.randomUUID();
+    await db.insert(posts).values({
+      id,
+      organizationId: req.user!.organizationId,
+      authorId: req.user!.id,
+      content: input.content,
+      mediaUrl: input.storageKey,
+      mediaType: 'VIDEO',
+      status: 'ACTIVE',
+    });
+    return res.status(201).json({
+      id,
+      organizationId: req.user!.organizationId,
+      authorId: req.user!.id,
+      authorName: req.user!.fullName,
+      authorRole: req.user!.role,
+      authorAvatar: req.user!.avatarUrl || '',
+      content: input.content,
+      mediaUrl: input.storageKey,
+      mediaType: 'VIDEO',
+      createdAt: new Date().toISOString(),
+      likesCount: 0,
+      hasLiked: false,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_POST');
+  }
+});
+
+// Private video delivery: the API checks membership and post visibility before issuing a short-lived URL.
+apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
+      .from(posts)
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
+      .limit(1);
+    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) {
+      return res.status(404).json({ error: 'Vidéo introuvable.' });
+    }
+    const verified = await verifyCampusLinkVideo(post.mediaUrl || '', post.organizationId);
+    if (!verified.contentLength) return res.status(404).json({ error: 'Vidéo introuvable.' });
+    const download = await getDocumentDownload(post.mediaUrl);
+    if (download.type !== 'REDIRECT') return res.status(404).json({ error: 'Vidéo indisponible.' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.redirect(302, download.target);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_DELIVERY');
+  }
+});
+
 // Create Social Post
 apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
