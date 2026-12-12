@@ -1688,17 +1688,51 @@ platformRouter.post('/platform-admin/schools/:organizationId/personnel',
           .where(and(eq(personnel.organizationId, organizationId), eq(personnel.email, normalizedEmail))).limit(1);
         if (emailOwner || personnelEmailOwner) return res.status(409).json({ error: 'Cet email est déjà utilisé dans cet établissement.' });
       }
+      let replaceBootstrapDirectionInvitation = false;
       if (data.role === 'DIRECTION') {
         const [existingDirection] = await db.select({ id: users.id }).from(users)
           .where(and(eq(users.organizationId, organizationId), eq(users.role, 'DIRECTION'), eq(users.isActive, true))).limit(1);
-        const [pendingDirection] = await db.select({ id: activationCodes.id }).from(activationCodes)
-          .where(and(eq(activationCodes.organizationId, organizationId), eq(activationCodes.role, 'DIRECTION'), eq(activationCodes.isUsed, false), eq(activationCodes.isRevoked, false), gt(activationCodes.expiresAt, new Date()))).limit(1);
-        if (existingDirection || pendingDirection) return res.status(409).json({ error: 'Un compte de Direction actif ou une invitation de Direction existe déjà dans cet établissement.' });
+        const pendingDirections = await db.select({
+          id: activationCodes.id,
+          targetIdentifier: activationCodes.targetIdentifier,
+        }).from(activationCodes)
+          .where(and(
+            eq(activationCodes.organizationId, organizationId),
+            eq(activationCodes.role, 'DIRECTION'),
+            eq(activationCodes.isUsed, false),
+            eq(activationCodes.isRevoked, false),
+            gt(activationCodes.expiresAt, new Date()),
+          ));
+        // School creation creates a temporary bootstrap invitation for the initial
+        // director using the reserved identifier DIR-001. When the Platform Admin
+        // later registers the real director with the school's actual matricule,
+        // replace that bootstrap invitation instead of incorrectly blocking the
+        // operation as if a second director already existed.
+        const hasNonBootstrapInvitation = pendingDirections.some(
+          (invitation) => invitation.targetIdentifier !== 'DIR-001',
+        );
+        if (existingDirection || hasNonBootstrapInvitation) {
+          return res.status(409).json({
+            error: 'Un compte de Direction actif ou une invitation personnalisée de Direction existe déjà dans cet établissement.',
+          });
+        }
+        replaceBootstrapDirectionInvitation = pendingDirections.some(
+          (invitation) => invitation.targetIdentifier === 'DIR-001',
+        );
       }
 
       const personnelId = 'per_' + crypto.randomUUID();
       const invitation = generateActivationCode(data.role === 'DIRECTION' ? 'DIR' : data.role === 'PROFESSEUR' ? 'PERS-PROF' : 'PERS');
       await db.transaction(async (tx: any) => {
+        if (replaceBootstrapDirectionInvitation) {
+          await tx.update(activationCodes).set({ isRevoked: true }).where(and(
+            eq(activationCodes.organizationId, organizationId),
+            eq(activationCodes.role, 'DIRECTION'),
+            eq(activationCodes.targetIdentifier, 'DIR-001'),
+            eq(activationCodes.isUsed, false),
+            eq(activationCodes.isRevoked, false),
+          ));
+        }
         await tx.insert(personnel).values({
           id: personnelId, organizationId, userId: null, matricule,
           firstName: data.firstName, lastName: data.lastName, gender: data.gender,
@@ -1737,7 +1771,9 @@ platformRouter.post('/platform-admin/schools/:organizationId/personnel',
         personnelId, organizationId, role: data.role, matricule,
         firstName: data.firstName, lastName: data.lastName,
         activationCode: invitation.rawCode, activationExpiresAt: invitation.expiresAt,
-        message: 'Fiche créée. Le code d’activation ne sera affiché qu’à cette étape.',
+        message: replaceBootstrapDirectionInvitation
+          ? 'Fiche créée. L’invitation initiale DIR-001 a été remplacée par cette invitation liée au matricule réel.'
+          : 'Fiche créée. Le code d’activation ne sera affiché qu’à cette étape.',
       });
     } catch (error: any) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues[0]?.message || 'Données du personnel invalides.' });
