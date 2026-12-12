@@ -4766,6 +4766,29 @@ async function requireActiveCampusLinkMember(userId: string) {
   return rows[0] || null;
 }
 
+apiRouter.get('/social/messages/members', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q.length < 2) return res.json([]);
+    const matches = await db.select({
+      id: users.id, name: users.fullName, role: users.role,
+      institution: organizations.name,
+    }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(
+        eq(users.isActive, true),
+        sql`${users.id} <> ${req.user!.id}`,
+        sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`
+      )).orderBy(users.fullName).limit(20);
+    return res.json(matches);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MEMBER_SEARCH');
+  }
+});
+
 apiRouter.get('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
