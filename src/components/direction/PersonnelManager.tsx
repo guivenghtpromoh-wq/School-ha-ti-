@@ -307,7 +307,7 @@ export const PersonnelManager: React.FC = () => {
       )}
 
       <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
               <tr>
@@ -373,6 +373,34 @@ export const PersonnelManager: React.FC = () => {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="divide-y divide-[#E8ECEA] md:hidden">
+        {personnel.length === 0 ? (
+          <p className="p-8 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}</p>
+        ) : personnel.map((person) => (
+          <article key={person.id} className="space-y-3 border-b border-[#E8ECEA] bg-white p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold text-[#14231D]">{person.firstName} {person.lastName}</h3>
+                <p className="mt-1 break-all text-xs text-[#69736D]">{person.email || 'Aucun email renseigné'}</p>
+              </div>
+              <span className={person.status === 'ACTIVE' ? 'shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]' : 'shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-800'}>{person.status}</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+              <div><dt className="text-[#87928C]">Matricule</dt><dd className="mt-1 break-all font-mono text-[#26372E]">{person.matricule}</dd></div>
+              <div><dt className="text-[#87928C]">Fonction</dt><dd className="mt-1 text-[#26372E]">{person.functionTitle}</dd></div>
+              <div><dt className="text-[#87928C]">Téléphone</dt><dd className="mt-1 break-all text-[#26372E]">{person.phone || '—'}</dd></div>
+              <div><dt className="text-[#87928C]">Accès</dt><dd className="mt-1 text-[#26372E]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</dd></div>
+            </dl>
+            <div className="flex flex-wrap gap-2 border-t border-[#EDF0ED] pt-3">
+              {person.status === 'ACTIVE' && !person.userId && <button type="button" onClick={() => handleLinkAccount(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><Link2 className="h-4 w-4" />Lier un compte</button>}
+              {person.status === 'ACTIVE' && person.userId && <button type="button" onClick={() => openPermissions(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><ShieldCheck className="h-4 w-4" />Permissions</button>}
+              {person.status === 'ACTIVE' && <button type="button" onClick={() => handleSuspend(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700"><UserX className="h-4 w-4" />Suspendre</button>}
+              {person.status === 'SUSPENDED' && <button type="button" onClick={() => handleReactivate(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><UserCheck className="h-4 w-4" />Réactiver</button>}
+            </div>
+          </article>
+        ))}
       </div>
 
       {permissionsTarget && (
