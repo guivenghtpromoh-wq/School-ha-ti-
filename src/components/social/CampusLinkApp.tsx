@@ -374,7 +374,7 @@ export const CampusLinkApp: React.FC = () => {
   const isFeed = section === 'FOR_YOU' || section === 'EXPLORE';
 
   return (
-    <div className="campuslink min-h-screen bg-[#F5F4FA] text-[#19172B]">
+    <div className="campuslink min-h-screen bg-[#F6F7FB] text-[#171923]">\n      <style>{`\n        .campuslink { background:#F6F7FB; color:#171923; }\n        .campuslink header { border-color:#E5E7EB; box-shadow:0 1px 2px rgba(16,24,40,.03); }\n        .campuslink main h1 { color:#171923; letter-spacing:-.035em; }\n        .campuslink main article, .campuslink main form, .campuslink main > div > div { box-shadow:none; }\n        .campuslink textarea, .campuslink input { border-color:#E4E7EC; }\n        .campuslink button { transition:background-color .16s ease,border-color .16s ease,color .16s ease; }\n        .campuslink nav.fixed { border-color:#E5E7EB; box-shadow:0 -4px 18px rgba(16,24,40,.045); }\n        .campuslink nav.fixed button { min-height:54px; font-size:10px; letter-spacing:.01em; }\n      `}</style>\n
       <header className="sticky top-0 z-40 border-b border-[#E9E5F2] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-4 px-4 sm:px-6">
           <button onClick={() => navigate('/')} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#77738D] transition hover:bg-[#F2EFF9]" aria-label="Retour à School Haïti" title="Retour à School Haïti">
@@ -410,10 +410,10 @@ export const CampusLinkApp: React.FC = () => {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-7 px-3 pb-24 pt-6 sm:px-6 lg:grid-cols-[230px_minmax(0,1fr)_280px]">
+      <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-3 pb-24 pt-5 sm:px-6 lg:grid-cols-[230px_minmax(0,1fr)_280px]">
         <aside className="hidden lg:block">
           <div className="sticky top-[92px] space-y-5">
-            <div className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
               <p className="px-2 pb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#A09AAF]">Navigation</p>
               <nav className="space-y-1">
                 {navigation.map(item => {
@@ -444,14 +444,14 @@ export const CampusLinkApp: React.FC = () => {
           </div>
 
           {isFeed ? <>
-            {section !== 'PROFILE' && <form onSubmit={publish} className="mb-5 rounded-2xl border border-[#E9E5F2] bg-white p-4 shadow-[0_8px_30px_rgba(32,22,74,.035)] sm:p-5">
+            {section !== 'PROFILE' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 sm:p-5">
               <div className="flex gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
-                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-xl bg-[#F8F7FB] p-3 text-sm leading-6 text-[#26233D] outline-none placeholder:text-[#9B97A9] focus:ring-2 focus:ring-[#7762E8]/20"/>
+                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F8F9FB] p-3 text-sm leading-6 text-[#26233D] outline-none placeholder:text-[#9B97A9] focus:ring-2 focus:ring-[#7762E8]/20"/>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0EDF5] pt-3">
                     <div className="flex items-center gap-2 text-[11px] text-[#8B869C]"><ShieldCheck size={14} className="text-[#6554D7]"/> Publication visible aux membres vérifiés</div>
-                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white transition hover:bg-[#5542C6] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Publication…' : 'Publier'}</button>
+                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Publication…' : 'Publier'}</button>
                   </div>
                 </div>
               </div>
@@ -510,7 +510,7 @@ export const CampusLinkApp: React.FC = () => {
             <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
             <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
           </div> : section === 'GROUPS' ? <div className="space-y-5">
-            <form onSubmit={createGroup} className="rounded-2xl border border-[#E9E5F2] bg-white p-5">
+            <form onSubmit={createGroup} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
               <div className="mb-4"><h2 className="text-sm font-extrabold text-[#292641]">Créer une communauté</h2><p className="mt-1 text-xs text-[#89849A]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] px-3 text-xs outline-none focus:border-[#7762E8]"/>
@@ -580,8 +580,8 @@ export const CampusLinkApp: React.FC = () => {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E9E5F2] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
-          {navigation.filter(item => ['FOR_YOU','EXPLORE','GROUPS','NOTIFICATIONS','PROFILE'].includes(item.id)).map(item => {
+        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+          {navigation.filter(item => ['FOR_YOU','GROUPS','NOTIFICATIONS','PROFILE'].includes(item.id)).map(item => {
             const Icon = item.icon; const active = section === item.id;
             return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#6554D7]' : 'text-[#8E899F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
           })}
