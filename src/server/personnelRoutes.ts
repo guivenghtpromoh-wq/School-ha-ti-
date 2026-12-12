@@ -1000,6 +1000,82 @@ personnelRouter.post('/direction/personnel/departments', requireAuth, requireRol
   }
 });
 
+
+/**
+ * Bulk personnel and teacher onboarding. The role is explicit per batch;
+ * invitation tokens are stored hashed and returned only in this response.
+ */
+personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const allowedRoles = ['PROFESSEUR', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'] as const;
+    const rowSchema = z.object({
+      matricule: z.string().trim().min(2).max(80).optional(),
+      firstName: z.string().trim().min(2).max(100),
+      lastName: z.string().trim().min(2).max(100),
+      gender: z.enum(['M', 'F']),
+      email: z.string().trim().email().max(254),
+      phone: z.string().trim().max(40).optional().default(''),
+      functionTitle: z.string().trim().min(2).max(120),
+      departmentName: z.string().trim().max(120).optional().default(''),
+      contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).optional().default('CDI'),
+      contractStartDate: z.string().optional().default(''),
+      specialty: z.string().trim().max(120).optional().default(''),
+    });
+    const input = z.object({ role: z.enum(allowedRoles), rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+    const emails = input.rows.map(r => r.email.toLowerCase());
+    if (new Set(emails).size !== emails.length) return res.status(400).json({ error: 'Une adresse email apparaît plusieurs fois dans le fichier.' });
+    const existingUsers = await db.select({ email: users.email }).from(users).where(and(eq(users.organizationId, orgId), inArray(users.email, emails)));
+    if (existingUsers.length) return res.status(409).json({ error: 'Emails déjà utilisés : ' + existingUsers.map(u => u.email).join(', ') });
+    const prepared = input.rows.map((row, index) => {
+      const matricule = (row.matricule || (input.role === 'PROFESSEUR' ? 'TCH-' : 'PER-') + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex')).trim().toUpperCase();
+      if (input.rows.some((other, j) => j !== index && (other.matricule || '').trim().toUpperCase() === matricule)) {
+        throw Object.assign(new Error('Matricule en double à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      return { ...row, email: row.email.toLowerCase(), matricule };
+    });
+    const matricules = prepared.map(r => r.matricule);
+    const existingPersonnel = await db.select({ matricule: personnel.matricule }).from(personnel)
+      .where(and(eq(personnel.organizationId, orgId), inArray(personnel.matricule, matricules)));
+    const existingTeachers = input.role === 'PROFESSEUR'
+      ? await db.select({ matricule: teachers.matricule }).from(teachers).where(and(eq(teachers.organizationId, orgId), inArray(teachers.matricule, matricules)))
+      : [];
+    if (existingPersonnel.length || existingTeachers.length) return res.status(409).json({ error: 'Un ou plusieurs matricules sont déjà utilisés dans cet établissement.' });
+    const created: Array<{ name: string; matricule: string; role: string; activationCode: string }> = [];
+    await db.transaction(async (tx: any) => {
+      for (const row of prepared) {
+        const personnelId = 'per_' + crypto.randomUUID();
+        await tx.insert(personnel).values({
+          id: personnelId, organizationId: orgId, matricule: row.matricule, firstName: row.firstName, lastName: row.lastName,
+          gender: row.gender, email: row.email, phone: row.phone, functionTitle: row.functionTitle,
+          departmentName: row.departmentName, contractType: row.contractType, contractStartDate: row.contractStartDate,
+          salary: '', status: 'ACTIVE', notes: '',
+        });
+        if (input.role === 'PROFESSEUR') await tx.insert(teachers).values({
+          id: 'tch_' + crypto.randomUUID(), organizationId: orgId, userId: null, personnelId,
+          matricule: row.matricule, specialty: row.specialty || row.functionTitle, hireDate: row.contractStartDate,
+        });
+        const invitation = generateActivationCode('PERS');
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId: orgId, codeHash: invitation.codeHash, codeMasked: invitation.codeMasked,
+          role: input.role, targetIdentifier: row.matricule, targetName: row.firstName + ' ' + row.lastName,
+          expiresAt: invitation.expiresAt, isRevoked: false, isUsed: false,
+        });
+        await tx.insert(personnelHistory).values({
+          id: 'ph_' + crypto.randomUUID(), organizationId: orgId, personnelId, action: 'CREATED',
+          performedByUserId: req.user!.id, details: 'Fiche créée par importation en masse (' + input.role + ').',
+        });
+        created.push({ name: row.firstName + ' ' + row.lastName, matricule: row.matricule, role: input.role, activationCode: invitation.rawCode });
+      }
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'BULK_IMPORT_PERSONNEL', entity: 'PERSONNEL', entityId: orgId, details: 'Importation en masse : ' + created.length + ' fiches (' + input.role + ').' });
+    return res.status(201).json({ success: true, imported: created.length, personnel: created, note: 'Codes d’activation affichés une seule fois.' });
+  } catch (err: any) {
+    return res.status(err?.status || 500).json({ error: err?.message || 'Importation du personnel impossible.' });
+  }
+});
+
 // ============================================================
 // 6. PERSONNEL INVITATION (Single-use activation token)
 // ============================================================
