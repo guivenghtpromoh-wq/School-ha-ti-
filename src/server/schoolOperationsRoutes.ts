@@ -326,7 +326,7 @@ schoolOperationsRouter.post('/operations/library/loans', ...libraryManage, async
       if (!book || book.availableCopies < 1) throw new Error('Livre indisponible ou introuvable.');
       const [borrower] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, borrowerUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
       if (!borrower) throw new Error('Compte emprunteur introuvable dans cet établissement.');
-      await tx.update(libraryBooks).set({ availableCopies: book.availableCopies - 1 }).where(eq(libraryBooks.id, bookId));
+      await tx.update(libraryBooks).set({ availableCopies: book.availableCopies - 1 }).where(and(eq(libraryBooks.id, bookId), eq(libraryBooks.organizationId, org)));
       const [loan] = await tx.insert(libraryLoans).values({ id: 'loan_' + crypto.randomUUID(), organizationId: org, bookId, borrowerUserId, borrowDate, dueDate, status: 'BORROWED' }).returning();
       return loan;
     });
@@ -344,7 +344,7 @@ schoolOperationsRouter.post('/operations/library/loans/:id/return', ...libraryMa
       const returnDate = validDate(req.body?.returnDate || new Date().toISOString().slice(0, 10), 'Date de retour');
       if (returnDate < loan.borrowDate) throw new Error('La date de retour ne peut pas précéder la date d’emprunt.');
       await tx.update(libraryBooks).set({ availableCopies: sql`${libraryBooks.availableCopies} + 1` }).where(and(eq(libraryBooks.id, loan.bookId), eq(libraryBooks.organizationId, org)));
-      const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate }).where(eq(libraryLoans.id, loan.id)).returning();
+      const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate }).where(and(eq(libraryLoans.id, loan.id), eq(libraryLoans.organizationId, org))).returning();
       return updated;
     });
     await audit(req, org, 'LIBRARY_BOOK_RETURNED', 'LIBRARY_LOAN', row.id, 'Retour de livre enregistré.');
@@ -524,7 +524,7 @@ schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryMa
       if (!item) throw new Error('Article introuvable.');
       const next = type === 'ENTRY' ? item.quantity + qty : type === 'EXIT' ? item.quantity - qty : qty;
       if (next < 0) throw new Error('Stock insuffisant pour cette sortie.');
-      await tx.update(inventoryItems).set({ quantity: next }).where(eq(inventoryItems.id, itemId));
+      await tx.update(inventoryItems).set({ quantity: next }).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org)));
       const [movement] = await tx.insert(inventoryTransactions).values({ id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId, transactionType: type, quantity: qty, reference: typeof b.reference === 'string' ? b.reference.slice(0, 100) : '', performedByUserId: req.user!.id, date: validDate(b.date || new Date().toISOString().slice(0, 10), 'Date'), notes: typeof b.notes === 'string' ? b.notes.slice(0, 1000) : '' }).returning();
       return movement;
     });
