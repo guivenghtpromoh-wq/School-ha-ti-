@@ -32,6 +32,12 @@ import {
 import { useNavigate } from 'react-router-dom';
 const ProfileSettings = React.lazy(() => import('../dashboard/ProfileSettings'));
 
+const filterPlatformRows = (rows: any[], query: string, fields: string[]) => {
+  const term = query.trim().toLocaleLowerCase('fr');
+  if (!term) return rows;
+  return rows.filter((row) => fields.some((field) => String(field.split('.').reduce((value: any, key) => value?.[key], row) ?? '').toLocaleLowerCase('fr').includes(term)));
+};
+
 const platformPermissionOptions = [
   ['platform.schools.read', 'Lire les établissements'],
   ['platform.schools.create', 'Créer un établissement'],
@@ -113,16 +119,11 @@ export const PlatformAdminLayout: React.FC = () => {
   const [reauthPassword, setReauthPassword] = useState('');
   const [pendingAction, setPendingAction] = useState<((reauthToken: string) => Promise<void>) | null>(null);
 
-  const filterRows = (rows: any[], query: string, fields: string[]) => {
-    const term = query.trim().toLocaleLowerCase('fr');
-    if (!term) return rows;
-    return rows.filter((row) => fields.some((field) => String(field.split('.').reduce((value: any, key) => value?.[key], row) ?? '').toLocaleLowerCase('fr').includes(term)));
-  };
-  const filteredSchools = useMemo(() => filterRows(schools, institutionSearch, ['name', 'code', 'email', 'phone', 'status']), [schools, institutionSearch]);
-  const filteredRequests = useMemo(() => filterRows(requests, requestSearch, ['institutionName', 'department', 'city', 'responsibleName', 'email', 'phone', 'status']), [requests, requestSearch]);
-  const filteredGlobalUsers = useMemo(() => filterRows(globalUsers, userSearch, ['fullName', 'email', 'institutionalId', 'role', 'organizationName', 'isActive']), [globalUsers, userSearch]);
-  const filteredPersonnel = useMemo(() => filterRows(globalPersonnel, personnelSearch, ['firstName', 'lastName', 'matricule', 'functionTitle', 'organizationName', 'status']), [globalPersonnel, personnelSearch]);
-  const filteredAuditLogs = useMemo(() => filterRows(auditLogs, auditSearch, ['action', 'userEmail', 'userFullName', 'userId', 'details', 'ip', 'entity']), [auditLogs, auditSearch]);
+  const filteredSchools = useMemo(() => filterPlatformRows(schools, institutionSearch, ['name', 'code', 'email', 'phone', 'status']), [schools, institutionSearch]);
+  const filteredRequests = useMemo(() => filterPlatformRows(requests, requestSearch, ['institutionName', 'department', 'city', 'responsibleName', 'email', 'phone', 'status']), [requests, requestSearch]);
+  const filteredGlobalUsers = useMemo(() => filterPlatformRows(globalUsers, userSearch, ['fullName', 'email', 'institutionalId', 'role', 'organizationName', 'isActive']), [globalUsers, userSearch]);
+  const filteredPersonnel = useMemo(() => filterPlatformRows(globalPersonnel, personnelSearch, ['firstName', 'lastName', 'matricule', 'functionTitle', 'organizationName', 'status']), [globalPersonnel, personnelSearch]);
+  const filteredAuditLogs = useMemo(() => filterPlatformRows(auditLogs, auditSearch, ['action', 'userEmail', 'userFullName', 'userId', 'details', 'ip', 'entity']), [auditLogs, auditSearch]);
 
   const loadData = async () => {
     setLoading(true);
@@ -506,17 +507,17 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">
-            <div><h2 className="text-base font-bold">Vue générale de SCHOOL HAÏTI</h2><p className="text-xs text-[#69736D]">Indicateurs agrégés de la plateforme, sans données de démonstration.</p></div>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Administration centrale</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Vue générale de SCHOOL HAÏTI</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Suivez l’état du réseau scolaire, les comptes et les opérations de la plateforme à partir des données disponibles.</p><button type="button" onClick={loadData} disabled={loading} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser les indicateurs</button></header>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {[
-                ['Établissements', stats?.totalSchools],
-                ['Établissements actifs', stats?.activeSchools],
-                ['Demandes en attente', stats?.pendingRequests],
-                ['Comptes utilisateurs', stats?.totalUsers],
-                ['Personnel', stats?.totalPersonnel],
-              ].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-[#E8ECEA] bg-white p-4"><p className="text-[11px] text-[#69736D]">{label}</p><p className="mt-2 text-2xl font-bold text-[#0B3D2E]">{value == null ? '—' : Number(value).toLocaleString('fr-FR')}</p></div>)}
+                ['Établissements', stats?.totalSchools, 'Réseau enregistré'],
+                ['Établissements actifs', stats?.activeSchools, 'Instances actives'],
+                ['Demandes en attente', stats?.pendingRequests, 'À examiner'],
+                ['Comptes utilisateurs', stats?.totalUsers, 'Tous rôles confondus'],
+                ['Personnel', stats?.totalPersonnel, 'Personnel scolaire'],
+              ].map(([label, value, hint]) => <div key={String(label)} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{value == null ? '—' : Number(value).toLocaleString('fr-FR')}</p><p className="mt-1 text-[10px] text-[#87918A]">{hint}</p></div>)}
             </div>
-            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4"><h3 className="text-sm font-bold">Activité administrative récente</h3>{(stats?.recentAuditLogs || []).length === 0 ? <p className="mt-3 text-xs text-[#69736D]">Aucune activité récente disponible.</p> : (stats.recentAuditLogs || []).map((log: any) => <div key={log.id} className="border-t border-[#E8ECEA] py-2 text-xs"><strong>{log.action}</strong><span className="ml-2 text-[#69736D]">{log.entity} · {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : ''}</span></div>)}</div>
+            <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#14251C]">Activité administrative récente</h3><p className="mt-1 text-[11px] text-[#69736D]">Événements fournis par le journal de la plateforme.</p></div><button type="button" onClick={()=>setActiveTab('AUDIT')} className="shrink-0 text-xs font-semibold text-[#0B3D2E]">Consulter le journal →</button></div>{(stats?.recentAuditLogs||[]).length===0?<p className="mt-5 rounded-lg bg-[#F7F9F7] p-5 text-center text-xs text-[#69736D]">Aucune activité récente disponible.</p>:<div className="mt-3 space-y-2">{(stats.recentAuditLogs||[]).slice(0,6).map((log:any)=><div key={log.id} className="flex flex-col gap-1 border-t border-[#EDF1ED] py-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words text-xs font-bold text-[#14251C]">{log.action}</p><p className="mt-0.5 text-[11px] text-[#69736D]">{log.entity||'Événement plateforme'}</p></div><time className="shrink-0 text-[10px] text-[#87918A]">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</time></div>)}</div>}</div>
           </section>
         )}
 
@@ -948,51 +949,12 @@ export const PlatformAdminLayout: React.FC = () => {
         )}
 
         {activeTab === 'AUDIT' && (
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-base font-bold text-[#0A0A0A]">Journal d'audit immuable</h2>
-              <p className="text-xs text-[#69736D]">Traçabilité de toutes les actions de sécurité de la plateforme</p>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
-                    <tr>
-                      <th className="p-3.5">Action</th>
-                      <th className="p-3.5">Acteur</th>
-                      <th className="p-3.5">Détails</th>
-                      <th className="p-3.5">IP</th>
-                      <th className="p-3.5">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E8ECEA]">
-                    {auditLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="p-8 text-center text-[#69736D]">
-                          Aucun journal d'audit enregistré.
-                        </td>
-                      </tr>
-                    ) : (
-                      auditLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
-                          <td className="p-3.5 font-bold text-[#0B3D2E]">{log.action}</td>
-                          <td className="p-3.5">{log.userEmail || log.userFullName || log.userId}</td>
-                          <td className="p-3.5 text-[#69736D]">
-                            {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details}
-                          </td>
-                          <td className="p-3.5">{log.ip || '—'}</td>
-                          <td className="p-3.5 text-[#69736D]">
-                            {log.createdAt ? new Date(log.createdAt).toLocaleString('fr-FR') : '—'}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <section className="space-y-4">
+            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Traçabilité et conformité</p><h2 className="mt-1 text-xl font-bold text-[#14251C]">Journal d’audit</h2><p className="mt-1 text-xs text-[#69736D]">Historique des actions de sécurité et d’administration enregistrées par la plateforme.</p><p className="mt-2 text-[11px] font-semibold text-[#0B3D2E]">{auditLogs.length} événement(s) chargé(s)</p></header>
+            <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#46534B]">Rechercher dans le journal<input type="search" value={auditSearch} onChange={event=>setAuditSearch(event.target.value)} placeholder="Action, acteur, adresse IP ou détail…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><p className="mt-2 text-[11px] text-[#69736D]">{filteredAuditLogs.length} résultat(s) affiché(s).</p></div>
+            <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white md:block"><table className="w-full min-w-[800px] text-left text-xs"><thead className="bg-[#F4F7F4] text-[10px] uppercase tracking-wide text-[#69736D]"><tr>{['Action','Acteur','Détails','Adresse IP','Date'].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{filteredAuditLogs.map(log=><tr key={log.id} className="border-t border-[#E8ECEA] hover:bg-[#F8FAF8]"><td className="px-3 py-3 font-mono font-bold text-[#0B3D2E]">{log.action}</td><td className="px-3 py-3">{log.userEmail||log.userFullName||log.userId||'—'}</td><td className="max-w-[360px] break-words px-3 py-3 text-[#69736D]">{typeof log.details==='object'?JSON.stringify(log.details):log.details||'—'}</td><td className="px-3 py-3 font-mono">{log.ip||'—'}</td><td className="px-3 py-3 text-[#69736D]">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'—'}</td></tr>)}{filteredAuditLogs.length===0&&<tr><td colSpan={5} className="p-8 text-center text-xs text-[#69736D]">{auditLogs.length?'Aucun événement correspondant à la recherche.':'Aucun journal d’audit enregistré.'}</td></tr>}</tbody></table></div>
+            <div className="space-y-2 md:hidden">{filteredAuditLogs.map(log=><article key={log.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="break-words font-mono text-xs font-bold text-[#0B3D2E]">{log.action}</h3><time className="shrink-0 text-[10px] text-[#87918A]">{log.createdAt?new Date(log.createdAt).toLocaleDateString('fr-FR'):'—'}</time></div><p className="mt-2 break-words text-xs font-semibold text-[#14251C]">{log.userEmail||log.userFullName||log.userId||'Acteur non renseigné'}</p><p className="mt-2 break-words text-[11px] text-[#69736D]">{typeof log.details==='object'?JSON.stringify(log.details):log.details||'Aucun détail'}</p><div className="mt-3 flex flex-wrap gap-2 text-[10px] text-[#87918A]"><span className="rounded bg-[#F4F7F4] px-2 py-1">IP : {log.ip||'—'}</span><span className="rounded bg-[#F4F7F4] px-2 py-1">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</span></div></article>)}{filteredAuditLogs.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69736D]">{auditLogs.length?'Aucun événement correspondant.':'Aucun journal d’audit enregistré.'}</div>}</div>
+          </section>
         )}
       </main>
 
