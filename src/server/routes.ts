@@ -3719,8 +3719,8 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
         .select()
         .from(cashSessions)
         .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
-        .where(and(eq(cashSessions.id, sessionId), eq(cashRegisters.organizationId, orgId)))
-        .limit(1);
+        .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.organizationId, orgId), eq(cashRegisters.organizationId, orgId)))
+        .for('update').limit(1);
 
       if (sessionList.length === 0) {
         throw { status: 404, message: 'Session de caisse introuvable ou non autorisée dans cet établissement.' };
@@ -3745,7 +3745,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
           status: 'CLOSED',
           closedAt: new Date(),
         })
-         .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.status, 'OPEN')));
+        .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.organizationId, orgId), eq(cashSessions.status, 'OPEN')));
 
       await tx
         .update(cashRegisters)
