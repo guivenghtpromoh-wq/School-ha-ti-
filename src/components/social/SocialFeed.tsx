@@ -127,14 +127,14 @@ export const SocialFeed: React.FC = () => {
             placeholder="Partagez une information, un devoir ou un mot pour la communauté scolaire..."
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            className="w-full p-3 text-xs border border-[#E8ECEA] rounded-xl focus:border-[#18A66A] focus:outline-none resize-none"
+            className="min-h-28 w-full p-3 text-sm border border-[#E8ECEA] rounded-xl focus:border-[#18A66A] focus:outline-none resize-y"
           />
           <div className="flex justify-between items-center pt-2">
             <span className="text-[11px] text-[#69736D]">Visible par tous les membres autorisés</span>
             <button
               type="submit"
               disabled={posting || !content.trim()}
-              className="px-4 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-xs"
+              className="min-h-11 w-full justify-center px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-sm font-bold rounded-xl flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-none sm:w-auto"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{posting ? 'Publication...' : 'Publier'}</span>
@@ -215,7 +215,7 @@ export const SocialFeed: React.FC = () => {
                       onChange={(event) => setCommentDrafts((prev) => ({ ...prev, [post.id]: event.target.value }))}
                       maxLength={2000}
                       placeholder="Écrire un commentaire…"
-                      className="min-w-0 flex-1 rounded-lg border border-[#E8ECEA] px-3 py-2 text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#E8ECEA] px-3 py-2.5 text-sm focus:border-[#18A66A] focus:outline-none"
                     />
                     <button
                       type="submit"
