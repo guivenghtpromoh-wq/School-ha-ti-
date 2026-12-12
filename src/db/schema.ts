@@ -444,8 +444,8 @@ export const follows = pgTable('follows', {
 
 export const socialBlocks = pgTable('social_blocks', {
   id: text('id').primaryKey(),
-  blockerId: text('blocker_id').references(() => users.id).notNull(),
-  blockedId: text('blocked_id').references(() => users.id).notNull(),
+  blockerId: text('blocker_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  blockedId: text('blocked_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
   blockerBlockedUnique: uniqueIndex('social_blocks_blocker_blocked_unique').on(table.blockerId, table.blockedId),
