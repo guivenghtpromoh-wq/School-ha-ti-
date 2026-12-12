@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch } from '../../api/client';
+import ProfileSettings from '../profile/ProfileSettings';
 import {
   LayoutDashboard,
   Users,
@@ -44,6 +45,7 @@ export const DashboardLayout: React.FC = () => {
   const [stats, setStats] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>('OVERVIEW');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     if (role === 'DIRECTION') {
@@ -160,11 +162,16 @@ export const DashboardLayout: React.FC = () => {
             </button>
           </div>
 
-          {/* User Profile */}
-          <div className="hidden sm:block text-right">
-            <div className="text-xs font-bold text-[#0A0A0A]">{user?.name}</div>
-            <div className="text-[10px] text-[#18A66A] font-semibold">{t(`role_${role.toLowerCase()}`) || role}</div>
-          </div>
+          {/* Profile settings */}
+          <button type="button" onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-[#F2F5F3] transition text-left" aria-label="Ouvrir mon profil">
+            <span className="w-9 h-9 rounded-full bg-[#E8F1EC] overflow-hidden flex items-center justify-center text-[#0B3D2E] font-bold text-xs">
+              {user?.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" /> : (user?.name || 'U').slice(0, 1).toUpperCase()}
+            </span>
+            <span className="hidden sm:block">
+              <span className="block text-xs font-bold text-[#0A0A0A]">{user?.name || user?.fullName}</span>
+              <span className="block text-[10px] text-[#18A66A] font-semibold">Mon profil · {t(`role_${role.toLowerCase()}`) || role}</span>
+            </span>
+          </button>
 
           <button
             onClick={() => logout()}
@@ -314,6 +321,7 @@ export const DashboardLayout: React.FC = () => {
           </React.Suspense>
         </main>
       </div>
+      {profileOpen && <ProfileSettings onClose={() => setProfileOpen(false)} />}
     </div>
   );
 };
