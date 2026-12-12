@@ -4,7 +4,7 @@
 Les tests couvrent l'application sociale privée, les API, les migrations PostgreSQL et les parcours mobile. Aucun compte de démonstration ne doit être ajouté aux données de production.
 
 ## Contrôles automatisés obligatoires
-La commande de build Cloudflare Pages est configurée pour exécuter d'abord le contrôle TypeScript, puis Vitest avec un environnement de test isolé, et enfin le build frontend. Les étapes sont identifiées par les marqueurs TYPECHECK_START, VITEST_START et FRONTEND_BUILD_START dans les logs. Les prévisualisations échouent volontairement si l'une de ces étapes échoue.
+La commande de build Cloudflare Pages est configurée pour exécuter d'abord le contrôle TypeScript, puis Vitest avec un environnement de test isolé, et enfin le build frontend. Le script npm prebuild exécute ces contrôles automatiquement avant npm run build, ce qui garde une commande de build simple et identique en prévisualisation et en production. Les prévisualisations échouent volontairement si l'une de ces étapes échoue.
 1. TypeScript : npm run typecheck.
 2. Tests unitaires et intégration : npm test.
 3. Build frontend : npm run build.
