@@ -39,6 +39,7 @@ import {
   reactions,
   follows,
   socialReports,
+  socialBlocks,
   groups,
   groupMembers,
   socialConversations,
@@ -4418,9 +4419,12 @@ apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTA
 // Get Social Posts (with reaction counts and author info)
 apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
       return res.status(403).json({ error: 'Le réseau social est réservé aux membres actifs des établissements.' });
     }
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
     const postList = await db
       .select({
         id: posts.id,
@@ -4442,9 +4446,11 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       .orderBy(desc(posts.createdAt))
       .limit(100);
 
+    // A block is reciprocal for visibility: neither member sees the other's posts.
+    const visiblePostList = postList.filter((post: any) => !blockedIds.has(post.authorId));
     // Attach real reaction counts and whether user liked
     const enriched = await Promise.all(
-      postList.map(async (p: any) => {
+      visiblePostList.map(async (p: any) => {
         const reactionsList = await db
           .select({ userId: reactions.userId })
           .from(reactions)
@@ -4467,7 +4473,7 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
 // Create Social Post
 apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
       return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
     }
     const { content, mediaUrl, mediaType } = req.body;
@@ -4589,12 +4595,13 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
 apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postId = req.params.id;
-    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
     const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (postCheck.length === 0) {
-      return res.status(404).json({ error: 'Publication introuvable.' });
-    }
+    if (postCheck.length === 0) return res.status(404).json({ error: 'Publication introuvable.' });
 
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
+      .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
     const commentList = await db
       .select({
         id: comments.id,
@@ -4612,7 +4619,7 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
       .where(eq(comments.postId, postId))
       .orderBy(comments.createdAt);
 
-    res.json(commentList);
+    res.json(commentList.filter((comment: any) => !blockedIds.has(comment.authorId)));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -4627,11 +4634,10 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
       return res.status(400).json({ error: 'Le commentaire doit contenir entre 1 et 2 000 caractères.' });
     }
 
-    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
-    const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (postCheck.length === 0) {
-      return res.status(404).json({ error: 'Publication introuvable.' });
-    }
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (!postCheck.length) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
 
     const commentId = 'cmt_' + crypto.randomUUID();
     await db.insert(comments).values({
@@ -4805,6 +4811,16 @@ async function requireActiveCampusLinkMember(userId: string) {
     .where(and(eq(users.id, userId), eq(users.isActive, true)))
     .limit(1);
   return rows[0] || null;
+}
+
+async function isCampusLinkBlocked(firstUserId: string, secondUserId: string, queryDb: any = db): Promise<boolean> {
+  if (!firstUserId || !secondUserId || firstUserId === secondUserId) return false;
+  const rows = await queryDb.select({ id: socialBlocks.id }).from(socialBlocks)
+    .where(or(
+      and(eq(socialBlocks.blockerId, firstUserId), eq(socialBlocks.blockedId, secondUserId)),
+      and(eq(socialBlocks.blockerId, secondUserId), eq(socialBlocks.blockedId, firstUserId)),
+    )).limit(1);
+  return rows.length > 0;
 }
 
 apiRouter.get('/social/users/:id/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
