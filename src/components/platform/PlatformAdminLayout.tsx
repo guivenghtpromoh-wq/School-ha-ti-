@@ -13,6 +13,19 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Menu,
+  X,
+  LayoutDashboard,
+  Users,
+  UserCog,
+  UserPlus,
+  Headset,
+  Settings,
+  KeyRound,
+  ChartNoAxesCombined,
+  ShieldCheck,
+  ScrollText,
+  GraduationCap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 const platformPermissionOptions = [
@@ -43,6 +56,8 @@ export const PlatformAdminLayout: React.FC = () => {
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
+  const [menuSearch, setMenuSearch] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [stats, setStats] = useState<any>(null);
   const [securityData, setSecurityData] = useState<any>(null);
@@ -369,116 +384,103 @@ export const PlatformAdminLayout: React.FC = () => {
     });
   };
 
+  const navigationGroups = [
+    { title: 'GÉNÉRAL', items: [{ id: 'OVERVIEW', label: 'Vue générale', icon: LayoutDashboard }] },
+    { title: 'ÉTABLISSEMENTS', items: [
+      { id: 'INSTITUTIONS', label: 'Établissements', icon: GraduationCap, count: schools.length },
+      { id: 'REQUESTS', label: 'Demandes d’adhésion', icon: Inbox, count: requests.filter((r) => r.status === 'PENDING').length },
+    ]},
+    { title: 'GESTION DES COMPTES', items: [
+      { id: 'USERS', label: 'Utilisateurs', icon: Users, count: globalUsers.length },
+      { id: 'PERSONNEL', label: 'Personnel plateforme', icon: UserCog, count: globalPersonnel.length },
+      { id: 'SCHOOL_USERS', label: 'Activation des comptes', icon: UserPlus },
+    ]},
+    { title: 'ACCOMPAGNEMENT', items: [
+      { id: 'SUPPORT', label: 'Support', icon: Headset },
+      { id: 'REPORTS', label: 'Rapports', icon: ChartNoAxesCombined },
+    ]},
+    { title: 'CONFIGURATION', items: [
+      { id: 'SETTINGS', label: 'Paramètres', icon: Settings },
+      { id: 'ACCESS', label: 'Permissions', icon: KeyRound },
+      { id: 'SECURITY', label: 'Sécurité et clés', icon: ShieldCheck },
+      { id: 'AUDIT', label: 'Journal d’audit', icon: ScrollText, count: auditLogs.length },
+    ]},
+  ];
+  const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
   return (
-    <div className="min-h-screen bg-[#F7F8F7] flex flex-col text-[#0A0A0A]">
-      {/* Platform Header */}
-      <header className="bg-[#0B3D2E] text-white px-6 py-4 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#18A66A] text-[#0B3D2E] flex items-center justify-center font-black text-lg">
-            SH
+    <div className="min-h-screen bg-[#F5F7F6] flex text-[#17211C]">
+      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
+      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[280px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+        <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white text-[#075448] text-lg font-extrabold tracking-tight">SH</div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-bold tracking-wide">{platformSettings.platformName || 'SCHOOL HAÏT'}</p>
+            <p className="mt-0.5 text-xs text-white/60">Administration centrale</p>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight">{platformSettings.platformName || 'SCHOOL HAÏT'} — Administration</h1>
-              <span className="px-2 py-0.5 rounded-full bg-[#18A66A]/20 text-[#18A66A] text-[10px] font-mono font-bold uppercase tracking-wider">
-                Root Authority
-              </span>
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="border-b border-white/10 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">{(user?.email || 'SA').slice(0, 2).toUpperCase()}</div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{user?.email || 'Super administrateur'}</p>
+              <p className="mt-0.5 text-xs text-white/60">Super administrateur</p>
             </div>
-            <p className="text-xs text-white/70">Gestionnaire central des établissements SCHOOL HAÏT</p>
           </div>
         </div>
-
-        <div className="flex items-center gap-3">
-          <div className="text-right hidden sm:block">
-            <div className="text-xs font-semibold">{user?.email}</div>
-            <div className="text-[10px] text-[#18A66A] font-mono">Super-Administrateur</div>
+        <div className="px-4 pt-4">
+          <label className="flex h-11 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 text-white/70 focus-within:border-white/40">
+            <Search className="h-4 w-4 shrink-0" />
+            <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher dans le menu..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
+          </label>
+        </div>
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+          {navigationGroups.map((group) => {
+            const visibleItems = group.items.filter((item) => !normalizedMenuSearch || item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch));
+            if (!visibleItems.length) return null;
+            return (
+              <div key={group.title} className="mb-5">
+                <p className="px-3 pb-2 text-[10px] font-bold tracking-[0.13em] text-white/45">{group.title}</p>
+                <div className="space-y-1">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const selected = activeTab === item.id;
+                    return (
+                      <button key={item.id} onClick={() => { setActiveTab(item.id as typeof activeTab); setMobileMenuOpen(false); }}
+                        className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-white text-[#075448] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {item.count !== undefined && <span className={'text-xs tabular-nums ' + (selected ? 'text-[#075448]/65' : 'text-white/45')}>{item.count}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+          {normalizedMenuSearch && navigationGroups.every((group) => group.items.every((item) => !item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch))) && <p className="px-3 py-4 text-sm text-white/55">Aucune rubrique trouvée.</p>}
+        </nav>
+        <div className="border-t border-white/10 p-3">
+          <button onClick={async () => { await logout(); navigate('/auth/personnel'); }} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white">
+            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.8} /><span>Déconnexion</span>
+          </button>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E5EAE7] bg-white/95 px-4 shadow-sm backdrop-blur-sm sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-[#183B30]">{platformSettings.platformName || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ Administration</span></p>
+              <p className="hidden text-xs text-[#87928C] sm:block">Gestion centrale de la plateforme</p>
+            </div>
           </div>
-          <button
-            onClick={async () => {
-              await logout();
-              navigate('/auth/personnel');
-            }}
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer transition"
-            title="Déconnexion"
-          >
-            <LogOut className="w-4 h-4" />
+          <button onClick={loadData} disabled={loading} className="inline-flex items-center gap-2 rounded-md border border-[#E5EAE7] px-3 py-2 text-xs font-medium text-[#496458] transition hover:bg-[#F5F7F6] disabled:opacity-50" title="Actualiser les données">
+            <RefreshCw className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} /><span className="hidden sm:inline">Actualiser</span>
           </button>
-        </div>
-      </header>
-
-      {/* Navigation Bar */}
-      <div className="bg-white border-b border-[#E8ECEA] px-6 py-2.5 flex items-center justify-between">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          <button onClick={() => setActiveTab('OVERVIEW')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'OVERVIEW' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Vue générale</button>
-          <button
-            onClick={() => setActiveTab('INSTITUTIONS')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'INSTITUTIONS'
-                ? 'bg-[#0B3D2E] text-white'
-                : 'text-[#69736D] hover:bg-[#F7F8F7]'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Établissements ({schools.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('REQUESTS')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'REQUESTS'
-                ? 'bg-[#0B3D2E] text-white'
-                : 'text-[#69736D] hover:bg-[#F7F8F7]'
-            }`}
-          >
-            <Inbox className="w-4 h-4" />
-            <span>Demandes d'adhésion ({requests.filter((r) => r.status === 'PENDING').length})</span>
-          </button>
-
-          <button onClick={() => setActiveTab('USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Utilisateurs ({globalUsers.length})</button>
-          <button onClick={() => setActiveTab('PERSONNEL')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'PERSONNEL' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Personnel ({globalPersonnel.length})</button>
-          <button onClick={() => setActiveTab('SCHOOL_USERS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SCHOOL_USERS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Créer élèves / personnel</button>
-          <button onClick={() => setActiveTab('SUPPORT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SUPPORT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Support</button>
-          <button onClick={() => setActiveTab('SETTINGS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SETTINGS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Paramètres</button>
-          <button onClick={() => setActiveTab('ACCESS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'ACCESS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Permissions plateforme</button>
-          <button onClick={() => setActiveTab('REPORTS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'REPORTS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Rapports</button>
-
-          <button
-            onClick={() => setActiveTab('SECURITY')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'SECURITY'
-                ? 'bg-[#0B3D2E] text-white'
-                : 'text-[#69736D] hover:bg-[#F7F8F7]'
-            }`}
-          >
-            <Lock className="w-4 h-4" />
-            <span>Sécurité & Clés</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('AUDIT')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'AUDIT'
-                ? 'bg-[#0B3D2E] text-white'
-                : 'text-[#69736D] hover:bg-[#F7F8F7]'
-            }`}
-          >
-            <ShieldAlert className="w-4 h-4" />
-            <span>Audit Système ({auditLogs.length})</span>
-          </button>
-        </div>
-
-        <button
-          onClick={loadData}
-          disabled={loading}
-          className="p-2 border border-[#E8ECEA] rounded-xl hover:bg-[#F7F8F7] text-[#69736D] cursor-pointer"
-          title="Actualiser"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#18A66A]' : ''}`} />
-        </button>
-      </div>
-
+        </header>
       {/* Main Content Body */}
-      <main className="flex-1 p-6 max-w-7xl mx-auto w-full">
+      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">
