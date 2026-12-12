@@ -382,6 +382,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
         phone: user.phone || '',
         avatarUrl: user.avatarUrl || '',
         bio: user.bio || '',
+        dateOfBirth: user.dateOfBirth || null,
         publicKeyE2ee: user.publicKeyE2ee || '',
         keyVersion: user.keyVersion || 1,
         keyFingerprint: user.keyFingerprint || '',
