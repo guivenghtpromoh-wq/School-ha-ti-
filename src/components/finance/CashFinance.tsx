@@ -238,7 +238,7 @@ export const CashFinance: React.FC = () => {
         </div>
       )) : (
         <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
                 <tr>
@@ -275,6 +275,25 @@ export const CashFinance: React.FC = () => {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="divide-y divide-[#E8ECEA] md:hidden">
+            {receipts.length === 0 ? (
+              <p className="p-8 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun paiement enregistré.'}</p>
+            ) : receipts.map((rec) => (
+              <article key={rec.id} className="space-y-2 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-all font-mono text-xs font-bold text-[#0B3D2E]">{rec.receiptNumber || rec.id}</p>
+                    <p className="mt-1 text-sm font-semibold text-[#14231D]">{rec.studentName || '—'}</p>
+                  </div>
+                  <strong className="shrink-0 text-sm tabular-nums text-[#0B3D2E]">{rec.amount} {rec.currency || 'HTG'}</strong>
+                </div>
+                <div className="flex items-center justify-between border-t border-[#EDF0ED] pt-2 text-xs text-[#69736D]">
+                  <span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">CASH</span>
+                  <time>{rec.createdAt ? new Date(rec.createdAt).toLocaleDateString('fr-FR') : '—'}</time>
+                </div>
+              </article>
+            ))}
           </div>
         </div>
       )}
