@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { Plus, KeyRound, UserX, UserCheck, ShieldCheck, Link2 } from 'lucide-react';
+import { BulkDirectoryImport } from './BulkDirectoryImport';
 
 type PersonnelRecord = {
   id: string;
@@ -289,6 +290,7 @@ export const PersonnelManager: React.FC = () => {
           <span>Ajouter un membre</span>
         </button>
       </header>
+      <BulkDirectoryImport kind="personnel" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Membres enregistrés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{personnel.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Comptes actifs</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{personnel.filter(person=>person.status==='ACTIVE'&&person.userId).length}</p></div>
