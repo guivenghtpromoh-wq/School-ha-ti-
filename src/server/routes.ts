@@ -4529,8 +4529,8 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
       .limit(1);
     if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
-    const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (postCheck.length === 0) {
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (postCheck.length === 0 || await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) {
       return res.status(404).json({ error: 'Publication introuvable.' });
     }
 
@@ -5096,7 +5096,11 @@ apiRouter.get('/social/messages/conversations', requireAuth, async (req: Authent
         unreadCount: Number(unread?.count || 0),
       };
     }));
-    return res.json(result.filter(item => item.participant));
+    const visible = await Promise.all(result.filter(item => item.participant).map(async item => ({
+      ...item,
+      hiddenByBlock: await isCampusLinkBlocked(req.user!.id, item.participant.id),
+    })));
+    return res.json(visible.filter(item => !item.hiddenByBlock).map(({ hiddenByBlock, ...item }) => item));
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_CONVERSATION_LIST');
   }
