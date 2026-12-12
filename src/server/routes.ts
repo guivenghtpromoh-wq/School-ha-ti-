@@ -107,6 +107,7 @@ import {
 } from './auth.ts';
 import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
+import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
 import {
   uploadFile,
@@ -413,10 +414,23 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
 // MFA Verification for Platform Admin
 apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
   try {
-    const { mfaChallengeToken, mfaCode } = z.object({
-      mfaChallengeToken: z.string().min(10, 'Jeton de défi MFA requis.'),
-      mfaCode: z.string().min(6, 'Code MFA requis.'),
-    }).parse(req.body);
+    // Accept both the current frontend field names and the legacy API names.
+    const input = z.object({
+      mfaChallengeToken: z.string().min(10).optional(),
+      challengeToken: z.string().min(10).optional(),
+      mfaCode: z.string().optional(),
+      code: z.string().optional(),
+      recoveryCode: z.string().optional(),
+    }).parse(req.body || {});
+    const mfaChallengeToken = input.mfaChallengeToken || input.challengeToken;
+    const mfaCode = input.mfaCode ?? input.code ?? '';
+    const recoveryCode = input.recoveryCode?.trim() || '';
+    if (!mfaChallengeToken) {
+      return res.status(400).json({ error: 'Jeton de défi MFA requis.' });
+    }
+    if (!recoveryCode && !/^\\d{6}$/.test(mfaCode.trim())) {
+      return res.status(400).json({ error: 'Saisissez un code TOTP à 6 chiffres ou un code de secours.' });
+    }
 
     const payload = verifyMfaChallengeToken(mfaChallengeToken);
     if (!payload) {
@@ -441,9 +455,26 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     }
     const platIdentity = platIdentityList[0];
 
-    // Strict TOTP verification (Directive 14 & 48) - platformIdentities is the sole authoritative source
+    // TOTP and independent, single-use recovery codes are both supported.
     const platformMfaSecret = platIdentity.mfaSecret || user.mfaSecret || '';
-    const isValid = verifyTotpCode(platformMfaSecret, mfaCode);
+    let isValid = false;
+    if (recoveryCode) {
+      const currentHashes = platIdentity.recoveryCodesHash || '[]';
+      const consumed = verifyAndConsumeRecoveryCode(recoveryCode, currentHashes);
+      if (consumed.valid) {
+        // Compare-and-swap prevents two concurrent requests from consuming the same code.
+        const updated = await db.update(platformIdentities)
+          .set({ recoveryCodesHash: consumed.remainingHashesJson, updatedAt: new Date() })
+          .where(and(
+            eq(platformIdentities.id, platIdentity.id),
+            eq(platformIdentities.recoveryCodesHash, currentHashes),
+          ))
+          .returning({ id: platformIdentities.id });
+        isValid = updated.length === 1;
+      }
+    } else {
+      isValid = verifyTotpCode(platformMfaSecret, mfaCode.trim());
+    }
     if (!isValid) {
       await logAudit({
         organizationId: null,
