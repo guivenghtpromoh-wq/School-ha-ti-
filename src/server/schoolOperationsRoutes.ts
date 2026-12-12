@@ -467,8 +467,8 @@ schoolOperationsRouter.post('/operations/canteen/subscriptions', ...canteenManag
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100);
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    if (!student) throw new Error('Élève introuvable dans cet établissement.');
+    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+    if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
     const planType = String(b.planType || '');
     if (!['DAILY', 'MONTHLY', 'ANNUAL'].includes(planType)) throw new Error('Type d’abonnement invalide.');
     const id = 'canteen_' + crypto.randomUUID();
@@ -555,7 +555,25 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanc
   try {
     const status = String(req.body?.status || '');
     if (!['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(status)) throw new Error('Statut invalide.');
-    const [row] = await db.update(maintenanceTickets).set({ status }).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org))).returning();
+    const row = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
+        .from(maintenanceTickets)
+        .where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return null;
+      const allowed: Record<string, string[]> = {
+        PENDING: ['IN_PROGRESS', 'COMPLETED'],
+        IN_PROGRESS: ['COMPLETED'],
+        COMPLETED: [],
+      };
+      if (current.status === status) throw new Error('Cette intervention possède déjà ce statut.');
+      if (!(allowed[current.status] || []).includes(status)) {
+        throw new Error('Transition de statut non autorisée pour cette intervention.');
+      }
+      const [updated] = await tx.update(maintenanceTickets).set({ status })
+        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+      return updated;
+    });
     if (!row) return res.status(404).json({ error: 'Intervention introuvable.' });
     await audit(req, org, 'MAINTENANCE_STATUS_CHANGED', 'MAINTENANCE_TICKET', row.id, status);
     return res.json(row);
