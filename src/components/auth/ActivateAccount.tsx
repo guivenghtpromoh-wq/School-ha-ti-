@@ -37,7 +37,7 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
         code: code.trim().toUpperCase(),
         identifier: identifier.trim(),
         password,
-        telephone: telephone.trim() || undefined,
+        phone: telephone.trim() || undefined,
       });
       showToast('Compte activé avec succès !', 'success');
       navigate('/');
@@ -77,13 +77,13 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-              Code d’activation (6 caractères) *
+              Code d’activation *
             </label>
             <input
               type="text"
               required
-              maxLength={12}
-              placeholder="ex: ACT123"
+              maxLength={32}
+              placeholder="ex: PERS-PROF-1A2B3C4D"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono uppercase text-sm tracking-widest text-center focus:border-[#18A66A] focus:outline-none"
