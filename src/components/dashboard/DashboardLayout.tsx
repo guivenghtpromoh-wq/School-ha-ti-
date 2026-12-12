@@ -221,11 +221,11 @@ export const DashboardLayout: React.FC = () => {
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
 
   return (
-    <div className="min-h-screen bg-[#F5F7F6] flex text-[#17211C]">
+    <div className="min-h-screen bg-[#F2F5F3] flex text-[#17211C]">
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
-      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[280px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[288px] max-w-[86vw] flex-col bg-[#123D32] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[288px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white text-[#075448] text-lg font-extrabold tracking-tight">SH</div>
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#E8EFEA] text-[#123D32] text-lg font-extrabold tracking-tight">SH</div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold tracking-wide">{organization?.name || 'SCHOOL HAÏT'}</p>
             <p className="mt-0.5 text-xs text-white/60">{organization?.code || 'Établissement scolaire'}</p>
@@ -234,7 +234,7 @@ export const DashboardLayout: React.FC = () => {
         </div>
         <div className="border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">{(user?.name || user?.email || 'SH').slice(0, 2).toUpperCase()}</div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/12 text-sm font-semibold">{(user?.name || user?.email || 'SH').slice(0, 2).toUpperCase()}</div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{user?.name || user?.email || 'Utilisateur'}</p>
               <p className="mt-0.5 text-xs text-white/60">{role}</p>
@@ -259,7 +259,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-white text-[#075448] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md border-l-2 border-transparent px-3 text-left text-sm transition-colors ' + (selected ? 'border-l-[#D5A84B] bg-white/12 text-white font-semibold' : 'text-white/75 hover:bg-white/8 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -286,7 +286,7 @@ export const DashboardLayout: React.FC = () => {
               <p className="hidden text-xs text-[#87928C] sm:block">Espace de travail sécurisé</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-md border border-[#E5EAE7] bg-[#F5F7F6] p-1 text-xs font-semibold">
+          <div className="flex items-center gap-2 rounded-md border border-[#E0E7E2] bg-[#F2F5F3] p-1 text-xs font-semibold">
             <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>FR</button>
             <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>HT</button>
           </div>
@@ -304,6 +304,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
