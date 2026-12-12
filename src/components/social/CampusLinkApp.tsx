@@ -44,7 +44,8 @@ export const CampusLinkApp: React.FC = () => {
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState('');\n  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [draft, setDraft] = useState('');
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [posting, setPosting] = useState(false);
   const [search, setSearch] = useState('');
