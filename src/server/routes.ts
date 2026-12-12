@@ -428,7 +428,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     if (!mfaChallengeToken) {
       return res.status(400).json({ error: 'Jeton de défi MFA requis.' });
     }
-    if (!recoveryCode && !/^\\d{6}$/.test(mfaCode.trim())) {
+    if (!recoveryCode && !/^\d{6}$/.test(mfaCode.trim())) {
       return res.status(400).json({ error: 'Saisissez un code TOTP à 6 chiffres ou un code de secours.' });
     }
 
