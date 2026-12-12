@@ -4775,7 +4775,7 @@ apiRouter.get('/social/messages/members', requireAuth, async (req: Authenticated
     if (q.length < 2) return res.json([]);
     const matches = await db.select({
       id: users.id, name: users.fullName, role: users.role,
-      institution: organizations.name,
+      institution: organizations.name, publicKeyE2ee: users.publicKeyE2ee,
     }).from(users)
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(
@@ -4805,7 +4805,7 @@ apiRouter.get('/social/messages/conversations', requireAuth, async (req: Authent
     const result = await Promise.all(memberships.map(async membership => {
       const [other] = await db.select({
         id: users.id, fullName: users.fullName, avatarUrl: users.avatarUrl,
-        role: users.role, organizationName: organizations.name,
+        role: users.role, organizationName: organizations.name, publicKeyE2ee: users.publicKeyE2ee,
       }).from(socialConversationMembers)
         .innerJoin(users, and(eq(users.id, socialConversationMembers.userId), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
