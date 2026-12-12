@@ -615,10 +615,32 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
     if (!/^\d{4}-\d{2}$/.test(period)) throw new Error('La période doit être au format AAAA-MM.');
     const base = Number(b.baseSalary ?? employee.baseSalary), deductions = Number(b.deductions || 0), allowances = Number(b.allowances || 0);
     if (![base, deductions, allowances].every(n => Number.isFinite(n) && n >= 0) || deductions > base + allowances) throw new Error('Montants de paie invalides.');
-    const id = 'payroll_' + crypto.randomUUID();
-    const [row] = await db.insert(hrPayroll).values({ id, organizationId: org, employeeId, period, baseSalary: base.toFixed(2), deductions: deductions.toFixed(2), allowances: allowances.toFixed(2), netSalary: (base + allowances - deductions).toFixed(2), status: 'DRAFT' }).returning();
-    await audit(req, org, 'HR_PAYROLL_CREATED', 'HR_PAYROLL', id, period);
-    return res.status(201).json(row);
+    // Serialize payroll creation for this employee and period so concurrent requests
+    // cannot create duplicate salary lines.
+    const result = await db.transaction(async (tx: any) => {
+      const lockKey = `hr-payroll:${org}:${employeeId}:${period}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const existing = await tx.select({ id: hrPayroll.id }).from(hrPayroll)
+        .where(and(
+          eq(hrPayroll.organizationId, org),
+          eq(hrPayroll.employeeId, employeeId),
+          eq(hrPayroll.period, period),
+        )).limit(1);
+      if (existing.length) {
+        throw new Error('Une fiche de paie existe déjà pour cet employé et cette période.');
+      }
+      const id = 'payroll_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrPayroll).values({
+        id, organizationId: org, employeeId, period,
+        baseSalary: base.toFixed(2), deductions: deductions.toFixed(2),
+        allowances: allowances.toFixed(2),
+        netSalary: (base + allowances - deductions).toFixed(2),
+        status: 'DRAFT',
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_PAYROLL_CREATED', 'HR_PAYROLL', result.id, period);
+    return res.status(201).json(result);
   } catch (e) { return fail(res, e); }
 });
 
