@@ -116,6 +116,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Admisyon ak operasyon' : 'Admissions et opérations', icon: Building2 },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'COMPTABILITE':
         return [
@@ -123,6 +124,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'FINANCE', label: language === 'ht' ? 'Kontablite ak kès' : 'Comptabilité et caisse', icon: Banknote },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'RH':
         return [
@@ -130,6 +132,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon RH' : 'Gestion RH', icon: Users },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'SERVICES_SCOLAIRES':
         return [
@@ -137,6 +140,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon sèvis yo' : 'Gestion des services', icon: Building2 },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'PROFESSEUR':
         return [
