@@ -159,6 +159,33 @@ export async function getPrivateKey(userId: string): Promise<CryptoKey | null> {
   });
 }
 
+export async function exportE2EERecoveryBackup(userId: string, passphrase: string): Promise<string> {
+  if (passphrase.length < 12) throw new Error('La phrase secrète doit contenir au moins 12 caractères.');
+  const crypto = getWebCrypto();
+  const privateKey = await getPrivateKey(userId);
+  if (!privateKey || !privateKey.extractable) throw new Error('La clé privée locale ne peut pas être exportée.');
+  const pkcs8 = await crypto.subtle.exportKey('pkcs8', privateKey);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, pkcs8);
+  return JSON.stringify({ version: 1, algorithm: 'PBKDF2-SHA256/AES-256-GCM', salt: bufferToBase64(salt), iv: bufferToBase64(iv), ciphertext: bufferToBase64(new Uint8Array(encrypted)) });
+}
+
+export async function restoreE2EERecoveryBackup(userId: string, backupText: string, passphrase: string): Promise<void> {
+  const crypto = getWebCrypto();
+  const backup = JSON.parse(backupText);
+  if (backup?.version !== 1 || backup?.algorithm !== 'PBKDF2-SHA256/AES-256-GCM') throw new Error('Format de sauvegarde non reconnu.');
+  const salt = base64ToBuffer(backup.salt);
+  const iv = base64ToBuffer(backup.iv);
+  const ciphertext = base64ToBuffer(backup.ciphertext);
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as unknown as BufferSource }, wrappingKey, ciphertext as unknown as BufferSource);
+  const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  await storePrivateKey(userId, privateKey);
+}
 export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<{ changed: boolean; currentFingerprint: string; previousFingerprint?: string }> {
   const fp = await computeFingerprint(peerPublicKeyJwk);
   const db = await getIndexedDB();
