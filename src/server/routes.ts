@@ -1869,39 +1869,6 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
   }
 });
 
-// Delete Student (Direction only)
-apiRouter.delete('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const studentId = req.params.id;
-    const orgId = req.user!.organizationId;
-
-    const existing = await db
-      .select()
-      .from(students)
-      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
-      .limit(1);
-
-    if (existing.length === 0) {
-      return res.status(404).json({ error: 'Élève introuvable dans votre établissement.' });
-    }
-
-    await db.delete(students).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
-
-    await logAudit({
-      organizationId: orgId,
-      userId: req.user!.id,
-      action: 'DELETE_STUDENT',
-      entity: 'STUDENT',
-      entityId: studentId,
-      details: `Suppression élève ${studentId}`,
-    });
-
-    res.json({ success: true, message: 'Élève supprimé avec succès.' });
-  } catch (err: any) {
-    return sendError(res, err, req, 'DELETE_STUDENT');
-  }
-});
-
 // Create Student (Direction only)
 apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
