@@ -65,7 +65,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT' | 'PROFILE'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'CAMPUS_MODERATION' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT' | 'PROFILE'>('OVERVIEW');
   const [menuSearch, setMenuSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -95,6 +95,8 @@ export const PlatformAdminLayout: React.FC = () => {
   const [supportLoading, setSupportLoading] = useState(false);
   const [platformSettings, setPlatformSettings] = useState<any>({ platformName: 'SCHOOL HAÏT', allowPublicSchoolRequests: true });
   const [reportsData, setReportsData] = useState<any>(null);
+  const [campusReports, setCampusReports] = useState<any[]>([]);
+  const [campusReportsLoading, setCampusReportsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [institutionSearch, setInstitutionSearch] = useState('');
   const [requestSearch, setRequestSearch] = useState('');
@@ -171,6 +173,10 @@ export const PlatformAdminLayout: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (activeTab === 'CAMPUS_MODERATION') loadCampusReports();
+  }, [activeTab]);
+
+  useEffect(() => {
     if (!selectedSchoolId) {
       setSchoolClasses([]);
       return;
@@ -179,6 +185,38 @@ export const PlatformAdminLayout: React.FC = () => {
       .then((rows) => setSchoolClasses(Array.isArray(rows) ? rows : []))
       .catch(() => setSchoolClasses([]));
   }, [selectedSchoolId]);
+
+  const loadCampusReports = async () => {
+    setCampusReportsLoading(true);
+    try {
+      const rows = await apiFetch<any[]>('/platform/campuslink/reports?status=PENDING');
+      setCampusReports(Array.isArray(rows) ? rows : []);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger les signalements CampusLink.', 'error');
+    } finally {
+      setCampusReportsLoading(false);
+    }
+  };
+
+  const decideCampusReport = async (reportId: string, action: 'DISMISS' | 'REMOVE_POST') => {
+    const prompt = action === 'REMOVE_POST'
+      ? 'Confirmer le retrait de cette publication et le traitement des signalements associés ?'
+      : 'Confirmer le classement de ce signalement sans retrait ?';
+    if (!window.confirm(prompt)) return;
+    setCampusReportsLoading(true);
+    try {
+      await apiFetch('/platform/campuslink/reports/' + encodeURIComponent(reportId), {
+        method: 'PATCH',
+        body: JSON.stringify({ action }),
+      });
+      await loadCampusReports();
+      showToast(action === 'REMOVE_POST' ? 'Publication retirée.' : 'Signalement classé.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'La décision de modération a échoué.', 'error');
+    } finally {
+      setCampusReportsLoading(false);
+    }
+  };
 
   const loadSupportTicket = async (ticketId: string) => {
     setSupportLoading(true);
@@ -422,6 +460,7 @@ export const PlatformAdminLayout: React.FC = () => {
     { title: 'ACCOMPAGNEMENT', items: [
       { id: 'SUPPORT', label: 'Support', icon: Headset },
       { id: 'REPORTS', label: 'Rapports', icon: BarChart3 },
+      { id: 'CAMPUS_MODERATION', label: 'Modération CampusLink', icon: ShieldAlert, count: campusReports.length },
     ]},
     { title: 'CONFIGURATION', items: [
       { id: 'SETTINGS', label: 'Paramètres', icon: Settings },
@@ -846,6 +885,23 @@ export const PlatformAdminLayout: React.FC = () => {
                 )}
               </div>
             </div>
+          </section>
+        )}
+
+        {activeTab === 'CAMPUS_MODERATION' && (
+          <section className="space-y-5">
+            <header className="flex flex-wrap items-end justify-between gap-3">
+              <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Confiance et sécurité</p><h2 className="mt-1 text-xl font-bold text-[#14251C]">Modération CampusLink</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-[#69736D]">Examinez les signalements transmis par les membres des établissements. Chaque décision doit être fondée sur le contenu et les règles de la communauté.</p></div>
+              <button type="button" onClick={loadCampusReports} disabled={campusReportsLoading} className="inline-flex items-center gap-2 rounded-md border border-[#D8DED9] bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"><RefreshCw className={'h-4 w-4 ' + (campusReportsLoading ? 'animate-spin' : '')}/>Actualiser</button>
+            </header>
+            {campusReports.length === 0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-10 text-center"><ShieldCheck className="mx-auto h-8 w-8 text-[#9BAAA0]"/><h3 className="mt-3 text-sm font-bold text-[#14251C]">Aucun signalement en attente</h3><p className="mt-1 text-xs text-[#69736D]">Les nouveaux signalements apparaîtront ici lorsqu’ils seront soumis.</p></div> :
+              <div className="space-y-3">{campusReports.map((report: any) => <article key={report.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs font-bold text-[#14251C]">{report.authorName || 'Auteur inconnu'} <span className="font-normal text-[#7A8580]">· {report.institutionName || 'Établissement'}</span></p><p className="mt-1 text-[11px] text-[#7A8580]">Signalé par {report.reporterName || 'Membre'} · {report.createdAt ? new Date(report.createdAt).toLocaleString('fr-FR') : ''}</p></div><span className="rounded-md bg-[#FFF4E5] px-2 py-1 text-[10px] font-bold text-[#8A5410]">EN ATTENTE</span></div>
+                <div className="mt-3 rounded-lg bg-[#F7F9F7] p-3"><p className="whitespace-pre-wrap break-words text-sm text-[#26362D]">{report.postContent || '[Contenu vide]'}</p></div>
+                <p className="mt-3 text-xs font-semibold text-[#46534B]">Motif du signalement</p><p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#59665E]">{report.reason}</p>
+                <p className="mt-2 text-[11px] text-[#7A8580]">État de la publication : {report.postStatus}</p>
+                <div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" disabled={campusReportsLoading} onClick={() => decideCampusReport(report.id, 'DISMISS')} className="rounded-md border border-[#D8DED9] px-3 py-2 text-xs font-semibold text-[#46534B] disabled:opacity-50">Classer sans suite</button><button type="button" disabled={campusReportsLoading} onClick={() => decideCampusReport(report.id, 'REMOVE_POST')} className="rounded-md bg-[#8B2635] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Retirer la publication</button></div>
+              </article>)}</div>}
           </section>
         )}
 
