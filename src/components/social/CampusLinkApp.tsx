@@ -301,7 +301,7 @@ export const CampusLinkApp: React.FC = () => {
         else {
           const decoded: Record<string, string> = {};
           for (const item of Array.isArray(result) ? result : []) {
-            const senderKey = item.senderId === user?.id ? ownPublicKey : item.senderPublicKey;
+            const senderKey = item.senderId === user?.id ? peerKey : item.senderPublicKey;
             decoded[item.id] = senderKey ? await decryptE2EEMessage(item.ciphertext, item.iv, privateKey, senderKey) : '[Clé de chiffrement indisponible]';
           }
           setDecryptedMessages(decoded); setKeyWarning(''); setPendingPeerFingerprint(null);
