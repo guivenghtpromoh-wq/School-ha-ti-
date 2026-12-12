@@ -150,7 +150,7 @@ export const AttendanceManager: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
               <tr>
@@ -225,6 +225,24 @@ export const AttendanceManager: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="divide-y divide-[#E8EDE9] md:hidden">
+          {students.length === 0 ? <p className="px-4 py-10 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}</p> : students.map((st) => {
+            const currentStatus = records[st.id] || 'PRESENT';
+            const options = [
+              { value: 'PRESENT', label: 'Présent', active: 'bg-[#00A85F] text-[#062016]' },
+              { value: 'ABSENT', label: 'Absent', active: 'bg-[#B42318] text-white' },
+              { value: 'LATE', label: 'En retard', active: 'bg-[#B7791F] text-white' },
+              { value: 'EXCUSED', label: 'Justifié', active: 'bg-[#315C9B] text-white' },
+            ];
+            return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
+              <p className="text-sm font-semibold text-[#17251D]">{st.name}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>)}
+              </div>
+            </article>;
+          })}
         </div>
       </div>
     </div>
