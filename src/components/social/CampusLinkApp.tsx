@@ -374,14 +374,25 @@ export const CampusLinkApp: React.FC = () => {
   const isFeed = section === 'FOR_YOU' || section === 'EXPLORE';
 
   return (
-    <div className="campuslink min-h-screen bg-[#F6F7FB] text-[#171923]">\n      <style>{`\n        .campuslink { background:#F6F7FB; color:#171923; }\n        .campuslink header { border-color:#E5E7EB; box-shadow:0 1px 2px rgba(16,24,40,.03); }\n        .campuslink main h1 { color:#171923; letter-spacing:-.035em; }\n        .campuslink main article, .campuslink main form, .campuslink main > div > div { box-shadow:none; }\n        .campuslink textarea, .campuslink input { border-color:#E4E7EC; }\n        .campuslink button { transition:background-color .16s ease,border-color .16s ease,color .16s ease; }\n        .campuslink nav.fixed { border-color:#E5E7EB; box-shadow:0 -4px 18px rgba(16,24,40,.045); }\n        .campuslink nav.fixed button { min-height:54px; font-size:10px; letter-spacing:.01em; }\n      `}</style>\n
+    <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
+      <style>{`
+        .campuslink { background:#F5F6F8; color:#171923; }
+        .campuslink header { border-color:#E4E7EC; box-shadow:0 1px 2px rgba(16,24,40,.035); }
+        .campuslink main h1 { color:#171923; letter-spacing:-.035em; }
+        .campuslink main article, .campuslink main form { box-shadow:none; }
+        .campuslink textarea, .campuslink input { border-color:#DDE2E8; }
+        .campuslink button { transition:background-color .16s ease,border-color .16s ease,color .16s ease; }
+        .campuslink nav.fixed { border-color:#E4E7EC; box-shadow:0 -4px 18px rgba(16,24,40,.05); }
+        .campuslink nav.fixed button { min-height:54px; font-size:10px; letter-spacing:.01em; }
+      `}</style>
+
       <header className="sticky top-0 z-40 border-b border-[#E9E5F2] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-[68px] max-w-[1280px] items-center gap-4 px-4 sm:px-6">
           <button onClick={() => navigate('/')} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#77738D] transition hover:bg-[#F2EFF9]" aria-label="Retour à School Haïti" title="Retour à School Haïti">
             <ArrowLeft size={19} />
           </button>
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#111126]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#15142B]">
               <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true">
                 <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#FFB703"/><stop offset=".48" stopColor="#F45B83"/><stop offset="1" stopColor="#6554E8"/></linearGradient></defs>
                 <path d="M19.5 8.5c-5.8-4.2-13.2.5-12 7.2.7 3.7 4.4 5.2 8.3 6.2 5.7 1.4 9.3 3.1 9.3 7.3 0 4.2-4.3 7-8.7 5.6-3.1-1-5.1-3.4-5.5-6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
@@ -426,7 +437,7 @@ export const CampusLinkApp: React.FC = () => {
                 })}
               </nav>
             </div>
-            <div className="rounded-2xl bg-[#15142B] p-4 text-white">
+            <div className="rounded-xl bg-[#25243A] p-4 text-white">
               <div className="flex items-center gap-2 text-[#BEB4FF]"><ShieldCheck size={17}/><span className="text-xs font-bold">Réseau privé</span></div>
               <p className="mt-2 text-xs leading-5 text-white/65">CampusLink est réservé aux membres actifs des établissements inscrits sur School Haïti.</p>
               <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold text-[#D4CCFF]"><Building2 size={13}/> Accès institutionnel vérifié</div>
@@ -444,7 +455,7 @@ export const CampusLinkApp: React.FC = () => {
           </div>
 
           {isFeed ? <>
-            {section !== 'PROFILE' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 sm:p-5">
+            {section !== 'PROFILE' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
               <div className="flex gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
@@ -464,14 +475,14 @@ export const CampusLinkApp: React.FC = () => {
 
             <div className="space-y-4">
               {loading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement du fil…</div> :
-                visiblePosts.length === 0 ? <div className="rounded-2xl border border-dashed border-[#DCD6EA] bg-white px-6 py-12 text-center">
+                visiblePosts.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><MessageSquare size={22}/></div>
                   <h2 className="mt-4 text-sm font-bold text-[#2B2842]">{section === 'PROFILE' ? 'Aucune publication personnelle' : 'Le fil commence ici'}</h2>
                   <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#8B869C]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
                 </div> :
-                visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-2xl border border-[#E9E5F2] bg-white shadow-[0_8px_30px_rgba(32,22,74,.035)]">
+                visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
                   <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F7B267] via-[#EF6B91] to-[#6656E8] p-[2px]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D8DDE5] bg-white p-[2px]">
                       <div className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold text-[#5E4ACB]">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                     </div>
                     <div className="min-w-0 flex-1">
@@ -505,7 +516,7 @@ export const CampusLinkApp: React.FC = () => {
                   </div>}
                 </article>)}
             </div>
-          </> : section === 'PROFILE' ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-6">
+          </> : section === 'PROFILE' ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-6">
             <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAE5FF] text-2xl font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div><div><h2 className="text-lg font-extrabold">{user?.name || 'Membre'}</h2><p className="text-xs text-[#89849A]">{user?.role || 'Membre'} · {organization?.name}</p></div></div>
             <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
             <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
@@ -528,7 +539,7 @@ export const CampusLinkApp: React.FC = () => {
                 {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F5F3FB] text-xs font-bold text-[#6554D7]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E5E0F0] bg-white text-[#6554D7]' : 'bg-[#6554D7] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
               </article>)}</div>}
           </div> : section === 'MESSAGES' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
-            <section className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
+            <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
               <h2 className="text-sm font-extrabold text-[#292641]">Nouvelle conversation</h2>
               <p className="mt-1 text-xs leading-5 text-[#89849A]">Recherchez un membre actif de n’importe quel établissement inscrit.</p>
               <div className="relative mt-3">
