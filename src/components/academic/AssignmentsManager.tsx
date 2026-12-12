@@ -23,7 +23,7 @@ type TeacherOption = { id: string; fullName: string };
 const localToday = (() => { const date = new Date(); return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-'); })();
 const formatDate = (value: string) => { const [year, month, day] = String(value).slice(0, 10).split('-'); return year && month && day ? `${day}/${month}/${year}` : '—'; };
 
-const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
+const inputClass = 'mt-1 min-h-12 w-full rounded-xl border border-[#D8DED9] bg-white px-3 py-3 text-base outline-none focus:border-[#00A85F] focus:ring-2 focus:ring-[#00A85F]/10';
 
 export const AssignmentsManager: React.FC = () => {
   const { showToast } = useToast();
@@ -119,7 +119,7 @@ export const AssignmentsManager: React.FC = () => {
       </div>
 
       <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]"><tr><th className="p-3.5">Devoir</th><th className="p-3.5">Classe</th><th className="p-3.5">Matière</th><th className="p-3.5">Enseignant</th><th className="p-3.5">Date limite</th><th className="p-3.5">État</th></tr></thead>
             <tbody className="divide-y divide-[#E8ECEA]">
@@ -139,9 +139,26 @@ export const AssignmentsManager: React.FC = () => {
         </div>
       </div>
 
+        <div className="divide-y divide-[#E8EDE9] md:hidden">
+          {assignments.map((item) => <article key={item.id} className="space-y-3 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="min-w-0 text-sm font-semibold text-[#17251D]">{item.title}</h3>
+              <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{item.status}</span>
+            </div>
+            {item.description && <p className="whitespace-pre-wrap text-xs leading-5 text-[#69766F]">{item.description}</p>}
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+              <div><dt className="text-[#87928C]">Classe</dt><dd className="mt-1 font-medium text-[#26372E]">{item.className || '—'}</dd></div>
+              <div><dt className="text-[#87928C]">Matière</dt><dd className="mt-1 font-medium text-[#26372E]">{item.subjectName || '—'}</dd></div>
+              <div><dt className="text-[#87928C]">Enseignant</dt><dd className="mt-1 font-medium text-[#26372E]">{item.teacherName || '—'}</dd></div>
+              <div><dt className="text-[#87928C]">Date limite</dt><dd className="mt-1 font-medium text-[#26372E]">{item.dueDate ? formatDate(item.dueDate) : '—'}</dd></div>
+            </dl>
+          </article>)}
+          {assignments.length === 0 && <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</p>}
+        </div>
+
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="assignment-modal-title">
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
+          <div className="max-h-[min(92dvh,900px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E8ECEA] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
             <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#69736D]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69736D]">×</button></div>
             <form onSubmit={createAssignment} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
