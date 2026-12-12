@@ -622,6 +622,16 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       id: directionOrgId, name: 'Établissement Direction Plateforme',
       code: 'DIR' + crypto.randomUUID().slice(0, 6).toUpperCase(), status: 'ACTIVE', currency: 'HTG',
     });
+    // School provisioning leaves a pending bootstrap invitation on the reserved
+    // DIR-001 identifier. Registering the real director must replace that token.
+    const bootstrapInvitationId = 'act_bootstrap_' + crypto.randomUUID().slice(0, 10);
+    await db.insert(activationCodes).values({
+      id: bootstrapInvitationId, organizationId: directionOrgId,
+      codeHash: 'test-bootstrap-code-hash', codeMasked: 'DIR-****-BOOT',
+      role: 'DIRECTION', targetIdentifier: 'DIR-001',
+      targetName: 'Responsable initial', expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      isRevoked: false, isUsed: false,
+    });
 
     const staffRoles = [
       { role: 'DIRECTION', functionTitle: 'Directeur', departmentName: 'Direction', organizationId: directionOrgId },
@@ -646,6 +656,13 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         });
       expect(created.status).toBe(201);
       expect(created.body.activationCode).toBeTruthy();
+      if (staffRole.role === 'DIRECTION') {
+        expect(created.body.message).toContain('DIR-001');
+        const [oldBootstrapInvitation] = await db.select().from(activationCodes)
+          .where(eq(activationCodes.id, bootstrapInvitationId)).limit(1);
+        expect(oldBootstrapInvitation.isRevoked).toBe(true);
+        expect(created.body.matricule).toBe(matricule);
+      }
 
       const activated = await request(app).post('/api/auth/activate').send({
         code: created.body.activationCode, password: 'PersonnelActivation2026!Pass',
