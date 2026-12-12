@@ -54,6 +54,8 @@ export const CampusLinkApp: React.FC = () => {
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
   const [people, setPeople] = useState<any[]>([]);
+  const [profileData, setProfileData] = useState<any>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
@@ -125,6 +127,20 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => { if (section === 'EXPLORE') loadPeople(); }, [section]);
+
+  const loadProfile = async () => {
+    if (!user?.id) return;
+    setProfileLoading(true);
+    try {
+      const result = await apiFetch<any>(`/social/users/${encodeURIComponent(user.id)}/profile`);
+      setProfileData(result);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger votre profil.', 'error');
+    } finally { setProfileLoading(false); }
+  };
+
+  useEffect(() => { if (section === 'PROFILE') loadProfile(); }, [section, user?.id]);
+
 
   const loadNotifications = async () => {
     setNotificationsLoading(true);
@@ -586,11 +602,23 @@ export const CampusLinkApp: React.FC = () => {
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#5141B8] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/>}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div>
               </article>)}</div>}
-          </section> : section === 'PROFILE' ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-6">
-            <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAE5FF] text-2xl font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div><div><h2 className="text-lg font-extrabold">{user?.name || 'Membre'}</h2><p className="text-xs text-[#89849A]">{user?.role || 'Membre'} · {organization?.name}</p></div></div>
-            <div className="mt-5 flex items-center gap-2 rounded-xl bg-[#F6F4FB] p-3 text-xs text-[#6E6882]"><ShieldCheck size={16} className="text-[#6554D7]"/>Compte lié à un établissement vérifié.</div>
-            <p className="mt-5 text-xs text-[#8B869C]">{visiblePosts.length} publication(s) visible(s) sur votre profil.</p>
-          </div>  : section === 'NOTIFICATIONS' ? <section className="space-y-3">
+          </section> : section === 'PROFILE' ? <section className="space-y-4">
+            {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement du profil…</div> : profileData ? <>
+              <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEEAFE] text-2xl font-bold text-[#5141B8]">{profileData.avatarUrl ? <img src={profileData.avatarUrl} alt="" className="h-full w-full object-cover"/> : (profileData.name || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="min-w-0"><h2 className="truncate text-lg font-bold text-[#242638]">{profileData.name}</h2><p className="mt-1 text-xs text-[#6F7583]">{profileData.role || 'Membre'} · {profileData.institution}</p></div>
+                </div>
+                <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#535A68]">{profileData.bio || 'Votre biographie apparaîtra ici lorsqu’elle sera renseignée dans les paramètres du compte.'}</p>
+                <div className="mt-5 grid grid-cols-3 divide-x divide-[#E9ECF1] border-y border-[#E9ECF1] py-3 text-center">
+                  <div><p className="text-lg font-bold text-[#25283A]">{profileData.postCount}</p><p className="text-[10px] text-[#7B8290]">Publications</p></div>
+                  <div><p className="text-lg font-bold text-[#25283A]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></div>
+                  <div><p className="text-lg font-bold text-[#25283A]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></div>
+                </div>
+                <div className="mt-4 flex items-center gap-2 text-[11px] text-[#626879]"><ShieldCheck size={15} className="text-[#5141B8]"/>Profil réservé aux membres actifs de CampusLink.</div>
+              </div>
+            </> : <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white p-8 text-center text-sm text-[#777C87]">Profil indisponible.</div>}
+          </section> : section === 'NOTIFICATIONS' ? <section className="space-y-3">
             <div className="flex items-center justify-between"><p className="text-xs text-[#777C87]">Les alertes liées à votre activité sur CampusLink.</p><button type="button" onClick={loadNotifications} disabled={notificationsLoading} className="text-xs font-semibold text-[#5141B8] disabled:opacity-50">Actualiser</button></div>
             {notificationsLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des notifications…</div> :
               socialNotifications.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Bell size={24} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucune notification</h2><p className="mt-2 text-xs text-[#777C87]">Les nouvelles interactions apparaîtront ici.</p></div> :
