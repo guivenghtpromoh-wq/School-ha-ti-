@@ -3921,7 +3921,12 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       }
 
       const invoice = invoicesFound[0];
-      const currentBalance = parseFloat(invoice.balance);
+      const currentBalanceCents = Math.round(Number(invoice.balance) * 100);
+      const amountReceivedCents = Math.round(Number(amt) * 100);
+      if (!Number.isFinite(currentBalanceCents) || !Number.isFinite(amountReceivedCents) || amountReceivedCents <= 0) {
+        throw { status: 400, message: 'Montant reçu ou solde de facture invalide.' };
+      }
+      const currentBalance = currentBalanceCents / 100;
 
       // Verify student belongs to tenant
       const stdRows = await tx.execute(
@@ -3934,7 +3939,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       const student = studentsFound[0];
 
       // 3. Verify amount received
-      if (amt > currentBalance) {
+      if (amountReceivedCents > currentBalanceCents) {
         throw {
           status: 400,
           message: `Le montant reçu (${amt.toFixed(2)} ${invoice.currency || 'HTG'}) excède le solde restant de la facture (${currentBalance.toFixed(2)} ${invoice.currency || 'HTG'}).`,
@@ -3955,8 +3960,9 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         }
       }
 
-      const newBalance = currentBalance - amt;
-      const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
+      const newBalanceCents = currentBalanceCents - amountReceivedCents;
+      const newBalance = newBalanceCents / 100;
+      const newStatus = newBalanceCents === 0 ? 'PAID' : 'PARTIAL';
       const currentYear = new Date().getFullYear();
 
       const paymentId = 'pay_' + crypto.randomUUID();
@@ -3980,7 +3986,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentId: invoice.student_id,
         cashSessionId: cashSessionId || null,
         cashierId: req.user!.id,
-        amountReceived: amt.toFixed(2),
+        amountReceived: (amountReceivedCents / 100).toFixed(2),
         currency: invoice.currency || 'HTG',
         paymentMethod: 'CASH',
         receiptNumber,
@@ -3994,7 +4000,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentName: `${student.first_name} ${student.last_name}`,
         studentMatricule: student.matricule,
         className: student.class_name || 'Non assigné',
-        amount: amt.toFixed(2),
+        amount: (amountReceivedCents / 100).toFixed(2),
         currency: invoice.currency || 'HTG',
         cashierName: req.user!.fullName,
         invoiceTitle: invoice.title,
