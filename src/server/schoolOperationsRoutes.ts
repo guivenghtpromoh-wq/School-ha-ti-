@@ -251,7 +251,27 @@ schoolOperationsRouter.patch('/operations/admissions/:id/status', ...admissionsM
   try {
     const status = String(req.body?.status || '');
     if (!['PENDING', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'ENROLLED'].includes(status)) throw new Error('Statut d’admission invalide.');
-    const [row] = await db.update(admissions).set({ status }).where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org))).returning();
+    const row = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: admissions.id, status: admissions.status })
+        .from(admissions)
+        .where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return null;
+      const allowed: Record<string, string[]> = {
+        PENDING: ['UNDER_REVIEW', 'ACCEPTED', 'REJECTED'],
+        UNDER_REVIEW: ['ACCEPTED', 'REJECTED'],
+        ACCEPTED: ['ENROLLED'],
+        REJECTED: [],
+        ENROLLED: [],
+      };
+      if (current.status === status) throw new Error('Cette demande possède déjà ce statut.');
+      if (!(allowed[current.status] || []).includes(status)) {
+        throw new Error('Transition de statut non autorisée pour cette demande d’admission.');
+      }
+      const [updated] = await tx.update(admissions).set({ status })
+        .where(and(eq(admissions.id, current.id), eq(admissions.organizationId, org))).returning();
+      return updated;
+    });
     if (!row) return res.status(404).json({ error: 'Demande introuvable.' });
     await audit(req, org, 'ADMISSION_STATUS_CHANGED', 'ADMISSION', row.id, `Statut: ${status}`);
     return res.json(row);
