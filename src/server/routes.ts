@@ -107,6 +107,7 @@ import {
 } from './auth.ts';
 import { User } from '../types/index.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
+import { decryptBootstrapMfaSecret } from './crypto.ts';
 import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
 import {
@@ -456,7 +457,13 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
     const platIdentity = platIdentityList[0];
 
     // TOTP and independent, single-use recovery codes are both supported.
-    const platformMfaSecret = platIdentity.mfaSecret || user.mfaSecret || '';
+    const storedPlatformMfaSecret = platIdentity.mfaSecret || user.mfaSecret || '';
+    // Platform bootstrap stores the dedicated MFA secret encrypted at rest.
+    // Decrypt it before RFC 6238 verification; passing the ciphertext to TOTP
+    // inevitably rejects every valid Authenticator code.
+    const platformMfaSecret = storedPlatformMfaSecret.startsWith('enc:v1:')
+      ? decryptBootstrapMfaSecret(storedPlatformMfaSecret)
+      : storedPlatformMfaSecret;
     let isValid = false;
     if (recoveryCode) {
       const currentHashes = platIdentity.recoveryCodesHash || '[]';
