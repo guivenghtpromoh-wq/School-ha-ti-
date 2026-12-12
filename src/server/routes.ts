@@ -4766,6 +4766,36 @@ async function requireActiveCampusLinkMember(userId: string) {
   return rows[0] || null;
 }
 
+apiRouter.get('/social/users/:id/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    const [profile] = await db.select({
+      id: users.id, name: users.fullName, role: users.role,
+      avatarUrl: users.avatarUrl, bio: users.bio, institution: organizations.name,
+    }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, targetId), eq(users.isActive, true))).limit(1);
+    if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
+    const [followers, following, publicationCount, relationship] = await Promise.all([
+      db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, targetId)),
+      db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, targetId)),
+      db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'))),
+      db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, targetId))).limit(1),
+    ]);
+    return res.json({
+      ...profile, followerCount: followers.length, followingCount: following.length,
+      postCount: publicationCount.length, isFollowing: relationship.length > 0,
+      isOwnProfile: req.user!.id === targetId,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PROFILE');
+  }
+});
+
+
 apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
