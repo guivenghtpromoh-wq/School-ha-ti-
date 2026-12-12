@@ -341,8 +341,10 @@ schoolOperationsRouter.post('/operations/library/loans/:id/return', ...libraryMa
       const [loan] = await tx.select().from(libraryLoans).where(and(eq(libraryLoans.id, req.params.id), eq(libraryLoans.organizationId, org))).for('update');
       if (!loan) throw new Error('Prêt introuvable.');
       if (loan.status === 'RETURNED') return loan;
+      const returnDate = validDate(req.body?.returnDate || new Date().toISOString().slice(0, 10), 'Date de retour');
+      if (returnDate < loan.borrowDate) throw new Error('La date de retour ne peut pas précéder la date d’emprunt.');
       await tx.update(libraryBooks).set({ availableCopies: sql`${libraryBooks.availableCopies} + 1` }).where(and(eq(libraryBooks.id, loan.bookId), eq(libraryBooks.organizationId, org)));
-      const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate: validDate(req.body?.returnDate || new Date().toISOString().slice(0, 10), 'Date de retour') }).where(eq(libraryLoans.id, loan.id)).returning();
+      const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate }).where(eq(libraryLoans.id, loan.id)).returning();
       return updated;
     });
     await audit(req, org, 'LIBRARY_BOOK_RETURNED', 'LIBRARY_LOAN', row.id, 'Retour de livre enregistré.');
