@@ -5,7 +5,7 @@ import {
   MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
-import { apiFetch } from '../../api/client';
+import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -75,6 +75,13 @@ export const CampusLinkApp: React.FC = () => {
   const [memberSearching, setMemberSearching] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messageHistory, setMessageHistory] = useState<any[]>([]);
+  const [messageDraft, setMessageDraft] = useState('');
+  const [messageSending, setMessageSending] = useState(false);
+  const [privateKey, setPrivateKey] = useState<CryptoKey | null>(null);
+  const [ownPublicKey, setOwnPublicKey] = useState(user?.publicKeyE2ee || '');
+  const [keyReady, setKeyReady] = useState(false);
+  const [decryptedMessages, setDecryptedMessages] = useState<Record<string, string>>({});
+  const [keyWarning, setKeyWarning] = useState('');
   const [historyLoading, setHistoryLoading] = useState(false);
 
 
@@ -228,6 +235,30 @@ export const CampusLinkApp: React.FC = () => {
   };
 
 
+  useEffect(() => {
+    let cancelled = false;
+    const initializeE2EE = async () => {
+      if (!user?.id) return;
+      try {
+        let key = await getPrivateKey(user.id);
+        let publicKey = user.publicKeyE2ee || '';
+        if (!key && publicKey) {
+          if (!cancelled) setKeyWarning('Une clé publique existe déjà, mais la clé privée locale est absente. Une nouvelle clé rendrait les anciens messages illisibles.');
+          return;
+        }
+        if (!key) {
+          const pair = await generateE2EEKeyPair();
+          key = pair.privateKey;
+          publicKey = pair.publicKeyJwk;
+          await storePrivateKey(user.id, key);
+          await apiFetch('/auth/update-public-key', { method: 'POST', body: JSON.stringify({ publicKeyE2ee: publicKey }) });
+        }
+        if (!cancelled) { setPrivateKey(key); setOwnPublicKey(publicKey); setKeyReady(true); setKeyWarning(''); }
+      } catch (error: any) { if (!cancelled) setKeyWarning(error?.message || 'Initialisation du chiffrement impossible.'); }
+    };
+    initializeE2EE();
+    return () => { cancelled = true; };
+  }, [user?.id]);
   const loadConversations = async () => {
     setConversationsLoading(true);
     try {
@@ -256,14 +287,46 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const result = await apiFetch<any[]>(`/social/messages/conversations/${encodeURIComponent(id)}`);
       setMessageHistory(Array.isArray(result) ? result : []);
+      const selected = conversations.find(item => item.id === id);
+      const peerKey = selected?.participant?.publicKeyE2ee;
+      if (!privateKey || !peerKey) { setKeyWarning('Clé de chiffrement du correspondant indisponible.'); setDecryptedMessages({}); }
+      else {
+        const trust = await checkPeerKeyFingerprint(selected.participant.id, peerKey);
+        if (trust.changed) { setKeyWarning('La clé de sécurité de ce contact a changé. Vérifiez son empreinte avant de poursuivre.'); setDecryptedMessages({}); }
+        else {
+          const decoded: Record<string, string> = {};
+          for (const item of Array.isArray(result) ? result : []) {
+            const senderKey = item.senderId === user?.id ? peerKey : item.senderPublicKey;
+            decoded[item.id] = senderKey ? await decryptE2EEMessage(item.ciphertext, item.iv, privateKey, senderKey) : '[Clé de chiffrement indisponible]';
+          }
+          setDecryptedMessages(decoded); setKeyWarning('');
+        }
+      }
       await loadConversations();
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger cette conversation.', 'error');
     } finally { setHistoryLoading(false); }
   };
 
+  const sendCampusMessage = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const active = conversations.find(item => item.id === activeConversationId);
+    const peerKey = active?.participant?.publicKeyE2ee;
+    if (!messageDraft.trim() || !activeConversationId || !privateKey || !ownPublicKey || !peerKey || messageSending || keyWarning) return;
+    setMessageSending(true);
+    try {
+      const encrypted = await encryptE2EEMessage(messageDraft.trim(), privateKey, peerKey);
+      const sent = await apiFetch<any>('/social/messages/conversations/' + encodeURIComponent(activeConversationId), { method: 'POST', body: JSON.stringify({ ...encrypted, senderPublicKey: ownPublicKey }) });
+      setMessageHistory(previous => [...previous, sent]);
+      setDecryptedMessages(previous => ({ ...previous, [sent.id]: messageDraft.trim() }));
+      setMessageDraft(''); await loadConversations();
+    } catch (error: any) { showToast(error?.message || 'Envoi du message impossible.', 'error'); }
+    finally { setMessageSending(false); }
+  };
   const startConversation = async (member: any) => {
     try {
+      if (!keyReady) throw new Error(keyWarning || 'Le chiffrement de ce compte n’est pas prêt.');
+      if (!member.publicKeyE2ee) throw new Error('Ce membre n’a pas encore configuré sa clé de chiffrement.');
       const result = await apiFetch<{ id: string }>('/social/messages/conversations', {
         method: 'POST', body: JSON.stringify({ userId: member.id }),
       });
@@ -444,7 +507,7 @@ export const CampusLinkApp: React.FC = () => {
                 <input value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] pl-9 pr-3 text-xs outline-none focus:border-[#7762E8]"/>
               </div>
               {memberSearching && <p className="py-3 text-xs text-[#89849A]">Recherche…</p>}
-              {memberResults.map(member => <button key={member.id} onClick={() => startConversation(member)} className="mt-2 flex w-full items-center justify-between rounded-xl border border-[#F0EDF5] p-3 text-left hover:bg-[#FAF9FD]">
+              {memberResults.map(member => <button key={member.id} disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="mt-2 flex w-full items-center justify-between rounded-xl border border-[#F0EDF5] p-3 text-left hover:bg-[#FAF9FD]">
                 <span><span className="block text-xs font-bold text-[#292641]">{member.name}</span><span className="mt-1 block text-[10px] text-[#89849A]">{member.role} · {member.institution}</span></span><MessageCircle size={16} className="text-[#6554D7]"/>
               </button>)}
               {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#89849A]">Aucun membre actif trouvé.</p>}
@@ -460,8 +523,8 @@ export const CampusLinkApp: React.FC = () => {
               <h2 className="text-sm font-extrabold text-[#292641]">Conversation privée</h2>
               {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#B3A9D8]"/><p className="mt-3 text-xs text-[#89849A]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
                 historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#89849A]">Chargement des messages…</p> :
-                <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#89849A]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#F0EDFF] text-[#4D3CB7]' : 'bg-[#F6F4FA] text-[#514C61]'}`}><p className="font-semibold">Message chiffré</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
-              <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>L’interface de chiffrement côté appareil et l’échange sécurisé des clés ne sont pas encore intégrés. L’envoi reste désactivé pour ne pas transmettre de texte non chiffré.</div>
+                <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#89849A]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#F0EDFF] text-[#4D3CB7]' : 'bg-[#F6F4FA] text-[#514C61]'}`}><p className="font-semibold">{decryptedMessages[message.id] || "[Message chiffré]"}</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
+              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 flex gap-2 border-t border-[#F0EDF5] pt-3"><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E9E5F2] px-3 text-xs outline-none focus:border-[#7762E8]"/><button type="submit" disabled={!messageDraft.trim() || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></form>}
             </section>
           </div> : <div className="rounded-2xl border border-[#E9E5F2] bg-white px-6 py-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><Settings size={22}/></div>
