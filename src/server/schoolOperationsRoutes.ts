@@ -685,14 +685,33 @@ schoolOperationsRouter.put('/operations/health/:studentId', ...healthManage, asy
   const org = orgId(req, res); if (!org) return;
   try {
     const studentId = req.params.studentId;
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
     const b = req.body || {};
-    const existing = await db.select({ id: healthRecords.id }).from(healthRecords).where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org))).limit(1);
-    const values = { bloodGroup: typeof b.bloodGroup === 'string' ? b.bloodGroup.slice(0, 5) : '', allergies: typeof b.allergies === 'string' ? b.allergies.slice(0, 1000) : '', emergencyInstructions: typeof b.emergencyInstructions === 'string' ? b.emergencyInstructions.slice(0, 2000) : '', medicalNotes: typeof b.medicalNotes === 'string' ? b.medicalNotes.slice(0, 3000) : '', confidential: true, updatedAt: new Date() };
-    let row: any;
-    if (existing.length) [row] = await db.update(healthRecords).set(values).where(eq(healthRecords.id, existing[0].id)).returning();
-    else [row] = await db.insert(healthRecords).values({ id: 'health_' + crypto.randomUUID(), organizationId: org, studentId, ...values }).returning();
+    const values = {
+      bloodGroup: typeof b.bloodGroup === 'string' ? b.bloodGroup.trim().slice(0, 5) : '',
+      allergies: typeof b.allergies === 'string' ? b.allergies.trim().slice(0, 1000) : '',
+      emergencyInstructions: typeof b.emergencyInstructions === 'string' ? b.emergencyInstructions.trim().slice(0, 2000) : '',
+      medicalNotes: typeof b.medicalNotes === 'string' ? b.medicalNotes.trim().slice(0, 3000) : '',
+      confidential: true,
+      updatedAt: new Date(),
+    };
+    const row = await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
+      const [student] = await tx.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
+      if (!student) return null;
+      const [existing] = await tx.select({ id: healthRecords.id }).from(healthRecords)
+        .where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org))).limit(1);
+      if (existing) {
+        const [updated] = await tx.update(healthRecords).set(values)
+          .where(and(eq(healthRecords.id, existing.id), eq(healthRecords.organizationId, org))).returning();
+        return updated;
+      }
+      const [created] = await tx.insert(healthRecords).values({
+        id: 'health_' + crypto.randomUUID(), organizationId: org, studentId, ...values,
+      }).returning();
+      return created;
+    });
+    if (!row) return res.status(404).json({ error: 'Élève introuvable.' });
     await audit(req, org, 'STUDENT_HEALTH_RECORD_UPDATED', 'HEALTH_RECORD', row.id, 'Dossier médical modifié.');
     return res.json(row);
   } catch (e) { return fail(res, e); }
