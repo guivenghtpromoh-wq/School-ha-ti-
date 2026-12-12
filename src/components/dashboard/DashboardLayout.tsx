@@ -41,7 +41,6 @@ const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
-const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
@@ -356,7 +355,6 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
             {activeTab === 'MESSAGES' && <MessagingCenter />}
-            {activeTab === 'SOCIAL' && <SocialFeed />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
         </main>
