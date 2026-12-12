@@ -681,4 +681,82 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       }
     }
   });
+  it('14. Direction can bulk-import parents, teachers and staff and activate each role', async () => {
+    const suffix = crypto.randomUUID().slice(0, 8).toUpperCase();
+    const student = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ firstName: 'Élève', lastName: 'Import', gender: 'M', birthDate: '2011-03-20', matricule: 'BULK-ELV-' + suffix });
+    expect(student.status).toBe(201);
+
+    const parentEmail = `parent.bulk.${suffix.toLowerCase()}@test.schoolhait.ht`;
+    const parentBatch = await request(app)
+      .post('/api/guardians/bulk-import')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ rows: [{
+        fullName: 'Parent Import Test', email: parentEmail, phone: '+50930000021',
+        relationship: 'Mère', studentMatricules: [student.body.matricule],
+        isPrimary: true, isFinancial: true, emergencyContact: true,
+      }] });
+    expect(parentBatch.status).toBe(201);
+    expect(parentBatch.body.imported).toBe(1);
+    const parentCode = parentBatch.body.guardians[0].activationCode;
+    expect(parentCode).toBeTruthy();
+
+    const parentActivation = await request(app).post('/api/auth/activate').send({
+      code: parentCode, identifier: parentEmail, password: 'ParentBulk2026!Pass',
+    });
+    expect(parentActivation.status).toBe(201);
+    expect(parentActivation.body.user.role).toBe('PARENT');
+
+    const [guardianRecord] = await db.select().from(guardians)
+      .where(eq(guardians.userId, parentActivation.body.user.id)).limit(1);
+    expect(guardianRecord).toBeDefined();
+
+    const teacherEmail = `teacher.bulk.${suffix.toLowerCase()}@test.schoolhait.ht`;
+    const staffEmail = `staff.bulk.${suffix.toLowerCase()}@test.schoolhait.ht`;
+    const teacherBatch = await request(app)
+      .post('/api/personnel/bulk-import')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ role: 'PROFESSEUR', rows: [{
+        matricule: 'BULK-TCH-' + suffix, firstName: 'Marie', lastName: 'Professeur',
+        gender: 'F', email: teacherEmail, phone: '+50930000022',
+        functionTitle: 'Professeur', departmentName: 'Pédagogie',
+        contractType: 'CDI', contractStartDate: '2026-09-01', specialty: 'Mathématiques',
+      }] });
+    expect(teacherBatch.status).toBe(201);
+    expect(teacherBatch.body.imported).toBe(1);
+    const teacherActivation = await request(app).post('/api/auth/activate').send({
+      code: teacherBatch.body.personnel[0].activationCode,
+      identifier: teacherEmail, password: 'TeacherBulk2026!Pass',
+    });
+    expect(teacherActivation.status).toBe(201);
+    expect(teacherActivation.body.user.role).toBe('PROFESSEUR');
+
+    const staffBatch = await request(app)
+      .post('/api/personnel/bulk-import')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ role: 'ADMINISTRATION', rows: [{
+        matricule: 'BULK-PER-' + suffix, firstName: 'Jean', lastName: 'Administratif',
+        gender: 'M', email: staffEmail, phone: '+50930000023',
+        functionTitle: 'Secrétaire', departmentName: 'Administration',
+        contractType: 'CDI', contractStartDate: '2026-09-01',
+      }] });
+    expect(staffBatch.status).toBe(201);
+    expect(staffBatch.body.imported).toBe(1);
+    const staffActivation = await request(app).post('/api/auth/activate').send({
+      code: staffBatch.body.personnel[0].activationCode,
+      identifier: staffEmail, password: 'StaffBulk2026!Pass',
+    });
+    expect(staffActivation.status).toBe(201);
+    expect(staffActivation.body.user.role).toBe('ADMINISTRATION');
+
+    const [teacherRecord] = await db.select().from(teachers)
+      .where(eq(teachers.matricule, 'BULK-TCH-' + suffix)).limit(1);
+    expect(teacherRecord.userId).toBe(teacherActivation.body.user.id);
+    const [staffRecord] = await db.select().from(personnel)
+      .where(eq(personnel.matricule, 'BULK-PER-' + suffix)).limit(1);
+    expect(staffRecord.userId).toBe(staffActivation.body.user.id);
+  });
+
 });
