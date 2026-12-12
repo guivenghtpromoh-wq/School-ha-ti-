@@ -5,7 +5,7 @@ import {
   MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Users, Video,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
-import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint } from '../../api/client';
+import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -83,6 +83,9 @@ export const CampusLinkApp: React.FC = () => {
   const [decryptedMessages, setDecryptedMessages] = useState<Record<string, string>>({});
   const [keyWarning, setKeyWarning] = useState('');
   const [pendingPeerFingerprint, setPendingPeerFingerprint] = useState<{ id: string; key: string; fingerprint: string } | null>(null);
+  const [recoveryPassphrase, setRecoveryPassphrase] = useState('');
+  const [recoveryBackup, setRecoveryBackup] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
 
 
@@ -310,6 +313,30 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setHistoryLoading(false); }
   };
 
+  const createKeyBackup = async () => {
+    if (!user?.id || recoveryPassphrase.length < 12) { showToast('Utilisez une phrase secrète d’au moins 12 caractères.', 'error'); return; }
+    setRecoveryBusy(true);
+    try {
+      const backup = await exportE2EERecoveryBackup(user.id, recoveryPassphrase);
+      const blob = new Blob([backup], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href = url; link.download = 'campuslink-e2ee-recovery.json'; link.click(); URL.revokeObjectURL(url);
+      showToast('Sauvegarde chiffrée téléchargée. Conservez-la séparément.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Création de la sauvegarde impossible.', 'error'); }
+    finally { setRecoveryBusy(false); }
+  };
+  const restoreKeyBackup = async () => {
+    if (!user?.id || !recoveryBackup.trim() || recoveryPassphrase.length < 12) return;
+    setRecoveryBusy(true);
+    try {
+      await restoreE2EERecoveryBackup(user.id, recoveryBackup, recoveryPassphrase);
+      const restored = await getPrivateKey(user.id);
+      if (!restored) throw new Error('La clé restaurée est introuvable.');
+      setPrivateKey(restored); setKeyReady(true); setKeyWarning(''); setRecoveryBackup('');
+      showToast('Clé privée restaurée sur cet appareil.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Restauration impossible. Vérifiez le fichier et la phrase secrète.', 'error'); }
+    finally { setRecoveryBusy(false); }
+  };
   const sendCampusMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     const active = conversations.find(item => item.id === activeConversationId);
@@ -522,7 +549,7 @@ export const CampusLinkApp: React.FC = () => {
               </button>)}
             </section>
             <section className="flex min-h-[420px] flex-col rounded-2xl border border-[#E9E5F2] bg-white p-4">
-              <h2 className="text-sm font-extrabold text-[#292641]">Conversation privée</h2>
+              <h2 className="text-sm font-extrabold text-[#292641]">Conversation privée</h2><details className="mt-3 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] p-3"><summary className="cursor-pointer text-[11px] font-bold text-[#6554D7]">Sauvegarde et récupération de la clé privée</summary><p className="mt-2 text-[10px] leading-5 text-[#89849A]">La sauvegarde est chiffrée localement avec une phrase secrète. Ne partagez ni le fichier ni cette phrase. Sans sauvegarde, la perte de cet appareil peut rendre les anciens messages illisibles.</p><input type="password" value={recoveryPassphrase} onChange={event => setRecoveryPassphrase(event.target.value)} placeholder="Phrase secrète (12 caractères minimum)" className="mt-2 h-9 w-full rounded-lg border border-[#E9E5F2] bg-white px-3 text-xs"/><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={createKeyBackup} disabled={!keyReady || recoveryBusy || recoveryPassphrase.length < 12} className="rounded-lg bg-[#6554D7] px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">Télécharger la sauvegarde</button></div><textarea value={recoveryBackup} onChange={event => setRecoveryBackup(event.target.value)} rows={3} placeholder="Coller ici le contenu du fichier de sauvegarde pour restaurer…" className="mt-3 w-full rounded-lg border border-[#E9E5F2] bg-white p-2 text-[10px]"/><button type="button" onClick={restoreKeyBackup} disabled={!recoveryBackup.trim() || recoveryBusy || recoveryPassphrase.length < 12} className="mt-2 rounded-lg border border-[#D8D0F4] px-3 py-2 text-[10px] font-bold text-[#6554D7] disabled:opacity-40">Restaurer cette clé sur cet appareil</button></details>
               {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#B3A9D8]"/><p className="mt-3 text-xs text-[#89849A]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
                 historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#89849A]">Chargement des messages…</p> :
                 <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#89849A]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#F0EDFF] text-[#4D3CB7]' : 'bg-[#F6F4FA] text-[#514C61]'}`}><p className="font-semibold">{decryptedMessages[message.id] || "[Message chiffré]"}</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
