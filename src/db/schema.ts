@@ -494,6 +494,35 @@ export const messages = pgTable('messages', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+// 25B. CAMPUSLINK PRIVATE MESSAGING (isolated from school administrative conversations)
+export const socialConversations = pgTable('social_conversations', {
+  id: text('id').primaryKey(),
+  directKey: text('direct_key').notNull().unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const socialConversationMembers = pgTable('social_conversation_members', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  lastReadAt: timestamp('last_read_at'),
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+}, (table) => ({
+  conversationUserUnique: unique('social_conversation_members_conversation_user_unique').on(table.conversationId, table.userId),
+}));
+
+export const socialMessages = pgTable('social_messages', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  senderId: text('sender_id').references(() => users.id).notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  iv: text('iv').notNull(),
+  senderPublicKey: text('sender_public_key').notNull(),
+  attachmentUrl: text('attachment_url').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 // 26. CALLS (WebRTC Audio & Video)
 export const calls = pgTable('calls', {
   id: text('id').primaryKey(),
