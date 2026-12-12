@@ -9,6 +9,7 @@ CampusLink est le réseau social institutionnel de School Haïti. Il n'est pas p
 - Le client ne décide jamais seul du rôle, de l'établissement, de l'auteur ou de la visibilité.
 - Les relations sociales et les contenus sont persistés dans PostgreSQL.
 - Les données privées ne sont jamais exposées dans les résultats de recherche.
+- Un blocage masque réciproquement les profils, publications, commentaires et accès à la messagerie entre les deux membres ; le déblocage ne rétablit pas automatiquement les abonnements supprimés.
 - Les fonctionnalités non implémentées ne doivent pas être présentées comme opérationnelles.
 
 ## Navigation cible
