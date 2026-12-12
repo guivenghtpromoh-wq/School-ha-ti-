@@ -2317,6 +2317,67 @@ apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
   }
 });
 
+
+/**
+ * Bulk parent onboarding. Each row must identify existing students by matricule;
+ * links are validated against the current tenant before any record is created.
+ */
+apiRouter.post('/guardians/bulk-import', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rowSchema = z.object({
+      fullName: z.string().trim().min(2).max(180),
+      email: z.string().trim().email().max(254),
+      phone: z.string().trim().max(40).optional().default(''),
+      relationship: z.string().trim().max(40).optional().default('Parent'),
+      studentMatricules: z.array(z.string().trim().min(1)).min(1).max(20),
+      isPrimary: z.boolean().optional().default(false),
+      isFinancial: z.boolean().optional().default(true),
+      emergencyContact: z.boolean().optional().default(false),
+    });
+    const { rows } = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+    const emails = rows.map(r => r.email.toLowerCase());
+    if (new Set(emails).size !== emails.length) return res.status(400).json({ error: 'Une adresse email apparaît plusieurs fois dans le fichier.' });
+    const existingUsers = await db.select({ email: users.email }).from(users).where(and(eq(users.organizationId, orgId), inArray(users.email, emails)));
+    if (existingUsers.length) return res.status(409).json({ error: 'Emails déjà utilisés : ' + existingUsers.map(u => u.email).join(', ') });
+    const allMatricules = [...new Set(rows.flatMap(r => r.studentMatricules.map(m => m.trim().toUpperCase())))];
+    const matchedStudents = await db.select({ id: students.id, matricule: students.matricule }).from(students)
+      .where(and(eq(students.organizationId, orgId), inArray(students.matricule, allMatricules)));
+    const byMatricule = new Map(matchedStudents.map(s => [s.matricule.toUpperCase(), s.id]));
+    const prepared = rows.map((row, index) => {
+      const studentIds = [...new Set(row.studentMatricules.map(m => byMatricule.get(m.trim().toUpperCase())).filter(Boolean) as string[])];
+      if (studentIds.length !== new Set(row.studentMatricules.map(m => m.trim().toUpperCase())).size) {
+        throw Object.assign(new Error('Matricule élève inconnu ou hors établissement à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      return { ...row, email: row.email.toLowerCase(), studentIds };
+    });
+    const created: Array<{ fullName: string; email: string; institutionalId: string; activationCode: string }> = [];
+    await db.transaction(async (tx: any) => {
+      for (const row of prepared) {
+        const guardianId = 'grd_' + crypto.randomUUID();
+        const userId = 'usr_' + crypto.randomUUID();
+        const institutionalId = 'PAR-' + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+        const activation = generateActivationCode('ACT-PAR');
+        const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
+        await tx.insert(users).values({ id: userId, organizationId: orgId, institutionalId, email: row.email, passwordHash, role: 'PARENT', fullName: row.fullName, phone: row.phone, isActive: true });
+        await tx.insert(guardians).values({ id: guardianId, organizationId: orgId, userId, relationship: row.relationship });
+        for (const studentId of row.studentIds) await tx.insert(studentGuardians).values({
+          id: 'sg_' + crypto.randomUUID(), organizationId: orgId, studentId, guardianId,
+          isPrimary: row.isPrimary, isFinancial: row.isFinancial, emergencyContact: row.emergencyContact,
+        });
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId: orgId, codeHash: activation.codeHash, codeMasked: activation.codeMasked,
+          role: 'PARENT', targetIdentifier: guardianId, targetName: row.fullName, expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
+        });
+        created.push({ fullName: row.fullName, email: row.email, institutionalId, activationCode: activation.rawCode });
+      }
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'BULK_IMPORT_GUARDIANS', entity: 'GUARDIAN', entityId: orgId, details: 'Importation en masse : ' + created.length + ' comptes parents créés.' });
+    return res.status(201).json({ success: true, imported: created.length, guardians: created, note: 'Codes affichés une seule fois.' });
+  } catch (err: any) { return sendError(res, err, req, 'BULK_IMPORT_GUARDIANS'); }
+});
+
 // Reissue a parent activation code only if no prior code has been consumed.
 apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const orgId = req.user!.organizationId;
