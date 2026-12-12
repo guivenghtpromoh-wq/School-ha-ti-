@@ -683,7 +683,7 @@ export const PlatformAdminLayout: React.FC = () => {
               <h2 className="text-base font-bold">Création des comptes et dossiers scolaires</h2>
               <p className="text-xs text-[#69736D]">Le Super Admin peut créer un élève ou un membre du personnel dans un établissement sélectionné. Chaque création exige une réauthentification.</p>
             </div>
-            <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
+            <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
               <label className="block text-xs font-semibold">Établissement de destination
                 <select value={selectedSchoolId} onChange={(event) => { setSelectedSchoolId(event.target.value); setCreatedActivation(null); }} className="mt-2 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm">
                   <option value="">Sélectionner un établissement</option>
@@ -697,7 +697,7 @@ export const PlatformAdminLayout: React.FC = () => {
                 <div><h3 className="text-sm font-bold">Créer un élève</h3><p className="text-xs text-[#69736D]">Un dossier réel sera créé dans l’établissement sélectionné.</p></div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-semibold">Prénom *
-                    <input required minLength={2} value={schoolStudentDraft.firstName} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, firstName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+                    <input required minLength={2} value={schoolStudentDraft.firstName} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, firstName: event.target.value }))} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 py-2 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10" />
                   </label>
                   <label className="text-xs font-semibold">Nom *
                     <input required minLength={2} value={schoolStudentDraft.lastName} onChange={(event) => setSchoolStudentDraft((current) => ({ ...current, lastName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
@@ -871,12 +871,9 @@ export const PlatformAdminLayout: React.FC = () => {
         )}
 
         {activeTab === 'SETTINGS' && (
-          <section className="max-w-2xl space-y-5">
-            <div>
-              <h2 className="text-base font-bold">Paramètres globaux</h2>
-              <p className="text-xs text-[#69736D]">Ces paramètres sont enregistrés en base de données. Toute modification exige une réauthentification et est journalisée.</p>
-            </div>
-            <div className="space-y-4 rounded-xl border border-[#E8ECEA] bg-white p-4">
+          <section className="max-w-3xl space-y-5">
+            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Configuration centrale</p><h2 className="mt-1 text-xl font-bold text-[#14251C]">Paramètres globaux</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-[#69736D]">Ces réglages s’appliquent à la plateforme. Toute modification est confirmée par réauthentification et enregistrée dans le journal d’audit.</p></header>
+            <div className="space-y-5 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
               <label className="block text-xs font-semibold text-[#46534B]">Nom de la plateforme
                 <input maxLength={80} value={platformSettings.platformName || ''} onChange={(event) => setPlatformSettings((current: any) => ({ ...current, platformName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
               </label>
@@ -885,7 +882,7 @@ export const PlatformAdminLayout: React.FC = () => {
                 <span><strong>Autoriser les demandes publiques d’ouverture d’établissement</strong><span className="mt-1 block text-[#69736D]">Si cette option est désactivée, le formulaire public de demande renvoie un refus et aucune demande n’est enregistrée.</span></span>
               </label>
               <div className="flex justify-end">
-                <button type="button" onClick={handleSavePlatformSettings} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white">Enregistrer les paramètres</button>
+                <button type="button" onClick={handleSavePlatformSettings} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#145A43]">Enregistrer les paramètres</button>
               </div>
             </div>
           </section>
@@ -893,14 +890,11 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'ACCESS' && (
           <section className="space-y-5">
-            <div>
-              <h2 className="text-base font-bold">Permissions des administrateurs plateforme</h2>
-              <p className="text-xs text-[#69736D]">Chaque autorisation est vérifiée côté serveur. Toute modification exige une réauthentification et est journalisée.</p>
-            </div>
+            <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gouvernance des accès</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Permissions plateforme</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Attribuez les droits strictement nécessaires aux identités d’administration centrale.</p><div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{platformIdentities.length} identité(s) administrateur</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{platformPermissionOptions.length} permissions configurables</span></div></header>
             {platformIdentities.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#D8DED9] bg-white p-8 text-center text-sm text-[#69736D]">Aucune autre identité plateforme n’est disponible.</div>
             ) : platformIdentities.map((identity: any) => (
-              <div key={identity.id} className="rounded-xl border border-[#E8ECEA] bg-white p-4 space-y-4">
+              <div key={identity.id} className="space-y-4 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold">{identity.fullName || 'Administrateur plateforme'}</h3>
@@ -910,7 +904,7 @@ export const PlatformAdminLayout: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {platformPermissionOptions.map(([permission, label]) => (
-                    <label key={permission} className="flex items-start gap-2 rounded-lg border border-[#E8ECEA] p-2 text-xs">
+                    <label key={permission} className="flex min-h-11 items-start gap-2 rounded-lg border border-[#E3EAE5] p-3 text-xs transition hover:bg-[#F8FAF8]">
                       <input
                         type="checkbox"
                         checked={(permissionDrafts[identity.id] || []).includes(permission)}
@@ -926,7 +920,7 @@ export const PlatformAdminLayout: React.FC = () => {
                   ))}
                 </div>
                 <div className="flex justify-end">
-                  <button type="button" onClick={() => handleSavePlatformPermissions(identity)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white">Enregistrer les permissions</button>
+                  <button type="button" onClick={() => handleSavePlatformPermissions(identity)} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white">Enregistrer les permissions</button>
                 </div>
               </div>
             ))}
@@ -934,11 +928,8 @@ export const PlatformAdminLayout: React.FC = () => {
         )}
 
         {activeTab === 'SECURITY' && (
-          <section className="max-w-3xl space-y-5">
-            <div>
-              <h2 className="text-base font-bold text-[#0A0A0A]">Indicateurs de sécurité observés</h2>
-              <p className="text-xs text-[#69736D]">Mesures calculées à partir des sessions et identités réellement enregistrées.</p>
-            </div>
+          <section className="max-w-4xl space-y-5">
+            <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Protection de la plateforme</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Sécurité et sessions</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Indicateurs issus des sessions et des identités enregistrées. Ils ne remplacent pas les contrôles d’infrastructure ni un audit indépendant.</p></header>
             {securityData ? (
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
