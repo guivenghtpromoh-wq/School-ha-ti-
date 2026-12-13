@@ -325,7 +325,7 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
       entity: 'PERSONNEL',
       entityId: personnelId,
       details: `Création du membre ${data.firstName} ${data.lastName} (Matricule: ${cleanMatricule})`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
 
     const createdPersonnelList = await db
