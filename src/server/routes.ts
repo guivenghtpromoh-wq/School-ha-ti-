@@ -4484,17 +4484,17 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       ]);
       let poll: any = null;
       if (pollRows.length) {
-        const poll = pollRows[0];
+        const pollRecord = pollRows[0];
         const [options, votes] = await Promise.all([
           db.select({ id: socialPollOptions.id, label: socialPollOptions.label, position: socialPollOptions.position })
-            .from(socialPollOptions).where(eq(socialPollOptions.pollId, poll.id)).orderBy(asc(socialPollOptions.position)),
+            .from(socialPollOptions).where(eq(socialPollOptions.pollId, pollRecord.id)).orderBy(asc(socialPollOptions.position)),
           db.select({ optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
-            .from(socialPollVotes).where(eq(socialPollVotes.pollId, poll.id)),
+            .from(socialPollVotes).where(eq(socialPollVotes.pollId, pollRecord.id)),
         ]);
         const totals = new Map<string, number>();
         for (const vote of votes) totals.set(vote.optionId, (totals.get(vote.optionId) || 0) + 1);
         poll = {
-          id: poll.id, question: poll.question, endsAt: poll.endsAt,
+          id: pollRecord.id, question: pollRecord.question, endsAt: pollRecord.endsAt,
           totalVotes: votes.length,
           myOptionId: votes.find(vote => vote.userId === req.user!.id)?.optionId || null,
           options: options.map(option => ({ ...option, votesCount: totals.get(option.id) || 0 })),
