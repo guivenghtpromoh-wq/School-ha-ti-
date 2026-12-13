@@ -87,6 +87,10 @@ export const CampusLinkApp: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
   const [reportingPostId, setReportingPostId] = useState<string | null>(null);
+  const [postActionPostId, setPostActionPostId] = useState<string | null>(null);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editPostDraft, setEditPostDraft] = useState('');
+  const [postSavingId, setPostSavingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportSending, setReportSending] = useState(false);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
@@ -716,6 +720,32 @@ export const CampusLinkApp: React.FC = () => {
   };
 
 
+  const savePostEdit = async (postId: string) => {
+    const content = editPostDraft.trim();
+    if (content.length > 5000 || postSavingId) return;
+    setPostSavingId(postId);
+    try {
+      const result = await apiFetch<{updated:boolean;content:string}>(`/social/posts/${encodeURIComponent(postId)}`, {
+        method: 'PATCH', body: JSON.stringify({ content }),
+      });
+      setPosts(previous => previous.map(post => post.id === postId ? { ...post, content: result.content } : post));
+      setEditingPostId(null); setEditPostDraft('');
+      showToast('Publication modifiée.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Modification impossible.', 'error'); }
+    finally { setPostSavingId(null); }
+  };
+
+  const removePost = async (post: SocialPost) => {
+    if (post.authorId !== user?.id) return;
+    if (!window.confirm('Supprimer définitivement cette publication de votre fil ?')) return;
+    try {
+      await apiFetch(`/social/posts/${encodeURIComponent(post.id)}`, { method: 'DELETE' });
+      setPosts(previous => previous.filter(item => item.id !== post.id));
+      setPostActionPostId(null);
+      showToast('Publication supprimée.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Suppression impossible.', 'error'); }
+  };
+
   const submitPostReport = async (event: React.FormEvent, postId: string) => {
     event.preventDefault();
     const reason = reportReason.trim();
@@ -1245,9 +1275,14 @@ export const CampusLinkApp: React.FC = () => {
                         <span>{post.authorRole || 'Membre'}</span><span>·</span><span>{post.institutionName || 'Établissement membre'}</span><span>·</span><span>{post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</span>
                       </div>
                     </div>
-                    <button type="button" onClick={() => { setReportingPostId(reportingPostId === post.id ? null : post.id); setReportReason(''); }} className="rounded-lg p-2 text-[#69766F] hover:bg-[#F4F7F4]" aria-label="Signaler cette publication" title="Signaler cette publication"><MoreHorizontal size={19}/></button>
+                    <button type="button" onClick={() => setPostActionPostId(postActionPostId===post.id?null:post.id)} className="rounded-lg p-2 text-[#69766F] hover:bg-[#F4F7F4]" aria-label="Options de publication" aria-expanded={postActionPostId===post.id}><MoreHorizontal size={19}/></button>
                   </div>
-                  <p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#303530] sm:px-5">{post.content}</p>
+                  {postActionPostId===post.id&&<div className="flex flex-wrap gap-2 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-2 sm:px-5">
+                    {post.authorId===user?.id&&<button type="button" onClick={()=>{setEditingPostId(post.id);setEditPostDraft(post.content);setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5B]">Modifier le texte</button>}
+                    {post.authorId===user?.id&&<button type="button" onClick={()=>removePost(post)} className="min-h-9 rounded-md border border-[#E8D9DC] px-3 text-xs font-semibold text-[#9A3D48]">Supprimer</button>}
+                    <button type="button" onClick={()=>{setReportingPostId(post.id);setReportReason('');setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#69766F]">Signaler</button>
+                  </div>}
+                  {editingPostId===post.id?<div className="space-y-2 px-4 py-3 sm:px-5"><textarea value={editPostDraft} onChange={event=>setEditPostDraft(event.target.value)} maxLength={5000} rows={4} className="w-full rounded-lg border border-[#DDE5DE] bg-white p-3 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/><div className="flex justify-end gap-2"><button type="button" onClick={()=>setEditingPostId(null)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs">Annuler</button><button type="button" onClick={()=>savePostEdit(post.id)} disabled={postSavingId===post.id} className="min-h-9 rounded-md bg-[#087F5B] px-3 text-xs font-semibold text-white disabled:opacity-50">{postSavingId===post.id?'Enregistrement…':'Enregistrer'}</button></div></div>:<p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#303530] sm:px-5">{post.content}</p>}
                   {post.mediaType === 'VIDEO' && <div className="border-y border-[#F0EDF5] bg-black">
                     <video
                       className="max-h-[560px] w-full"
