@@ -1,0 +1,191 @@
+# CampusLink — produit, architecture et plan de construction
+
+Date: 2026-12-13
+Branche: feat/campuslink-social-rebuild
+Statut: spécification de construction basée sur l'état actuel du dépôt et les références visuelles fournies.
+
+## 1. Définition du produit
+
+CampusLink est le réseau social officiel intégré à School Haïti. Ce n'est pas un second logiciel de gestion scolaire et ce n'est pas une page communautaire décorative. C'est un produit social à part entière, accessible depuis School Haïti aux membres institutionnels actifs autorisés.
+
+Sa fonction est de permettre aux élèves, étudiants, enseignants, personnels et communautés scolaires de publier, découvrir, échanger, collaborer et participer à la vie des établissements, avec des règles de sécurité et de protection adaptées à un environnement éducatif.
+
+Le produit doit être construit à partir de données réelles uniquement. Aucune donnée de démonstration, faux profil, faux compteur, publication préchargée, conversation fictive, événement inventé ou contenu de remplissage n'est autorisé. Les états vides, chargements, erreurs et restrictions d'accès font partie du design.
+
+## 2. Principes non négociables
+
+- Palette CampusLink: vert #087F5B, vert profond #066B4D, jaune #F5C518, noir #111111, blanc #FFFFFF et neutres compatibles. Aucun bleu dans l'identité CampusLink.
+- UI professionnelle, éditoriale et humaine; pas de template social générique, pas de cartes répétées sans raison, pas de gradients décoratifs ou d'ombres lourdes.
+- Mobile-first, puis adaptation tablette et desktop. Navigation tactile et clavier accessible.
+- Mode clair et sombre conçus séparément, contraste WCAG 2.2 AA visé.
+- Chaque action affichée doit être connectée à un comportement réel ou être explicitement désactivée avec une raison compréhensible.
+- Les permissions sont appliquées par l'API, jamais seulement par le frontend.
+- Les données visibles sont calculées à partir de la base et reflètent les autorisations de l'utilisateur connecté.
+- Les membres et contenus de plusieurs établissements peuvent coexister dans le réseau, selon les règles de visibilité définies par l'API; les données administratives d'un établissement ne sont pas exposées.
+- Les opérations de déploiement en production et les migrations destructives restent soumises à autorisation explicite.
+
+## 3. Carte complète des espaces et pages
+
+### A. Fil d'actualité
+- Pour toi: sélection de publications autorisées, sans inventer un algorithme de recommandation non implémenté.
+- Abonnements: publications des comptes suivis.
+- Établissements: publications accessibles des communautés institutionnelles.
+- Chronologique: ordre temporel explicite.
+- Publication: texte, photo, vidéo, album, sondage, événement; chaque type doit être supporté de bout en bout avant d'être proposé.
+- Détail publication: médias, auteur, établissement, date, réactions, commentaires, réponses, partage, enregistrement, signalement.
+- Commentaires et réponses: pagination, suppression/édition selon auteur et règles de modération.
+
+### B. Découvrir et recherche
+- Recherche globale avec filtres Personnes, Publications, Clips, Communautés, Établissements, Événements et hashtags.
+- Suggestions uniquement à partir de signaux réels et explicables; aucun faux résultat.
+- Profils et communautés recommandés seulement si les données nécessaires existent.
+- Historique de recherche et effacement contrôlé par l'utilisateur si cette fonctionnalité est ajoutée.
+
+### C. Campus Clips
+- Flux vertical de vidéos courtes, lecture contrôlée, pause, plein écran, son, progression et reprise.
+- Onglets Pour toi, Abonnements, Établissements et Tendances uniquement si leurs requêtes et règles de classement existent réellement.
+- Actions: aimer, commenter, partager, enregistrer, signaler, suivre l'auteur.
+- Création: capture/import, aperçu, légende, couverture, découpage, brouillon, progression d'envoi, reprise d'échec.
+- Contrôles serveur du type, taille, droits, stockage, métadonnées et accès au média.
+- Ne pas afficher une fonctionnalité de montage comme disponible si le navigateur/appareil ne la supporte pas.
+
+### D. Création et bibliothèque
+- Composer texte, photo, vidéo, album, sondage et événement.
+- Brouillons persistants avec états sauvegardé/non sauvegardé.
+- Prévisualisation avant publication.
+- Gestion des publications personnelles: modifier, supprimer, archiver si les contrats serveur existent.
+- Bibliothèque des médias et pièces jointes.
+
+### E. Communautés
+- Découverte et recherche de groupes/clubs.
+- Page de communauté: identité, description, établissement d'origine, règles, membres, publications, événements et fichiers.
+- Rejoindre/quitter, demandes d'adhésion si groupe privé, rôles administrateur/modérateur/membre.
+- Discussions de groupe, épinglage, signalement, gestion des membres.
+- Ne pas présenter les fichiers, événements ou discussions comme actifs avant leur implémentation backend.
+
+### F. Messages
+- Liste des conversations avec recherche, aperçu du dernier message, non lus et états réels.
+- Conversation directe et de groupe, pièces jointes, réponses, réactions, accusés de lecture et blocage.
+- Chiffrement de bout en bout seulement si l'échange de clés, la récupération, les pièces jointes et la vérification d'identité sont correctement gérés; expliquer les limites et éviter toute fausse promesse.
+- État hors ligne, envoi en attente et échec.
+- Appels audio/vidéo uniquement après intégration et validation d'un service média réel.
+
+### G. Profils
+- Profil personnel et profil public autorisé.
+- Photo, nom, rôle institutionnel autorisé, établissement, biographie.
+- Publications, clips, abonnements, abonnés, communautés.
+- Modification du profil, visibilité et blocages.
+- Ne pas exposer de données personnelles ou scolaires sensibles.
+
+### H. Notifications
+- Réactions, commentaires, réponses, abonnements, mentions, invitations, activité de groupe et événements.
+- Centre de notifications, filtres, lecture/non-lue, préférences et navigation vers la ressource.
+- Chaque notification doit être créée par un événement backend réel.
+
+### I. Événements
+- Liste, calendrier, détails, organisateur, lieu/format, date, visibilité et capacité si gérée.
+- Création, modification, annulation, inscription et désinscription.
+- Événements d'établissement et de communauté avec autorisations distinctes.
+
+### J. Enregistrements et relations
+- Publications et clips enregistrés.
+- Collections privées.
+- Abonnements, abonnés, demandes et suggestions.
+- Hashtags et sujets tendance calculés sur données réelles.
+
+### K. Paramètres, confidentialité et sécurité
+- Compte, profil, langue, apparence, accessibilité, notifications.
+- Confidentialité des publications et du profil.
+- Sessions/appareils si l'API l'expose.
+- Membres bloqués, signalements envoyés, préférences de contenu.
+- Export/suppression selon politiques School Haïti et obligations applicables.
+
+### L. Modération et administration
+- File de signalements et historique des décisions.
+- Examiner, masquer, restaurer, retirer, avertir, suspendre selon rôles et permissions.
+- Outils de protection des élèves et mécanismes d'escalade.
+- Journal d'audit pour les actions sensibles.
+- Aucun accès administratif ne doit être déduit d'un rôle client modifiable.
+
+## 4. Navigation produit
+
+Mobile: Fil, Découvrir, Créer, Communautés, Messages. Clips est accessible depuis la navigation dédiée/zone vidéo et les profils; Notifications et Profil restent disponibles dans l'en-tête. La navigation doit être cohérente entre toutes les pages et ne pas cacher les fonctionnalités essentielles.
+
+Desktop: barre latérale principale, colonne centrale de contenu, panneau contextuel droit uniquement lorsqu'il apporte une valeur réelle. Les pages de conversation, création et lecture vidéo peuvent utiliser une mise en page dédiée.
+
+## 5. Modèle de données actuellement repéré dans le dépôt
+
+Le schéma Drizzle contient déjà des entités sociales de base: posts, comments, reactions, follows, socialBlocks, socialReports, groups, groupMembers, socialConversations, socialConversationMembers, socialMessages et notifications. La présence d'une table ne prouve pas que toutes les fonctionnalités produit sont implémentées, sécurisées ou complètes.
+
+Les conversations CampusLink sont séparées des conversations administratives. Les messages sociaux stockent ciphertext, IV, clé publique expéditeur et pièce jointe. L'implémentation E2EE doit faire l'objet d'un audit de protocole avant toute promesse de sécurité.
+
+## 6. État observé et lacunes initiales
+
+- L'entrée /campuslink/* monte actuellement CampusLinkApp.tsx, un composant volumineux qui porte plusieurs pages et états.
+- Le backend social est principalement regroupé dans src/server/routes.ts.
+- Le fil et les interactions de base existent; la complétude du filtrage Pour toi/Abonnements/Établissements doit être vérifiée.
+- Les groupes existent avec création, adhésion et liste; la page communautaire complète, ses publications, ses fichiers, ses événements et ses rôles avancés restent à construire/vérifier.
+- Le répertoire des membres, les abonnements, les notifications et les conversations sociales ont des routes dédiées; vérifier pagination, compteurs, permissions, blocages et états.
+- Les posts ne couvrent actuellement que TEXT, PHOTO et VIDEO dans le schéma observé. Les albums, sondages et événements nécessitent un modèle et des routes avant d'être proposés.
+- Aucun système de story, de hashtag/tendance, d'enregistrement/collection, de partage structuré ou de brouillons persistants n'a été confirmé dans le schéma examiné.
+- Le système vidéo a des parcours de publication et de lecture, mais le pipeline de traitement, la reprise d'upload, les miniatures et le streaming adaptatif ne sont pas établis par les fichiers inspectés.
+- L'interface actuelle est concentrée dans un composant de grande taille; il faut la découper en pages et composants spécialisés sans casser les contrats API existants.
+- Les tests et validations sur Android n'ont pas été exécutés dans cette étape.
+
+## 7. Architecture frontend cible
+
+src/components/social/
+- CampusLinkApp.tsx: shell, session, navigation et providers locaux uniquement.
+- layout/: MobileNavigation, DesktopSidebar, TopBar, RightRail.
+- feed/: FeedPage, FeedTabs, PostComposer, PostCard, PostDetail, CommentThread.
+- discover/: DiscoverPage, SearchBar, SearchFilters, SearchResults.
+- clips/: ClipsPage, ClipPlayer, ClipActions, ClipComposer, ClipEditor, UploadStatus.
+- communities/: CommunitiesPage, CommunityPage, CommunityMembers, CommunityFeed, CommunitySettings.
+- messages/: MessagesPage, ConversationList, ConversationView, MessageComposer, AttachmentPreview.
+- profile/: ProfilePage, ProfileHeader, ProfileTabs, ProfileEditor.
+- notifications/: NotificationsPage, NotificationItem.
+- events/: EventsPage, EventDetail, EventComposer, EventCalendar.
+- saved/: SavedPage, CollectionsPage.
+- settings/: SocialSettingsPage, PrivacySettings, BlockedMembers.
+- moderation/: ModerationQueue, ReportDetail, ModerationActions.
+- shared/: EmptyState, LoadingState, ErrorState, Avatar, MediaViewer, ConfirmDialog.
+
+Les composants doivent consommer des hooks/services typés et réutilisables; pas de logique réseau dupliquée dans les vues.
+
+## 8. Architecture backend cible
+
+- Séparer progressivement les routes CampusLink de src/server/routes.ts dans des modules par domaine.
+- Centraliser l'autorisation de membre actif et les règles de visibilité.
+- Paginer les flux et résultats; ne pas charger de grands ensembles en mémoire.
+- Ajouter des index et contraintes uniques pour réactions, adhésions, sauvegardes et relations.
+- Valider strictement les entrées avec Zod.
+- Contrôler les types de médias par signature réelle et limites serveur.
+- Protéger contre spam, abus, enumeration, IDOR et accès inter-établissements non autorisés.
+- Émettre les notifications depuis les opérations métier et non depuis le client.
+- Journaliser les actions de modération et changements de confidentialité.
+
+## 9. Plan de livraison
+
+Phase 0 — Audit fonctionnel détaillé et matrice page/API/données/permissions.
+Phase 1 — Shell responsive, navigation, système visuel vert/jaune/noir/blanc, états vides/chargement/erreur.
+Phase 2 — Fil complet, détail publication, commentaires, réactions, sauvegardes et partage.
+Phase 3 — Découvrir, recherche, profils et graphe social.
+Phase 4 — Communautés et événements.
+Phase 5 — Messagerie robuste, présence et pièces jointes; audit E2EE séparé.
+Phase 6 — Clips et Studio vidéo: upload fiable, lecture, miniatures et modération média.
+Phase 7 — Notifications, paramètres, confidentialité et modération.
+Phase 8 — Accessibilité, sécurité, performances, Android et validation de bout en bout.
+
+Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés autorisés et mise à jour de la matrice. Aucun contenu fictif n'est utilisé pour rendre les écrans visuellement remplis.
+
+## 10. Critères d'acceptation globaux
+
+- Aucun écran principal ne repose sur des données codées en dur.
+- Chaque bouton a un résultat observable et une gestion d'erreur.
+- Les listes ont chargement, pagination, état vide et reprise après erreur.
+- Les permissions sont testées côté serveur pour accès direct, modification et suppression.
+- Les contenus d'un membre bloqué ne réapparaissent dans aucun flux, recherche, commentaire, message ou recommandation concerné.
+- Les médias privés ne sont accessibles que par une route qui revérifie l'accès.
+- Les interfaces sont utilisables à 360 px de largeur et sur desktop.
+- Les thèmes clair/sombre respectent les contrastes.
+- Aucun déploiement production n'est réalisé sans validation explicite.
