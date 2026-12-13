@@ -4806,9 +4806,6 @@ async function getCampusLinkGroupAccess(groupId: string, userId: string) {
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId))).limit(1);
   return { ...group, membership };
 }
-function isGroupManager(access: any) {
-  return !!access?.membership && (access.membership.role === 'ADMIN' || access.creatorId);
-}
 apiRouter.get('/social/groups/:id/requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor=req.user!;
