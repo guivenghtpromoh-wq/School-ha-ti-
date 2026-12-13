@@ -293,7 +293,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
         entity: 'USER',
         entityId: platUser.id,
         details: 'Défi MFA émis pour connexion Platform Admin.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+        ip: req.ip || req.socket.remoteAddress,
       });
 
       return res.json({
@@ -406,7 +406,7 @@ apiRouter.post('/auth/login', async (req, res: Response) => {
       entity: 'USER',
       entityId: user.id,
       details: `Connexion réussie (${user.role})`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      ip: req.ip || req.socket.remoteAddress,
     });
 
     // Rule 4: Do not return token in JSON response
@@ -497,7 +497,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
         entity: 'USER',
         entityId: user.id,
         details: 'Échec de saisie du code MFA Platform Admin.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+        ip: req.ip || req.socket.remoteAddress,
       });
       return res.status(401).json({ error: 'Code MFA incorrect. Veuillez vérifier votre application d’authentification ou votre clé de secours.' });
     }
@@ -542,7 +542,7 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
       entity: 'USER',
       entityId: user.id,
       details: 'Connexion Platform Admin réussie avec validation MFA.',
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      ip: req.ip || req.socket.remoteAddress,
     });
 
     res.json({
@@ -576,7 +576,7 @@ apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedReq
         entity: 'USER',
         entityId: req.user!.id,
         details: 'Échec de réauthentification par mot de passe.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+        ip: req.ip || req.socket.remoteAddress,
       });
       return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
     }
@@ -590,7 +590,7 @@ apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedReq
       entity: 'USER',
       entityId: req.user!.id,
       details: 'Réauthentification réussie pour actions sensibles.',
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
+      ip: req.ip || req.socket.remoteAddress,
     });
 
     res.json({
@@ -912,7 +912,7 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         entity: 'USER',
         entityId: user.id,
         details: `Demande de réinitialisation de mot de passe`,
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
 
       // In development / test mode, include resetToken for verification
@@ -998,7 +998,7 @@ apiRouter.post('/auth/reset-password', async (req, res: Response) => {
         entity: 'USER',
         entityId: resetRecord.user_id,
         details: 'Mot de passe réinitialisé via jeton sécurisé et toutes les sessions révoquées.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
     });
 
