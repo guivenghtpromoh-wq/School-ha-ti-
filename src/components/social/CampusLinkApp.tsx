@@ -217,6 +217,7 @@ export const CampusLinkApp: React.FC = () => {
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsCursor, setNotificationsCursor] = useState<string | null>(null);
   const [notificationsHasMore, setNotificationsHasMore] = useState(false);
@@ -840,6 +841,15 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'PROFILE') { loadProfile(); loadBlockedMembers(); loadCollections(); } }, [section, user?.id]);
 
 
+  const loadUnreadNotificationCount = async () => {
+    try {
+      const result = await apiFetch<any>('/social/notifications/unread-count');
+      setUnreadNotificationCount(Math.max(0, Number(result?.unreadCount) || 0));
+    } catch {
+      // Keep the last confirmed count when a refresh is temporarily unavailable.
+    }
+  };
+
   const loadNotifications = async () => {
     setNotificationsLoading(true);
     try {
@@ -871,11 +881,11 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setNotificationsMoreLoading(false); }
   };
 
-  useEffect(() => { loadNotifications(); }, []);
+  useEffect(() => { loadNotifications(); void loadUnreadNotificationCount(); }, [user?.id]);
   useEffect(() => { if (section === 'NOTIFICATIONS') loadNotifications(); }, [section]);
   useEffect(() => {
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void loadNotifications();
+      if (document.visibilityState === 'visible') { void loadNotifications(); void loadUnreadNotificationCount(); }
     };
     const interval = window.setInterval(refreshWhenVisible, 60000);
     document.addEventListener('visibilitychange', refreshWhenVisible);
@@ -890,6 +900,7 @@ export const CampusLinkApp: React.FC = () => {
     try {
       await apiFetch(`/social/notifications/${encodeURIComponent(notification.id)}/read`, { method: 'PATCH', body: JSON.stringify({}) });
       setSocialNotifications(previous => previous.map(item => item.id === notification.id ? { ...item, isRead: true } : item));
+      setUnreadNotificationCount(previous => Math.max(0, previous - 1));
     } catch (error: any) {
       showToast(error?.message || 'Impossible de mettre la notification à jour.', 'error');
     }
@@ -907,6 +918,7 @@ export const CampusLinkApp: React.FC = () => {
     try {
       await apiFetch('/social/notifications/read-all', { method: 'PATCH', body: JSON.stringify({}) });
       setSocialNotifications(previous => previous.map(item => ({ ...item, isRead: true })));
+      setUnreadNotificationCount(0);
       showToast(`${unread} notification(s) marquée(s) comme lue(s).`, 'success');
     } catch (error: any) {
       showToast(error?.message || 'Impossible de marquer toutes les notifications comme lues.', 'error');
@@ -1554,7 +1566,7 @@ export const CampusLinkApp: React.FC = () => {
           <div className="ml-auto flex items-center gap-2">
             <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
-            <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label="Ouvrir les notifications" title="Notifications"><Bell size={19}/></button>
+            <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`} title="Notifications"><Bell size={19}/>{unreadNotificationCount > 0 && <span className="absolute right-1 top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#087F5B] px-1 text-[9px] font-bold leading-none text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
             <div className="hidden text-right sm:block">
               <p className="max-w-[180px] truncate text-xs font-bold text-[#202522]">{user?.name || 'Membre'}</p>
@@ -1575,7 +1587,7 @@ export const CampusLinkApp: React.FC = () => {
                   const active = section === item.id;
                   return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#E7F2EB] text-[#087F5B]' : 'text-[#58645C] hover:bg-[#FCFDFC] hover:text-[#202522]'}`}>
                     <Icon size={18} strokeWidth={active ? 2.3 : 1.8}/>{item.label}
-                    {item.id === 'NOTIFICATIONS' && <span className="ml-auto h-2 w-2 rounded-full bg-[#E0B51B]"/>}
+                    {item.id === 'NOTIFICATIONS' && unreadNotificationCount > 0 && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#087F5B] px-1 text-[10px] font-bold text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
                   </button>;
                 })}
               </nav>
