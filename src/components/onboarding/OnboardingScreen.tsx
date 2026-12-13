@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { School, ArrowRight, ShieldCheck, Users, BookOpen, Sparkles } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Users, BookOpen, Sparkles } from 'lucide-react';
 
 interface OnboardingScreenProps {
   onComplete: () => void;
