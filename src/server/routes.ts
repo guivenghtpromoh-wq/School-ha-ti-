@@ -4477,20 +4477,29 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
     const last = pageRows[pageRows.length - 1];
     const visiblePostList = pageRows.filter((post: any) => !blockedIds.has(post.authorId));
     const postIds = visiblePostList.map((post: any) => post.id);
-    const [reactionRows, commentRows, pollRows] = postIds.length ? await Promise.all([
-      db.select({ postId: reactions.postId, userId: reactions.userId, reactionType: reactions.reactionType })
-        .from(reactions).where(inArray(reactions.postId, postIds)),
-      db.select({ postId: comments.postId, total: count() }).from(comments)
-        .where(inArray(comments.postId, postIds)).groupBy(comments.postId),
-      db.select().from(socialPolls).where(inArray(socialPolls.postId, postIds)),
-    ]) : [[], [], []];
+    let reactionRows: any[] = [];
+    let commentRows: any[] = [];
+    let pollRows: any[] = [];
+    if (postIds.length) {
+      [reactionRows, commentRows, pollRows] = await Promise.all([
+        db.select({ postId: reactions.postId, userId: reactions.userId, reactionType: reactions.reactionType })
+          .from(reactions).where(inArray(reactions.postId, postIds)),
+        db.select({ postId: comments.postId, total: count() }).from(comments)
+          .where(inArray(comments.postId, postIds)).groupBy(comments.postId),
+        db.select().from(socialPolls).where(inArray(socialPolls.postId, postIds)),
+      ]);
+    }
     const pollIds = pollRows.map((poll: any) => poll.id);
-    const [pollOptionRows, pollVoteRows] = pollIds.length ? await Promise.all([
-      db.select({ id: socialPollOptions.id, pollId: socialPollOptions.pollId, label: socialPollOptions.label, position: socialPollOptions.position })
-        .from(socialPollOptions).where(inArray(socialPollOptions.pollId, pollIds)).orderBy(asc(socialPollOptions.position)),
-      db.select({ pollId: socialPollVotes.pollId, optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
-        .from(socialPollVotes).where(inArray(socialPollVotes.pollId, pollIds)),
-    ]) : [[], []];
+    let pollOptionRows: any[] = [];
+    let pollVoteRows: any[] = [];
+    if (pollIds.length) {
+      [pollOptionRows, pollVoteRows] = await Promise.all([
+        db.select({ id: socialPollOptions.id, pollId: socialPollOptions.pollId, label: socialPollOptions.label, position: socialPollOptions.position })
+          .from(socialPollOptions).where(inArray(socialPollOptions.pollId, pollIds)).orderBy(asc(socialPollOptions.position)),
+        db.select({ pollId: socialPollVotes.pollId, optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
+          .from(socialPollVotes).where(inArray(socialPollVotes.pollId, pollIds)),
+      ]);
+    }
     const reactionsByPost = new Map<string, any[]>();
     for (const reaction of reactionRows as any[]) {
       const list = reactionsByPost.get(reaction.postId) || [];
