@@ -5853,7 +5853,7 @@ apiRouter.get('/social/messages/conversations', requireAuth, async (req: Authent
         .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
         .where(and(eq(socialConversationMembers.conversationId,membership.conversationId),isNull(socialConversationMembers.leftAt)));
       const others=people.filter(person=>person.id!==req.user!.id);
-      const [lastMessage]=await db.select({createdAt:socialMessages.createdAt}).from(socialMessages).where(eq(socialMessages.conversationId,membership.conversationId)).orderBy(desc(socialMessages.createdAt)).limit(1);
+      const [lastMessage]=await db.select({createdAt:socialMessages.createdAt}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.createdAt} >= ${membership.joinedAt}`)).orderBy(desc(socialMessages.createdAt)).limit(1);
       const [unread]=await db.select({count:count()}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.senderId} <> ${req.user!.id}`,and(sql`${socialMessages.createdAt} >= ${membership.joinedAt}`,membership.lastReadAt?gt(socialMessages.createdAt,membership.lastReadAt):sql`TRUE`)));
       const blocked=conversation?.type==='DIRECT'&&others.length===1?await isCampusLinkBlocked(req.user!.id,others[0].id):false;
       if(blocked)return null;
