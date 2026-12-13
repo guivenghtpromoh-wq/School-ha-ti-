@@ -355,9 +355,8 @@ export const CampusLinkApp: React.FC = () => {
       const duration=Number.isFinite(probe.duration)?probe.duration:null;
       setVideoDuration(duration);
       if(duration!==null&&duration>90){setVideoFile(null);setVideoDuration(null);showToast('Campus Clips accepte des vidéos de 90 secondes maximum.','error');}
-      URL.revokeObjectURL(previewUrl);
     };
-    probe.onerror=()=>URL.revokeObjectURL(previewUrl);
+    probe.onerror=()=>{};
     probe.src=previewUrl;
     return () => {probe.onloadedmetadata=null;probe.onerror=null;probe.src='';URL.revokeObjectURL(previewUrl);};
   }, [videoFile]);
