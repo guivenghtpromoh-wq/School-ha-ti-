@@ -26,7 +26,7 @@ type SocialPost = {
   hasLiked: boolean;
 };
 
-type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; creatorId: string; creatorName?: string; memberCount: number; isMember: boolean; };
+type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
 type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
@@ -82,6 +82,14 @@ export const CampusLinkApp: React.FC = () => {
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
+  const [groupVisibility, setGroupVisibility] = useState<'PUBLIC'|'PRIVATE'>('PUBLIC');
+  const [groupFiles, setGroupFiles] = useState<any[]>([]);
+  const [groupEvents, setGroupEvents] = useState<any[]>([]);
+  const [groupRequests, setGroupRequests] = useState<any[]>([]);
+  const [groupResourcesLoading, setGroupResourcesLoading] = useState(false);
+  const [groupFileUploading, setGroupFileUploading] = useState(false);
+  const [eventDraft, setEventDraft] = useState({title:'',description:'',location:'',startsAt:'',endsAt:''});
+  const [eventCreating, setEventCreating] = useState(false);
   const [groupCreating, setGroupCreating] = useState(false);
   const [groupActionId, setGroupActionId] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<any>(null);
@@ -167,6 +175,76 @@ export const CampusLinkApp: React.FC = () => {
     }
   };
 
+  const loadGroupResources = async (groupId: string) => {
+    setGroupResourcesLoading(true);
+    try {
+      const [files, events] = await Promise.all([
+        apiFetch<any[]>(`/social/groups/${encodeURIComponent(groupId)}/files`),
+        apiFetch<any[]>(`/social/groups/${encodeURIComponent(groupId)}/events`),
+      ]);
+      setGroupFiles(Array.isArray(files) ? files : []);
+      setGroupEvents(Array.isArray(events) ? events : []);
+      if (selectedGroup?.myRole === 'ADMIN' || selectedGroup?.creatorId === user?.id) {
+        const requests = await apiFetch<any[]>(`/social/groups/${encodeURIComponent(groupId)}/requests`);
+        setGroupRequests(Array.isArray(requests) ? requests : []);
+      } else setGroupRequests([]);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les ressources de la communauté.', 'error');
+    } finally { setGroupResourcesLoading(false); }
+  };
+
+  const uploadGroupFile = async (file?: File) => {
+    if (!file || !selectedGroup?.id || groupFileUploading) return;
+    if (file.size > 20 * 1024 * 1024) { showToast('Le fichier ne peut pas dépasser 20 Mo.', 'error'); return; }
+    setGroupFileUploading(true);
+    try {
+      const uploaded = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/files`, {
+        method: 'POST',
+        headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) },
+        body: file,
+      });
+      setGroupFiles(previous => [uploaded, ...previous]);
+      showToast('Fichier partagé.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Impossible de partager ce fichier.', 'error'); }
+    finally { setGroupFileUploading(false); }
+  };
+
+  const createGroupEvent = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedGroup?.id || eventCreating) return;
+    setEventCreating(true);
+    try {
+      const created = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/events`, {
+        method: 'POST',
+        body: JSON.stringify({ ...eventDraft, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Port-au-Prince' }),
+      });
+      setGroupEvents(previous => [...previous, created].sort((a,b) => new Date(a.startsAt).getTime()-new Date(b.startsAt).getTime()));
+      setEventDraft({title:'',description:'',location:'',startsAt:'',endsAt:''});
+      showToast('Événement créé.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Impossible de créer cet événement.', 'error'); }
+    finally { setEventCreating(false); }
+  };
+
+  const respondToGroupEvent = async (eventId: string, status: 'GOING'|'INTERESTED'|'NOT_GOING') => {
+    try {
+      await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/events/${encodeURIComponent(eventId)}/rsvp`, { method:'PUT', body:JSON.stringify({status}) });
+      setGroupEvents(previous => previous.map(item => item.id !== eventId ? item : { ...item, myRsvp:status, rsvpCounts:{...item.rsvpCounts, [status]:(item.rsvpCounts?.[status]||0)+1} }));
+    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer votre réponse.', 'error'); }
+  };
+
+  const reviewGroupRequest = async (requestId: string, decision: 'APPROVED'|'REJECTED') => {
+    try {
+      await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/requests/${encodeURIComponent(requestId)}`, { method:'PATCH', body:JSON.stringify({decision}) });
+      setGroupRequests(previous => previous.filter(item => item.id !== requestId));
+      if (decision === 'APPROVED') {
+        const details = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/details`);
+        setSelectedGroup(details);
+        setGroupsList(previous => previous.map(item => item.id === selectedGroup.id ? {...item, memberCount:details.memberCount} : item));
+      }
+      showToast(decision === 'APPROVED' ? 'Demande acceptée.' : 'Demande refusée.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Impossible de traiter cette demande.', 'error'); }
+  };
+
   const loadGroupPosts = async (groupId: string) => {
     setGroupPostsLoading(true);
     setGroupPostsCursor(null);
@@ -220,9 +298,16 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => {
-    if (selectedGroup?.id && selectedGroup?.isMember) loadGroupPosts(selectedGroup.id);
-    else setGroupPosts([]);
-  }, [selectedGroup?.id, selectedGroup?.isMember]);
+    if (selectedGroup?.id && selectedGroup?.isMember) {
+      loadGroupPosts(selectedGroup.id);
+      loadGroupResources(selectedGroup.id);
+    } else {
+      setGroupPosts([]);
+      setGroupFiles([]);
+      setGroupEvents([]);
+      setGroupRequests([]);
+    }
+  }, [selectedGroup?.id, selectedGroup?.isMember, selectedGroup?.myRole]);
 
   const openGroupDetails = async (group: SocialGroup) => {
     setGroupDetailsLoading(true);
@@ -352,12 +437,13 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const group = await apiFetch<SocialGroup>('/social/groups', {
         method: 'POST',
-        body: JSON.stringify({ name: groupName.trim(), description: groupDescription.trim() }),
+        body: JSON.stringify({ name: groupName.trim(), description: groupDescription.trim(), visibility: groupVisibility }),
       });
       setGroupsList(previous => [group, ...previous]);
       setGroupName('');
       setGroupDescription('');
-      showToast('Groupe créé.', 'success');
+      setGroupVisibility('PUBLIC');
+      showToast('Communauté créée.', 'success');
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer le groupe.', 'error');
     } finally {
@@ -369,25 +455,32 @@ export const CampusLinkApp: React.FC = () => {
     if (groupActionId) return;
     setGroupActionId(group.id);
     try {
+      let requested = false;
       if (group.isMember) {
         await apiFetch(`/social/groups/${encodeURIComponent(group.id)}/membership`, { method: 'DELETE' });
+      } else if (group.visibility === 'PRIVATE') {
+        await apiFetch(`/social/groups/${encodeURIComponent(group.id)}/requests`, { method:'POST', body:JSON.stringify({}) });
+        requested = true;
       } else {
         await apiFetch(`/social/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST', body: JSON.stringify({}) });
       }
       setGroupsList(previous => previous.map(item => item.id !== group.id ? item : {
         ...item,
-        isMember: !group.isMember,
-        memberCount: Math.max(0, item.memberCount + (group.isMember ? -1 : 1)),
+        isMember: group.isMember ? false : group.visibility === 'PRIVATE' ? false : true,
+        requestStatus: requested ? 'PENDING' : group.isMember ? null : item.requestStatus,
+        memberCount: Math.max(0, (item.memberCount || 0) + (group.isMember ? -1 : group.visibility === 'PRIVATE' ? 0 : 1)),
       }));
       setSelectedGroup((current: any) => current?.id !== group.id ? current : {
         ...current,
-        isMember: !group.isMember,
-        myRole: group.isMember ? null : 'MEMBER',
-        memberCount: Math.max(0, (current.memberCount || 0) + (group.isMember ? -1 : 1)),
+        isMember: group.isMember ? false : group.visibility === 'PRIVATE' ? false : true,
+        requestStatus: requested ? 'PENDING' : group.isMember ? null : current.requestStatus,
+        myRole: group.isMember ? null : group.visibility === 'PRIVATE' ? null : 'MEMBER',
+        memberCount: Math.max(0, (current.memberCount || 0) + (group.isMember ? -1 : group.visibility === 'PRIVATE' ? 0 : 1)),
         members: group.isMember
           ? (current.members || []).filter((member: any) => member.id !== user?.id)
           : [...(current.members || []), { id: user?.id, name: user?.name, role: user?.role, memberRole: 'MEMBER', avatarUrl: user?.avatarUrl }],
       });
+      showToast(group.isMember ? 'Vous avez quitté la communauté.' : requested ? 'Demande d’adhésion envoyée.' : 'Vous avez rejoint la communauté.', 'success');
     } catch (error: any) {
       showToast(error?.message || 'Impossible de modifier votre adhésion.', 'error');
     } finally {
@@ -956,11 +1049,31 @@ export const CampusLinkApp: React.FC = () => {
                 <div><p className="text-[10px] font-bold uppercase tracking-wider text-[#087F5B]">Communauté CampusLink</p><h2 className="mt-1 text-xl font-bold text-[#111111]">{selectedGroup.name}</h2><p className="mt-1 text-xs text-[#69766F]">{selectedGroup.institutionName} · Créée par {selectedGroup.creatorName}</p></div>
                 <button type="button" onClick={() => setSelectedGroup(null)} className="min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Fermer</button>
               </div>
-              {selectedGroup.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{selectedGroup.description}</p>}
+              {selectedGroup.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{selectedGroup.description}</p>}<span className="mt-3 inline-flex border border-[#D7E6DB] px-2 py-1 text-[10px] font-bold text-[#066B4D]">{selectedGroup.visibility === 'PRIVATE' ? 'Communauté privée' : 'Communauté publique'}</span>
               <div className="mt-4 flex items-center gap-4 border-y border-[#E7F2EB] py-3 text-xs"><span><strong>{selectedGroup.memberCount}</strong> membres</span><span>{selectedGroup.myRole === 'ADMIN' ? 'Vous administrez cette communauté' : selectedGroup.isMember ? 'Vous êtes membre' : 'Vous n’êtes pas membre'}</span></div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id || selectedGroup.myRole === 'ADMIN'} className={`min-h-10 px-4 text-xs font-bold disabled:opacity-50 ${selectedGroup.isMember ? 'border border-[#D7E6DB] bg-white text-[#066B4D]' : 'bg-[#087F5B] text-white'}`}>{groupActionId === selectedGroup.id ? 'Traitement…' : selectedGroup.isMember ? 'Quitter la communauté' : 'Rejoindre la communauté'}</button>
+                {selectedGroup.isMember ? <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id || selectedGroup.myRole === 'ADMIN'} className="min-h-10 border border-[#D7E6DB] bg-white px-4 text-xs font-bold text-[#066B4D] disabled:opacity-50">{groupActionId === selectedGroup.id ? 'Traitement…' : 'Quitter la communauté'}</button> : selectedGroup.visibility === 'PRIVATE' ? <>{selectedGroup.requestStatus === 'PENDING' ? <><span className="px-3 text-xs font-semibold text-[#69766F]">Demande en attente</span><button type="button" onClick={async()=>{try{await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/requests/me`,{method:'DELETE'});setSelectedGroup((g:any)=>({...g,requestStatus:'CANCELLED'}));setGroupsList(p=>p.map(x=>x.id===selectedGroup.id?{...x,requestStatus:'CANCELLED'}:x));}catch(e:any){showToast(e?.message||'Impossible d’annuler la demande.','error');}}} className="min-h-10 border border-[#D7E6DB] px-4 text-xs font-bold text-[#066B4D]">Annuler la demande</button></> : <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupActionId === selectedGroup.id ? 'Traitement…' : 'Demander à rejoindre'}</button>}</> : <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupActionId === selectedGroup.id ? 'Traitement…' : 'Rejoindre la communauté'}</button>}
               </div>
+              {selectedGroup.isMember && <section className="mt-6 border-t border-[#E7F2EB] pt-5 space-y-6">
+                <div>
+                  <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#202522]">Fichiers partagés</h3><span className="text-[10px] text-[#69766F]">20 Mo maximum par fichier</span></div>
+                  <label className="mt-3 inline-flex min-h-10 cursor-pointer items-center border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">{groupFileUploading ? 'Envoi…' : 'Ajouter un fichier'}<input type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" disabled={groupFileUploading} onChange={event=>{uploadGroupFile(event.target.files?.[0]);event.currentTarget.value='';}}/></label>
+                  {groupResourcesLoading ? <p className="mt-3 text-xs text-[#69766F]">Chargement des ressources…</p> : groupFiles.length ? <div className="mt-3 divide-y divide-[#E7F2EB]">{groupFiles.map(file=><div key={file.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{file.fileName}</p><p className="text-[10px] text-[#69766F]">{Math.ceil(file.sizeBytes/1024)} Ko · {file.uploaderName||'Membre'}</p></div><button type="button" onClick={()=>apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/files/${encodeURIComponent(file.id)}/download`).then(()=>window.open(`/api/social/groups/${encodeURIComponent(selectedGroup.id)}/files/${encodeURIComponent(file.id)}/download`,'_blank','noopener')).catch((e:any)=>showToast(e?.message||'Téléchargement impossible.','error'))} className="text-xs font-bold text-[#066B4D]">Télécharger</button>{(file.uploadedByUserId===user?.id||selectedGroup.myRole==='ADMIN')&&<button type="button" onClick={async()=>{try{await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/files/${encodeURIComponent(file.id)}`,{method:'DELETE'});setGroupFiles(p=>p.filter(x=>x.id!==file.id));}catch(e:any){showToast(e?.message||'Suppression impossible.','error');}}} className="text-xs font-semibold text-[#8A3030]">Retirer</button>}</div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun fichier partagé.</p>}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#202522]">Événements de la communauté</h3>
+                  <form onSubmit={createGroupEvent} className="mt-3 grid gap-2 border border-[#D7E6DB] bg-[#FCFDFC] p-3 sm:grid-cols-2">
+                    <input required minLength={3} maxLength={120} value={eventDraft.title} onChange={e=>setEventDraft(p=>({...p,title:e.target.value}))} placeholder="Titre de l’événement" className="min-h-10 border border-[#DDE5DF] bg-white px-3 text-xs"/>
+                    <input maxLength={240} value={eventDraft.location} onChange={e=>setEventDraft(p=>({...p,location:e.target.value}))} placeholder="Lieu (facultatif)" className="min-h-10 border border-[#DDE5DF] bg-white px-3 text-xs"/>
+                    <textarea maxLength={2000} value={eventDraft.description} onChange={e=>setEventDraft(p=>({...p,description:e.target.value}))} placeholder="Description (facultative)" className="min-h-16 border border-[#DDE5DF] bg-white p-2 text-xs sm:col-span-2"/>
+                    <label className="text-[10px] text-[#69766F]">Début<input type="datetime-local" required value={eventDraft.startsAt} onChange={e=>setEventDraft(p=>({...p,startsAt:e.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE5DF] bg-white px-2 text-xs"/></label>
+                    <label className="text-[10px] text-[#69766F]">Fin<input type="datetime-local" required value={eventDraft.endsAt} onChange={e=>setEventDraft(p=>({...p,endsAt:e.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE5DF] bg-white px-2 text-xs"/></label>
+                    <button disabled={eventCreating} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50 sm:col-span-2">{eventCreating?'Création…':'Créer un événement'}</button>
+                  </form>
+                  {groupEvents.length ? <div className="mt-3 divide-y divide-[#E7F2EB]">{groupEvents.map(item=><article key={item.id} className="py-3"><p className="text-sm font-semibold text-[#202522]">{item.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{new Date(item.startsAt).toLocaleString('fr-FR',{timeZone:item.timezone})} – {new Date(item.endsAt).toLocaleString('fr-FR',{timeZone:item.timezone})} · {item.timezone}</p>{item.location&&<p className="mt-1 text-xs text-[#4B554E]">{item.location}</p>}{item.description&&<p className="mt-2 whitespace-pre-wrap text-xs text-[#4B554E]">{item.description}</p>}<div className="mt-2 flex flex-wrap gap-2">{(['GOING','INTERESTED','NOT_GOING'] as const).map(status=><button key={status} type="button" onClick={()=>respondToGroupEvent(item.id,status)} className={`min-h-8 border px-2 text-[10px] font-semibold ${item.myRsvp===status?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#D7E6DB] text-[#69766F]'}`}>{status==='GOING'?'J’y vais':status==='INTERESTED'?'Intéressé':'Absent'} · {item.rsvpCounts?.[status]||0}</button>)}</div>{(item.createdByUserId===user?.id||selectedGroup.myRole==='ADMIN')&&<div className="mt-2"><button type="button" onClick={async()=>{try{await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/events/${encodeURIComponent(item.id)}`,{method:'DELETE'});setGroupEvents(p=>p.filter(x=>x.id!==item.id));}catch(e:any){showToast(e?.message||'Annulation impossible.','error');}}} className="text-[10px] font-semibold text-[#8A3030]">Annuler l’événement</button></div>}</article>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun événement programmé.</p>}
+                </div>
+                {(selectedGroup.myRole==='ADMIN'||selectedGroup.creatorId===user?.id)&&<div><h3 className="text-sm font-bold text-[#202522]">Demandes d’adhésion</h3>{groupRequests.length?groupRequests.map(request=><div key={request.id} className="flex items-center gap-3 border-b border-[#E7F2EB] py-3"><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#202522]">{request.name}</p><p className="text-[10px] text-[#69766F]">{new Date(request.createdAt).toLocaleDateString('fr-FR')}</p></div><button type="button" onClick={()=>reviewGroupRequest(request.id,'APPROVED')} className="min-h-8 bg-[#087F5B] px-3 text-[10px] font-bold text-white">Accepter</button><button type="button" onClick={()=>reviewGroupRequest(request.id,'REJECTED')} className="min-h-8 border border-[#E6D8D8] px-3 text-[10px] font-semibold text-[#8A3030]">Refuser</button></div>):<p className="mt-2 text-xs text-[#69766F]">Aucune demande en attente.</p>}</div>}
+              </section>}
               {selectedGroup.isMember && <section className="mt-6 border-t border-[#E7F2EB] pt-5">
                 <div className="flex items-center justify-between gap-3">
                   <div><h3 className="text-sm font-bold text-[#202522]">Publications de la communauté</h3><p className="mt-1 text-xs text-[#69766F]">Échangez avec les membres de ce groupe.</p></div>
@@ -1038,23 +1151,24 @@ export const CampusLinkApp: React.FC = () => {
                 </div>}
               </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}
             </section>}
-            <form onSubmit={createGroup} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-              <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
+            <form onSubmit={createGroup} className="border border-[#E5E7EB] bg-white p-5">
+              <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Choisissez une communauté publique ou privée. Les communautés privées ne sont pas visibles dans les résultats des non-membres.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
-                <input value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <input value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <select value={groupVisibility} onChange={event=>setGroupVisibility(event.target.value as 'PUBLIC'|'PRIVATE')} className="min-h-11 border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs"><option value="PUBLIC">Publique — adhésion directe</option><option value="PRIVATE">Privée — demande à approuver</option></select>
               </div>
               <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
             </form>
             {groupsLoading ? <div className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement des communautés…</div> :
               groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#69766F]">Créez la première communauté de CampusLink.</p></div> :
               <div className="grid gap-3 md:grid-cols-2">{groupsList.map(group => <article key={group.id} className="rounded-2xl border border-[#E7F2EB] bg-white p-5">
-                <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><Users size={19}/></div><span className="rounded-full bg-[#F4F7F4] px-2.5 py-1 text-[10px] font-semibold text-[#69766F]">{group.memberCount} membre(s)</span></div>
+                <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><Users size={19}/></div><span className="border border-[#D7E6DB] px-2.5 py-1 text-[10px] font-semibold text-[#69766F]">{group.visibility==='PRIVATE'?'Privée':'Publique'} · {group.memberCount ?? '—'} membre(s)</span></div>
                 <h3 className="mt-4 text-sm font-extrabold text-[#202522]">{group.name}</h3>
                 <button type="button" onClick={() => openGroupDetails(group)} className="mt-2 text-xs font-bold text-[#087F5B] underline-offset-4 hover:underline">Voir la communauté et ses membres</button>
                 <p className="mt-1 min-h-10 text-xs leading-5 text-[#69766F]">{group.description || 'Communauté CampusLink ouverte aux membres des établissements actifs.'}</p>
                 <p className="mt-3 text-[10px] text-[#69766F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
-                {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F4F7F4] text-xs font-bold text-[#087F5B]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E1E8E2] bg-white text-[#087F5B]' : 'bg-[#087F5B] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
+                {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F4F7F4] text-xs font-bold text-[#087F5B]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id || group.requestStatus==='PENDING'} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E1E8E2] bg-white text-[#087F5B]' : 'bg-[#087F5B] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
               </article>)}</div>}
           </div> : section === 'MESSAGES' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
             <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
