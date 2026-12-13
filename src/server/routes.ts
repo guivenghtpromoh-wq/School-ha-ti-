@@ -4852,9 +4852,12 @@ apiRouter.patch('/social/groups/:id/requests/:requestId', requireAuth, async (re
     if(!access.membership||(access.membership.role!=='ADMIN'&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
     const [request]=await db.select().from(groupJoinRequests).where(and(eq(groupJoinRequests.id,req.params.requestId),eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING'))).limit(1);
     if(!request) return res.status(404).json({error:'Demande introuvable ou déjà traitée.'});
+    if(decision==='APPROVED'&&!await requireActiveCampusLinkMember(request.userId)) return res.status(409).json({error:'Ce compte n’est plus un membre actif de CampusLink.'});
     await db.transaction(async tx=>{
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.params.id+':'+request.userId}))`);
       if(decision==='APPROVED'){
-        await tx.insert(groupMembers).values({id:'gmb_'+crypto.randomUUID(),groupId:req.params.id,userId:request.userId,role:'MEMBER'}).onConflictDoNothing();
+        const [existingMembership]=await tx.select({id:groupMembers.id}).from(groupMembers).where(and(eq(groupMembers.groupId,req.params.id),eq(groupMembers.userId,request.userId))).limit(1);
+        if(!existingMembership) await tx.insert(groupMembers).values({id:'gmb_'+crypto.randomUUID(),groupId:req.params.id,userId:request.userId,role:'MEMBER'});
       }
       await tx.update(groupJoinRequests).set({status:decision,reviewedByUserId:actor.id,reviewedAt:new Date()}).where(eq(groupJoinRequests.id,request.id));
     });
