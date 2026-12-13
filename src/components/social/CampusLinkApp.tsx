@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -44,18 +44,21 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
   { id: 'FOR_YOU', label: 'Fil', icon: Home },
   { id: 'EXPLORE', label: 'Découvrir', icon: Compass },
-  { id: 'VIDEOS', label: 'Vidéos', icon: Video },
+  { id: 'VIDEOS', label: 'Clips', icon: Video },
+  { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
   { id: 'CREATE', label: 'Créer', icon: Plus },
   { id: 'GROUPS', label: 'Communautés', icon: Users },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
   { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
 ];
+
+const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 
 const formatVideoSize = (bytes: number) => bytes < 1024 * 1024
   ? `${Math.max(1, Math.round(bytes / 1024))} Ko`
@@ -66,6 +69,13 @@ export const CampusLinkApp: React.FC = () => {
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  const [campusEvents, setCampusEvents] = useState<any[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsMonth, setEventsMonth] = useState(() => new Date());
+  const [selectedEventDate, setSelectedEventDate] = useState(() => campusDateKey(new Date()));
+  const [globalEventGroupId, setGlobalEventGroupId] = useState('');
+  const [globalEventDraft, setGlobalEventDraft] = useState({title:'',description:'',location:'',startsAt:'',endsAt:''});
+  const [globalEventCreating, setGlobalEventCreating] = useState(false);
   const [feedMode, setFeedMode] = useState<'recent' | 'following'>('recent');
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -246,6 +256,46 @@ export const CampusLinkApp: React.FC = () => {
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger le fil CampusLink.', 'error');
     } finally { setLoading(false); }
+  };
+
+  const loadCampusEvents = async () => {
+    setEventsLoading(true);
+    try {
+      const start = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
+      const end = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth()+1, 1);
+      const result = await apiFetch<{items:any[];nextCursor:string|null}>(`/social/events?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+      setCampusEvents(Array.isArray(result.items) ? result.items : []);
+    } catch (error:any) {
+      showToast(error?.message || 'Impossible de charger le calendrier CampusLink.', 'error');
+      setCampusEvents([]);
+    } finally { setEventsLoading(false); }
+  };
+
+  const createCampusEvent = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (globalEventCreating || !globalEventGroupId) return;
+    const title = globalEventDraft.title.trim();
+    if (title.length < 3 || !globalEventDraft.startsAt || !globalEventDraft.endsAt) return;
+    setGlobalEventCreating(true);
+    try {
+      const created = await apiFetch<any>(`/social/groups/${encodeURIComponent(globalEventGroupId)}/events`, {
+        method:'POST',
+        body:JSON.stringify({...globalEventDraft,title,startsAt:new Date(globalEventDraft.startsAt).toISOString(),endsAt:new Date(globalEventDraft.endsAt).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'America/Port-au-Prince'}),
+      });
+      setGlobalEventDraft({title:'',description:'',location:'',startsAt:'',endsAt:''});
+      setSelectedEventDate(campusDateKey(new Date(created.startsAt)));
+      const createdDate = new Date(created.startsAt);
+      setEventsMonth(new Date(createdDate.getFullYear(),createdDate.getMonth(),1));
+      showToast('Événement ajouté au calendrier.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible de créer cet événement.', 'error'); }
+    finally { setGlobalEventCreating(false); }
+  };
+
+  const respondToCampusEvent = async (item:any,status:'GOING'|'INTERESTED'|'NOT_GOING') => {
+    try {
+      await apiFetch(`/social/groups/${encodeURIComponent(item.groupId)}/events/${encodeURIComponent(item.id)}/rsvp`,{method:'PUT',body:JSON.stringify({status})});
+      await loadCampusEvents();
+    } catch(error:any) { showToast(error?.message || 'Impossible d’enregistrer votre réponse.', 'error'); }
   };
 
   const loadMorePosts = async () => {
@@ -862,15 +912,29 @@ export const CampusLinkApp: React.FC = () => {
         const contentType = extension === 'webm' ? 'video/webm' : extension === 'mp4' ? 'video/mp4' : '';
         if (!contentType || videoFile.type !== contentType) throw new Error('Choisissez une vidéo MP4 ou WebM valide.');
         if (videoFile.size > 100 * 1024 * 1024) throw new Error('La vidéo ne peut pas dépasser 100 Mo.');
-        setUploadProgress(5);
-        const uploaded = await apiFetch<{ storageKey: string; contentType: string; contentLength: number }>('/social/videos/upload', {
-          method: 'POST',
-          headers: {
-            'Content-Type': contentType,
-            'X-File-Name': encodeURIComponent(videoFile.name),
-          },
-          body: videoFile,
-        });
+        setUploadProgress(2);
+        let uploaded: { storageKey: string; contentType: string; contentLength: number };
+        try {
+          const ticket = await apiFetch<{uploadUrl:string;storageKey:string;contentType:string;method:'PUT'}>('/social/videos/upload-ticket', {
+            method:'POST', body:JSON.stringify({fileName:videoFile.name,contentType,contentLength:videoFile.size}),
+          });
+          await new Promise<void>((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();
+            xhr.open('PUT',ticket.uploadUrl);
+            xhr.setRequestHeader('Content-Type',contentType);
+            xhr.upload.onprogress=event=>{if(event.lengthComputable)setUploadProgress(Math.min(92,Math.round(8+event.loaded/event.total*84)));};
+            xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new Error('Le stockage direct a refusé le téléversement.'));
+            xhr.onerror=()=>reject(new Error('Le stockage direct est inaccessible depuis ce navigateur.'));
+            xhr.onabort=()=>reject(new Error('Téléversement interrompu.'));
+            xhr.send(videoFile);
+          });
+          uploaded={storageKey:ticket.storageKey,contentType:ticket.contentType,contentLength:videoFile.size};
+        } catch (directUploadError) {
+          setUploadProgress(5);
+          uploaded=await apiFetch<{storageKey:string;contentType:string;contentLength:number}>('/social/videos/upload', {
+            method:'POST', headers:{'Content-Type':contentType,'X-File-Name':encodeURIComponent(videoFile.name)}, body:videoFile,
+          });
+        }
         if (!uploaded?.storageKey || uploaded.contentLength !== videoFile.size || uploaded.contentType !== contentType) {
           throw new Error('Le serveur n’a pas confirmé l’enregistrement complet de la vidéo.');
         }
@@ -1293,9 +1357,22 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(()=>{if(remoteVideoRef.current)remoteVideoRef.current.srcObject=remoteStream;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=remoteStream;if(localVideoRef.current)localVideoRef.current.srcObject=localStream;},[remoteStream,localStream]);
 
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
+  useEffect(() => { if (section === 'EVENTS') { loadCampusEvents(); loadGroups(); } }, [section, eventsMonth]);
 
   const currentNav = navigation.find(item => item.id === section);
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
+  const calendarDays = useMemo(() => {
+    const first = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    return Array.from({length:42},(_,index)=>new Date(eventsMonth.getFullYear(),eventsMonth.getMonth(),1-offset+index));
+  }, [eventsMonth]);
+  const eventsByDate = useMemo(() => campusEvents.reduce((map:any,item:any)=>{
+    const key=campusDateKey(new Date(item.startsAt));
+    (map[key] ||= []).push(item);
+    return map;
+  },{} as Record<string,any[]>),[campusEvents]);
+  const selectedDayEvents = eventsByDate[selectedEventDate] || [];
+
 
   return (
     <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
@@ -1336,6 +1413,7 @@ export const CampusLinkApp: React.FC = () => {
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
             <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label="Ouvrir les notifications" title="Notifications"><Bell size={19}/></button>
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
             <div className="hidden text-right sm:block">
@@ -1547,7 +1625,36 @@ export const CampusLinkApp: React.FC = () => {
                 </article>)}
               {postsHasMore && <div className="flex justify-center py-3"><button type="button" onClick={loadMorePosts} disabled={postsMoreLoading} className="min-h-10 rounded-lg border border-[#DDE5DE] bg-white px-5 text-xs font-semibold text-[#087F5B] disabled:opacity-50">{postsMoreLoading ? 'Chargement…' : 'Charger plus de publications'}</button></div>}
             </div>}
-          </> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
+          </> : section === 'EVENTS' ? <section className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] pb-4">
+              <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#087F5B]">Calendrier CampusLink</p><h2 className="mt-1 text-lg font-extrabold text-[#202522]">Les événements des communautés</h2><p className="mt-1 text-xs text-[#69766F]">Les événements publics et ceux des communautés que vous avez rejointes.</p></div>
+              <div className="flex items-center gap-2"><button type="button" onClick={()=>setEventsMonth(current=>new Date(current.getFullYear(),current.getMonth()-1,1))} className="flex h-9 w-9 items-center justify-center border border-[#D7E6DB] text-[#066B4D]" aria-label="Mois précédent"><ChevronLeft size={17}/></button><span className="min-w-[145px] text-center text-sm font-bold capitalize text-[#202522]">{eventsMonth.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</span><button type="button" onClick={()=>setEventsMonth(current=>new Date(current.getFullYear(),current.getMonth()+1,1))} className="flex h-9 w-9 items-center justify-center border border-[#D7E6DB] text-[#066B4D]" aria-label="Mois suivant"><ChevronRight size={17}/></button></div>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)]">
+              <section className="border border-[#E4E7EC] bg-white p-3 sm:p-4">
+                <div className="grid grid-cols-7 gap-1 text-center">{['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(day=><span key={day} className="py-2 text-[10px] font-bold uppercase text-[#69766F]">{day}</span>)}</div>
+                <div className="grid grid-cols-7 gap-1">{calendarDays.map(day=>{const key=campusDateKey(day);const inMonth=day.getMonth()===eventsMonth.getMonth();const countForDay=(eventsByDate[key]||[]).length;const active=selectedEventDate===key;return <button key={key} type="button" onClick={()=>setSelectedEventDate(key)} aria-label={`${day.toLocaleDateString('fr-FR')} : ${countForDay} événement(s)`} aria-pressed={active} className={`relative flex min-h-[54px] flex-col items-center justify-center border text-xs ${active?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':inMonth?'border-[#EEF1EE] text-[#202522]':'border-transparent text-[#B0B8B1]'}`}><span className="font-semibold">{day.getDate()}</span>{countForDay>0&&<span className="mt-1 h-1.5 min-w-1.5 rounded-full bg-[#D9A900]"/>}</button>})}</div>
+                {eventsLoading&&<p className="mt-3 text-center text-[11px] text-[#69766F]">Chargement du calendrier…</p>}
+                {!eventsLoading&&campusEvents.length===0&&<p className="mt-3 border-t border-[#EEF1EE] pt-3 text-center text-[11px] text-[#69766F]">Aucun événement enregistré pour ce mois.</p>}
+              </section>
+              <section className="border border-[#E4E7EC] bg-white p-4">
+                <div className="border-b border-[#EEF1EE] pb-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#087F5B]">Agenda du jour</p><h3 className="mt-1 text-sm font-extrabold text-[#202522]">{new Date(`${selectedEventDate}T12:00:00`).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h3></div>
+                {selectedDayEvents.length===0?<p className="py-8 text-center text-xs text-[#69766F]">Aucun événement à cette date.</p>:<div className="divide-y divide-[#EEF1EE]">{selectedDayEvents.map((item:any)=><article key={item.id} className="py-3"><p className="text-sm font-bold text-[#202522]">{item.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{new Date(item.startsAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:item.timezone})} · {item.groupName} · {item.organizationName}</p>{item.location&&<p className="mt-1 text-xs text-[#4B554E]">{item.location}</p>}{item.description&&<p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#58645C]">{item.description}</p>}<div className="mt-3 flex flex-wrap gap-2">{(['GOING','INTERESTED','NOT_GOING'] as const).map(status=><button key={status} type="button" onClick={()=>respondToCampusEvent(item,status)} className={`min-h-8 border px-2 text-[10px] font-semibold ${item.myRsvp===status?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#D7E6DB] text-[#69766F]'}`}>{status==='GOING'?'J’y vais':status==='INTERESTED'?'Intéressé':'Absent'} · {item.rsvpCounts?.[status]||0}</button>)}</div></article>)}</div>}
+              </section>
+            </div>
+            <section className="border border-[#E4E7EC] bg-white p-4 sm:p-5"><div className="mb-4"><h3 className="text-sm font-extrabold text-[#202522]">Créer un événement</h3><p className="mt-1 text-xs text-[#69766F]">La création reste liée à une communauté dont vous êtes membre ou responsable.</p></div>
+              <form onSubmit={createCampusEvent} className="grid gap-3 sm:grid-cols-2">
+                <label className="text-[11px] font-semibold text-[#58645C] sm:col-span-2">Communauté<select required value={globalEventGroupId} onChange={event=>setGlobalEventGroupId(event.target.value)} className="mt-1 min-h-10 w-full border border-[#DDE2E8] bg-white px-3 text-xs"><option value="">Choisir une communauté</option>{groupsList.filter(group=>group.isMember).map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
+                <input required minLength={3} maxLength={120} value={globalEventDraft.title} onChange={event=>setGlobalEventDraft(p=>({...p,title:event.target.value}))} placeholder="Titre de l’événement" className="min-h-10 border border-[#DDE2E8] px-3 text-xs"/>
+                <input maxLength={240} value={globalEventDraft.location} onChange={event=>setGlobalEventDraft(p=>({...p,location:event.target.value}))} placeholder="Lieu (facultatif)" className="min-h-10 border border-[#DDE2E8] px-3 text-xs"/>
+                <textarea maxLength={2000} value={globalEventDraft.description} onChange={event=>setGlobalEventDraft(p=>({...p,description:event.target.value}))} placeholder="Description (facultative)" className="min-h-20 border border-[#DDE2E8] p-3 text-xs sm:col-span-2"/>
+                <label className="text-[10px] text-[#69766F]">Début<input type="datetime-local" required value={globalEventDraft.startsAt} onChange={event=>setGlobalEventDraft(p=>({...p,startsAt:event.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE2E8] px-2 text-xs"/></label>
+                <label className="text-[10px] text-[#69766F]">Fin<input type="datetime-local" required value={globalEventDraft.endsAt} onChange={event=>setGlobalEventDraft(p=>({...p,endsAt:event.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE2E8] px-2 text-xs"/></label>
+                <button type="submit" disabled={globalEventCreating||!globalEventGroupId||globalEventDraft.title.trim().length<3||!globalEventDraft.startsAt||!globalEventDraft.endsAt} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40 sm:col-span-2">{globalEventCreating?'Création…':'Ajouter au calendrier'}</button>
+              </form>
+              {!groupsList.some(group=>group.isMember)&&<p className="mt-3 text-[11px] text-[#69766F]">Rejoignez une communauté pour pouvoir y créer un événement.</p>}
+            </section>
+          </section> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">CampusLink Studio</p>
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Créer une publication</h2>
