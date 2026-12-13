@@ -4551,7 +4551,7 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
     }
     const verified = await verifyCampusLinkVideo(post.mediaUrl || '', post.organizationId);
     if (!verified.contentLength) return res.status(404).json({ error: 'Vidéo introuvable.' });
-    const download = await getDocumentDownload(post.mediaUrl);
+    const download = await getDocumentDownload(post.mediaUrl, post.organizationId, 'social/videos');
     if (download.type !== 'REDIRECT') return res.status(404).json({ error: 'Vidéo indisponible.' });
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -6810,7 +6810,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
     }
     res.setHeader('Cache-Control', 'private, no-store');
-    const download = await getDocumentDownload(fileUrl);
+    const download = await getDocumentDownload(fileUrl, orgId);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
     if (download.type === 'FILE') return res.sendFile(download.target);
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
@@ -6862,7 +6862,7 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
     });
 
     // 4. Générer presigned S3 URL courte durée OU stream local sécurisé en dev/test
-    const download = await getDocumentDownload(doc.fileUrl);
+    const download = await getDocumentDownload(doc.fileUrl, orgId);
     if (download.type === 'REDIRECT') {
       return res.redirect(download.target);
     } else if (download.type === 'FILE') {
