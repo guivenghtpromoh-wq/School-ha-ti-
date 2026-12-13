@@ -299,6 +299,12 @@ export const CampusLinkApp: React.FC = () => {
     finally { setGlobalEventCreating(false); }
   };
 
+  const changeEventsMonth = (offset:number) => {
+    const next = new Date(eventsMonth.getFullYear(),eventsMonth.getMonth()+offset,1);
+    setEventsMonth(next);
+    setSelectedEventDate(campusDateKey(next));
+  };
+
   const respondToCampusEvent = async (item:any,status:'GOING'|'INTERESTED'|'NOT_GOING') => {
     try {
       await apiFetch(`/social/groups/${encodeURIComponent(item.groupId)}/events/${encodeURIComponent(item.id)}/rsvp`,{method:'PUT',body:JSON.stringify({status})});
@@ -1374,7 +1380,8 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(()=>{if(remoteVideoRef.current)remoteVideoRef.current.srcObject=remoteStream;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=remoteStream;if(localVideoRef.current)localVideoRef.current.srcObject=localStream;},[remoteStream,localStream]);
 
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
-  useEffect(() => { if (section === 'EVENTS') { loadCampusEvents(); loadGroups(); } }, [section, eventsMonth]);
+  useEffect(() => { if (section === 'EVENTS') loadCampusEvents(); }, [section, eventsMonth]);
+  useEffect(() => { if (section === 'EVENTS') loadGroups(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
@@ -1430,6 +1437,7 @@ export const CampusLinkApp: React.FC = () => {
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
             <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label="Ouvrir les notifications" title="Notifications"><Bell size={19}/></button>
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
@@ -1645,7 +1653,7 @@ export const CampusLinkApp: React.FC = () => {
           </> : section === 'EVENTS' ? <section className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] pb-4">
               <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#087F5B]">Calendrier CampusLink</p><h2 className="mt-1 text-lg font-extrabold text-[#202522]">Les événements des communautés</h2><p className="mt-1 text-xs text-[#69766F]">Les événements publics et ceux des communautés que vous avez rejointes.</p></div>
-              <div className="flex items-center gap-2"><button type="button" onClick={()=>setEventsMonth(current=>new Date(current.getFullYear(),current.getMonth()-1,1))} className="flex h-9 w-9 items-center justify-center border border-[#D7E6DB] text-[#066B4D]" aria-label="Mois précédent"><ChevronLeft size={17}/></button><span className="min-w-[145px] text-center text-sm font-bold capitalize text-[#202522]">{eventsMonth.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</span><button type="button" onClick={()=>setEventsMonth(current=>new Date(current.getFullYear(),current.getMonth()+1,1))} className="flex h-9 w-9 items-center justify-center border border-[#D7E6DB] text-[#066B4D]" aria-label="Mois suivant"><ChevronRight size={17}/></button></div>
+              <div className="flex items-center gap-2"><button type="button" onClick={()=>changeEventsMonth(-1)} className="flex h-9 w-9 items-center justify-center border border-[#D7E6DB] text-[#066B4D]" aria-label="Mois précédent"><ChevronLeft size={17}/></button><span className="min-w-[145px] text-center text-sm font-bold capitalize text-[#202522]">{eventsMonth.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</span><button type="button" onClick={()=>changeEventsMonth(1)} className="flex h-9 w-9 items-center justify-center border border-[#D7E6DB] text-[#066B4D]" aria-label="Mois suivant"><ChevronRight size={17}/></button></div>
             </div>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)]">
               <section className="border border-[#E4E7EC] bg-white p-3 sm:p-4">
