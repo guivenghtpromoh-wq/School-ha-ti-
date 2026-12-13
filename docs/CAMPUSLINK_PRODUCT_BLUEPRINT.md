@@ -340,3 +340,11 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Les métadonnées et clés de déchiffrement restent incluses dans le contenu du message chiffré de bout en bout.
 - Si la publication du message échoue après un ou plusieurs téléversements, l’interface tente de retirer les fichiers temporaires déjà envoyés.
 - La revue est statique; aucun test automatisé, build ou essai sur appareil n’a été lancé.
+
+### Clôture de l’implémentation Phase 2
+
+- Périmètre livré dans le code : conversations directes et de groupe, gestion des membres, chiffrement E2EE_V1, sauvegarde/récupération locale de clé, historique et pagination, pièces jointes chiffrées multiples, appels audio/vidéo individuels et signalisation temps réel.
+- Correctifs de fiabilité/sécurité ajoutés pendant la revue finale : mise en attente des candidats ICE reçus avant acceptation d’un appel, validation et limitation des champs ICE côté serveur, exclusion de l’activité antérieure à l’adhésion dans les aperçus et compteurs non lus des groupes, vérification explicite des comptes et établissements actifs, migration 0027 rejouable pour ses contraintes.
+- Cette clôture concerne l’implémentation du code sur la branche de travail. Elle ne signifie pas que la migration a été exécutée sur une base, que TURN/S3 sont configurés, ni que les appels ont été validés sur Android.
+- Les appels de groupe restent hors périmètre. E2EE_V1 reste une première version sans HKDF explicite, ratchet ni forward secrecy; ne pas la présenter comme un protocole audité ou équivalent à Signal. Une évolution cryptographique doit être versionnée et préserver le déchiffrement des anciens messages.
+- Aucun test automatisé, typecheck, build, test sur appareil, merge ou déploiement n’a été exécuté pendant cette phase.
