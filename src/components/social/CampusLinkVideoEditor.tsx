@@ -50,7 +50,9 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
   const [message, setMessage] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => () => clips.forEach(clip => URL.revokeObjectURL(clip.url)), [clips]);
+  const clipsRef = useRef<Clip[]>([]);
+  useEffect(() => { clipsRef.current = clips; }, [clips]);
+  useEffect(() => () => clipsRef.current.forEach(clip => URL.revokeObjectURL(clip.url)), []);
 
   const addFiles = (files: FileList | null) => {
     if (!files?.length) return;
@@ -121,7 +123,6 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
     try {
       const first = document.createElement('video');
       first.preload = 'auto';
-      first.muted = true;
       first.src = clips[0].url;
       await waitForMetadata(first);
       const ratio = first.videoWidth / first.videoHeight || 9 / 16;
