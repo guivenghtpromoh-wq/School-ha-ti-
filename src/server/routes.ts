@@ -6082,16 +6082,81 @@ apiRouter.delete('/social/collections/:id/posts/:postId', requireAuth, async (re
 });
 
 apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
-    const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):'';if(q.length===1)return res.status(400).json({error:'Saisissez au moins deux caractères.'});
-    const blockRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
-    const conditions:any[]=[eq(posts.status,'ACTIVE'),isNull(posts.groupId),eq(users.isActive,true),eq(organizations.status,'ACTIVE')];if(q.length>=2)conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'} OR ${users.fullName} ILIKE ${'%' + q + '%'})`);
-    const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl,institution:organizations.name}).from(posts).innerJoin(users,eq(users.id,posts.authorId)).innerJoin(organizations,eq(organizations.id,users.organizationId)).where(and(...conditions)).orderBy(desc(posts.createdAt)).limit(40);
-    const items=rows.filter(x=>x.authorId!==actor.id&&!blocked.has(x.authorId)).slice(0,25);
-    const recent=await db.select({content:posts.content}).from(posts).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(posts.createdAt)).limit(200);
-    const counts=new Map<string,number>();for(const row of recent){const tags=row.content.match(/#[\p{L}\p{N}_]{2,40}/gu)||[];for(const tag of tags){const key=tag.toLocaleLowerCase();counts.set(key,(counts.get(key)||0)+1);}}
-    const hashtags=[...counts.entries()].filter(([tag])=>!q||tag.includes(q.toLocaleLowerCase())).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([tag,count])=>({tag,count}));const engagement=await db.select({postId:reactions.postId,total:count()}).from(reactions).groupBy(reactions.postId);const score=new Map(engagement.map(x=>[x.postId,Number(x.total)||0]));const recommended=rows.filter(x=>x.authorId!==actor.id&&!blocked.has(x.authorId)).sort((a,b)=>(score.get(b.id)||0)-(score.get(a.id)||0)||new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()).slice(0,8);return res.json({items,hashtags,recommended,hasMore:rows.length>25});
-  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_DISCOVER');}
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    }
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères.' });
+    const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorDate: Date | null = null;
+    let cursorId = '';
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const parsedDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const parsedId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(parsedDate.getTime()) || !parsedId || parsedId.length > 200) {
+        return res.status(400).json({ error: 'Curseur de recherche invalide.' });
+      }
+      cursorDate = parsedDate;
+      cursorId = parsedId;
+    }
+    const blockRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
+    const conditions: any[] = [
+      eq(posts.status, 'ACTIVE'), isNull(posts.groupId), eq(users.isActive, true),
+      eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`,
+    ];
+    if (q.length >= 2) conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'} OR ${users.fullName} ILIKE ${'%' + q + '%'})`);
+    if (cursorDate) conditions.push(or(
+      lt(posts.createdAt, cursorDate),
+      and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)),
+    ));
+    const rows = await db.select({
+      id: posts.id, content: posts.content, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType,
+      createdAt: posts.createdAt, authorId: users.id, authorName: users.fullName,
+      authorAvatar: users.avatarUrl, institution: organizations.name,
+    }).from(posts).innerJoin(users, eq(users.id, posts.authorId))
+      .innerJoin(organizations, eq(organizations.id, users.organizationId))
+      .where(and(...conditions)).orderBy(desc(posts.createdAt), desc(posts.id)).limit(limit + 1);
+    const visible = rows.filter(x => !blocked.has(x.authorId));
+    const items = visible.slice(0, limit);
+    const hasMore = visible.length > limit;
+    const last = items[items.length - 1];
+    const nextCursor = hasMore && last ? `${new Date(last.createdAt).toISOString()}|${last.id}` : null;
+
+    let hashtags: { tag: string; count: number }[] = [];
+    let recommended: typeof items = [];
+    if (!cursor) {
+      const recent = await db.select({ content: posts.content }).from(posts)
+        .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
+        .orderBy(desc(posts.createdAt), desc(posts.id)).limit(200);
+      const counts = new Map<string, number>();
+      for (const row of recent) {
+        const tags = row.content.match(/#[\\p{L}\\p{N}_]{2,40}/gu) || [];
+        for (const tag of tags) {
+          const key = tag.toLocaleLowerCase();
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+      }
+      hashtags = [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
+        .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count }));
+      const engagement = await db.select({ postId: reactions.postId, total: count() })
+        .from(reactions).groupBy(reactions.postId);
+      const score = new Map(engagement.map(x => [x.postId, Number(x.total) || 0]));
+      recommended = rows.filter(x => !blocked.has(x.authorId))
+        .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
+          || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
+    }
+    return res.json({ items, hashtags, recommended, hasMore, nextCursor });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_DISCOVER');
+  }
 });
 
 apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
