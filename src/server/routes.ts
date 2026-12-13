@@ -4504,6 +4504,7 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
         ...post,
         likesCount: reactionRows.length,
         hasLiked: reactionRows.some((reaction: any) => reaction.userId === req.user!.id),
+        myReaction: reactionRows.find((reaction: any) => reaction.userId === req.user!.id)?.reactionType || null,
         reactionCounts: {
           LIKE: reactionRows.filter((reaction: any) => reaction.reactionType === 'LIKE').length,
           LOVE: reactionRows.filter((reaction: any) => reaction.reactionType === 'LOVE').length,
@@ -4767,18 +4768,20 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .where(and(eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)))
       .limit(1);
 
+    const selectedType = reactionType || 'LIKE';
     if (existing.length > 0) {
-      await db.delete(reactions).where(and(eq(reactions.id, existing[0].id), eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)));
-      return res.json({ liked: false });
-    } else {
-      await db.insert(reactions).values({
-        id: 'rct_' + crypto.randomUUID(),
-        postId,
-        userId: req.user!.id,
-        reactionType: reactionType || 'LIKE',
-      }).onConflictDoNothing({ target: [reactions.postId, reactions.userId] });
-      return res.json({ liked: true });
+      if (existing[0].reactionType === selectedType) {
+        await db.delete(reactions).where(and(eq(reactions.id, existing[0].id), eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)));
+        return res.json({ liked: false, reactionType: null });
+      }
+      await db.update(reactions).set({ reactionType: selectedType })
+        .where(and(eq(reactions.id, existing[0].id), eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)));
+      return res.json({ liked: true, reactionType: selectedType });
     }
+    await db.insert(reactions).values({
+      id: 'rct_' + crypto.randomUUID(), postId, userId: req.user!.id, reactionType: selectedType,
+    }).onConflictDoNothing({ target: [reactions.postId, reactions.userId] });
+    return res.json({ liked: true, reactionType: selectedType });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
