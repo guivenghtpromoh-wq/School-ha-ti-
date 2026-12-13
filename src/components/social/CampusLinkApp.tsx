@@ -901,15 +901,16 @@ export const CampusLinkApp: React.FC = () => {
     const conversation=conversations.find(item=>item.id===activeConversationId);
     if(!conversation||conversation.type!=='DIRECT'){showToast('Les appels sont disponibles dans les conversations individuelles.','error');return;}
     if(!navigator.mediaDevices?.getUserMedia){showToast('Cet appareil ou navigateur ne permet pas l’accès au microphone/caméra.','error');return;}
+    let createdCallId:string|null=null;
     try{
       if(!callSocketRef.current||callSocketRef.current.readyState!==WebSocket.OPEN)throw new Error('La connexion temps réel n’est pas prête.');
       const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==='VIDEO'});localStreamRef.current=stream;setLocalStream(stream);
-      const created=await apiFetch<{id:string;targetUserId:string}>('/social/messages/conversations/'+encodeURIComponent(activeConversationId!)+'/calls',{method:'POST',body:JSON.stringify({callType:type})});
+      const created=await apiFetch<{id:string;targetUserId:string}>('/social/messages/conversations/'+encodeURIComponent(activeConversationId!)+'/calls',{method:'POST',body:JSON.stringify({callType:type})});createdCallId=created.id;
       const call={callId:created.id,conversationId:activeConversationId,targetUserId:created.targetUserId,callType:type};setActiveCall(call);setCallStatus('calling');
       const pc=createCampusPeer(call,stream);const offer=await pc.createOffer();await pc.setLocalDescription(offer);
       sendCallSignal({type:'CAMPUS_CALL_OFFER',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,callType:type,sdp:pc.localDescription});flushCampusIce(call);
       callTimeoutRef.current=window.setTimeout(()=>{if(activeCallRef.current?.callId===call.callId&&callStatusRef.current!=='connected'){try{sendCallSignal({type:'CAMPUS_CALL_HANGUP',callId:call.callId,conversationId:call.conversationId});}catch{}cleanupCampusCall();showToast('Aucune réponse à l’appel.','error');}},45000);
-    }catch(error:any){cleanupCampusCall();showToast(error?.message||'Impossible de démarrer l’appel. Vérifiez les autorisations du microphone et de la caméra.','error');}
+    }catch(error:any){if(createdCallId){try{await apiFetch('/social/messages/calls/'+encodeURIComponent(createdCallId)+'/cancel',{method:'PATCH'});}catch{}}cleanupCampusCall();showToast(error?.message||'Impossible de démarrer l’appel. Vérifiez les autorisations du microphone et de la caméra.','error');}
   };
   const acceptCampusCall = async () => {
     const incoming=incomingCall;if(!incoming||!navigator.mediaDevices?.getUserMedia)return;
