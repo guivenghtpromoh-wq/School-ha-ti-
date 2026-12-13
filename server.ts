@@ -10,8 +10,8 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
-import { eq, count, isNull, and, gt, inArray } from 'drizzle-orm';
+import { users, organizations, sessions, conversations, conversationMembers, socialConversations, socialConversationMembers, socialCalls, socialBlocks, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
+import { eq, count, isNull, and, gt, inArray, or } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
@@ -467,7 +467,7 @@ async function startServer() {
         const data = JSON.parse(messageRaw.toString('utf8'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
-        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE']);
+        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT']);
         if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
 
         if (['ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(data.type)) {
@@ -549,6 +549,47 @@ async function startServer() {
           return;
         }
 
+        if (['CAMPUS_CALL_OFFER','CAMPUS_CALL_ANSWER','CAMPUS_CALL_ICE','CAMPUS_CALL_HANGUP','CAMPUS_CALL_REJECT'].includes(data.type)) {
+          if (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId) || typeof data.conversationId !== 'string' || data.conversationId.length > 160) return;
+          const [conversation] = await db.select({id:socialConversations.id,type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,data.conversationId)).limit(1);
+          if (!conversation || conversation.type !== 'DIRECT') return;
+          const members = await db.select({userId:socialConversationMembers.userId,organizationId:users.organizationId}).from(socialConversationMembers)
+            .innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true)))
+            .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+            .where(and(eq(socialConversationMembers.conversationId,data.conversationId),isNull(socialConversationMembers.leftAt)));
+          if (members.length !== 2 || !members.some(x=>x.userId===currentUserId)) return;
+          const peer = members.find(x=>x.userId!==currentUserId); if (!peer) return;
+          const blocked = await db.select({id:socialBlocks.id}).from(socialBlocks).where(or(and(eq(socialBlocks.blockerId,currentUserId),eq(socialBlocks.blockedId,peer.userId)),and(eq(socialBlocks.blockerId,peer.userId),eq(socialBlocks.blockedId,currentUserId)))).limit(1);
+          if (blocked.length) return;
+          const callKey='campus-call:'+data.callId;
+          if (data.type === 'CAMPUS_CALL_OFFER') {
+            if (data.targetUserId !== peer.userId || !data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000) return;
+            const [call] = await db.select({id:socialCalls.id,status:socialCalls.status,callerId:socialCalls.callerId,calleeId:socialCalls.calleeId,conversationId:socialCalls.conversationId}).from(socialCalls).where(and(eq(socialCalls.id,data.callId),eq(socialCalls.conversationId,data.conversationId),eq(socialCalls.callerId,currentUserId),eq(socialCalls.calleeId,peer.userId))).limit(1);
+            if (!call || call.status !== 'INITIATED') return;
+            const session={callId:data.callId,conversationId:data.conversationId,callerId:currentUserId,calleeId:peer.userId,status:'RINGING'};
+            await redisClient.set(callKey,session,{ex:7200});
+            await db.update(socialCalls).set({status:'RINGING'}).where(eq(socialCalls.id,data.callId));
+            await signalingBroker.sendToUser(peer.userId,{type:'CAMPUS_CALL_OFFER',callId:data.callId,conversationId:data.conversationId,callType:data.callType==='VIDEO'?'VIDEO':'AUDIO',sdp:data.sdp,fromUserId:currentUserId});
+            return;
+          }
+          const session=await redisClient.get<any>(callKey);
+          if (!session || session.conversationId!==data.conversationId || (session.callerId!==currentUserId && session.calleeId!==currentUserId)) return;
+          const targetId=session.callerId===currentUserId?session.calleeId:session.callerId;
+          if (data.type === 'CAMPUS_CALL_ANSWER') {
+            if (session.calleeId!==currentUserId || !data.sdp || data.sdp.type!=='answer' || typeof data.sdp.sdp!=='string' || data.sdp.sdp.length>50000) return;
+            session.status='ACCEPTED';await redisClient.set(callKey,session,{ex:7200});await db.update(socialCalls).set({status:'ACCEPTED'}).where(eq(socialCalls.id,data.callId));
+            await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ANSWER',callId:data.callId,conversationId:data.conversationId,sdp:data.sdp,fromUserId:currentUserId});return;
+          }
+          if (data.type === 'CAMPUS_CALL_ICE') {
+            if (data.targetUserId!==targetId || !data.candidate || typeof data.candidate!=='object') return;
+            await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ICE',callId:data.callId,conversationId:data.conversationId,candidate:data.candidate,fromUserId:currentUserId});return;
+          }
+          if (data.type === 'CAMPUS_CALL_HANGUP' || data.type === 'CAMPUS_CALL_REJECT') {
+            await redisClient.del(callKey);
+            await db.update(socialCalls).set({status:data.type==='CAMPUS_CALL_REJECT'?'REJECTED':'ENDED',endedAt:new Date()}).where(eq(socialCalls.id,data.callId));
+            await signalingBroker.sendToUser(targetId,{type:data.type,callId:data.callId,conversationId:data.conversationId,fromUserId:currentUserId});return;
+          }
+        }
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
