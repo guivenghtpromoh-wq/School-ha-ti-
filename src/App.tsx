@@ -32,9 +32,7 @@ const MainRoutes: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F7F8F7] flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-lg mx-auto animate-pulse shadow-sm">
-            SH
-          </div>
+          <img src="/school-haiti.svg" alt="School Haïti" className="mx-auto h-12 w-12 animate-pulse object-contain" />
           <p className="text-xs font-semibold text-[#69736D] tracking-wide">
             Initialisation de SCHOOL HAÏT...
           </p>
