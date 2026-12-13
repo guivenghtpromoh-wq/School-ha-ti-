@@ -6181,7 +6181,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     }
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     const kind = typeof req.query.kind === 'string' ? req.query.kind.toUpperCase() : 'ALL';
-    if (!['ALL','POSTS','VIDEOS','PEOPLE','COMMUNITIES','HASHTAGS'].includes(kind)) return res.status(400).json({error:'Filtre de découverte invalide.'});
+    if (!['ALL','POSTS','VIDEOS','PEOPLE','COMMUNITIES','SCHOOLS','EVENTS','HASHTAGS'].includes(kind)) return res.status(400).json({error:'Filtre de découverte invalide.'});
     if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères.' });
     const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
     const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
@@ -6206,7 +6206,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     ];
     if (kind === 'VIDEOS') conditions.push(eq(posts.mediaType, 'VIDEO'));
     if (kind === 'POSTS') conditions.push(or(eq(posts.mediaType, 'TEXT'), eq(posts.mediaType, 'PHOTO'), isNull(posts.mediaType)));
-    if (kind === 'PEOPLE' || kind === 'COMMUNITIES' || kind === 'HASHTAGS') conditions.push(sql`false`);
+    if (kind === 'PEOPLE' || kind === 'COMMUNITIES' || kind === 'SCHOOLS' || kind === 'EVENTS' || kind === 'HASHTAGS') conditions.push(sql`false`);
     if (q.length >= 2) conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'})`);
     if (cursorDate) conditions.push(or(
       lt(posts.createdAt, cursorDate),
@@ -6229,6 +6229,8 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     let recommended: typeof items = [];
     let people: any[] = [];
     let communities: any[] = [];
+    let schools: any[] = [];
+    let events: any[] = [];
     if (!cursor) {
       const peopleConditions: any[] = [eq(users.scope, 'SCHOOL'), eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
       if (q.length >= 2) peopleConditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
@@ -6272,6 +6274,28 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           .orderBy(groups.name).limit(12);
         communities = communities.filter(group => !blocked.has(group.creatorId));
       }
+      if ((kind === 'ALL' || kind === 'SCHOOLS') && q.length >= 2) {
+        schools = await db.select({
+          id: organizations.id, name: organizations.name, address: organizations.address,
+        }).from(organizations)
+          .where(and(eq(organizations.status, 'ACTIVE'), sql`${organizations.name} ILIKE ${'%' + q + '%'}`))
+          .orderBy(organizations.name).limit(12);
+      }
+      if ((kind === 'ALL' || kind === 'EVENTS') && q.length >= 2) {
+        const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        events = await db.select({
+          id: groupEvents.id, title: groupEvents.title, description: groupEvents.description,
+          location: groupEvents.location, startsAt: groupEvents.startsAt, endsAt: groupEvents.endsAt,
+          groupId: groups.id, groupName: groups.name, institution: organizations.name,
+        }).from(groupEvents)
+          .innerJoin(groups, eq(groups.id, groupEvents.groupId))
+          .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
+          .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+          .where(and(eq(groupEvents.status, 'ACTIVE'), visibleGroups, sql`${groupEvents.endsAt} > ${new Date()}`,
+            sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})`))
+          .orderBy(groupEvents.startsAt).limit(12);
+        events = events.filter(event => !blocked.has((event as any).createdByUserId));
+      }
       if (kind === 'ALL') {
         const candidates = await db.select({
           id: posts.id, content: posts.content, mediaType: posts.mediaType, createdAt: posts.createdAt,
@@ -6290,7 +6314,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
             || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
       }
     }
-    return res.json({ items, hashtags, recommended, people, communities, hasMore, nextCursor });
+    return res.json({ items, hashtags, recommended, people, communities, schools, events, hasMore, nextCursor });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_DISCOVER');
   }
