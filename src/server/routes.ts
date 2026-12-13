@@ -4786,6 +4786,92 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
 
 // Get Comments for Post
 
+// Create a poll post and all of its options atomically.
+apiRouter.post('/social/posts/poll', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
+    }
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    const options = rawOptions.map((value: unknown) => typeof value === 'string' ? value.trim() : '');
+    const endsAt = req.body?.endsAt ? new Date(req.body.endsAt) : null;
+    if (content.length > 5000 || question.length < 5 || question.length > 240 ||
+        options.length < 2 || options.length > 6 ||
+        options.some((option: string) => !option || option.length > 80) ||
+        new Set(options.map((option: string) => option.toLocaleLowerCase('fr'))).size !== options.length ||
+        (endsAt && (!Number.isFinite(endsAt.getTime()) || endsAt.getTime() <= Date.now()))) {
+      return res.status(400).json({ error: 'Sondage invalide : question de 5 à 240 caractères, 2 à 6 choix distincts et date de clôture future.' });
+    }
+    const postId = 'pst_' + crypto.randomUUID();
+    const pollId = 'spl_' + crypto.randomUUID();
+    const optionRows = options.map((label: string, position: number) => ({
+      id: 'spo_' + crypto.randomUUID(), pollId, label, position,
+    }));
+    await db.transaction(async tx => {
+      await tx.insert(posts).values({
+        id: postId, organizationId: actor.organizationId!, authorId: actor.id,
+        content, mediaType: 'POLL', status: 'ACTIVE',
+      });
+      await tx.insert(socialPolls).values({ id: pollId, postId, question, endsAt });
+      await tx.insert(socialPollOptions).values(optionRows);
+    });
+    return res.status(201).json({
+      id: postId, organizationId: actor.organizationId, authorId: actor.id,
+      authorName: actor.fullName, authorRole: actor.role, authorAvatar: actor.avatarUrl || '',
+      content, mediaType: 'POLL', mediaUrl: '', createdAt: new Date().toISOString(),
+      likesCount: 0, hasLiked: false, reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 },
+      commentsCount: 0,
+      poll: { id: pollId, question, endsAt, totalVotes: 0, myOptionId: null, options: optionRows.map(option => ({ ...option, votesCount: 0 })) },
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_POLL_CREATE');
+  }
+});
+
+// One vote per member; changing a choice replaces the previous vote atomically.
+apiRouter.post('/social/posts/:id/poll/vote', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.id), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'POLL'), isNull(posts.groupId))).limit(1);
+    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Sondage introuvable.' });
+    const [poll] = await db.select().from(socialPolls).where(eq(socialPolls.postId, post.id)).limit(1);
+    if (!poll) return res.status(404).json({ error: 'Sondage introuvable.' });
+    if (poll.endsAt && poll.endsAt.getTime() <= Date.now()) return res.status(409).json({ error: 'Ce sondage est terminé.' });
+    const optionId = typeof req.body?.optionId === 'string' ? req.body.optionId : '';
+    const [option] = await db.select({ id: socialPollOptions.id }).from(socialPollOptions)
+      .where(and(eq(socialPollOptions.id, optionId), eq(socialPollOptions.pollId, poll.id))).limit(1);
+    if (!option) return res.status(400).json({ error: 'Choix de sondage invalide.' });
+    await db.insert(socialPollVotes).values({
+      id: 'spv_' + crypto.randomUUID(), pollId: poll.id, optionId: option.id, userId: actor.id,
+    }).onConflictDoUpdate({
+      target: [socialPollVotes.pollId, socialPollVotes.userId],
+      set: { optionId: option.id, createdAt: new Date() },
+    });
+    const [options, votes] = await Promise.all([
+      db.select({ id: socialPollOptions.id, label: socialPollOptions.label, position: socialPollOptions.position })
+        .from(socialPollOptions).where(eq(socialPollOptions.pollId, poll.id)).orderBy(asc(socialPollOptions.position)),
+      db.select({ optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
+        .from(socialPollVotes).where(eq(socialPollVotes.pollId, poll.id)),
+    ]);
+    const totals = new Map<string, number>();
+    for (const vote of votes) totals.set(vote.optionId, (totals.get(vote.optionId) || 0) + 1);
+    return res.json({
+      pollId: poll.id, totalVotes: votes.length, myOptionId: option.id,
+      options: options.map(item => ({ ...item, votesCount: totals.get(item.id) || 0 })),
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_POLL_VOTE');
+  }
+});
+
 apiRouter.post('/social/posts/:id/report', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
