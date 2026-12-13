@@ -32,7 +32,7 @@ Le serveur vérifie l'existence du fichier avec HEAD, contrôle le type, la tail
 Le composant affiche une balise video avec controls et source /api/social/videos/:postId. Le serveur vérifie l'adhésion active, le blocage et le média, puis redirige vers une URL signée S3. Aucun bouton de téléchargement explicite n'a été repéré dans ce composant. La route ne semble pas distinguer lecture et téléchargement par Content-Disposition. La lecture peut donc fonctionner sans fournir une action de téléchargement claire; le comportement exact du navigateur dépend aussi des en-têtes du stockage.
 
 ### 6. Légende facultative
-Le schéma de finalisation vidéo impose content min(1), et le formulaire impose aussi un texte. Ce contrat doit être harmonisé pour autoriser une vidéo sans légende tout en conservant une limite maximale.
+Le schéma de finalisation vidéo accepte `content` facultatif, avec une limite maximale de 5 000 caractères. Le frontend a été aligné pour autoriser une vidéo sans légende.
 
 ## Risques et éléments non encore vérifiés
 - Configuration CORS réelle du bucket S3/Filebase.
@@ -75,6 +75,17 @@ Le schéma de finalisation vidéo impose content min(1), et le formulaire impose
 
 - L'écran Créer est présenté comme un Studio CampusLink et permet de lancer la capture vidéo du navigateur/appareil mobile ou de choisir une vidéo existante via le sélecteur natif (`capture="environment"`). Le comportement exact du sélecteur dépend du navigateur et de l'appareil.
 - Une vidéo sélectionnée est prévisualisée localement avec le lecteur HTML5 avant l'envoi. Le nom, la taille et la durée disponible dans les métadonnées sont affichés; l'URL locale de prévisualisation est révoquée au changement de fichier ou au démontage du composant.
-- Le client valide le type MP4/WebM et la limite de 100 Mo avant le téléversement. La légende reste obligatoire, conformément au contrat backend actuel de `/social/posts/video`.
+- Le client valide le type MP4/WebM et la limite de 100 Mo avant le téléversement. La légende est facultative: l'API `/social/posts/video` accepte déjà `content` vide ou absent; le formulaire frontend a été aligné.
 - Cette étape ne fournit pas encore de montage multi-segments, de découpage, de texte incrusté, de couverture personnalisée ni de brouillons persistants. Ces fonctions nécessitent des capacités média et/ou des contrats backend supplémentaires.
+- Aucun test automatisé, test sur appareil Android, migration ou déploiement n'a été exécuté.
+
+
+## Addendum — Montage vidéo multi-séquences (2026-12-13)
+
+- Ajout d'un éditeur frontend dédié dans `src/components/social/CampusLinkVideoEditor.tsx`.
+- L'éditeur accepte jusqu'à cinq sources MP4/WebM, avec sélection de points de début et de fin pour chaque source et assemblage dans l'ordre affiché.
+- L'export est réalisé localement dans le navigateur via Canvas capture, Web Audio et MediaRecorder, au format WebM. La durée totale est limitée à 90 secondes et le fichier exporté doit rester sous 100 Mo pour correspondre au contrat d'upload existant.
+- Le montage exporté est renvoyé au parcours de publication existant, qui l'envoie vers le stockage privé via URL signée. Aucun endpoint backend ou schéma de base de données n'a été ajouté.
+- L'export dépend des capacités du navigateur (MediaRecorder, captureStream, Web Audio) et de la mémoire disponible sur l'appareil. La compatibilité réelle sur Android n'a pas encore été validée; les erreurs de lecture/export sont affichées dans l'éditeur.
+- La légende d'une vidéo est facultative selon le schéma backend existant; le contrôle frontend a été corrigé pour refléter ce contrat.
 - Aucun test automatisé, test sur appareil Android, migration ou déploiement n'a été exécuté.
