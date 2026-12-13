@@ -5988,8 +5988,14 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
       .where(and(eq(users.id, targetId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true))).limit(1);
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     const [followers, following, publicationCount, relationship] = await Promise.all([
-      db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, targetId)),
-      db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, targetId)),
+      db.select({ id: follows.id }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(eq(follows.followingId, targetId)),
+      db.select({ id: follows.id }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(eq(follows.followerId, targetId)),
       db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))),
       db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, targetId))).limit(1),
     ]);
