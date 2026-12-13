@@ -6558,7 +6558,7 @@ apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedReq
     }
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
     const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
-    const conditions: any[] = [eq(notifications.userId, req.user!.id)];
+    const conditions: any[] = [eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!)];
     if (cursor) {
       const separator = cursor.indexOf('|');
       const cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
@@ -6588,6 +6588,23 @@ apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedReq
     });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS');
+  }
+});
+
+apiRouter.get('/social/notifications/unread-count', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [result] = await db.select({ value: count() }).from(notifications).where(and(
+      eq(notifications.userId, actor.id),
+      eq(notifications.organizationId, actor.organizationId),
+      eq(notifications.isRead, false),
+    ));
+    return res.json({ unreadCount: Number(result?.value || 0) });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS_UNREAD_COUNT');
   }
 });
 
