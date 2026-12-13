@@ -5027,7 +5027,7 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
     }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
-      .where(or(eq(groups.visibility, 'PUBLIC'), sql\`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})\`))
+      .where(or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`))
       .orderBy(desc(groups.createdAt))
       .limit(100);
     const result = await Promise.all(rows.map(async group => {
