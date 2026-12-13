@@ -5933,7 +5933,7 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
     if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
     const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
     if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
-    for(const memberId of addIds)for(const existingId of [...existingIds])if(await isCampusLinkBlocked(memberId,existingId))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
+    const allMemberIds=[...existingIds,...addIds];for(let i=0;i<allMemberIds.length;i++)for(let j=i+1;j<allMemberIds.length;j++)if(await isCampusLinkBlocked(allMemberIds[i],allMemberIds[j]))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
     await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
     return res.status(201).json({added:addIds.length});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_ADD_MEMBERS');}
@@ -5995,6 +5995,8 @@ apiRouter.post('/social/messages/conversations/:id/attachments', requireAuth, as
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conversation?.type==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Conversation introuvable.'});}
     const fileName=typeof req.body?.fileName==='string'?req.body.fileName.replace(/[\\/\\\\]/g,'_').slice(0,120):'piece-jointe.bin';
     const contentType=typeof req.body?.contentType==='string'?req.body.contentType:'application/octet-stream';
     const encoded=typeof req.body?.encryptedBase64==='string'?req.body.encryptedBase64:'';
@@ -6066,6 +6068,8 @@ apiRouter.get('/social/messages/conversations/:id/calls', requireAuth, async(req
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conversation?.type==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Conversation introuvable.'});}
     const rows=await db.select().from(socialCalls).where(eq(socialCalls.conversationId,req.params.id)).orderBy(desc(socialCalls.startedAt)).limit(30);
     return res.json(rows);
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_HISTORY');}
