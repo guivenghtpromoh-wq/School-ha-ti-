@@ -5495,9 +5495,22 @@ apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: Authenticated
     const nextCursor = hasMore && lastRow ? `${lastRow.createdAt.toISOString()}|${lastRow.id}` : null;
     const visible = pageRows.filter(post => !blockedIds.has(post.authorId));
     const enriched = await Promise.all(visible.map(async post => {
-      const postReactions = await db.select({ userId: reactions.userId }).from(reactions)
-        .where(eq(reactions.postId, post.id));
-      return { ...post, likesCount: postReactions.length, hasLiked: postReactions.some(row => row.userId === actor.id) };
+      const [postReactions, commentRows] = await Promise.all([
+        db.select({ userId: reactions.userId, reactionType: reactions.reactionType }).from(reactions).where(eq(reactions.postId, post.id)),
+        db.select({ total: count() }).from(comments).where(eq(comments.postId, post.id)),
+      ]);
+      return {
+        ...post,
+        likesCount: postReactions.length,
+        hasLiked: postReactions.some(row => row.userId === actor.id),
+        myReaction: postReactions.find(row => row.userId === actor.id)?.reactionType || null,
+        reactionCounts: {
+          LIKE: postReactions.filter(row => row.reactionType === 'LIKE').length,
+          LOVE: postReactions.filter(row => row.reactionType === 'LOVE').length,
+          APPLAUD: postReactions.filter(row => row.reactionType === 'APPLAUD').length,
+        },
+        commentsCount: Number(commentRows[0]?.total || 0),
+      };
     }));
     return res.json({ items: enriched, nextCursor });
   } catch (err: any) {
