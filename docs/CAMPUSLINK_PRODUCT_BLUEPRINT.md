@@ -452,3 +452,10 @@ Cette section décrit les ajouts de la tranche actuelle. Elle ne clôt pas les p
 
 #### Vérification
 - Revue statique des modifications et cohérence des routes effectuées. Aucun test automatisé, typecheck, build, test de stockage S3, test Android, migration, merge ou déploiement n'a été lancé.
+
+
+#### Notifications d'événement — ajout complémentaire
+- Les créations, modifications et annulations d'événements communautaires créent des notifications pour les membres actifs du groupe, à l'exception de l'auteur et des relations bloquées.
+- Une nouvelle réponse RSVP (ou un changement de réponse) notifie le créateur de l'événement; les répétitions du même statut ne génèrent pas une nouvelle notification.
+- Les liens de notification ouvrent directement la section Événements CampusLink.
+- Les rappels programmés avant le début de l'événement restent à construire; les notifications livrées ici sont déclenchées par des actions métier immédiates.
