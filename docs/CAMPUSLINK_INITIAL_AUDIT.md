@@ -89,3 +89,13 @@ Le schéma de finalisation vidéo accepte `content` facultatif, avec une limite 
 - L'export dépend des capacités du navigateur (MediaRecorder, captureStream, Web Audio) et de la mémoire disponible sur l'appareil. La compatibilité réelle sur Android n'a pas encore été validée; les erreurs de lecture/export sont affichées dans l'éditeur.
 - La légende d'une vidéo est facultative selon le schéma backend existant; le contrôle frontend a été corrigé pour refléter ce contrat.
 - Aucun test automatisé, test sur appareil Android, migration ou déploiement n'a été exécuté.
+
+
+## Addendum — identité visuelle CampusLink vert / jaune / noir / blanc (2026-12-13)
+
+- La direction visuelle demandée pour CampusLink exclut le bleu et privilégie le vert, le jaune, le noir et le blanc.
+- Les accents violets/indigo et les surfaces à dominante lavande ont été remplacés dans CampusLinkApp.tsx et CampusLinkVideoEditor.tsx par une palette verte, jaune et neutre.
+- Palette de référence: vert principal #087F5B, vert profond #066B4D, jaune #F5C518 / #D9A900, noir #111111 / #202522, blanc #FFFFFF / #FCFDFC, surfaces vert très pâle #E7F2EB.
+- Les couleurs sémantiques d'erreur et d'alerte restent distinctes afin de conserver leur signification.
+- Le changement est limité aux composants CampusLink; il ne modifie pas globalement l'identité des autres espaces School Haïti.
+- Cette étape est une harmonisation des couleurs existantes, pas une refonte complète des pages ni une preuve de fonctionnement des fonctionnalités. Aucun test visuel automatisé ou test sur appareil n'a été exécuté.
