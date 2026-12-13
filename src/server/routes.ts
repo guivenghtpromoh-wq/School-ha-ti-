@@ -84,7 +84,7 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, asc, desc, sql, count, inArray, isNull } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray, isNull, lt } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -4932,9 +4932,22 @@ apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: Authenticated
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
     if (!membership.length) return res.status(403).json({ error: 'Rejoignez cette communauté pour consulter ses publications.' });
 
+    const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursorValue) {
+      const separator = cursorValue.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursorValue.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursorValue.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de pagination invalide.' });
+      }
+      cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
+    }
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId));
+    const baseConditions = [eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')];
+    if (cursorCondition) baseConditions.push(cursorCondition);
     const rows = await db.select({
       id: posts.id,
       organizationId: posts.organizationId,
@@ -4951,15 +4964,19 @@ apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: Authenticated
       .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
       .innerJoin(groups, and(eq(groups.id, posts.groupId), eq(groups.id, groupId)))
-      .where(and(eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
-      .orderBy(desc(posts.createdAt)).limit(100);
-    const visible = rows.filter(post => !blockedIds.has(post.authorId));
+      .where(and(...baseConditions))
+      .orderBy(desc(posts.createdAt), desc(posts.id)).limit(51);
+    const hasMore = rows.length > 50;
+    const pageRows = rows.slice(0, 50);
+    const lastRow = pageRows[pageRows.length - 1];
+    const nextCursor = hasMore && lastRow ? `${lastRow.createdAt.toISOString()}|${lastRow.id}` : null;
+    const visible = pageRows.filter(post => !blockedIds.has(post.authorId));
     const enriched = await Promise.all(visible.map(async post => {
       const postReactions = await db.select({ userId: reactions.userId }).from(reactions)
         .where(eq(reactions.postId, post.id));
       return { ...post, likesCount: postReactions.length, hasLiked: postReactions.some(row => row.userId === actor.id) };
     }));
-    return res.json(enriched);
+    return res.json({ items: enriched, nextCursor });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_POSTS_LIST');
   }
