@@ -5292,7 +5292,7 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
 async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
   try {
     const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
-      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), ))
       .where(eq(groupMembers.groupId, groupId));
     const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
       await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
@@ -5352,7 +5352,7 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
     }).from(groupEvents)
       .innerJoin(groups, eq(groups.id, groupEvents.groupId))
       .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
-      .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+      .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), ))
       .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, actor.id)))
       .where(and(...filters))
       .orderBy(asc(groupEvents.startsAt), asc(groupEvents.id))
@@ -5973,16 +5973,6 @@ apiRouter.delete('/social/groups/:id/membership', requireAuth, async (req: Authe
   }
 });
 
-// CampusLink private messaging: cross-institution, active school members only.
-async function requireActiveCampusLinkMember(userId: string) {
-  const rows = await db.select({ id: users.id, organizationId: users.organizationId })
-    .from(users)
-    .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-    .where(and(eq(users.id, userId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
-    .limit(1);
-  return rows[0] || null;
-}
-
 async function isCampusLinkBlocked(firstUserId: string, secondUserId: string, queryDb: any = db): Promise<boolean> {
   if (!firstUserId || !secondUserId || firstUserId === secondUserId) return false;
   const rows = await queryDb.select({ id: socialBlocks.id }).from(socialBlocks)
@@ -6162,15 +6152,15 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
       avatarUrl: users.avatarUrl, bio: users.bio, institution: organizations.name,
     }).from(users)
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(users.id, targetId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true))).limit(1);
+      .where(and(eq(users.id, targetId), eq(users.isActive, true))).limit(1);
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     const [followers, following, publicationCount, relationship] = await Promise.all([
       db.select({ id: follows.id }).from(follows)
-        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(follows.followingId, targetId)),
       db.select({ id: follows.id }).from(follows)
-        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(follows.followerId, targetId)),
       db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))),
@@ -6211,7 +6201,7 @@ apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedR
     }
     const conditions: any[] = [
       eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId),
-      eq(users.scope, 'SCHOOL'), eq(users.isActive, true), eq(organizations.status, 'ACTIVE'),
+      eq(users.isActive, true), eq(organizations.status, 'ACTIVE'),
     ];
     if (cursorCondition) conditions.push(cursorCondition);
     const rows = await db.select({
@@ -6366,11 +6356,11 @@ apiRouter.delete('/social/collections/:id', requireAuth, async (req: Authenticat
 apiRouter.get('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [collection]=await db.select({id:socialCollections.id,name:socialCollections.name,visibility:socialCollections.visibility,ownerId:socialCollections.ownerId}).from(socialCollections)
-      .innerJoin(users, and(eq(users.id, socialCollections.ownerId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+      .innerJoin(users, and(eq(users.id, socialCollections.ownerId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(socialCollections.id,req.params.id),or(eq(socialCollections.ownerId,actor.id),eq(socialCollections.visibility,'PUBLIC')))).limit(1);
     if(!collection || (collection.ownerId !== actor.id && await isCampusLinkBlocked(actor.id, collection.ownerId)))return res.status(404).json({error:'Collection introuvable.'});
-    const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl}).from(socialCollectionPosts).innerJoin(posts,eq(posts.id,socialCollectionPosts.postId)).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.scope,'SCHOOL'),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(socialCollectionPosts.addedAt)).limit(50);
+    const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl}).from(socialCollectionPosts).innerJoin(posts,eq(posts.id,socialCollectionPosts.postId)).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(socialCollectionPosts.addedAt)).limit(50);
     const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockedRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
     return res.json({collection:{id:collection.id,name:collection.name,visibility:collection.visibility},items:rows.filter(row=>!blocked.has(row.authorId))});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_POSTS');}
@@ -6419,7 +6409,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
     const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
     const conditions: any[] = [
-      eq(posts.status, 'ACTIVE'), isNull(posts.groupId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true),
+      eq(posts.status, 'ACTIVE'), isNull(posts.groupId), eq(users.isActive, true),
       eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`,
     ];
     if (kind === 'VIDEOS') conditions.push(eq(posts.mediaType, 'VIDEO'));
@@ -6450,7 +6440,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     let schools: any[] = [];
     let events: any[] = [];
     if (!cursor) {
-      const peopleConditions: any[] = [eq(users.scope, 'SCHOOL'), eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
+      const peopleConditions: any[] = [eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
       if (q.length >= 2) peopleConditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
       people = kind === 'ALL' || kind === 'PEOPLE' ? await db.select({
         id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
@@ -6465,7 +6455,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         people = people.map(person=>({...person,isFollowing:followed.has(person.id)}));
       }
       const recent = await db.select({ content: posts.content, authorId: users.id }).from(posts)
-        .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
         .orderBy(desc(posts.createdAt), desc(posts.id)).limit(200);
@@ -6487,7 +6477,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           institution: organizations.name, creatorName: users.fullName,
         }).from(groups)
           .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
-          .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+          .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true), ))
           .where(and(visibilityCondition, q.length >= 2 ? sql`(${groups.name} ILIKE ${'%' + q + '%'} OR ${groups.description} ILIKE ${'%' + q + '%'})` : sql`true`))
           .orderBy(groups.name).limit(12);
         communities = communities.filter(group => !blocked.has(group.creatorId));
@@ -6496,7 +6486,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         schools = await db.select({
           id: organizations.id, name: organizations.name, address: organizations.address,
         }).from(organizations)
-          .where(and(eq(organizations.status, 'ACTIVE'), q.length >= 2 ? sql`${organizations.name} ILIKE ${'%' + q + '%'}` : sql`true`, sql`EXISTS (SELECT 1 FROM users su WHERE su.organization_id = ${organizations.id} AND su.scope = 'SCHOOL' AND su.is_active = true)`))
+          .where(and(eq(organizations.status, 'ACTIVE'), q.length >= 2 ? sql`${organizations.name} ILIKE ${'%' + q + '%'}` : sql`true`, sql`EXISTS (SELECT 1 FROM users su WHERE su.organization_id = ${organizations.id} AND su.is_active = true)`))
           .orderBy(organizations.name).limit(12);
       }
       if (kind === 'EVENTS' || (kind === 'ALL' && q.length >= 2)) {
@@ -6509,7 +6499,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         }).from(groupEvents)
           .innerJoin(groups, eq(groups.id, groupEvents.groupId))
           .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
-          .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+          .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), ))
           .where(and(eq(groupEvents.status, 'ACTIVE'), visibleGroups, sql`${groupEvents.endsAt} > ${new Date()}`,
             q.length >= 2 ? sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})` : sql`true`))
           .orderBy(groupEvents.startsAt).limit(12);
@@ -6520,14 +6510,14 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           id: posts.id, content: posts.content, mediaType: posts.mediaType, createdAt: posts.createdAt,
           authorId: users.id, authorName: users.fullName, institution: organizations.name,
         }).from(posts)
-          .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+          .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
           .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
           .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
           .orderBy(desc(posts.createdAt), desc(posts.id)).limit(80);
         const candidateIds = candidates.filter(item => !blocked.has(item.authorId)).map(item => item.id);
         const engagement = candidateIds.length ? await db.select({ postId: reactions.postId, total: count() })
           .from(reactions).where(inArray(reactions.postId, candidateIds)).groupBy(reactions.postId) : [];
-        const score = new Map(engagement.map(x => [x.postId, Number(x.total) || 0]));
+        const score = new Map<string, number>(engagement.map(x => [x.postId, Number(x.total) || 0] as [string, number]));
         recommended = candidates.filter(item => !blocked.has(item.authorId))
           .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
             || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
@@ -6978,7 +6968,7 @@ apiRouter.get('/social/messages/members', requireAuth, async (req: Authenticated
     if (q.length < 2) return res.json([]);
     const matches = await db.select({id:users.id,name:users.fullName,role:users.role,institution:organizations.name,publicKeyE2ee:users.publicKeyE2ee})
       .from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
-      .where(and(eq(users.scope,'SCHOOL'),eq(users.isActive,true),sql`${users.id} <> ${req.user!.id}`,sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`))
+      .where(and(eq(users.isActive,true),sql`${users.id} <> ${req.user!.id}`,sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`))
       .orderBy(users.fullName).limit(30);
     const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks)
       .where(or(eq(socialBlocks.blockerId,req.user!.id),eq(socialBlocks.blockedId,req.user!.id)));
@@ -7042,7 +7032,7 @@ apiRouter.post('/social/messages/conversations', requireAuth, async (req: Authen
     const memberIds=[...new Set(rawIds.filter((id:any)=>typeof id==='string'&&id!==actor.id))] as string[];
     if(title.length<3||title.length>80||memberIds.length<2||memberIds.length>19)return res.status(400).json({error:'Un groupe doit avoir un nom et au moins deux autres membres (20 participants maximum).'});
     const allIds=[actor.id,...memberIds];
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.scope,'SCHOOL'),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.isActive,true)));
     if(active.length!==allIds.length)return res.status(400).json({error:'Un ou plusieurs membres ne sont plus actifs.'});
     if(active.some(member=>!member.publicKeyE2ee))return res.status(409).json({error:'Tous les membres doivent configurer leur clé de chiffrement avant leur ajout au groupe.'});
     for(let i=0;i<allIds.length;i++)for(let j=i+1;j<allIds.length;j++)if(await isCampusLinkBlocked(allIds[i],allIds[j]))return res.status(403).json({error:'Ce groupe ne peut pas réunir des membres ayant bloqué la messagerie entre eux.'});
@@ -7078,11 +7068,11 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
     const ids=Array.isArray(req.body?.memberIds)?[...new Set(req.body.memberIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
     if(!ids.length||ids.length>19)return res.status(400).json({error:'Sélection de membres invalide.'});
     const existing=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
-    const existingIds=new Set(existing.map(x=>x.userId));
+    const existingIds=new Set<string>(existing.map(x=>x.userId));
     const addIds=ids.filter(id=>!existingIds.has(id));
     if(!addIds.length)return res.json({added:0});
     if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.scope,'SCHOOL'),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
     if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
     const allMemberIds=[...existingIds,...addIds];for(let i=0;i<allMemberIds.length;i++)for(let j=i+1;j<allMemberIds.length;j++)if(await isCampusLinkBlocked(allMemberIds[i],allMemberIds[j]))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
     await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
