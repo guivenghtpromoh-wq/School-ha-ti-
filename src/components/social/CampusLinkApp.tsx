@@ -1006,6 +1006,8 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const result = await apiFetch<any>('/social/notifications/preferences');
       setMutedNotificationTypes(Array.isArray(result?.mutedTypes) ? result.mutedTypes : []);
+      await loadNotifications();
+      await loadUnreadNotificationCount();
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger les préférences de notification.', 'error');
     } finally {
@@ -1065,7 +1067,7 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setNotificationsMoreLoading(false); }
   };
 
-  useEffect(() => { loadNotifications(); void loadUnreadNotificationCount(); void loadNotificationPreferences(); }, [user?.id]);
+  useEffect(() => { void loadNotificationPreferences(); }, [user?.id]);
   useEffect(() => { if (section === 'NOTIFICATIONS') loadNotifications(); }, [section]);
   useEffect(() => {
     const refreshWhenVisible = () => {
