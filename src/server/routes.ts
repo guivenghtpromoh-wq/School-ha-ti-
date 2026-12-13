@@ -84,7 +84,7 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
+import { eq, and, or, desc, sql, count, inArray, isNull } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -4938,11 +4938,11 @@ apiRouter.get('/platform/campuslink/reports', requireAuth, requirePlatformAdmin,
       authorId: users.id,
       authorName: users.fullName,
       reporterId: socialReports.reporterId,
-      reporterName: sql<string>`(SELECT full_name FROM users WHERE id = ${socialReports.reporterId})`,
+      reporterName: sql<string>`(SELECT full_name FROM users WHERE id = ${socialReports.reporterId} AND organization_id = ${socialReports.organizationId})`,
       institutionName: organizations.name,
     }).from(socialReports)
-      .innerJoin(posts, eq(posts.id, socialReports.postId))
-      .innerJoin(users, eq(users.id, posts.authorId))
+      .innerJoin(posts, and(eq(posts.id, socialReports.postId), eq(posts.organizationId, socialReports.organizationId)))
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.organizationId, posts.organizationId)))
       .innerJoin(organizations, eq(organizations.id, socialReports.organizationId))
       .where(eq(socialReports.status, status))
       .orderBy(desc(socialReports.createdAt)).limit(100);
@@ -4963,7 +4963,7 @@ apiRouter.get('/platform/campuslink/moderation/history', requireAuth, requirePla
       moderatorName: users.fullName,
       moderatorEmail: users.email,
     }).from(auditLogs)
-      .innerJoin(users, eq(users.id, auditLogs.userId))
+      .innerJoin(users, and(eq(users.id, auditLogs.userId), isNull(users.organizationId)))
       .where(eq(auditLogs.entity, 'CAMPUSLINK_REPORT'))
       .orderBy(desc(auditLogs.createdAt)).limit(100);
     return res.json(rows);
