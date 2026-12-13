@@ -1,0 +1,53 @@
+# CampusLink — audit initial du dépôt
+
+Date: 2026-12-13
+Branche d'audit: feat/campuslink-social-rebuild
+Base: feat/bulk-enrollment-installment-gated-reports
+
+## Périmètre observé
+Inspection statique des fichiers du dépôt. Aucun test automatisé, aucune migration et aucun déploiement n'ont été exécutés pendant cet audit.
+
+## Architecture observée
+- Route frontend: /campuslink/* rend src/components/social/CampusLinkApp.tsx.
+- Un autre composant de fil existe: src/components/social/SocialFeed.tsx.
+- Le backend social est principalement défini dans src/server/routes.ts.
+- Le stockage vidéo utilise des URL S3 signées via src/server/storage.ts.
+- Le dépôt possède déjà une architecture produit et un plan de validation CampusLink.
+
+## Constats vérifiés dans le code
+
+### 1. Deux composants de fil social
+CampusLinkApp.tsx et SocialFeed.tsx implémentent chacun chargement du fil, publication, réactions et commentaires. La route /campuslink/* utilise CampusLinkApp.tsx. Il faut cartographier les usages de SocialFeed avant suppression ou fusion; ne pas supposer qu'il est inutilisé ailleurs.
+
+### 2. Blocage de publication vidéo sans légende
+Dans CampusLinkApp.tsx, publish() retourne immédiatement si draft.trim() est vide, même si videoFile est sélectionné. Le bouton Publier est aussi désactivé lorsque le texte est vide. Le backend /social/posts/video exige actuellement un champ content non vide. Résultat: une vidéo seule ne peut pas être publiée. La légende doit devenir facultative de façon cohérente côté client et serveur.
+
+### 3. Téléversement direct S3
+Le client demande /social/videos/upload-url, envoie le fichier par PUT direct vers l'URL signée et finalise via /social/posts/video. Le code limite les formats MP4/WebM et la taille à 100 Mo. Le téléversement direct dépend de la configuration CORS du bucket et des en-têtes signés. Une erreur client indique actuellement de vérifier CORS, mais la configuration réelle du bucket n'a pas été inspectée.
+
+### 4. Vérification du média
+Le serveur vérifie l'existence du fichier avec HEAD, contrôle le type, la taille et quelques octets de signature. Ce contrôle est utile mais ne remplace pas un antivirus, un décodage réel, une analyse de sécurité ou un transcodage.
+
+### 5. Lecture et téléchargement
+Le composant affiche une balise video avec controls et source /api/social/videos/:postId. Le serveur vérifie l'adhésion active, le blocage et le média, puis redirige vers une URL signée S3. Aucun bouton de téléchargement explicite n'a été repéré dans ce composant. La route ne semble pas distinguer lecture et téléchargement par Content-Disposition. La lecture peut donc fonctionner sans fournir une action de téléchargement claire; le comportement exact du navigateur dépend aussi des en-têtes du stockage.
+
+### 6. Légende facultative
+Le schéma de finalisation vidéo impose content min(1), et le formulaire impose aussi un texte. Ce contrat doit être harmonisé pour autoriser une vidéo sans légende tout en conservant une limite maximale.
+
+## Risques et éléments non encore vérifiés
+- Configuration CORS réelle du bucket S3/Filebase.
+- Compatibilité du navigateur Android avec les formats réellement téléversés.
+- En-têtes Range/Content-Length/Content-Type servis par le fournisseur de stockage.
+- Téléchargement forcé avec nom de fichier et respect du choix de l'auteur.
+- Reprise d'upload après coupure: le client actuel utilise un PUT simple, pas un protocole multipart résumable.
+- Présence et branchement réel de toutes les routes pour groupes, profils, notifications et messages.
+- Couverture des composants, états d'erreur et navigation sur petit écran.
+- Tests de sécurité du blocage sur toutes les surfaces sociales.
+
+## Actions immédiates recommandées
+1. Autoriser une vidéo sans légende dans l'UI et le contrat API.
+2. Ajouter un vrai parcours de téléchargement contrôlé, distinct de la lecture.
+3. Vérifier CORS et les en-têtes du bucket sans exposer de secrets.
+4. Unifier les composants de fil après cartographie de leurs usages.
+5. Établir une matrice UI/API/permissions/tests pour chaque fonctionnalité.
+6. Valider en environnement de test isolé avant toute migration ou mise en production.
