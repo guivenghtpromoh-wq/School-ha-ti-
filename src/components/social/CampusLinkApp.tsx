@@ -91,6 +91,28 @@ export const CampusLinkApp: React.FC = () => {
   const [postsHasMore, setPostsHasMore] = useState(false);
   const [postsMoreLoading, setPostsMoreLoading] = useState(false);
   const [draft, setDraft] = useState('');
+  const studioDraftReadyRef = React.useRef(false);
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const saved = window.localStorage.getItem(`campuslink:studio:draft:${user.id}`);
+      if (saved !== null) setDraft(saved);
+    } catch {
+      showToast('Les brouillons locaux ne sont pas disponibles sur cet appareil.', 'error');
+    } finally {
+      studioDraftReadyRef.current = true;
+    }
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user?.id || !studioDraftReadyRef.current) return;
+    try {
+      const key = `campuslink:studio:draft:${user.id}`;
+      if (draft.trim()) window.localStorage.setItem(key, draft);
+      else window.localStorage.removeItem(key);
+    } catch {
+      showToast('Impossible de sauvegarder le brouillon sur cet appareil.', 'error');
+    }
+  }, [draft, user?.id]);
   const [postKind, setPostKind] = useState<'TEXT' | 'PHOTO' | 'VIDEO' | 'POLL'>('TEXT');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
