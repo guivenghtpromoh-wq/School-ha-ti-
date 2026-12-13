@@ -5253,7 +5253,7 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
     }
     const filters: any[] = [
       eq(groupEvents.status, 'ACTIVE'),
-      gt(groupEvents.startsAt, start),
+      gt(groupEvents.startsAt, new Date(start.getTime() - 1)),
       lt(groupEvents.startsAt, end),
       or(eq(groups.visibility, 'PUBLIC'), eq(groupMembers.userId, actor.id)),
     ];
@@ -5293,7 +5293,7 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
       const counts = await db.select({ status: groupEventRsvps.status, total: count() }).from(groupEventRsvps)
         .where(eq(groupEventRsvps.eventId, event.id)).groupBy(groupEventRsvps.status);
       const { createdByUserId, groupCreatorId, groupRole, ...safeEvent } = event;
-      return { ...safeEvent, canManage: createdByUserId === actor.id || groupCreatorId === actor.id || groupRole === 'ADMIN', myRsvp: mine?.status || null, rsvpCounts: Object.fromEntries(counts.map(row => [row.status, Number(row.total)])) };
+      return { ...safeEvent, canManage: createdByUserId === actor.id || groupCreatorId === actor.id || groupRole === 'ADMIN', canRSVP: !!groupRole, myRsvp: mine?.status || null, rsvpCounts: Object.fromEntries(counts.map(row => [row.status, Number(row.total)])) };
     }));
     const last = page[page.length - 1];
     return res.json({ items, nextCursor: hasMore && last ? last.startsAt.toISOString() + '|' + last.id : null });
