@@ -284,7 +284,7 @@ export const CampusLinkApp: React.FC = () => {
   const publish = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || posting) return;
+    if ((!text && !videoFile) || posting) return;
     setPosting(true);
     try {
       let post: SocialPost;
@@ -637,7 +637,7 @@ export const CampusLinkApp: React.FC = () => {
                       {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#6554D7]">{uploadProgress}%</span>}
                       {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                     </div>
-                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
+                    <button disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
                   </div>
                   {videoFile && posting && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full rounded-full bg-[#6554D7] transition-[width] duration-150" style={{ width: `${uploadProgress}%` }}/></div>}
                 </div>
