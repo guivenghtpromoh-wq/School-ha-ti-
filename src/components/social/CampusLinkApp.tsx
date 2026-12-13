@@ -817,6 +817,8 @@ export const CampusLinkApp: React.FC = () => {
         body: JSON.stringify({ content }),
       });
       setCommentsByPost(previous => ({ ...previous, [postId]: [...(previous[postId] || []), comment] }));
+      setPosts(previous => previous.map(post => post.id === postId ? { ...post, commentsCount: (post.commentsCount || 0) + 1 } : post));
+      setGroupPosts(previous => previous.map(post => post.id === postId ? { ...post, commentsCount: (post.commentsCount || 0) + 1 } : post));
       setCommentDrafts(previous => ({ ...previous, [postId]: '' }));
       showToast('Commentaire publié.', 'success');
     } catch (error: any) {
