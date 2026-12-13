@@ -1375,7 +1375,7 @@ export const CampusLinkApp: React.FC = () => {
             <div className="border-b border-[#E4E7EC] pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">CampusLink Studio</p>
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Créer une publication</h2>
-              <p className="mt-1 text-sm leading-6 text-[#69766F]">Préparez votre vidéo ou votre message avant de le partager avec votre communauté scolaire.</p>
+              <p className="mt-1 text-sm leading-6 text-[#69766F]">Préparez un texte, une photo, une vidéo ou un sondage avant de le partager avec votre communauté scolaire.</p>
             </div>
             <form onSubmit={publish} className="space-y-4 border border-[#E4E7EC] bg-white p-4 sm:p-6">
               <div className="flex items-center gap-3">
