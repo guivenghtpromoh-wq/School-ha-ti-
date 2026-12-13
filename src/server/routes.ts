@@ -4538,13 +4538,13 @@ apiRouter.post('/social/posts/video', requireAuth, async (req: AuthenticatedRequ
 apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
-    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
       .from(posts)
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, req.params.postId), eq(posts.organizationId, actor.organizationId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
+       .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
       .limit(1);
     if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) {
       return res.status(404).json({ error: 'Vidéo introuvable.' });
