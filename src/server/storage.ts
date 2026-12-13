@@ -216,6 +216,24 @@ export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName
 /**
  * Generate a download/view URL for an existing file
  */
+/** Read a private stored object for an authenticated, server-authorized download. */
+export async function readStoredFile(storageKey: string, storageType: 'S3' | 'LOCAL'): Promise<Buffer> {
+  if (storageType === 'LOCAL') {
+    if (isProduction) throw new Error('Le stockage local privé est désactivé en production.');
+    const filePath = getLocalFilePath(storageKey);
+    if (!filePath) throw new Error('Fichier introuvable.');
+    return await fs.promises.readFile(filePath);
+  }
+  if (!s3Client || !bucket) throw new Error('Stockage S3 non configuré.');
+  const result = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
+  const body: any = result.Body;
+  if (!body) throw new Error('Lecture du fichier impossible.');
+  if (typeof body.transformToByteArray === 'function') return Buffer.from(await body.transformToByteArray());
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
+}
+
 export async function getFileUrl(storageKey: string): Promise<string> {
   if (s3Client && bucket && storageKey.includes('/')) {
     try {
