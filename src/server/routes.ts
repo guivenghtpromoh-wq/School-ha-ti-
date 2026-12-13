@@ -4622,7 +4622,7 @@ apiRouter.post('/social/posts/photo', requireAuth, express.raw({ type: ['image/j
     }
     if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Image absente ou type de contenu invalide.' });
     const content = (() => { try { return decodeURIComponent(String(req.headers['x-post-content'] || '')); } catch { return ''; } })().trim();
-    if (content.length > 5000) return res.status(400).json({ error: 'Le texte ne peut pas dépasser 5 000 caractères.' });
+    if (content.length > 1000) return res.status(400).json({ error: 'La légende d’une photo ne peut pas dépasser 1 000 caractères.' });
     const encodedName = String(req.headers['x-file-name'] || 'campus-photo.jpg').slice(0, 540);
     let fileName = 'campus-photo.jpg';
     try { fileName = decodeURIComponent(encodedName).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
