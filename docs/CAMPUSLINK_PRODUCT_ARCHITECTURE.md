@@ -14,7 +14,7 @@ CampusLink est le réseau social institutionnel de School Haïti. Il n'est pas p
 
 ## Navigation cible
 Bureau : Fil, Découvrir, Vidéos, Groupes, Messages, Notifications, Enregistrés, Profil.
-Mobile : quatre destinations en bas — Fil, Groupes, Notifications, Profil. Les autres rubriques sont dans la navigation secondaire.
+Mobile : cinq destinations fixes en bas — Fil, Découvrir, Créer, Communautés et Messages. Notifications et Profil restent accessibles depuis l’en-tête. Bureau : navigation latérale avec Fil, Découvrir, Vidéos, Communautés, Messages, Notifications et Profil.
 
 ## Modules fonctionnels
 1. Identité et profils : avatar, nom, rôle, établissement, biographie, abonnés et abonnements.
