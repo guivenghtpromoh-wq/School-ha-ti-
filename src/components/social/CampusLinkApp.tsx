@@ -113,6 +113,7 @@ export const CampusLinkApp: React.FC = () => {
   const [collectionVisibility, setCollectionVisibility] = useState<'PRIVATE'|'PUBLIC'>('PRIVATE');
   const [collectionBusy, setCollectionBusy] = useState(false);
   const [discoverResults, setDiscoverResults] = useState<any[]>([]);
+  const [discoverRecommended, setDiscoverRecommended] = useState<any[]>([]);
   const [discoverHashtags, setDiscoverHashtags] = useState<any[]>([]);
   const [discoverQuery, setDiscoverQuery] = useState('');
   const [discoverLoading, setDiscoverLoading] = useState(false);
@@ -539,7 +540,7 @@ export const CampusLinkApp: React.FC = () => {
   };
   const loadDiscover = async (query='') => {
     setDiscoverLoading(true);
-    try{const suffix=query.trim()?'?q='+encodeURIComponent(query.trim()):'';const result=await apiFetch<any>('/social/discover'+suffix);setDiscoverResults(Array.isArray(result.items)?result.items:[]);setDiscoverHashtags(Array.isArray(result.hashtags)?result.hashtags:[]);}
+    try{const suffix=query.trim()?'?q='+encodeURIComponent(query.trim()):'';const result=await apiFetch<any>('/social/discover'+suffix);setDiscoverResults(Array.isArray(result.items)?result.items:[]);setDiscoverHashtags(Array.isArray(result.hashtags)?result.hashtags:[]);setDiscoverRecommended(Array.isArray(result.recommended)?result.recommended:[]);}
     catch(error:any){showToast(error?.message||'Recherche CampusLink indisponible.','error');}
     finally{setDiscoverLoading(false);}
   };
@@ -1467,6 +1468,7 @@ export const CampusLinkApp: React.FC = () => {
                 <button type="button" onClick={()=>loadDiscover(discoverQuery)} disabled={discoverLoading||discoverQuery.trim().length===1} className="min-h-11 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">Explorer</button>
               </div>
               {discoverHashtags.length>0&&<div className="mt-3 flex flex-wrap gap-2">{discoverHashtags.map((tag:any)=><button key={tag.tag} type="button" onClick={()=>{setDiscoverQuery(tag.tag);loadDiscover(tag.tag);}} className="border border-[#D7E6DB] bg-[#F6FAF7] px-3 py-2 text-xs font-semibold text-[#066B4D]">{tag.tag} <span className="ml-1 text-[#69766F]">{tag.count}</span></button>)}</div>}
+              {discoverRecommended.length>0&&<div className="mt-4 border-t border-[#E7F2EB] pt-3"><h3 className="text-xs font-bold text-[#202522]">Publications les plus suivies récemment</h3><div className="mt-2 divide-y divide-[#E7F2EB]">{discoverRecommended.map((item:any)=><article key={item.id} className="py-3"><p className="text-[11px] font-semibold text-[#066B4D]">{item.authorName} · {item.institution}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{item.content}</p></article>)}</div></div>}
               {discoverLoading?<p className="mt-3 text-xs text-[#69766F]">Recherche en cours…</p>:discoverResults.length>0?<div className="mt-3 divide-y divide-[#E7F2EB]">{discoverResults.map((item:any)=><article key={item.id} className="py-3"><p className="text-[11px] font-semibold text-[#066B4D]">{item.authorName} · {item.institution}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{item.content}</p><p className="mt-1 text-[10px] text-[#69766F]">{item.createdAt?new Date(item.createdAt).toLocaleDateString("fr-FR"):""}</p></article>)}</div>:<p className="mt-3 text-xs text-[#69766F]">Aucune publication correspondante pour le moment.</p>}
             </div>
             <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
