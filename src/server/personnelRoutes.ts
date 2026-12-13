@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type Response, type NextFunction } from 'express';
 import crypto from 'crypto';
 import { db } from '../db/index.ts';
 import {
@@ -26,6 +26,15 @@ import { getDocumentDownload } from './storage.ts';
 import { z } from 'zod';
 
 export const personnelRouter = Router();
+
+// Personnel records belong exclusively to a school tenant. Role checks alone are
+// insufficient because platform identities may carry privileged roles too.
+function requireSchoolOrganization(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (req.user?.scope !== 'SCHOOL' || !req.user.organizationId) {
+    return res.status(403).json({ error: 'Accès réservé à un établissement scolaire.' });
+  }
+  return next();
+}
 
 // Validation Schemas
 const personnelCreateSchema = z.object({
@@ -68,7 +77,7 @@ const personnelUpdateSchema = z.object({
 // ============================================================
 
 // List personnel of organization
-personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { department, functionTitle, status, search } = req.query as Record<string, string>;
@@ -126,7 +135,7 @@ personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, require
 });
 
 // Get single personnel detail with full relations (documents, history, permissions, user status)
-personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -231,7 +240,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 });
 
 // Create new personnel member
-personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const data = personnelCreateSchema.parse(req.body);
@@ -349,7 +358,7 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
 });
 
 // Update personnel member
-personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.put('/direction/personnel/:id', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -408,7 +417,7 @@ personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 });
 
 // Suspend personnel
-personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -480,7 +489,7 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
 });
 
 // Reactivate personnel
-personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -531,7 +540,7 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
 
 // Link an existing account to a personnel record inside the same establishment.
 // This is required before individual confidential-record permissions can be granted.
-personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -595,7 +604,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
 // ============================================================
 // 2. PERMISSIONS MANAGEMENT
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -663,7 +672,7 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'student.discipline.manage',
 ]);
 
-personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -734,7 +743,7 @@ personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requir
 // ============================================================
 // 3. DOCUMENTS MANAGEMENT (Contracts, Diplomas, ID, CV, etc.)
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -755,7 +764,7 @@ personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRo
 });
 
 // Private download route: resolve the document through its same-tenant personnel record.
-personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -791,7 +800,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
   }
 });
 
-personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -897,7 +906,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
 // ============================================================
 // 4. HISTORY (Audit & tracking)
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -925,7 +934,7 @@ personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole
 // ============================================================
 // 5. CONFIGURABLE FUNCTIONS & DEPARTMENTS
 // ============================================================
-personnelRouter.get('/direction/personnel/functions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/functions', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const funcs = await db
@@ -940,7 +949,7 @@ personnelRouter.get('/direction/personnel/functions', requireAuth, requireRole([
   }
 });
 
-personnelRouter.post('/direction/personnel/functions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/functions', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { name, description, isTeaching } = req.body;
@@ -964,7 +973,7 @@ personnelRouter.post('/direction/personnel/functions', requireAuth, requireRole(
   }
 });
 
-personnelRouter.get('/direction/personnel/departments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/departments', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const depts = await db
@@ -979,7 +988,7 @@ personnelRouter.get('/direction/personnel/departments', requireAuth, requireRole
   }
 });
 
-personnelRouter.post('/direction/personnel/departments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/departments', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { name, description } = req.body;
@@ -1007,7 +1016,7 @@ personnelRouter.post('/direction/personnel/departments', requireAuth, requireRol
  * Bulk personnel and teacher onboarding. The role is explicit per batch;
  * invitation tokens are stored hashed and returned only in this response.
  */
-personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/personnel/bulk-import', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const allowedRoles = ['PROFESSEUR', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'] as const;
     const rowSchema = z.object({
@@ -1081,7 +1090,7 @@ personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECT
 // ============================================================
 // 6. PERSONNEL INVITATION (Single-use activation token)
 // ============================================================
-personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, requireSchoolOrganization, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
