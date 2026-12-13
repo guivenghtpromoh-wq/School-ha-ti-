@@ -173,6 +173,7 @@ import {
   getStudentForUser,
   getTeacherAssignedClassIds,
   getGuardianChildrenIds,
+  requireActiveCampusLinkMember,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
 
