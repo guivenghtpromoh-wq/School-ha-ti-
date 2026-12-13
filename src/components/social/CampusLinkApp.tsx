@@ -315,6 +315,15 @@ export const CampusLinkApp: React.FC = () => {
         isMember: !group.isMember,
         memberCount: Math.max(0, item.memberCount + (group.isMember ? -1 : 1)),
       }));
+      setSelectedGroup((current: any) => current?.id !== group.id ? current : {
+        ...current,
+        isMember: !group.isMember,
+        myRole: group.isMember ? null : 'MEMBER',
+        memberCount: Math.max(0, (current.memberCount || 0) + (group.isMember ? -1 : 1)),
+        members: group.isMember
+          ? (current.members || []).filter((member: any) => member.id !== user?.id)
+          : [...(current.members || []), { id: user?.id, name: user?.name, role: user?.role, memberRole: 'MEMBER', avatarUrl: user?.avatarUrl }],
+      });
     } catch (error: any) {
       showToast(error?.message || 'Impossible de modifier votre adhésion.', 'error');
     } finally {
@@ -883,6 +892,9 @@ export const CampusLinkApp: React.FC = () => {
               </div>
               {selectedGroup.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{selectedGroup.description}</p>}
               <div className="mt-4 flex items-center gap-4 border-y border-[#E7F2EB] py-3 text-xs"><span><strong>{selectedGroup.memberCount}</strong> membres</span><span>{selectedGroup.myRole === 'ADMIN' ? 'Vous administrez cette communauté' : selectedGroup.isMember ? 'Vous êtes membre' : 'Vous n’êtes pas membre'}</span></div>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id || selectedGroup.myRole === 'ADMIN'} className={`min-h-10 px-4 text-xs font-bold disabled:opacity-50 ${selectedGroup.isMember ? 'border border-[#D7E6DB] bg-white text-[#066B4D]' : 'bg-[#087F5B] text-white'}`}>{groupActionId === selectedGroup.id ? 'Traitement…' : selectedGroup.isMember ? 'Quitter la communauté' : 'Rejoindre la communauté'}</button>
+              </div>
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
               {selectedGroup.members?.length ? <div className="mt-2 divide-y divide-[#EEF0F3]">{selectedGroup.members.map((member: any) => <div key={member.id} className="flex items-center gap-3 py-3">
                 <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover"/> : (member.name || 'M').slice(0,1).toUpperCase()}</div>
