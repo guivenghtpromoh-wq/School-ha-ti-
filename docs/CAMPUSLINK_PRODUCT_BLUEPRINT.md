@@ -244,3 +244,27 @@ Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés 
 - L'interface met à jour l'annuaire et le compteur après un retrait réussi.
 - Aucun rôle global School Haïti ni privilège de plateforme n'est modifié par ces actions.
 - Aucun test automatisé ni test sur appareil n'a été lancé.
+
+
+## 16. Architecture de sécurité — discussions de groupe E2EE
+
+### Constat vérifié dans le code existant
+- `social_conversations.direct_key` est unique et la création actuelle calcule cette clé à partir de deux identifiants.
+- Les routes de messagerie existantes sélectionnent un seul pair et refusent explicitement l'envoi si le nombre de participants actifs est différent de deux.
+- Le chiffrement navigateur actuel dérive une clé AES-GCM à partir d'une paire ECDH P-256 (clé privée de l'expéditeur + clé publique d'un pair).
+- Un message stocke actuellement un seul `ciphertext`, un seul `iv` et la clé publique de son expéditeur.
+
+### Conséquence
+Le modèle actuel est une messagerie privée à deux personnes. Ajouter plusieurs membres à une conversation sans adapter le protocole rendrait le déchiffrement impossible pour les autres participants ou pousserait à stocker du texte non chiffré. Aucun de ces contournements n'est acceptable.
+
+### Conception requise avant activation
+1. Distinguer les conversations directes et les conversations de groupe, avec un identifiant de communauté facultatif et des règles de rattachement immuables.
+2. Conserver le chiffrement de bout en bout côté client; le serveur ne doit jamais recevoir le texte clair ni une clé privée.
+3. Pour chaque message de groupe, produire côté client une enveloppe chiffrée distincte pour chaque destinataire actif à l'aide de la clé publique vérifiée de ce destinataire. L'expéditeur conserve également une enveloppe lisible par sa propre clé afin de retrouver son historique.
+4. Stocker les enveloppes par message et destinataire, avec contraintes d'unicité, identifiant de version du protocole et métadonnées minimales.
+5. Vérifier côté serveur l'appartenance active à la communauté à la création, à la lecture et à l'envoi; refuser l'accès aux anciens messages après retrait d'un membre selon une politique de confidentialité explicite.
+6. Gérer l'ajout et le retrait de membres, la rotation des clés/époques et les changements de clés publiques sans réécrire les messages historiques.
+7. Ajouter des tests cryptographiques multi-clients (chiffrement, déchiffrement, membre retiré, clé changée, message d'un expéditeur, conversation à plusieurs membres) avant d'activer la fonctionnalité.
+
+### Statut
+Cette architecture est documentée, mais aucune discussion de groupe n'est activée. La messagerie directe E2EE existante reste inchangée. Les conversations de groupe ne doivent pas être annoncées comme disponibles avant implémentation et validation du protocole et de ses migrations.
