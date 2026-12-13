@@ -405,13 +405,16 @@ export const quizAttempts = pgTable('quiz_attempts', {
 export const posts = pgTable('posts', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  groupId: text('group_id').references(() => groups.id),
   authorId: text('author_id').references(() => users.id).notNull(),
   content: text('content').notNull(),
   mediaUrl: text('media_url').default(''),
   mediaType: text('media_type').default('TEXT').notNull(), // 'TEXT' | 'PHOTO' | 'VIDEO'
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'FLAGGED' | 'REMOVED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  groupFeedLookup: index('posts_group_created_idx').on(table.groupId, table.createdAt),
+}));
 
 export const comments = pgTable('comments', {
   id: text('id').primaryKey(),

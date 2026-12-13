@@ -212,3 +212,14 @@ Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés 
 - Les fonctions de création et d'adhésion existantes sont conservées.
 - Pas encore de fil de publications propre à chaque communauté, de fichiers partagés, de calendrier de groupe ni de gestion complète des rôles; ces éléments restent dans le plan produit.
 - Cette tranche n'a pas encore été validée par build ou test fonctionnel.
+
+
+## 13. Troisième tranche — publications propres aux communautés (backend)
+
+- Le modèle `posts` possède maintenant un `group_id` nullable, indexé avec la date de création. Les anciennes publications restent inchangées et continuent d'appartenir au fil général.
+- La migration `0018_campuslink_group_posts` ajoute la colonne nullable et sa clé étrangère; elle ne convertit ni ne supprime aucune publication existante.
+- Nouvelle route `GET /social/groups/:id/posts`: seuls les membres actifs de CampusLink ayant rejoint la communauté peuvent lire son fil. Les publications des auteurs bloqués sont filtrées et les compteurs/réactions proviennent de la base.
+- Nouvelle route `POST /social/groups/:id/posts`: création de publications textuelles de 1 à 5 000 caractères, réservée aux membres actifs de la communauté. Les médias ne sont pas encore activés dans ce parcours.
+- Les publications liées à une communauté sont exclues du fil général.
+- Les routes de réactions et commentaires vérifient maintenant l'adhésion à la communauté avant de permettre la lecture ou l'interaction sur une publication de groupe.
+- Limites restantes: l'interface CampusLink n'est pas encore raccordée à ces deux routes; pagination, médias, édition/suppression, modération et tests restent à réaliser.

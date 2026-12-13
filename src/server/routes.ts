@@ -84,7 +84,7 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, asc, desc, sql, count, inArray } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray, isNull } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -4432,7 +4432,7 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
     if (!['recent', 'following'].includes(feedMode)) {
       return res.status(400).json({ error: 'Type de fil invalide.' });
     }
-    const postConditions: any[] = [eq(posts.status, 'ACTIVE')];
+    const postConditions: any[] = [eq(posts.status, 'ACTIVE'), isNull(posts.groupId)];
     if (feedMode === 'following') {
       const followed = await db.select({ userId: follows.followingId }).from(follows)
         .where(eq(follows.followerId, req.user!.id));
@@ -4636,9 +4636,15 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
       .limit(1);
     if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
-    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0 || await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) {
       return res.status(404).json({ error: 'Publication introuvable.' });
+    }
+
+    if (postCheck[0].groupId) {
+      const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, postCheck[0].groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour interagir.' });
     }
 
     const existing = await db
@@ -4703,8 +4709,13 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
   try {
     const postId = req.params.id;
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
-    const postCheck = await db.select({ id: posts.id }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (postCheck[0].groupId) {
+      const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, postCheck[0].groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour lire les commentaires.' });
+    }
 
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
       .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
@@ -4742,8 +4753,13 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
     }
 
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
-    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
     if (!postCheck.length) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (postCheck[0].groupId) {
+      const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, postCheck[0].groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour commenter.' });
+    }
     if (await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
 
     const commentId = 'cmt_' + crypto.randomUUID();
@@ -4897,6 +4913,101 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_DETAILS');
   }
 });
+
+apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+      .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership.length) return res.status(403).json({ error: 'Rejoignez cette communauté pour consulter ses publications.' });
+
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId));
+    const rows = await db.select({
+      id: posts.id,
+      organizationId: posts.organizationId,
+      institutionName: organizations.name,
+      authorId: posts.authorId,
+      authorName: users.fullName,
+      authorRole: users.role,
+      authorAvatar: users.avatarUrl,
+      content: posts.content,
+      mediaUrl: posts.mediaUrl,
+      mediaType: posts.mediaType,
+      createdAt: posts.createdAt,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(groups, and(eq(groups.id, posts.groupId), eq(groups.id, groupId)))
+      .where(and(eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .orderBy(desc(posts.createdAt)).limit(100);
+    const visible = rows.filter(post => !blockedIds.has(post.authorId));
+    const enriched = await Promise.all(visible.map(async post => {
+      const postReactions = await db.select({ userId: reactions.userId }).from(reactions)
+        .where(eq(reactions.postId, post.id));
+      return { ...post, likesCount: postReactions.length, hasLiked: postReactions.some(row => row.userId === actor.id) };
+    }));
+    return res.json(enriched);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POSTS_LIST');
+  }
+});
+
+apiRouter.post('/social/groups/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id) || !actor.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 5000) {
+      return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
+    }
+    const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+      .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour publier.' });
+
+    const id = 'pst_' + crypto.randomUUID();
+    await db.insert(posts).values({
+      id,
+      organizationId: actor.organizationId,
+      groupId,
+      authorId: actor.id,
+      content,
+      mediaUrl: '',
+      mediaType: 'TEXT',
+      status: 'ACTIVE',
+    });
+    return res.status(201).json({
+      id,
+      organizationId: actor.organizationId,
+      groupId,
+      authorId: actor.id,
+      authorName: actor.fullName,
+      authorRole: actor.role,
+      authorAvatar: actor.avatarUrl || '',
+      content,
+      mediaUrl: '',
+      mediaType: 'TEXT',
+      createdAt: new Date().toISOString(),
+      likesCount: 0,
+      hasLiked: false,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_CREATE');
+  }
+});
+
 
 apiRouter.post('/social/groups/:id/join', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
