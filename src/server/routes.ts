@@ -6278,7 +6278,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         schools = await db.select({
           id: organizations.id, name: organizations.name, address: organizations.address,
         }).from(organizations)
-          .where(and(eq(organizations.status, 'ACTIVE'), sql`${organizations.name} ILIKE ${'%' + q + '%'}`))
+          .where(and(eq(organizations.status, 'ACTIVE'), sql`${organizations.name} ILIKE ${'%' + q + '%'}`, sql`EXISTS (SELECT 1 FROM users su WHERE su.organization_id = ${organizations.id} AND su.scope = 'SCHOOL' AND su.is_active = true)`))
           .orderBy(organizations.name).limit(12);
       }
       if ((kind === 'ALL' || kind === 'EVENTS') && q.length >= 2) {
@@ -6286,6 +6286,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         events = await db.select({
           id: groupEvents.id, title: groupEvents.title, description: groupEvents.description,
           location: groupEvents.location, startsAt: groupEvents.startsAt, endsAt: groupEvents.endsAt,
+          createdByUserId: groupEvents.createdByUserId,
           groupId: groups.id, groupName: groups.name, institution: organizations.name,
         }).from(groupEvents)
           .innerJoin(groups, eq(groups.id, groupEvents.groupId))
@@ -6294,7 +6295,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           .where(and(eq(groupEvents.status, 'ACTIVE'), visibleGroups, sql`${groupEvents.endsAt} > ${new Date()}`,
             sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})`))
           .orderBy(groupEvents.startsAt).limit(12);
-        events = events.filter(event => !blocked.has((event as any).createdByUserId));
+        events = events.filter(event => !blocked.has(event.createdByUserId));
       }
       if (kind === 'ALL') {
         const candidates = await db.select({
