@@ -586,7 +586,7 @@ async function startServer() {
           }
           if (data.type === 'CAMPUS_CALL_HANGUP' || data.type === 'CAMPUS_CALL_REJECT') {
             await redisClient.del(callKey);
-            await db.update(socialCalls).set({status:data.type==='CAMPUS_CALL_REJECT'?'REJECTED':(data.reason==='MISSED'&&currentUserId===session.callerId?'MISSED':'ENDED'),endedAt:new Date()}).where(eq(socialCalls.id,data.callId));
+            await db.update(socialCalls).set({status:data.type==='CAMPUS_CALL_REJECT'?'REJECTED':(data.reason==='MISSED'&&currentUserId===session.callerId&&session.status==='RINGING'?'MISSED':'ENDED'),endedAt:new Date()}).where(eq(socialCalls.id,data.callId));
             await signalingBroker.sendToUser(targetId,{type:data.type,callId:data.callId,conversationId:data.conversationId,fromUserId:currentUserId});return;
           }
         }
