@@ -3139,6 +3139,11 @@ apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedR
         updatedAt: grades.updatedAt,
       })
       .from(grades)
+      .innerJoin(students, and(
+        eq(students.id, grades.studentId),
+        eq(students.organizationId, orgId),
+        eq(students.classId, asmList[0].classId),
+      ))
       .where(and(...gradeConditions));
 
     res.json(gradeList);
@@ -3225,7 +3230,7 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
             await tx
               .update(grades)
               .set({ score: g.score, comment: g.comment || '', updatedAt: new Date() })
-              .where(eq(grades.id, existing[0].id));
+              .where(and(eq(grades.id, existing[0].id), eq(grades.assessmentId, assessmentId)));
 
             await tx.insert(gradeHistory).values({
               id: 'gh_' + crypto.randomUUID(),
