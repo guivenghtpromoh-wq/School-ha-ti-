@@ -8,6 +8,7 @@ import {
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
 
 type SocialPost = {
   id: string;
@@ -317,10 +318,6 @@ export const CampusLinkApp: React.FC = () => {
     event.preventDefault();
     const text = draft.trim();
     if ((!text && !videoFile) || posting) return;
-    if (videoFile && !text) {
-      showToast('Ajoutez une légende avant de publier cette vidéo.', 'error');
-      return;
-    }
     setPosting(true);
     try {
       let post: SocialPost;
@@ -674,7 +671,7 @@ export const CampusLinkApp: React.FC = () => {
                       {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#6554D7]">{uploadProgress}%</span>}
                       {videoFile && <button type="button" onClick={() => selectVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                     </div>
-                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
+                    <button disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
                   </div>
                   {videoFile && posting && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full rounded-full bg-[#6554D7] transition-[width] duration-150" style={{ width: `${uploadProgress}%` }}/></div>}
                 </div>
@@ -805,23 +802,11 @@ export const CampusLinkApp: React.FC = () => {
                 <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#292641]">{user?.name || 'Votre profil'}</p><p className="text-xs text-[#89849A]">{organization?.name || 'Établissement vérifié'}</p></div>
               </div>
               <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Écrivez une légende pour accompagner votre publication…" className="min-h-[130px] w-full resize-y border border-[#DDE2E8] bg-[#FAFAFC] p-4 text-sm leading-6 text-[#26233D] outline-none focus:border-[#6554D7]"/>
-              <div className="border border-dashed border-[#D7D2E7] bg-[#FAF9FD] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div><p className="text-sm font-semibold text-[#302B49]">Votre média</p><p className="mt-1 text-xs text-[#777188]">Filmez avec votre appareil ou choisissez un fichier existant.</p></div>
-                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 bg-[#5141B8] px-4 text-xs font-semibold text-white hover:bg-[#43349F]">
-                    <Video size={16}/> Filmer / choisir
-                    <input type="file" accept="video/*,.mp4,.webm" capture="environment" className="sr-only" onChange={event => { selectVideoFile(event.target.files?.[0] || null); event.target.value = ''; }}/>
-                  </label>
-                </div>
-                {videoFile && videoPreviewUrl && <div className="mt-4 overflow-hidden border border-[#E5E0F0] bg-[#171426]">
-                  <video src={videoPreviewUrl} controls playsInline preload="metadata" onLoadedMetadata={event => setVideoDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : null)} className="max-h-[420px] w-full bg-black"/>
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-3">
-                    <div className="min-w-0"><p className="truncate text-xs font-semibold text-[#302B49]">{videoFile.name}</p><p className="mt-1 text-[11px] text-[#777188]">{(videoFile.size / (1024 * 1024)).toFixed(1)} Mo{videoDuration !== null ? ` · ${Math.floor(videoDuration / 60)} min ${Math.floor(videoDuration % 60).toString().padStart(2, '0')} s` : ''}</p></div>
-                    <button type="button" onClick={() => selectVideoFile(null)} className="min-h-9 border border-[#E5D9DC] px-3 text-xs font-semibold text-[#9A3D48]">Retirer la vidéo</button>
-                  </div>
-                </div>}
-                {!videoFile && <p className="mt-3 text-xs text-[#777188]">Formats acceptés : MP4 et WebM. Taille maximale : 100 Mo.</p>}
-              </div>
+              <CampusLinkVideoEditor onVideoReady={selectVideoFile}/>
+              {videoFile && videoPreviewUrl && <div className="overflow-hidden border border-[#E5E0F0] bg-[#171426]">
+                <video src={videoPreviewUrl} controls playsInline preload="metadata" className="max-h-[420px] w-full bg-black"/>
+                <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#302B49]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#777188]">{(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · Vérifiez le résultat avant publication.</p></div>
+              </div>}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF0F3] pt-4">
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 border border-[#E5E0F0] px-3 text-xs font-semibold text-[#5141B8] hover:bg-[#F8F6FF]">
@@ -831,7 +816,7 @@ export const CampusLinkApp: React.FC = () => {
                   <span className="max-w-full truncate text-xs text-[#777188]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 ou WebM · 100 Mo maximum'}</span>
                   {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-xs font-semibold text-[#9A3D48]">Retirer</button>}
                 </div>
-                <button type="submit" disabled={posting || !draft.trim()} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
                   <Send size={14}/>{posting ? 'Envoi en cours…' : 'Publier'}
                 </button>
               </div>
