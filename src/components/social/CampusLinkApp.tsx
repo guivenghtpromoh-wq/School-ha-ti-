@@ -103,6 +103,16 @@ export const CampusLinkApp: React.FC = () => {
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
   const [people, setPeople] = useState<any[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
+  const [publicProfileId, setPublicProfileId] = useState<string | null>(null);
+  const [publicProfileData, setPublicProfileData] = useState<any>(null);
+  const [publicProfilePosts, setPublicProfilePosts] = useState<any[]>([]);
+  const [publicProfileCollections, setPublicProfileCollections] = useState<any[]>([]);
+  const [publicProfileLoading, setPublicProfileLoading] = useState(false);
+  const [publicProfileCursor, setPublicProfileCursor] = useState<string | null>(null);
+  const [publicProfileHasMore, setPublicProfileHasMore] = useState(false);
+  const [discoverPeople, setDiscoverPeople] = useState<any[]>([]);
+  const [relationCursor, setRelationCursor] = useState<string | null>(null);
+  const [relationHasMore, setRelationHasMore] = useState(false);
   const [collections, setCollections] = useState<any[]>([]);
   const [selectedCollectionId, setSelectedCollectionId] = useState('');
   const [selectedCollectionItems, setSelectedCollectionItems] = useState<any[]>([]);
@@ -552,6 +562,7 @@ export const CampusLinkApp: React.FC = () => {
       const result = await apiFetch<any>('/social/discover?' + params.toString());
       const nextItems = Array.isArray(result.items) ? result.items : [];
       setDiscoverResults(previous => append ? [...previous, ...nextItems] : nextItems);
+      if (!append) setDiscoverPeople(Array.isArray(result.people) ? result.people : []);
       if (!append) {
         setDiscoverHashtags(Array.isArray(result.hashtags) ? result.hashtags : []);
         setDiscoverRecommended(Array.isArray(result.recommended) ? result.recommended : []);
@@ -575,10 +586,47 @@ export const CampusLinkApp: React.FC = () => {
     try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts',{method:'POST',body:JSON.stringify({postId})});showToast('Publication enregistrée.','success');loadCollections();}
     catch(error:any){showToast(error?.message||'Impossible d’enregistrer la publication.','error');}
   };
-  const loadRelationPeople = async (relation:'followers'|'following') => {
-    if(!user?.id)return;setSelectedRelation(relation);setRelationLoading(true);
-    try{const result=await apiFetch<any>('/social/users/'+encodeURIComponent(user.id)+'/'+relation);setRelationPeople(Array.isArray(result.items)?result.items:[]);}
-    catch(error:any){showToast(error?.message||'Impossible de charger cette liste.','error');setRelationPeople([]);}finally{setRelationLoading(false);}
+  const loadRelationPeople = async (relation:'followers'|'following', append=false) => {
+    const targetId = publicProfileId || user?.id;
+    if(!targetId || (append && !relationCursor))return;
+    setSelectedRelation(relation);setRelationLoading(true);
+    try{
+      const params=new URLSearchParams({limit:'25'});
+      if(append&&relationCursor)params.set('cursor',relationCursor);
+      const result=await apiFetch<any>('/social/users/'+encodeURIComponent(targetId)+'/'+relation+'?'+params.toString());
+      setRelationPeople(previous=>append?[...previous,...(Array.isArray(result.items)?result.items:[])]:Array.isArray(result.items)?result.items:[]);
+      setRelationCursor(result.nextCursor||null);setRelationHasMore(Boolean(result.nextCursor));
+    }catch(error:any){showToast(error?.message||'Impossible de charger cette liste.','error');if(!append)setRelationPeople([]);}
+    finally{setRelationLoading(false);}
+  };
+  const openPublicProfile = async (person:any) => {
+    if(!person?.id)return;
+    setPublicProfileId(person.id);setPublicProfileData(null);setPublicProfilePosts([]);setPublicProfileCollections([]);
+    setPublicProfileCursor(null);setPublicProfileHasMore(false);setSelectedRelation('');setRelationPeople([]);
+    setPublicProfileLoading(true);
+    try{
+      const [profile,postsResult,collectionsResult]=await Promise.all([
+        apiFetch<any>('/social/users/'+encodeURIComponent(person.id)+'/profile'),
+        apiFetch<any>('/social/users/'+encodeURIComponent(person.id)+'/posts?limit=15'),
+        apiFetch<any[]>('/social/users/'+encodeURIComponent(person.id)+'/collections'),
+      ]);
+      setPublicProfileData(profile);
+      setPublicProfilePosts(Array.isArray(postsResult.items)?postsResult.items:[]);
+      setPublicProfileCursor(postsResult.nextCursor||null);setPublicProfileHasMore(Boolean(postsResult.nextCursor));
+      setPublicProfileCollections(Array.isArray(collectionsResult)?collectionsResult:[]);
+    }catch(error:any){showToast(error?.message||'Impossible de charger ce profil.','error');setPublicProfileId(null);}
+    finally{setPublicProfileLoading(false);}
+  };
+  const loadMorePublicProfilePosts = async () => {
+    if(!publicProfileId||!publicProfileCursor||publicProfileLoading)return;
+    setPublicProfileLoading(true);
+    try{
+      const params=new URLSearchParams({limit:'15',cursor:publicProfileCursor});
+      const result=await apiFetch<any>('/social/users/'+encodeURIComponent(publicProfileId)+'/posts?'+params.toString());
+      setPublicProfilePosts(previous=>[...previous,...(Array.isArray(result.items)?result.items:[])]);
+      setPublicProfileCursor(result.nextCursor||null);setPublicProfileHasMore(Boolean(result.nextCursor));
+    }catch(error:any){showToast(error?.message||'Impossible de charger les publications suivantes.','error');}
+    finally{setPublicProfileLoading(false);}
   };
 
   const loadBlockedMembers = async () => {
@@ -643,6 +691,9 @@ export const CampusLinkApp: React.FC = () => {
         ...item, isFollowing: !person.isFollowing,
         followerCount: Math.max(0, item.followerCount + (person.isFollowing ? -1 : 1)),
       } : item));
+      setDiscoverPeople(previous => previous.map(item => item.id === person.id ? {...item,isFollowing:!person.isFollowing,followerCount:Math.max(0,(item.followerCount||0)+(person.isFollowing?-1:1))}:item));
+      setPublicProfileData(previous => previous?.id===person.id?{...previous,isFollowing:!person.isFollowing,followerCount:Math.max(0,(previous.followerCount||0)+(person.isFollowing?-1:1))}:previous);
+      setProfileData(previous => previous?.id===person.id?{...previous,isFollowing:!person.isFollowing,followerCount:Math.max(0,(previous.followerCount||0)+(person.isFollowing?-1:1))}:previous);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de modifier cet abonnement.', 'error');
     } finally { setFollowActionId(null); }
@@ -1510,6 +1561,25 @@ export const CampusLinkApp: React.FC = () => {
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><div className="flex items-center gap-2"><button type="button" onClick={() => blockMember(person)} disabled={blockedActionId === person.id} title="Bloquer ce membre" aria-label={`Bloquer ${person.name}`} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#E5D7D7] px-3 text-xs font-semibold text-[#9A3D48] disabled:opacity-50"><Ban size={14}/>{blockedActionId === person.id ? '…' : 'Bloquer'}</button><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#066B4D] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/>}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div></div>
               </article>)}</div>}
+            {discoverPeople.length>0&&<div className="rounded-xl border border-[#E4E7EC] bg-white p-4">
+              <h3 className="text-sm font-bold text-[#202522]">Membres correspondants</h3>
+              <div className="mt-3 divide-y divide-[#E7F2EB]">{discoverPeople.map(person=><div key={person.id} className="flex items-center gap-3 py-3">
+                <button type="button" onClick={()=>openPublicProfile(person)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-sm font-bold text-[#066B4D]">{person.avatarUrl?<img src={person.avatarUrl} alt="" className="h-full w-full object-cover"/>:(person.name||'M').slice(0,1).toUpperCase()}</span><span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#202522]">{person.name}</span><span className="mt-1 block truncate text-[10px] text-[#69766F]">{person.role||'Membre'} · {person.institution}</span></span></button>
+                <button type="button" onClick={()=>toggleFollow(person)} disabled={followActionId===person.id} className={person.isFollowing?"min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]":"min-h-9 bg-[#066B4D] px-3 text-xs font-semibold text-white"}>{followActionId===person.id?'…':person.isFollowing?'Abonné':'Suivre'}</button>
+              </div>)}</div>
+            </div>}
+            {publicProfileId&&<div className="rounded-xl border border-[#D7E6DB] bg-white p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3 border-b border-[#E7F2EB] pb-3"><h3 className="text-sm font-bold text-[#202522]">Profil du membre</h3><button type="button" onClick={()=>{setPublicProfileId(null);setPublicProfileData(null);setPublicProfilePosts([]);setPublicProfileCollections([]);setSelectedRelation('');}} className="text-xs font-semibold text-[#69766F]">Fermer</button></div>
+              {publicProfileLoading&&!publicProfileData?<p className="py-8 text-center text-xs text-[#69766F]">Chargement du profil…</p>:publicProfileData&&<>
+                <div className="flex items-center gap-3 pt-4"><span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xl font-bold text-[#066B4D]">{publicProfileData.avatarUrl?<img src={publicProfileData.avatarUrl} alt="" className="h-full w-full object-cover"/>:(publicProfileData.name||'M').slice(0,1).toUpperCase()}</span><div className="min-w-0 flex-1"><h4 className="truncate text-base font-bold text-[#202522]">{publicProfileData.name}</h4><p className="mt-1 text-[11px] text-[#69766F]">{publicProfileData.role||'Membre'} · {publicProfileData.institution}</p></div>{!publicProfileData.isOwnProfile&&<button type="button" onClick={()=>toggleFollow(publicProfileData)} disabled={followActionId===publicProfileData.id} className={publicProfileData.isFollowing?"min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]":"min-h-9 bg-[#066B4D] px-3 text-xs font-semibold text-white"}>{publicProfileData.isFollowing?'Abonné':'Suivre'}</button>}</div>
+                <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#535A68]">{publicProfileData.bio||'Aucune biographie renseignée.'}</p>
+                <div className="mt-4 grid grid-cols-3 divide-x divide-[#E7F2EB] border-y border-[#E7F2EB] py-3 text-center"><div><p className="text-sm font-bold">{publicProfileData.postCount}</p><p className="text-[10px] text-[#69766F]">Publications</p></div><button type="button" onClick={()=>loadRelationPeople('followers')}><p className="text-sm font-bold">{publicProfileData.followerCount}</p><p className="text-[10px] text-[#69766F]">Abonnés</p></button><button type="button" onClick={()=>loadRelationPeople('following')}><p className="text-sm font-bold">{publicProfileData.followingCount}</p><p className="text-[10px] text-[#69766F]">Abonnements</p></button></div>
+                {selectedRelation&&<div className="mt-3 border border-[#E7F2EB] p-3"><div className="flex items-center justify-between"><h4 className="text-xs font-bold">{selectedRelation==='followers'?'Abonnés':'Abonnements'}</h4><button type="button" onClick={()=>setSelectedRelation('')} className="text-xs">Fermer</button></div>{relationLoading?<p className="py-2 text-xs">Chargement…</p>:relationPeople.length===0?<p className="py-2 text-xs">Aucun membre à afficher.</p>:relationPeople.map(person=><button type="button" key={person.id} onClick={()=>openPublicProfile(person)} className="flex w-full items-center gap-2 border-t border-[#E7F2EB] py-2 text-left"><span className="text-xs font-semibold">{person.name}</span><span className="text-[10px] text-[#69766F]">{person.role||'Membre'} · {person.institution}</span></button>)}{relationHasMore&&<button type="button" onClick={()=>loadRelationPeople(selectedRelation,true)} disabled={relationLoading} className="mt-2 min-h-9 w-full border border-[#D7E6DB] text-xs">{relationLoading?'Chargement…':'Charger plus'}</button>}</div>}
+                {publicProfileCollections.length>0&&<div className="mt-4 border-t border-[#E7F2EB] pt-3"><h4 className="text-xs font-bold">Collections publiques</h4>{publicProfileCollections.map(collection=><div key={collection.id} className="flex items-center justify-between py-2 text-xs"><span>{collection.name}</span><span className="text-[#69766F]">{collection.postCount} publication(s)</span></div>)}</div>}
+                <div className="mt-4 border-t border-[#E7F2EB] pt-3"><h4 className="text-xs font-bold">Publications</h4>{publicProfilePosts.length===0?<p className="py-3 text-xs text-[#69766F]">Aucune publication publique pour le moment.</p>:publicProfilePosts.map(post=><article key={post.id} className="border-b border-[#EEF2EE] py-3"><p className="whitespace-pre-wrap text-xs leading-5 text-[#303530]">{post.content}</p>{post.mediaType==='PHOTO'&&<img src={`/api/social/photos/${encodeURIComponent(post.id)}`} alt="Photo publiée" loading="lazy" className="mt-2 max-h-72 w-full object-contain"/>}{post.mediaType==='VIDEO'&&<video controls playsInline preload="metadata" src={`/api/social/videos/${encodeURIComponent(post.id)}`} className="mt-2 max-h-72 w-full"/>}<p className="mt-2 text-[10px] text-[#69766F]">{post.createdAt?new Date(post.createdAt).toLocaleDateString('fr-FR'):''}</p></article>)}</div>
+                {publicProfileHasMore&&<button type="button" onClick={loadMorePublicProfilePosts} disabled={publicProfileLoading} className="mt-3 min-h-10 w-full border border-[#D7E6DB] text-xs font-semibold text-[#066B4D]">{publicProfileLoading?'Chargement…':'Charger plus de publications'}</button>}
+              </>}
+            </div>}
           </section> : section === 'PROFILE' ? <section className="space-y-4">
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement du profil…</div> : profileData ? <>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
@@ -1523,7 +1593,7 @@ export const CampusLinkApp: React.FC = () => {
  <button type="button" onClick={()=>loadRelationPeople('followers')} className="hover:bg-[#F6FAF7]"><p className="text-lg font-bold text-[#202522]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></button>
  <button type="button" onClick={()=>loadRelationPeople('following')} className="hover:bg-[#F6FAF7]"><p className="text-lg font-bold text-[#202522]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></button>
 </div>
-{selectedRelation&&<div className="mt-3 border border-[#E1E8E2] p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold">{selectedRelation==='followers'?'Abonnés':'Abonnements'}</p><button type="button" onClick={()=>setSelectedRelation('')} className="text-xs">Fermer</button></div>{relationLoading?<p className="mt-2 text-xs">Chargement…</p>:relationPeople.length===0?<p className="mt-2 text-xs">Aucun membre à afficher.</p>:relationPeople.map(person=><div key={person.id} className="border-t border-[#E7F2EB] py-2"><p className="text-xs font-semibold">{person.name}</p><p className="text-[10px] text-[#69766F]">{person.role||'Membre'} · {person.institution}</p></div>)}</div>}
+{selectedRelation&&<div className="mt-3 border border-[#E1E8E2] p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold">{selectedRelation==='followers'?'Abonnés':'Abonnements'}</p><button type="button" onClick={()=>setSelectedRelation('')} className="text-xs">Fermer</button></div>{relationLoading?<p className="mt-2 text-xs">Chargement…</p>:relationPeople.length===0?<p className="mt-2 text-xs">Aucun membre à afficher.</p>:relationPeople.map(person=><button type="button" key={person.id} onClick={()=>openPublicProfile(person)} className="block w-full border-t border-[#E7F2EB] py-2 text-left"><p className="text-xs font-semibold">{person.name}</p><p className="text-[10px] text-[#69766F]">{person.role||'Membre'} · {person.institution}</p></button>)}}{relationHasMore&&<button type="button" onClick={()=>loadRelationPeople(selectedRelation,true)} disabled={relationLoading} className="mt-2 min-h-9 w-full border border-[#D7E6DB] text-xs">{relationLoading?'Chargement…':'Charger plus'}</button>}</div>}
                 <div className="mt-5 border-t border-[#E7F2EB] pt-4">
                   <label htmlFor="campuslink-profile-bio" className="block text-xs font-semibold text-[#202522]">Ma biographie</label>
                   <textarea id="campuslink-profile-bio" value={profileBioDraft} onChange={event=>setProfileBioDraft(event.target.value)} maxLength={300} rows={3} className="mt-2 w-full border border-[#D7E6DB] bg-[#FCFDFC] p-3 text-sm outline-none focus:border-[#087F5B]" placeholder="Présentez-vous en quelques lignes."/>
