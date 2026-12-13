@@ -495,7 +495,7 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
         entity: 'PLATFORM_IDENTITY',
         entityId: platformId,
         details: `Administrateur principal (${cleanEmail}) créé avec succès via token d'initialisation unique. Bootstrap définitivement clos.`,
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+        ip: req.ip || req.socket.remoteAddress || '127.0.0.1',
       });
     });
 
@@ -913,7 +913,7 @@ platformRouter.post('/platform-admin/schools', requireAuth, requirePlatformPerm(
         entity: 'ORGANIZATION',
         entityId: orgId,
         details: `Création de l'établissement ${data.name} (${cleanCode}) par le Platform Admin`,
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+        ip: req.ip || req.socket.remoteAddress || '127.0.0.1',
       });
     });
 
@@ -968,7 +968,7 @@ platformRouter.patch('/platform-admin/schools/:id', requireAuth, requirePlatform
       entity: 'ORGANIZATION',
       entityId: schoolId,
       details: `Mise à jour des coordonnées de l'établissement par le Platform Admin`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
 
     res.json({ success: true, message: 'Établissement mis à jour avec succès.' });
@@ -1003,7 +1003,7 @@ platformRouter.post(['/platform-admin/schools/:id/suspend', '/platform/schools/:
         entity: 'ORGANIZATION',
         entityId: schoolId,
         details: `Suspension de l'établissement par le Platform Admin. Motif : ${reason || 'Non précisé'}`,
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
     });
 
@@ -1038,7 +1038,7 @@ platformRouter.post('/platform-admin/schools/:id/archive', requireAuth, requireP
         entity: 'ORGANIZATION',
         entityId: schoolId,
         details: `Archivage de l'établissement par le Platform Admin`,
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
     });
 
@@ -1065,7 +1065,7 @@ platformRouter.post('/platform-admin/schools/:id/reactivate', requireAuth, requi
       entity: 'ORGANIZATION',
       entityId: schoolId,
       details: `Réactivation de l'établissement par le Platform Admin`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
 
     res.json({ success: true, message: 'Établissement réactivé avec succès.' });
@@ -1182,7 +1182,7 @@ platformRouter.post('/platform-admin/school-requests/:id/reject', requireAuth, r
       entity: 'SCHOOL_REQUEST',
       entityId: req.params.id,
       details: `Rejet de la demande pour ${targetList[0].institutionName}. Motif: ${reviewNotes || 'Non spécifié'}`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
 
     res.json({ success: true, message: 'Demande rejetée avec succès.' });
@@ -1381,7 +1381,7 @@ platformRouter.post('/platform-admin/school-requests/:id/approve', requireAuth, 
         entity: 'SCHOOL_REQUEST',
         entityId: requestId,
         details: `Approbation atomique de la demande d'ouverture. Établissement créé : ${schoolReq.institutionName} (${schoolCode}) et invitation Direction générée pour ${schoolReq.responsibleName}.`,
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
     });
 
@@ -1478,7 +1478,7 @@ platformRouter.patch('/platform-admin/users/:id/status', requireAuth, requirePla
       action: req.body.isActive ? 'PLATFORM_USER_REACTIVATED' : 'PLATFORM_USER_SUSPENDED',
       entity: 'USER', entityId: targetId,
       details: `Compte scolaire ${target.fullName} (${target.organizationId}) ${req.body.isActive ? 'réactivé' : 'suspendu'} par le Platform Admin.`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
     return res.json(target);
   } catch (err: any) {
@@ -1548,7 +1548,7 @@ platformRouter.patch('/platform-admin/identities/:id/permissions', requireAuth, 
       entity: 'PLATFORM_IDENTITY',
       entityId: identity.id,
       details: `Permissions de l’identité ${identity.userId} mises à jour (${normalized.length} permission(s)).`,
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
     return res.json({ success: true, identityId: identity.id, permissions: normalized });
   } catch (err: any) {
@@ -1649,7 +1649,7 @@ platformRouter.post('/platform-admin/schools/:organizationId/students',
         organizationId, userId: req.user!.id, action: 'PLATFORM_CREATE_STUDENT',
         entity: 'STUDENT', entityId: studentId,
         details: 'Création d’un dossier élève par le Super Admin de la plateforme.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
       return res.status(201).json({
         id: studentId, organizationId, firstName: data.firstName, lastName: data.lastName,
@@ -1765,7 +1765,7 @@ platformRouter.post('/platform-admin/schools/:organizationId/personnel',
         organizationId, userId: req.user!.id, action: 'PLATFORM_CREATE_PERSONNEL',
         entity: 'PERSONNEL', entityId: personnelId,
         details: 'Création d’une fiche de personnel (' + data.role + ') dans l’établissement ' + organizationId + '.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+        ip: req.ip || req.socket.remoteAddress || '',
       });
       return res.status(201).json({
         personnelId, organizationId, role: data.role, matricule,
@@ -2101,7 +2101,7 @@ platformRouter.patch('/platform-admin/settings', requireAuth, requirePlatformPer
       entity: 'PLATFORM_SETTINGS',
       entityId: 'global',
       details: 'Paramètres globaux de la plateforme modifiés.',
-      ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
+      ip: req.ip || req.socket.remoteAddress || '',
     });
     return res.json({
       success: true,
