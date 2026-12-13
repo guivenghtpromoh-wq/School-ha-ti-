@@ -162,6 +162,10 @@ export const CampusLinkApp: React.FC = () => {
   const [iceServers, setIceServers] = useState<RTCIceServer[]>([{urls:'stun:stun.l.google.com:19302'}]);
   const [callHistory, setCallHistory] = useState<any[]>([]);
   const callSocketRef = React.useRef<WebSocket|null>(null);
+  const callTimeoutRef = React.useRef<number|null>(null);
+  const callStatusRef = React.useRef(callStatus);
+  const activeCallRef = React.useRef<any|null>(null);
+  callStatusRef.current=callStatus;activeCallRef.current=activeCall;
   const activeConversationIdRef = React.useRef<string|null>(null);
   activeConversationIdRef.current=activeConversationId;
   const peerConnectionRef = React.useRef<RTCPeerConnection|null>(null);
@@ -876,6 +880,7 @@ export const CampusLinkApp: React.FC = () => {
     socket.send(JSON.stringify(payload));
   };
   const cleanupCampusCall = () => {
+    if(callTimeoutRef.current!==null){window.clearTimeout(callTimeoutRef.current);callTimeoutRef.current=null;}
     try{peerConnectionRef.current?.close();}catch{}peerConnectionRef.current=null;
     localStreamRef.current?.getTracks().forEach(track=>track.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
     pendingIceRef.current=[];setIncomingCall(null);setActiveCall(null);setCallStatus('idle');
@@ -885,7 +890,7 @@ export const CampusLinkApp: React.FC = () => {
     stream.getTracks().forEach(track=>pc.addTrack(track,stream));
     pc.ontrack=event=>{const remote=event.streams?.[0];if(remote)setRemoteStream(remote);};
     pc.onicecandidate=event=>{if(event.candidate){try{sendCallSignal({type:'CAMPUS_CALL_ICE',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,candidate:event.candidate});}catch(error){showToast((error as any)?.message||'Signal réseau indisponible.','error');}}};
-    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setCallStatus('connected');if(['failed','closed'].includes(pc.connectionState)&&callStatus!=='idle')setCallStatus('connecting');};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setCallStatus('connected');if(pc.connectionState==='failed')showToast('Connexion audio/vidéo interrompue. Vérifiez le réseau ou le serveur TURN.','error');};
     peerConnectionRef.current=pc;return pc;
   };
   const startCampusCall = async (type:'AUDIO'|'VIDEO') => {
@@ -893,11 +898,13 @@ export const CampusLinkApp: React.FC = () => {
     if(!conversation||conversation.type!=='DIRECT'){showToast('Les appels sont disponibles dans les conversations individuelles.','error');return;}
     if(!navigator.mediaDevices?.getUserMedia){showToast('Cet appareil ou navigateur ne permet pas l’accès au microphone/caméra.','error');return;}
     try{
+      if(!callSocketRef.current||callSocketRef.current.readyState!==WebSocket.OPEN)throw new Error('La connexion temps réel n’est pas prête.');
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==='VIDEO'});localStreamRef.current=stream;setLocalStream(stream);
       const created=await apiFetch<{id:string;targetUserId:string}>('/social/messages/conversations/'+encodeURIComponent(activeConversationId!)+'/calls',{method:'POST',body:JSON.stringify({callType:type})});
-      const call={callId:created.id,conversationId:activeConversationId,targetUserId:created.targetUserId,callType:type};
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==='VIDEO'});localStreamRef.current=stream;setLocalStream(stream);setActiveCall(call);setCallStatus('calling');
+      const call={callId:created.id,conversationId:activeConversationId,targetUserId:created.targetUserId,callType:type};setActiveCall(call);setCallStatus('calling');
       const pc=createCampusPeer(call,stream);const offer=await pc.createOffer();await pc.setLocalDescription(offer);
       sendCallSignal({type:'CAMPUS_CALL_OFFER',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,callType:type,sdp:pc.localDescription});
+      callTimeoutRef.current=window.setTimeout(()=>{if(activeCallRef.current?.callId===call.callId&&callStatusRef.current!=='connected'){try{sendCallSignal({type:'CAMPUS_CALL_HANGUP',callId:call.callId,conversationId:call.conversationId});}catch{}cleanupCampusCall();showToast('Aucune réponse à l’appel.','error');}},45000);
     }catch(error:any){cleanupCampusCall();showToast(error?.message||'Impossible de démarrer l’appel. Vérifiez les autorisations du microphone et de la caméra.','error');}
   };
   const acceptCampusCall = async () => {
