@@ -43,6 +43,7 @@ import {
   socialCollections,
   socialCollectionPosts,
   campusLinkStudioDrafts,
+  campusLinkStudioSavedDrafts,
   groups,
   groupMembers,
   groupJoinRequests,
@@ -6551,6 +6552,116 @@ apiRouter.delete('/social/studio/draft', requireAuth, async (req: AuthenticatedR
   }
 });
 
+// CampusLink Studio saved drafts: every operation is scoped to the authenticated member and school.
+apiRouter.get('/social/studio/drafts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const items = await db.select({
+      id: campusLinkStudioSavedDrafts.id,
+      title: campusLinkStudioSavedDrafts.title,
+      content: campusLinkStudioSavedDrafts.content,
+      mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+      createdAt: campusLinkStudioSavedDrafts.createdAt,
+      updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    }).from(campusLinkStudioSavedDrafts).where(and(
+      eq(campusLinkStudioSavedDrafts.ownerId, actor.id),
+      eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId),
+    )).orderBy(desc(campusLinkStudioSavedDrafts.updatedAt)).limit(30);
+    return res.json({ items, limit: 30 });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFTS_LIST');
+  }
+});
+
+apiRouter.post('/social/studio/drafts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 80) : '';
+    const content = typeof req.body?.content === 'string' ? req.body.content : null;
+    const mediaKind = typeof req.body?.mediaKind === 'string' ? req.body.mediaKind : 'TEXT';
+    if (title.length < 1 || content === null || content.length > 100000 || !['TEXT', 'PHOTO', 'VIDEO'].includes(mediaKind)) {
+      return res.status(400).json({ error: 'Titre, contenu ou type de brouillon invalide.' });
+    }
+    const existing = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
+      .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
+    if (existing.length >= 30) return res.status(409).json({ error: 'La bibliothèque Studio est limitée à 30 brouillons.' });
+    const now = new Date();
+    const id = 'clsdraft_' + crypto.randomUUID();
+    const [created] = await db.insert(campusLinkStudioSavedDrafts).values({
+      id, organizationId: actor.organizationId, ownerId: actor.id, title, content, mediaKind,
+      createdAt: now, updatedAt: now,
+    }).returning({
+      id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
+      content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+      createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    });
+    return res.status(201).json(created);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_CREATE');
+  }
+});
+
+apiRouter.patch('/social/studio/drafts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const patch: Record<string, any> = { updatedAt: new Date() };
+    if (typeof req.body?.title === 'string') {
+      const title = req.body.title.trim().slice(0, 80);
+      if (!title) return res.status(400).json({ error: 'Le titre ne peut pas être vide.' });
+      patch.title = title;
+    }
+    if (typeof req.body?.content === 'string') {
+      if (req.body.content.length > 100000) return res.status(400).json({ error: 'Le contenu dépasse la limite autorisée.' });
+      patch.content = req.body.content;
+    }
+    if (typeof req.body?.mediaKind === 'string') {
+      if (!['TEXT', 'PHOTO', 'VIDEO'].includes(req.body.mediaKind)) return res.status(400).json({ error: 'Type de brouillon invalide.' });
+      patch.mediaKind = req.body.mediaKind;
+    }
+    if (Object.keys(patch).length === 1) return res.status(400).json({ error: 'Aucune modification valide fournie.' });
+    const [updated] = await db.update(campusLinkStudioSavedDrafts).set(patch).where(and(
+      eq(campusLinkStudioSavedDrafts.id, req.params.id),
+      eq(campusLinkStudioSavedDrafts.ownerId, actor.id),
+      eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId),
+    )).returning({
+      id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
+      content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+      createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    });
+    if (!updated) return res.status(404).json({ error: 'Brouillon introuvable.' });
+    return res.json(updated);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_UPDATE');
+  }
+});
+
+apiRouter.delete('/social/studio/drafts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [deleted] = await db.delete(campusLinkStudioSavedDrafts).where(and(
+      eq(campusLinkStudioSavedDrafts.id, req.params.id),
+      eq(campusLinkStudioSavedDrafts.ownerId, actor.id),
+      eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId),
+    )).returning({ id: campusLinkStudioSavedDrafts.id });
+    if (!deleted) return res.status(404).json({ error: 'Brouillon introuvable.' });
+    return res.json({ deleted: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_DELETE_SAVED');
+  }
+});
+
 apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
@@ -6614,7 +6725,7 @@ apiRouter.patch('/social/notifications/read-all', requireAuth, async (req: Authe
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     const updated = await db.update(notifications).set({ isRead: true })
-      .where(and(eq(notifications.userId, req.user!.id), eq(notifications.isRead, false)))
+      .where(and(eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!), eq(notifications.isRead, false)))
       .returning({ id: notifications.id });
     return res.json({ updatedCount: updated.length });
   } catch (err: any) {
@@ -6628,7 +6739,7 @@ apiRouter.patch('/social/notifications/:id/read', requireAuth, async (req: Authe
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     const updated = await db.update(notifications).set({ isRead: true })
-      .where(and(eq(notifications.id, req.params.id), eq(notifications.userId, req.user!.id)))
+      .where(and(eq(notifications.id, req.params.id), eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!)))
       .returning({ id: notifications.id });
     if (!updated.length) return res.status(404).json({ error: 'Notification introuvable.' });
     return res.json({ isRead: true });
