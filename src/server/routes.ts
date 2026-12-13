@@ -5954,6 +5954,19 @@ apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, a
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_LEAVE');}
 });
 
+apiRouter.patch('/social/messages/conversations/:id/members/:userId/role', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const role=req.body?.role;if(!['ADMIN','MEMBER'].includes(role))return res.status(400).json({error:'Rôle de conversation invalide.'});
+    const [actor]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [target]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.params.userId),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(!conversation||conversation.type!=='GROUP'||actor?.role!=='OWNER'||!target||target.role==='OWNER')return res.status(403).json({error:'Seul le propriétaire peut modifier les rôles des autres membres.'});
+    await db.update(socialConversationMembers).set({role}).where(eq(socialConversationMembers.id,target.id));
+    return res.json({userId:req.params.userId,role});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_MEMBER_ROLE');}
+});
+
 apiRouter.delete('/social/messages/conversations/:id/members/:userId', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
