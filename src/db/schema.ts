@@ -520,6 +520,9 @@ export const messages = pgTable('messages', {
 export const socialConversations = pgTable('social_conversations', {
   id: text('id').primaryKey(),
   directKey: text('direct_key').notNull().unique(),
+  conversationType: text('conversation_type').default('DIRECT').notNull(),
+  title: text('title').default('').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -529,6 +532,8 @@ export const socialConversationMembers = pgTable('social_conversation_members', 
   conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
   lastReadAt: timestamp('last_read_at'),
+  role: text('role').default('MEMBER').notNull(),
+  leftAt: timestamp('left_at'),
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 }, (table) => ({
   conversationUserUnique: unique('social_conversation_members_conversation_user_unique').on(table.conversationId, table.userId),
@@ -541,8 +546,33 @@ export const socialMessages = pgTable('social_messages', {
   ciphertext: text('ciphertext').notNull(),
   iv: text('iv').notNull(),
   senderPublicKey: text('sender_public_key').notNull(),
+  encryptedPayloads: text('encrypted_payloads').default('').notNull(),
   attachmentUrl: text('attachment_url').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const socialMessageAttachments = pgTable('social_message_attachments', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  messageId: text('message_id').references(() => socialMessages.id),
+  uploadedByUserId: text('uploaded_by_user_id').references(() => users.id).notNull(),
+  storageKey: text('storage_key').notNull(),
+  storageType: text('storage_type').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const socialCalls = pgTable('social_calls', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  callerId: text('caller_id').references(() => users.id).notNull(),
+  calleeId: text('callee_id').references(() => users.id).notNull(),
+  callType: text('call_type').notNull(),
+  status: text('status').default('INITIATED').notNull(),
+  startedAt: timestamp('started_at').defaultNow().notNull(),
+  endedAt: timestamp('ended_at'),
 });
 
 // 26. CALLS (WebRTC Audio & Video)
