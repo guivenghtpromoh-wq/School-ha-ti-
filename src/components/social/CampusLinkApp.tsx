@@ -317,6 +317,10 @@ export const CampusLinkApp: React.FC = () => {
     event.preventDefault();
     const text = draft.trim();
     if ((!text && !videoFile) || posting) return;
+    if (videoFile && !text) {
+      showToast('Ajoutez une légende avant de publier cette vidéo.', 'error');
+      return;
+    }
     setPosting(true);
     try {
       let post: SocialPost;
@@ -670,7 +674,7 @@ export const CampusLinkApp: React.FC = () => {
                       {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#6554D7]">{uploadProgress}%</span>}
                       {videoFile && <button type="button" onClick={() => selectVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                     </div>
-                    <button disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
+                    <button disabled={posting || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
                   </div>
                   {videoFile && posting && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full rounded-full bg-[#6554D7] transition-[width] duration-150" style={{ width: `${uploadProgress}%` }}/></div>}
                 </div>
@@ -827,7 +831,7 @@ export const CampusLinkApp: React.FC = () => {
                   <span className="max-w-full truncate text-xs text-[#777188]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 ou WebM · 100 Mo maximum'}</span>
                   {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-xs font-semibold text-[#9A3D48]">Retirer</button>}
                 </div>
-                <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" disabled={posting || !draft.trim()} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
                   <Send size={14}/>{posting ? 'Envoi en cours…' : 'Publier'}
                 </button>
               </div>
