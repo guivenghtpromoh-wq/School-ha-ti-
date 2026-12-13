@@ -120,7 +120,6 @@ import {
   getLocalFilePath,
   getDocumentDownload,
   validateSchoolDocumentFile,
-  createCampusLinkVideoUpload,
   uploadCampusLinkVideo,
   verifyCampusLinkVideo,
 } from './storage.ts';
@@ -4481,7 +4480,9 @@ apiRouter.post('/social/videos/upload', requireAuth, express.raw({ type: ['video
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Fichier vidéo absent ou type de contenu invalide.' });
-    const fileName = String(req.headers['x-file-name'] || 'campus-video.mp4').slice(0, 180);
+    const encodedFileName = String(req.headers['x-file-name'] || 'campus-video.mp4').slice(0, 540);
+    let fileName = 'campus-video.mp4';
+    try { fileName = decodeURIComponent(encodedFileName).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
     const contentType = req.headers['content-type'] || '';
     const uploaded = await uploadCampusLinkVideo({
       organizationId: req.user!.organizationId,
