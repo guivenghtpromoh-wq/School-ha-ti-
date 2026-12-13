@@ -777,7 +777,7 @@ export const CampusLinkApp: React.FC = () => {
         else {
           const decoded:Record<string,string>={},attachments:Record<string,any[]>={};
           for(const item of (Array.isArray(result)?result:[])){
-            const senderKey=item.senderId===user?.id?(peer?.publicKeyE2ee||ownPublicKey):item.senderPublicKey;
+            const senderKey=item.senderId===user?.id?(item.hasRecipientEnvelope?ownPublicKey:(peer?.publicKeyE2ee||ownPublicKey)):item.senderPublicKey;
             if(!item.ciphertext||!senderKey){decoded[item.id]='[Clé de chiffrement indisponible]';continue;}
             const plain=await decryptE2EEMessage(item.ciphertext,item.iv,privateKey,senderKey);
             try{const parsed=JSON.parse(plain);if(parsed&&typeof parsed==='object'&&('text'in parsed||'attachments'in parsed)){decoded[item.id]=typeof parsed.text==='string'?parsed.text:'';attachments[item.id]=Array.isArray(parsed.attachments)?parsed.attachments:[];}else decoded[item.id]=plain;}catch{decoded[item.id]=plain;}
@@ -848,12 +848,72 @@ export const CampusLinkApp: React.FC = () => {
     }
   };
 
+  const sendCallSignal = (payload:any) => {
+    const socket=callSocketRef.current;if(!socket||socket.readyState!==WebSocket.OPEN)throw new Error('Connexion temps réel indisponible. Rechargez CampusLink avant de lancer un appel.');
+    socket.send(JSON.stringify(payload));
+  };
+  const cleanupCampusCall = () => {
+    try{peerConnectionRef.current?.close();}catch{}peerConnectionRef.current=null;
+    localStreamRef.current?.getTracks().forEach(track=>track.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
+    pendingIceRef.current=[];setIncomingCall(null);setActiveCall(null);setCallStatus('idle');
+  };
+  const createCampusPeer = (call:any, stream:MediaStream) => {
+    const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+    stream.getTracks().forEach(track=>pc.addTrack(track,stream));
+    pc.ontrack=event=>{const remote=event.streams?.[0];if(remote)setRemoteStream(remote);};
+    pc.onicecandidate=event=>{if(event.candidate){try{sendCallSignal({type:'CAMPUS_CALL_ICE',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,candidate:event.candidate});}catch(error){showToast((error as any)?.message||'Signal réseau indisponible.','error');}}};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setCallStatus('connected');if(['failed','closed'].includes(pc.connectionState)&&callStatus!=='idle')setCallStatus('connecting');};
+    peerConnectionRef.current=pc;return pc;
+  };
+  const startCampusCall = async (type:'AUDIO'|'VIDEO') => {
+    const conversation=conversations.find(item=>item.id===activeConversationId);
+    if(!conversation||conversation.type!=='DIRECT'){showToast('Les appels sont disponibles dans les conversations individuelles.','error');return;}
+    if(!navigator.mediaDevices?.getUserMedia){showToast('Cet appareil ou navigateur ne permet pas l’accès au microphone/caméra.','error');return;}
+    try{
+      const created=await apiFetch<{id:string;targetUserId:string}>('/social/messages/conversations/'+encodeURIComponent(activeConversationId!)+'/calls',{method:'POST',body:JSON.stringify({callType:type})});
+      const call={callId:created.id,conversationId:activeConversationId,targetUserId:created.targetUserId,callType:type};
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==='VIDEO'});localStreamRef.current=stream;setLocalStream(stream);setActiveCall(call);setCallStatus('calling');
+      const pc=createCampusPeer(call,stream);const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+      sendCallSignal({type:'CAMPUS_CALL_OFFER',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,callType:type,sdp:pc.localDescription});
+    }catch(error:any){cleanupCampusCall();showToast(error?.message||'Impossible de démarrer l’appel. Vérifiez les autorisations du microphone et de la caméra.','error');}
+  };
+  const acceptCampusCall = async () => {
+    const incoming=incomingCall;if(!incoming||!navigator.mediaDevices?.getUserMedia)return;
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:incoming.callType==='VIDEO'});localStreamRef.current=stream;setLocalStream(stream);
+      const call={callId:incoming.callId,conversationId:incoming.conversationId,targetUserId:incoming.fromUserId,callType:incoming.callType};setActiveCall(call);
+      const pc=createCampusPeer(call,stream);await pc.setRemoteDescription(new RTCSessionDescription(incoming.sdp));
+      for(const candidate of pendingIceRef.current.splice(0))await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+      sendCallSignal({type:'CAMPUS_CALL_ANSWER',callId:call.callId,conversationId:call.conversationId,sdp:pc.localDescription});setIncomingCall(null);setCallStatus('connecting');
+    }catch(error:any){showToast(error?.message||'Impossible de rejoindre cet appel.','error');try{sendCallSignal({type:'CAMPUS_CALL_REJECT',callId:incoming.callId,conversationId:incoming.conversationId});}catch{}cleanupCampusCall();}
+  };
+  const declineCampusCall = () => {if(incomingCall){try{sendCallSignal({type:'CAMPUS_CALL_REJECT',callId:incomingCall.callId,conversationId:incomingCall.conversationId});}catch{}}cleanupCampusCall();};
+  const endCampusCall = () => {if(activeCall){try{sendCallSignal({type:'CAMPUS_CALL_HANGUP',callId:activeCall.callId,conversationId:activeCall.conversationId});}catch{}}cleanupCampusCall();};
+
   const createGroupConversation = async () => {
     if(groupTitle.trim().length<3||selectedGroupMemberIds.length<2||groupCreating)return;
     setGroupCreating(true);
     try{const result=await apiFetch<{id:string}>('/social/messages/conversations',{method:'POST',body:JSON.stringify({type:'GROUP',title:groupTitle.trim(),memberIds:selectedGroupMemberIds})});setGroupTitle('');setSelectedGroupMemberIds([]);setMemberQuery('');setMemberResults([]);await loadConversations();await openConversation(result.id);showToast('Conversation de groupe créée.','success');}
     catch(error:any){showToast(error?.message||'Création du groupe impossible.','error');}finally{setGroupCreating(false);}
   };
+
+  useEffect(() => {
+    if(!user?.id)return;
+    const protocol=window.location.protocol==='https:'?'wss:':'ws:';const socket=new WebSocket(protocol+'//'+window.location.host+'/ws/signaling');callSocketRef.current=socket;
+    socket.onmessage=async(event)=>{
+      try{const message=JSON.parse(String(event.data));
+        if(message.type==='CAMPUS_CALL_OFFER'){setIncomingCall(message);setCallStatus('incoming');setActiveConversationId(message.conversationId);setSection('MESSAGES');return;}
+        if(message.type==='CAMPUS_CALL_ANSWER'){const pc=peerConnectionRef.current;if(pc&&message.sdp){await pc.setRemoteDescription(new RTCSessionDescription(message.sdp));for(const candidate of pendingIceRef.current.splice(0))await pc.addIceCandidate(new RTCIceCandidate(candidate));setCallStatus('connecting');}return;}
+        if(message.type==='CAMPUS_CALL_ICE'){const pc=peerConnectionRef.current;if(pc&&message.candidate){if(pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(message.candidate));else pendingIceRef.current.push(message.candidate);}return;}
+        if(message.type==='CAMPUS_CALL_REJECT'){cleanupCampusCall();showToast('L’appel a été refusé.','info');return;}
+        if(message.type==='CAMPUS_CALL_HANGUP'){cleanupCampusCall();showToast('L’appel est terminé.','info');return;}
+      }catch(error){console.warn('CampusLink signaling message rejected:',error);}
+    };
+    socket.onclose=()=>{if(callSocketRef.current===socket)callSocketRef.current=null;};
+    return()=>{socket.close();if(callSocketRef.current===socket)callSocketRef.current=null;cleanupCampusCall();};
+  },[user?.id]);
+  useEffect(()=>{if(remoteVideoRef.current)remoteVideoRef.current.srcObject=remoteStream;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=remoteStream;if(localVideoRef.current)localVideoRef.current.srcObject=localStream;},[remoteStream,localStream]);
 
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
 
