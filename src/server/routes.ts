@@ -5038,6 +5038,67 @@ apiRouter.post('/social/groups/:id/join', requireAuth, async (req: Authenticated
   }
 });
 
+
+apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const targetUserId = req.params.userId;
+    const nextRole = typeof req.body?.role === 'string' ? req.body.role : '';
+    if (!['ADMIN', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
+    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
+      return res.status(403).json({ error: 'Seuls les responsables de cette communauté peuvent gérer les rôles.' });
+    }
+    if (targetUserId === group.creatorId && nextRole !== 'ADMIN') {
+      return res.status(409).json({ error: 'Le créateur conserve le rôle de responsable principal.' });
+    }
+    const [target] = await db.select({ id: groupMembers.id }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
+    await db.update(groupMembers).set({ role: nextRole })
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)));
+    return res.json({ updated: true, userId: targetUserId, role: nextRole });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_MEMBER_ROLE');
+  }
+});
+
+apiRouter.delete('/social/groups/:id/members/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const targetUserId = req.params.userId;
+    if (targetUserId === actor.id) return res.status(409).json({ error: 'Utilisez la fonction Quitter la communauté pour votre propre compte.' });
+    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    if (targetUserId === group.creatorId) return res.status(409).json({ error: 'Le créateur principal ne peut pas être retiré.' });
+    const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
+      return res.status(403).json({ error: 'Seuls les responsables de cette communauté peuvent retirer un membre.' });
+    }
+    const removed = await db.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).returning({ id: groupMembers.id });
+    if (!removed.length) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
+    return res.json({ removed: true, userId: targetUserId });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_MEMBER_REMOVE');
+  }
+});
+
 apiRouter.delete('/social/groups/:id/membership', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {

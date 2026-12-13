@@ -233,3 +233,14 @@ Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés 
 - Les non-membres ne voient pas le formulaire ni le fil; le serveur reste l'autorité pour l'accès.
 - Cette première interface accepte les publications textuelles uniquement. Les médias, commentaires/réactions dédiés dans le fil de groupe, pagination, modification/suppression et modération de contenu restent à intégrer.
 - Aucun test automatisé ni test sur appareil n'a été lancé pour cette tranche.
+
+
+## 15. Cinquième tranche — gestion des membres des communautés
+
+- Les responsables d'une communauté peuvent promouvoir un membre au rôle ADMIN ou le rétrograder au rôle MEMBER.
+- Les responsables peuvent retirer un membre, mais ne peuvent pas se retirer eux-mêmes via cette action.
+- Le créateur principal ne peut pas être retiré et conserve son rôle de responsable.
+- Les routes serveur vérifient l'identité CampusLink active, l'adhésion de l'acteur et son rôle dans la communauté avant chaque changement.
+- L'interface met à jour l'annuaire et le compteur après un retrait réussi.
+- Aucun rôle global School Haïti ni privilège de plateforme n'est modifié par ces actions.
+- Aucun test automatisé ni test sur appareil n'a été lancé.

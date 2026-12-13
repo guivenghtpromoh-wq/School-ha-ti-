@@ -958,7 +958,26 @@ export const CampusLinkApp: React.FC = () => {
               {selectedGroup.members?.length ? <div className="mt-2 divide-y divide-[#EEF0F3]">{selectedGroup.members.map((member: any) => <div key={member.id} className="flex items-center gap-3 py-3">
                 <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover"/> : (member.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{member.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{member.role}</p></div>
-                {member.memberRole === 'ADMIN' && <span className="text-[10px] font-bold text-[#087F5B]">Administrateur</span>}
+                {member.memberRole === 'ADMIN' && <span className="text-[10px] font-bold text-[#087F5B]">Responsable</span>}
+                {selectedGroup.myRole === 'ADMIN' && member.id !== selectedGroup.creatorId && member.id !== user?.id && <div className="ml-auto flex flex-wrap gap-2">
+                  <button type="button" onClick={async () => {
+                    try {
+                      const nextRole = member.memberRole === 'ADMIN' ? 'MEMBER' : 'ADMIN';
+                      await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/members/${encodeURIComponent(member.id)}`, { method: 'PATCH', body: JSON.stringify({ role: nextRole }) });
+                      setSelectedGroup((current: any) => current?.id !== selectedGroup.id ? current : { ...current, members: current.members.map((item: any) => item.id === member.id ? { ...item, memberRole: nextRole } : item) });
+                      showToast('Rôle du membre mis à jour.', 'success');
+                    } catch (error: any) { showToast(error?.message || 'Impossible de modifier ce rôle.', 'error'); }
+                  }} className="min-h-8 border border-[#D7E6DB] px-2 text-[10px] font-semibold text-[#066B4D]">{member.memberRole === 'ADMIN' ? 'Retirer responsable' : 'Nommer responsable'}</button>
+                  <button type="button" onClick={async () => {
+                    if (!window.confirm('Retirer ce membre de la communauté ?')) return;
+                    try {
+                      await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/members/${encodeURIComponent(member.id)}`, { method: 'DELETE' });
+                      setSelectedGroup((current: any) => current?.id !== selectedGroup.id ? current : { ...current, memberCount: Math.max(0, current.memberCount - 1), members: current.members.filter((item: any) => item.id !== member.id) });
+                      setGroupsList(previous => previous.map(item => item.id === selectedGroup.id ? { ...item, memberCount: Math.max(0, item.memberCount - 1) } : item));
+                      showToast('Membre retiré de la communauté.', 'success');
+                    } catch (error: any) { showToast(error?.message || 'Impossible de retirer ce membre.', 'error'); }
+                  }} className="min-h-8 border border-[#E6D8D8] px-2 text-[10px] font-semibold text-[#8A3030]">Retirer</button>
+                </div>}
               </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}
             </section>}
             <form onSubmit={createGroup} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
