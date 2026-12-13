@@ -40,6 +40,8 @@ import {
   follows,
   socialReports,
   socialBlocks,
+  socialCollections,
+  socialCollectionPosts,
   groups,
   groupMembers,
   groupJoinRequests,
@@ -5995,6 +5997,92 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
   }
 });
 
+
+apiRouter.patch('/social/users/me/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs des établissements.'});
+    const bio=typeof req.body?.bio==='string'?req.body.bio.trim():'';
+    if(bio.length>300)return res.status(400).json({error:'La biographie ne peut pas dépasser 300 caractères.'});
+    const [updated]=await db.update(users).set({bio}).where(and(eq(users.id,actor.id),eq(users.isActive,true))).returning({bio:users.bio});
+    if(!updated)return res.status(404).json({error:'Profil introuvable.'});
+    return res.json({bio:updated.bio||''});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_PROFILE_UPDATE');}
+});
+
+apiRouter.get('/social/users/:id/:relation', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!; const relation=req.params.relation;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs des établissements.'});
+    if(relation!=='followers'&&relation!=='following')return res.status(404).json({error:'Liste introuvable.'});
+    if(!await requireActiveCampusLinkMember(req.params.id))return res.status(404).json({error:'Profil introuvable.'});
+    const limit=Math.min(50,Math.max(1,Number(req.query.limit)||25));
+    const edge=relation==='followers'?follows.followingId:follows.followerId;
+    const personId=relation==='followers'?follows.followerId:follows.followingId;
+    const rows=await db.select({id:users.id,name:users.fullName,role:users.role,avatarUrl:users.avatarUrl,bio:users.bio,institution:organizations.name,createdAt:follows.createdAt})
+      .from(follows).innerJoin(users,and(eq(users.id,personId),eq(users.isActive,true)))
+      .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+      .where(eq(edge,req.params.id)).orderBy(desc(follows.createdAt),desc(follows.id)).limit(limit+1);
+    const blockRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));
+    const blocked=new Set(blockRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
+    const visible=rows.filter(x=>x.id!==actor.id&&!blocked.has(x.id));
+    const items=visible.slice(0,limit).map(({createdAt,...person})=>person);
+    return res.json({items,nextCursor:visible.length>limit?visible[limit-1].createdAt.toISOString():null});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_FOLLOW_LIST');}
+});
+
+apiRouter.get('/social/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const rows=await db.select().from(socialCollections).where(eq(socialCollections.ownerId,actor.id)).orderBy(desc(socialCollections.updatedAt));
+    const items=await Promise.all(rows.map(async row=>({...row,postCount:(await db.select({id:socialCollectionPosts.id}).from(socialCollectionPosts).where(eq(socialCollectionPosts.collectionId,row.id))).length})));return res.json(items);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTIONS');}
+});
+apiRouter.post('/social/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const name=typeof req.body?.name==='string'?req.body.name.trim():'';const visibility=req.body?.visibility==='PUBLIC'?'PUBLIC':'PRIVATE';
+    if(!name||name.length>60)return res.status(400).json({error:'Le nom doit contenir entre 1 et 60 caractères.'});
+    const [row]=await db.insert(socialCollections).values({id:'scol_'+crypto.randomUUID(),organizationId:actor.organizationId!,ownerId:actor.id,name,visibility}).returning();return res.status(201).json({...row,postCount:0});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_CREATE');}
+});
+apiRouter.patch('/social/collections/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const patch:any={updatedAt:new Date()};if(typeof req.body?.name==='string'){const name=req.body.name.trim();if(!name||name.length>60)return res.status(400).json({error:'Nom invalide.'});patch.name=name;}if(['PUBLIC','PRIVATE'].includes(req.body?.visibility))patch.visibility=req.body.visibility;
+    if(Object.keys(patch).length===1)return res.status(400).json({error:'Aucune modification fournie.'});
+    const [row]=await db.update(socialCollections).set(patch).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).returning();if(!row)return res.status(404).json({error:'Collection introuvable.'});return res.json(row);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_UPDATE');}
+});
+apiRouter.delete('/social/collections/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const rows=await db.delete(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).returning({id:socialCollections.id});if(!rows.length)return res.status(404).json({error:'Collection introuvable.'});return res.json({deleted:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_DELETE');}
+});
+apiRouter.post('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [collection]=await db.select().from(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).limit(1);if(!collection)return res.status(404).json({error:'Collection introuvable.'});
+    const postId=typeof req.body?.postId==='string'?req.body.postId:'';const [post]=await db.select({id:posts.id,authorId:posts.authorId}).from(posts).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(posts.id,postId),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).limit(1);
+    if(!post||await isCampusLinkBlocked(actor.id,post.authorId))return res.status(404).json({error:'Publication indisponible.'});
+    await db.insert(socialCollectionPosts).values({id:'scpost_'+crypto.randomUUID(),collectionId:collection.id,postId}).onConflictDoNothing();await db.update(socialCollections).set({updatedAt:new Date()}).where(eq(socialCollections.id,collection.id));return res.status(201).json({saved:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_SAVE');}
+});
+apiRouter.delete('/social/collections/:id/posts/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [collection]=await db.select({id:socialCollections.id}).from(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).limit(1);if(!collection)return res.status(404).json({error:'Collection introuvable.'});
+    await db.delete(socialCollectionPosts).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(socialCollectionPosts.postId,req.params.postId)));return res.json({saved:false});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_REMOVE');}
+});
+
+apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):'';if(q.length===1)return res.status(400).json({error:'Saisissez au moins deux caractères.'});
+    const blockRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
+    const conditions:any[]=[eq(posts.status,'ACTIVE'),isNull(posts.groupId),eq(users.isActive,true),eq(organizations.status,'ACTIVE')];if(q.length>=2)conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'} OR ${users.fullName} ILIKE ${'%' + q + '%'})`);
+    const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl,institution:organizations.name}).from(posts).innerJoin(users,eq(users.id,posts.authorId)).innerJoin(organizations,eq(organizations.id,users.organizationId)).where(and(...conditions)).orderBy(desc(posts.createdAt)).limit(40);
+    const items=rows.filter(x=>x.authorId!==actor.id&&!blocked.has(x.authorId)).slice(0,25);
+    const recent=await db.select({content:posts.content}).from(posts).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(posts.createdAt)).limit(200);
+    const counts=new Map<string,number>();for(const row of recent){const tags=row.content.match(/#[\p{L}\p{N}_]{2,40}/gu)||[];for(const tag of tags){const key=tag.toLocaleLowerCase();counts.set(key,(counts.get(key)||0)+1);}}
+    const hashtags=[...counts.entries()].filter(([tag])=>!q||tag.includes(q.toLocaleLowerCase())).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([tag,count])=>({tag,count}));return res.json({items,hashtags,hasMore:rows.length>25});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_DISCOVER');}
+});
 
 apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
