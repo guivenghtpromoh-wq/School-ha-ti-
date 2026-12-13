@@ -6045,6 +6045,28 @@ apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedR
 });
 
 
+apiRouter.get('/social/users/:id/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    if (!await requireActiveCampusLinkMember(req.params.id) || await isCampusLinkBlocked(actor.id, req.params.id)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const rows = await db.select({
+      id: socialCollections.id, name: socialCollections.name, visibility: socialCollections.visibility,
+      updatedAt: socialCollections.updatedAt,
+    }).from(socialCollections)
+      .where(and(eq(socialCollections.ownerId, req.params.id), eq(socialCollections.visibility, 'PUBLIC')))
+      .orderBy(desc(socialCollections.updatedAt)).limit(30);
+    const items = await Promise.all(rows.map(async row => ({
+      ...row,
+      postCount: (await db.select({ id: socialCollectionPosts.id }).from(socialCollectionPosts)
+        .where(eq(socialCollectionPosts.collectionId, row.id))).length,
+    })));
+    return res.json(items);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PUBLIC_COLLECTIONS');
+  }
+});
+
 apiRouter.patch('/social/users/me/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor=req.user!;
