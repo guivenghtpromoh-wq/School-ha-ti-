@@ -653,7 +653,45 @@ export const CampusLinkApp: React.FC = () => {
               <button onClick={() => setSection('EXPLORE')} className={`rounded-full px-4 py-2 text-xs font-bold ${section === 'EXPLORE' ? 'bg-[#1B1931] text-white' : 'bg-white text-[#777188]'}`}>Explorer</button>
             </div>}
 
-            <div className="space-y-4">
+            {section === 'VIDEOS' && !loading && visiblePosts.length > 0 ? <div className="mx-auto h-[min(76vh,820px)] max-w-[620px] snap-y snap-mandatory space-y-4 overflow-y-auto overscroll-contain rounded-2xl" aria-label="Fil de vidéos Campus Clips">
+              {visiblePosts.map(post => <article key={post.id} className="relative flex min-h-[min(76vh,820px)] snap-start flex-col overflow-hidden rounded-2xl bg-[#151323] text-white shadow-sm">
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#5141B8] text-sm font-bold">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold">{post.authorName || 'Membre CampusLink'}</p>
+                    <p className="truncate text-[11px] text-white/60">{post.institutionName || 'Établissement membre'} · {post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</p>
+                  </div>
+                  <button type="button" onClick={() => { setReportingPostId(reportingPostId === post.id ? null : post.id); setReportReason(''); }} className="flex h-10 w-10 items-center justify-center rounded-full text-white/80 hover:bg-white/10" aria-label="Signaler cette vidéo"><MoreHorizontal size={20}/></button>
+                </div>
+                <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
+                  <video className="max-h-full w-full object-contain" controls playsInline preload="metadata" src={`/api/social/videos/${encodeURIComponent(post.id)}`} aria-label={`Vidéo publiée par ${post.authorName}`}>
+                    Votre navigateur ne prend pas en charge la lecture vidéo.
+                  </video>
+                </div>
+                <div className="space-y-3 px-4 py-3">
+                  {post.content && <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-5">{post.content}</p>}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <button type="button" onClick={() => toggleLike(post)} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#FF79A6]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
+                      <button type="button" onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-white"><MessageCircle size={19}/>Commenter</button>
+                    </div>
+                    <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
+                  </div>
+                  {openCommentsPostId === post.id && <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg bg-white/10 p-3">
+                    {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-white/65">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="text-xs"><span className="font-bold">{comment.authorName || 'Membre'} </span><span className="text-white/85">{comment.content}</span></div>)}
+                    <form onSubmit={event => submitComment(event, post.id)} className="flex gap-2">
+                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Ajouter un commentaire…" className="min-h-9 min-w-0 flex-1 rounded-lg border-0 bg-white px-3 text-xs text-[#26233D] outline-none"/>
+                      <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-lg bg-[#7652C8] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
+                    </form>
+                  </div>}
+                  {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-2 rounded-lg bg-white/10 p-3">
+                    <label className="block text-xs font-semibold" htmlFor={`clip-report-${post.id}`}>Motif du signalement</label>
+                    <textarea id={`clip-report-${post.id}`} value={reportReason} onChange={event => setReportReason(event.target.value)} minLength={5} maxLength={500} rows={2} required className="w-full rounded-lg bg-white p-2 text-xs text-[#26233D]"/>
+                    <div className="flex justify-end gap-2"><button type="button" onClick={() => setReportingPostId(null)} className="px-3 py-2 text-xs">Annuler</button><button type="submit" disabled={reportSending || reportReason.trim().length < 5} className="rounded-lg bg-[#8F3048] px-3 py-2 text-xs font-bold disabled:opacity-50">{reportSending ? 'Envoi…' : 'Signaler'}</button></div>
+                  </form>}
+                </div>
+              </article>)}
+            </div> : <div className="space-y-4">
               {loading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement du fil…</div> :
                 visiblePosts.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><MessageSquare size={22}/></div>
@@ -721,7 +759,7 @@ export const CampusLinkApp: React.FC = () => {
                     </form>
                   </div>}
                 </article>)}
-            </div>
+            </div>}
           </> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
               <h2 className="text-lg font-bold text-[#25233A]">Créer une publication</h2>
