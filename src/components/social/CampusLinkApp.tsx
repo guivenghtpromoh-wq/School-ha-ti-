@@ -96,6 +96,8 @@ export const CampusLinkApp: React.FC = () => {
   const [reportReason, setReportReason] = useState('');
   const [reportSending, setReportSending] = useState(false);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, any[]>>({});
+  const [commentCursorsByPost, setCommentCursorsByPost] = useState<Record<string, string | null>>({});
+  const [commentMoreLoadingPostId, setCommentMoreLoadingPostId] = useState<string | null>(null);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
@@ -802,11 +804,24 @@ export const CampusLinkApp: React.FC = () => {
     setOpenCommentsPostId(postId);
     if (commentsByPost[postId]) return;
     try {
-      const result = await apiFetch<any[]>(`/social/posts/${encodeURIComponent(postId)}/comments`);
-      setCommentsByPost(previous => ({ ...previous, [postId]: Array.isArray(result) ? result : [] }));
+      const result = await apiFetch<{items:any[];nextCursor:string|null}>(`/social/posts/${encodeURIComponent(postId)}/comments`);
+      setCommentsByPost(previous => ({ ...previous, [postId]: Array.isArray(result.items) ? result.items : [] }));
+      setCommentCursorsByPost(previous => ({ ...previous, [postId]: result.nextCursor || null }));
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger les commentaires.', 'error');
     }
+  };
+
+  const loadMoreComments = async (postId: string) => {
+    const cursor = commentCursorsByPost[postId];
+    if (!cursor || commentMoreLoadingPostId) return;
+    setCommentMoreLoadingPostId(postId);
+    try {
+      const page = await apiFetch<{items:any[];nextCursor:string|null}>(`/social/posts/${encodeURIComponent(postId)}/comments?cursor=${encodeURIComponent(cursor)}`);
+      setCommentsByPost(previous => ({ ...previous, [postId]: [...(page.items || []), ...(previous[postId] || [])] }));
+      setCommentCursorsByPost(previous => ({ ...previous, [postId]: page.nextCursor || null }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de charger les commentaires précédents.', 'error'); }
+    finally { setCommentMoreLoadingPostId(null); }
   };
 
   const submitComment = async (event: React.FormEvent, postId: string) => {
@@ -1249,6 +1264,7 @@ export const CampusLinkApp: React.FC = () => {
                     <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
                   </div>
                   {openCommentsPostId === post.id && <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg bg-white/10 p-3">
+                    {commentCursorsByPost[post.id] && <button type="button" onClick={() => loadMoreComments(post.id)} disabled={commentMoreLoadingPostId===post.id} className="text-[10px] font-semibold text-white underline disabled:opacity-50">{commentMoreLoadingPostId===post.id?'Chargement…':'Commentaires précédents'}</button>}
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-white/65">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="text-xs"><span className="font-bold">{comment.authorName || 'Membre'} </span><span className="text-white/85">{comment.content}</span></div>)}
                     <form onSubmit={event => submitComment(event, post.id)} className="flex gap-2">
                       <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Ajouter un commentaire…" className="min-h-9 min-w-0 flex-1 rounded-lg border-0 bg-white px-3 text-xs text-[#202522] outline-none"/>
@@ -1338,6 +1354,7 @@ export const CampusLinkApp: React.FC = () => {
                     <div className="flex justify-end gap-2"><button type="button" onClick={() => setReportingPostId(null)} className="min-h-9 rounded-lg border border-[#E0E3E9] px-3 text-xs font-semibold text-[#626879]">Annuler</button><button type="submit" disabled={reportSending || reportReason.trim().length < 5} className="min-h-9 rounded-lg bg-[#8F3048] px-3 text-xs font-semibold text-white disabled:opacity-50">{reportSending ? 'Envoi…' : 'Envoyer le signalement'}</button></div>
                   </form>}
                   {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-4 sm:px-5">
+                    {commentCursorsByPost[post.id] && <button type="button" onClick={() => loadMoreComments(post.id)} disabled={commentMoreLoadingPostId===post.id} className="text-[11px] font-semibold text-[#087F5B] disabled:opacity-50">{commentMoreLoadingPostId===post.id?'Chargement…':'Afficher les commentaires précédents'}</button>}
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#69766F]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-[10px] font-bold text-[#087F5B]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
                       <div className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2">
