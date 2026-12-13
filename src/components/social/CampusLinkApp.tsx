@@ -85,6 +85,10 @@ export const CampusLinkApp: React.FC = () => {
   const [groupCreating, setGroupCreating] = useState(false);
   const [groupActionId, setGroupActionId] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<any>(null);
+  const [groupPosts, setGroupPosts] = useState<SocialPost[]>([]);
+  const [groupPostsLoading, setGroupPostsLoading] = useState(false);
+  const [groupPostDraft, setGroupPostDraft] = useState('');
+  const [groupPostSending, setGroupPostSending] = useState(false);
   const [groupDetailsLoading, setGroupDetailsLoading] = useState(false);
   const [conversations, setConversations] = useState<any[]>([]);
   const [conversationsLoading, setConversationsLoading] = useState(false);
@@ -159,6 +163,44 @@ export const CampusLinkApp: React.FC = () => {
       setGroupsLoading(false);
     }
   };
+
+  const loadGroupPosts = async (groupId: string) => {
+    setGroupPostsLoading(true);
+    try {
+      const result = await apiFetch<SocialPost[]>(`/social/groups/${encodeURIComponent(groupId)}/posts`);
+      setGroupPosts(Array.isArray(result) ? result : []);
+    } catch (error: any) {
+      setGroupPosts([]);
+      showToast(error?.message || 'Impossible de charger les publications de cette communauté.', 'error');
+    } finally {
+      setGroupPostsLoading(false);
+    }
+  };
+
+  const publishGroupPost = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const content = groupPostDraft.trim();
+    if (!selectedGroup?.id || !selectedGroup?.isMember || !content || groupPostSending) return;
+    setGroupPostSending(true);
+    try {
+      const created = await apiFetch<SocialPost>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/posts`, {
+        method: 'POST',
+        body: JSON.stringify({ content }),
+      });
+      setGroupPosts(previous => [created, ...previous]);
+      setGroupPostDraft('');
+      showToast('Publication ajoutée à la communauté.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de publier dans cette communauté.', 'error');
+    } finally {
+      setGroupPostSending(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedGroup?.id && selectedGroup?.isMember) loadGroupPosts(selectedGroup.id);
+    else setGroupPosts([]);
+  }, [selectedGroup?.id, selectedGroup?.isMember]);
 
   const openGroupDetails = async (group: SocialGroup) => {
     setGroupDetailsLoading(true);
@@ -895,6 +937,23 @@ export const CampusLinkApp: React.FC = () => {
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id || selectedGroup.myRole === 'ADMIN'} className={`min-h-10 px-4 text-xs font-bold disabled:opacity-50 ${selectedGroup.isMember ? 'border border-[#D7E6DB] bg-white text-[#066B4D]' : 'bg-[#087F5B] text-white'}`}>{groupActionId === selectedGroup.id ? 'Traitement…' : selectedGroup.isMember ? 'Quitter la communauté' : 'Rejoindre la communauté'}</button>
               </div>
+              {selectedGroup.isMember && <section className="mt-6 border-t border-[#E7F2EB] pt-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div><h3 className="text-sm font-bold text-[#202522]">Publications de la communauté</h3><p className="mt-1 text-xs text-[#69766F]">Échangez avec les membres de ce groupe.</p></div>
+                  <span className="text-[10px] font-semibold text-[#066B4D]">{groupPosts.length} publication{groupPosts.length > 1 ? 's' : ''}</span>
+                </div>
+                <form onSubmit={publishGroupPost} className="mt-4 space-y-3 border border-[#D7E6DB] bg-[#FCFDFC] p-3">
+                  <label htmlFor="campuslink-group-post" className="block text-xs font-semibold text-[#303530]">Écrire une publication</label>
+                  <textarea id="campuslink-group-post" value={groupPostDraft} onChange={event => setGroupPostDraft(event.target.value)} rows={3} maxLength={5000} placeholder="Partagez une idée avec les membres…" className="w-full resize-y border border-[#DDE2E8] bg-white p-3 text-sm outline-none focus:border-[#087F5B]"/>
+                  <div className="flex items-center justify-between gap-3"><span className="text-[10px] text-[#69766F]">{groupPostDraft.length}/5000</span><button type="submit" disabled={groupPostSending || !groupPostDraft.trim()} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupPostSending ? 'Publication…' : 'Publier'}</button></div>
+                </form>
+                {groupPostsLoading ? <p className="py-6 text-center text-xs text-[#69766F]">Chargement des publications…</p> :
+                  groupPosts.length === 0 ? <div className="mt-3 border border-dashed border-[#D7E6DB] px-4 py-8 text-center"><p className="text-sm font-semibold text-[#202522]">Aucune publication pour le moment</p><p className="mt-1 text-xs text-[#69766F]">La première publication peut commencer ici.</p></div> :
+                  <div className="mt-3 divide-y divide-[#E7F2EB]">{groupPosts.map(post => <article key={post.id} className="py-4">
+                    <div className="flex items-center gap-2"><div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{post.authorAvatar ? <img src={post.authorAvatar} alt="" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-xs font-semibold text-[#202522]">{post.authorName}</p><p className="text-[10px] text-[#69766F]">{post.createdAt ? new Date(post.createdAt).toLocaleString('fr-FR') : ''}</p></div></div>
+                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{post.content}</p>
+                  </article>)}</div>}
+              </section>}
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
               {selectedGroup.members?.length ? <div className="mt-2 divide-y divide-[#EEF0F3]">{selectedGroup.members.map((member: any) => <div key={member.id} className="flex items-center gap-3 py-3">
                 <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover"/> : (member.name || 'M').slice(0,1).toUpperCase()}</div>

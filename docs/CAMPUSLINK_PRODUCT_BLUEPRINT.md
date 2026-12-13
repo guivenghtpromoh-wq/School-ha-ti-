@@ -223,3 +223,13 @@ Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés 
 - Les publications liées à une communauté sont exclues du fil général.
 - Les routes de réactions et commentaires vérifient maintenant l'adhésion à la communauté avant de permettre la lecture ou l'interaction sur une publication de groupe.
 - Limites restantes: l'interface CampusLink n'est pas encore raccordée à ces deux routes; pagination, médias, édition/suppression, modération et tests restent à réaliser.
+
+
+## 14. Quatrième tranche — fil de publications dans les communautés (interface)
+
+- La fiche d'une communauté affiche maintenant son propre fil lorsque le membre connecté en est membre.
+- Le chargement utilise GET /social/groups/:id/posts et la création utilise POST /social/groups/:id/posts.
+- Les publications affichées sont celles renvoyées par l'API; aucun profil, compteur ou contenu de démonstration n'est injecté.
+- Les non-membres ne voient pas le formulaire ni le fil; le serveur reste l'autorité pour l'accès.
+- Cette première interface accepte les publications textuelles uniquement. Les médias, commentaires/réactions dédiés dans le fil de groupe, pagination, modification/suppression et modération de contenu restent à intégrer.
+- Aucun test automatisé ni test sur appareil n'a été lancé pour cette tranche.
