@@ -50,3 +50,12 @@ Branche : `feat/campuslink-social-rebuild`
 - Fichiers concernés : `src/server/routes.ts`, `src/db/schema.ts`, `src/components/social/CampusLinkApp.tsx`, `migrations/0030_campuslink_studio_drafts.sql`.
 - Aucun test automatisé, typecheck, build, test Android, migration, merge ou déploiement n'a été lancé.
 - Les phases 8 et 9 ne sont pas déclarées terminées : les éléments listés dans « Restant avant clôture » doivent être implémentés et validés avant clôture.
+
+
+## Mise à jour — compteur global de notifications
+- Ajout de `GET /social/notifications/unread-count`, protégé par authentification et appartenance active à CampusLink.
+- Le comptage est limité au membre et à son établissement, sans exposer les notifications d'un autre compte ou tenant.
+- La liste paginée des notifications est également explicitement filtrée par établissement.
+- Le compteur est affiché dans l'en-tête et dans la navigation latérale, actualisé au chargement et lors des rafraîchissements périodiques/retours au premier plan.
+- Les actions de lecture individuelle et globale mettent à jour le compteur local après succès de l'API.
+- Cette amélioration ne fournit pas encore un flux push temps réel; la synchronisation reste périodique.
