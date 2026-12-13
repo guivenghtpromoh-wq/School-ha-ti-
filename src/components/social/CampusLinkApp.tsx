@@ -92,26 +92,61 @@ export const CampusLinkApp: React.FC = () => {
   const [postsMoreLoading, setPostsMoreLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const studioDraftReadyRef = React.useRef(false);
+  const studioDraftSaveWarningRef = React.useRef(false);
   useEffect(() => {
+    let cancelled = false;
+    studioDraftReadyRef.current = false;
     if (!user?.id) return;
-    try {
-      const saved = window.localStorage.getItem(`campuslink:studio:draft:${user.id}`);
-      if (saved !== null) setDraft(saved);
-    } catch {
-      showToast('Les brouillons locaux ne sont pas disponibles sur cet appareil.', 'error');
-    } finally {
-      studioDraftReadyRef.current = true;
-    }
+    const restoreDraft = async () => {
+      let localDraft = '';
+      try {
+        localDraft = window.localStorage.getItem(`campuslink:studio:draft:${user.id}`) || '';
+      } catch {
+        showToast('Les brouillons locaux ne sont pas disponibles sur cet appareil.', 'error');
+      }
+      try {
+        const remoteDraft = await apiFetch<any>('/social/studio/draft');
+        if (cancelled) return;
+        const restored = typeof remoteDraft?.content === 'string' ? remoteDraft.content : localDraft;
+        setDraft(restored);
+        if (restored.trim()) {
+          try { window.localStorage.setItem(`campuslink:studio:draft:${user.id}`, restored); } catch { /* Server copy remains available. */ }
+        }
+      } catch {
+        if (cancelled) return;
+        setDraft(localDraft);
+        showToast('Le brouillon en ligne est momentanément indisponible. La copie locale est conservée.', 'error');
+      } finally {
+        if (!cancelled) studioDraftReadyRef.current = true;
+      }
+    };
+    void restoreDraft();
+    return () => { cancelled = true; };
   }, [user?.id]);
   useEffect(() => {
     if (!user?.id || !studioDraftReadyRef.current) return;
+    const key = `campuslink:studio:draft:${user.id}`;
     try {
-      const key = `campuslink:studio:draft:${user.id}`;
       if (draft.trim()) window.localStorage.setItem(key, draft);
       else window.localStorage.removeItem(key);
     } catch {
       showToast('Impossible de sauvegarder le brouillon sur cet appareil.', 'error');
     }
+    const timeout = window.setTimeout(async () => {
+      try {
+        await apiFetch('/social/studio/draft', {
+          method: 'PUT',
+          body: JSON.stringify({ content: draft }),
+        });
+        studioDraftSaveWarningRef.current = false;
+      } catch {
+        if (!studioDraftSaveWarningRef.current) {
+          studioDraftSaveWarningRef.current = true;
+          showToast('Synchronisation du brouillon impossible. La copie locale reste disponible.', 'error');
+        }
+      }
+    }, 900);
+    return () => window.clearTimeout(timeout);
   }, [draft, user?.id]);
   const [postKind, setPostKind] = useState<'TEXT' | 'PHOTO' | 'VIDEO' | 'POLL'>('TEXT');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
