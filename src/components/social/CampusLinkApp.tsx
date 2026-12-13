@@ -680,7 +680,7 @@ export const CampusLinkApp: React.FC = () => {
 
             {section === 'FOR_YOU' && <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
               <button onClick={() => setSection('FOR_YOU')} className="rounded-full bg-[#1B1931] px-4 py-2 text-xs font-bold text-white">Fil chronologique</button>
-              <button onClick={() => setSection('EXPLORE')} className={`rounded-full px-4 py-2 text-xs font-bold ${section === 'EXPLORE' ? 'bg-[#1B1931] text-white' : 'bg-white text-[#777188]'}`}>Explorer</button>
+              <button onClick={() => setSection('EXPLORE')} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#777188]">Explorer</button>
             </div>}
 
             {section === 'VIDEOS' && !loading && visiblePosts.length > 0 ? <div className="mx-auto h-[min(76vh,820px)] max-w-[620px] snap-y snap-mandatory space-y-4 overflow-y-auto overscroll-contain rounded-2xl" aria-label="Fil de vidéos Campus Clips">
