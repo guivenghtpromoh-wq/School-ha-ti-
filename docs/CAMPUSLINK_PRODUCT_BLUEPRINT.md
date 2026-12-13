@@ -372,3 +372,22 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Les contrôles serveur vérifient l'adhésion active, l'état actif de l'établissement, l'état de la publication, l'appartenance au groupe si applicable et les blocages réciproques selon l'opération.
 - La migration 0028 est versionnée et idempotente pour ses créations d'objets/index; elle nettoie les réactions dupliquées avant d'imposer l'unicité. Elle reste à appliquer par le prochain démarrage serveur si elle n'est pas déjà enregistrée.
 - La clôture porte sur l'implémentation statique du périmètre demandé, pas sur une validation d'exécution. Aucun test automatisé, typecheck, build, test Android, démarrage serveur, exécution de migration, merge ou déploiement n'a été effectué.
+
+
+## Phases 4 et 5 — Profils et Découvrir
+
+### Livré sur la branche de travail
+- Profil personnel : consultation, compteurs de publications/abonnés/abonnements et modification de la biographie (300 caractères), réservée au propriétaire.
+- Graphe social : abonnements existants conservés; endpoints de consultation des abonnés et abonnements; filtrage des comptes inactifs et des relations avec les membres bloqués.
+- Collections : création, renommage, visibilité privée/publique, suppression, consultation, ajout et retrait de publications publiques; les publications de communautés/groupes sont exclues.
+- Découvrir : recherche de publications publiques, extraction de hashtags présents dans les contenus, tendances calculées sur les 200 publications publiques récentes et sélection de publications les plus suivies à partir des réactions réellement enregistrées.
+- Interface : édition de la biographie, consultation des listes abonnés/abonnements, gestion et consultation des collections, enregistrement d'une publication dans la collection sélectionnée et recherche de contenu/hashtags.
+- Migration `0029_campuslink_profiles_collections.sql` ajoutée. Le lanceur de migrations applique les fichiers SQL en ordre lexical au démarrage serveur; aucune migration n'a été exécutée manuellement dans cette phase.
+
+### Limites non masquées
+- Les recommandations sont un classement d'engagement récent, pas un moteur personnalisé fondé sur les intérêts de chaque membre.
+- La découverte des hashtags et des publications est limitée à un échantillon récent de 200 publications pour les tendances et 40 pour la recherche; elle n'est pas encore paginée.
+- Les listes abonnés/abonnements affichent la première page; le chargement des pages suivantes n'est pas encore exposé dans l'interface.
+- Les profils n'ont pas encore de téléversement d'avatar/couverture, ni de champs de présentation supplémentaires modifiables depuis CampusLink.
+- La gestion de visibilité des collections est disponible; l'interface permet de les ouvrir et de les supprimer, mais pas encore de renommer une collection après création.
+- Aucun test automatisé, build, typecheck, migration, test Android ou déploiement n'a été lancé. Le code reste à valider avant activation.
