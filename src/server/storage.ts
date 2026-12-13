@@ -7,12 +7,12 @@ import crypto from 'crypto';
 const isProduction = process.env.NODE_ENV === 'production';
 const endpoint = process.env.S3_ENDPOINT;
 const region = process.env.S3_REGION || (endpoint?.includes('s3.filebase.io') ? 'auto' : 'us-west-2');
-const bucket = process.env.S3_BUCKET || 'school-haiti-bucket';
+const bucket = process.env.S3_BUCKET || (isProduction ? '' : 'school-haiti-bucket');
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 
 if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
-  console.error('[STORAGE_ERROR] En production, les variables S3 (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY) sont obligatoires.');
+  throw new Error('[STORAGE_ERROR] En production, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY sont obligatoires. Le serveur ne peut pas démarrer avec un stockage vidéo non configuré.');
 }
 
 let s3Client: S3Client | null = null;
