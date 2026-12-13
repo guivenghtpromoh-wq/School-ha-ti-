@@ -168,7 +168,7 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  * Generate a secure download/view URL or file path for an existing document.
  * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
-export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName?: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
   // If it's an S3 file or contains bucket/key
   if (s3Client && bucket && !isLocalStorageReference(fileUrlOrKey)) {
     let key = fileUrlOrKey;
@@ -189,6 +189,7 @@ export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type:
       const command = new GetObjectCommand({
         Bucket: bucket,
         Key: key,
+        ...(downloadFileName ? { ResponseContentDisposition: `attachment; filename=\"${downloadFileName.replace(/[^a-zA-Z0-9._-]/g, '_')}\"` } : {}),
       });
       // Short-lived signed URL (300 seconds = 5 minutes)
       const signedUrl = await getSignedUrl(s3Client, command, { expiresIn: 300 });
