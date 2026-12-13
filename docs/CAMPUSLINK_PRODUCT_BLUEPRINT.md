@@ -363,3 +363,12 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Migration ajoutée : `0028_campuslink_publication_polls.sql` crée les tables de sondages/votes et impose l'unicité des réactions après nettoyage. Le lanceur `src/db/migrate.ts` appliquera la migration au prochain démarrage serveur si elle n'est pas déjà enregistrée; elle n'a pas été exécutée pendant cette phase.
 - Limites de périmètre explicites : une publication photo accepte une photo, pas encore un album multi-images; les commentaires ne disposent pas encore de réponses imbriquées ni de modification/suppression par leur auteur. Les réactions et compteurs affichés sont ceux réellement enregistrés, sans contenu de démonstration.
 - Revue statique du code et des contrats uniquement. Aucun test automatisé, typecheck, build, test Android, démarrage serveur, exécution de migration, merge ou déploiement n'a été effectué.
+
+
+### Clôture de l’implémentation Phase 3
+
+- Le périmètre de la Phase 3 est implémenté sur la branche : fil chronologique et Abonnements paginés, publications texte/photo/vidéo/sondage, affichage et vote des sondages, réactions J’aime/J’adore/Bravo, commentaires paginés, signalements, modification et retrait par l'auteur.
+- Le flux de publications est optimisé par des requêtes groupées pour les réactions, commentaires et résultats de sondage; des index dédiés soutiennent la pagination du fil et des commentaires.
+- Les contrôles serveur vérifient l'adhésion active, l'état actif de l'établissement, l'état de la publication, l'appartenance au groupe si applicable et les blocages réciproques selon l'opération.
+- La migration 0028 est versionnée et idempotente pour ses créations d'objets/index; elle nettoie les réactions dupliquées avant d'imposer l'unicité. Elle reste à appliquer par le prochain démarrage serveur si elle n'est pas déjà enregistrée.
+- La clôture porte sur l'implémentation statique du périmètre demandé, pas sur une validation d'exécution. Aucun test automatisé, typecheck, build, test Android, démarrage serveur, exécution de migration, merge ou déploiement n'a été effectué.
