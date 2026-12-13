@@ -268,3 +268,13 @@ Le modèle actuel est une messagerie privée à deux personnes. Ajouter plusieur
 
 ### Statut
 Cette architecture est documentée, mais aucune discussion de groupe n'est activée. La messagerie directe E2EE existante reste inchangée. Les conversations de groupe ne doivent pas être annoncées comme disponibles avant implémentation et validation du protocole et de ses migrations.
+
+## 12. Phase 1 — Communautés : état livré et limites
+
+- La fiche d'une communauté expose ses informations, son établissement d'origine, son créateur, ses membres actifs et leurs rôles.
+- Les membres peuvent rejoindre ou quitter; les responsables peuvent attribuer/retirer le rôle ADMIN et retirer un membre. Le créateur principal reste protégé.
+- Les membres peuvent publier dans le flux de leur communauté. Les publications de groupe restent exclues du fil global.
+- Les réactions et commentaires des publications de groupe utilisent les routes sociales existantes, avec vérification d'adhésion côté serveur; l'interface de la fiche permet maintenant d'aimer et commenter.
+- Correction d'intégrité multi-établissement : une publication de groupe est enregistrée sous l'établissement propriétaire du groupe, et non sous celui du membre qui publie.
+- Les demandes d'adhésion/communautés privées, fichiers partagés, événements, règles configurables, épinglage, édition/suppression et pagination ne sont pas livrés et ne doivent pas être présentés comme disponibles.
+- Aucun test automatisé ou test sur appareil n'a été exécuté dans cette phase.

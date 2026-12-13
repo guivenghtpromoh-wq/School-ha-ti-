@@ -4971,16 +4971,18 @@ apiRouter.post('/social/groups/:id/posts', requireAuth, async (req: Authenticate
     if (!content || content.length > 5000) {
       return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
     }
-    const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+    const [membership] = await db.select({
+      organizationId: groups.organizationId,
+    }).from(groupMembers)
       .innerJoin(groups, eq(groups.id, groupMembers.groupId))
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
-    if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour publier.' });
+    if (!membership) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour publier.' });
 
     const id = 'pst_' + crypto.randomUUID();
     await db.insert(posts).values({
       id,
-      organizationId: actor.organizationId,
+      organizationId: membership.organizationId,
       groupId,
       authorId: actor.id,
       content,

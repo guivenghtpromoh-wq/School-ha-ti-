@@ -459,11 +459,13 @@ export const CampusLinkApp: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ reactionType: 'LIKE' }),
       });
-      setPosts(previous => previous.map(item => item.id !== post.id ? item : {
+      const updateLike = (items: SocialPost[]) => items.map(item => item.id !== post.id ? item : {
         ...item,
         hasLiked: result.liked,
         likesCount: Math.max(0, item.likesCount + (result.liked ? 1 : -1)),
-      }));
+      });
+      setPosts(updateLike);
+      setGroupPosts(updateLike);
     } catch (error: any) {
       showToast(error?.message || 'Réaction impossible.', 'error');
     }
@@ -952,6 +954,20 @@ export const CampusLinkApp: React.FC = () => {
                   <div className="mt-3 divide-y divide-[#E7F2EB]">{groupPosts.map(post => <article key={post.id} className="py-4">
                     <div className="flex items-center gap-2"><div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{post.authorAvatar ? <img src={post.authorAvatar} alt="" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-xs font-semibold text-[#202522]">{post.authorName}</p><p className="text-[10px] text-[#69766F]">{post.createdAt ? new Date(post.createdAt).toLocaleString('fr-FR') : ''}</p></div></div>
                     <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{post.content}</p>
+                    <div className="mt-3 flex items-center gap-4 border-t border-[#EEF3EF] pt-3">
+                      <button type="button" onClick={() => toggleLike(post)} className={`inline-flex min-h-9 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#087F5B]' : 'text-[#69766F]'}`} aria-pressed={post.hasLiked}><Heart size={15} fill={post.hasLiked ? 'currentColor' : 'none'}/> {post.likesCount || 0} J’aime</button>
+                      <button type="button" onClick={() => toggleComments(post.id)} className="inline-flex min-h-9 items-center gap-2 text-xs font-semibold text-[#69766F]"><MessageSquare size={15}/> Commenter</button>
+                    </div>
+                    {openCommentsPostId === post.id && <div className="mt-2 border-t border-[#EEF3EF] pt-3">
+                      <div className="space-y-3">
+                        {(commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="text-xs"><span className="font-semibold text-[#202522]">{comment.authorName}</span><p className="mt-1 whitespace-pre-wrap leading-5 text-[#4B554E]">{comment.content}</p></div>)}
+                        {commentsByPost[post.id]?.length === 0 && <p className="text-xs text-[#69766F]">Aucun commentaire pour le moment.</p>}
+                      </div>
+                      <form onSubmit={event => submitComment(event, post.id)} className="mt-3 flex items-end gap-2">
+                        <textarea value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} rows={2} maxLength={2000} placeholder="Écrire un commentaire…" className="min-h-10 flex-1 resize-y border border-[#DDE5DF] bg-white p-2 text-xs outline-none focus:border-[#087F5B]"/>
+                        <button type="submit" disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="min-h-10 bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? 'Envoi…' : 'Envoyer'}</button>
+                      </form>
+                    </div>}
                   </article>)}</div>}
               </section>}
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
