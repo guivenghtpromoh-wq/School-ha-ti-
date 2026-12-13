@@ -74,3 +74,10 @@ Phase 7 reste **en cours**. Les événements communautaires et RSVP existent, ma
 
 ### Validation
 Revue statique uniquement. Aucun test automatisé, typecheck, build, test d'upload S3/CORS, test Android, migration, merge ou déploiement n'a été lancé.
+
+
+### Notifications d'événement ajoutées
+- Création, modification et annulation : notification aux membres actifs du groupe, hors auteur et relations bloquées.
+- Nouvelle inscription ou changement de statut RSVP : notification au créateur, sans répétition pour le même statut.
+- Les liens de notification ouvrent la section Événements.
+- Les rappels planifiés avant l'événement ne sont toujours pas implémentés.
