@@ -474,6 +474,7 @@ export const groups = pgTable('groups', {
   name: text('name').notNull(),
   description: text('description').default(''),
   imageUrl: text('image_url').default(''),
+  visibility: text('visibility').default('PUBLIC').notNull(),
   creatorId: text('creator_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -1178,3 +1179,62 @@ export const supportTicketMessages = pgTable('support_ticket_messages', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 ;
+
+
+// CampusLink community collaboration: requests, shared files and events.
+export const groupJoinRequests = pgTable('group_join_requests', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  status: text('status').default('PENDING').notNull(),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  groupUserUnique: unique('group_join_requests_group_user_unique').on(table.groupId, table.userId),
+  groupStatusIndex: index('group_join_requests_group_status_idx').on(table.groupId, table.status, table.createdAt),
+}));
+
+export const groupFiles = pgTable('group_files', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  uploadedByUserId: text('uploaded_by_user_id').references(() => users.id).notNull(),
+  fileName: text('file_name').notNull(),
+  storageKey: text('storage_key').notNull(),
+  storageType: text('storage_type').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  groupCreatedIndex: index('group_files_group_created_idx').on(table.groupId, table.createdAt),
+}));
+
+export const groupEvents = pgTable('group_events', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default(''),
+  location: text('location').default(''),
+  timezone: text('timezone').default('America/Port-au-Prince').notNull(),
+  startsAt: timestamp('starts_at').notNull(),
+  endsAt: timestamp('ends_at').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  groupStartsIndex: index('group_events_group_starts_idx').on(table.groupId, table.startsAt),
+}));
+
+export const groupEventRsvps = pgTable('group_event_rsvps', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').references(() => groupEvents.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  status: text('status').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  eventUserUnique: unique('group_event_rsvps_event_user_unique').on(table.eventId, table.userId),
+}));
