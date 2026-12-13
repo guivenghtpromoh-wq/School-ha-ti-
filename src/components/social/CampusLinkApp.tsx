@@ -71,6 +71,9 @@ export const CampusLinkApp: React.FC = () => {
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
   const [campusEvents, setCampusEvents] = useState<any[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsCursor, setEventsCursor] = useState<string|null>(null);
+  const [eventsHasMore, setEventsHasMore] = useState(false);
+  const [eventsMoreLoading, setEventsMoreLoading] = useState(false);
   const [eventsMonth, setEventsMonth] = useState(() => new Date());
   const [selectedEventDate, setSelectedEventDate] = useState(() => campusDateKey(new Date()));
   const [globalEventGroupId, setGlobalEventGroupId] = useState('');
@@ -258,17 +261,22 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  const loadCampusEvents = async () => {
-    setEventsLoading(true);
+  const loadCampusEvents = async (append=false) => {
+    if(append&&(!eventsCursor||eventsMoreLoading))return;
+    if(append)setEventsMoreLoading(true);else setEventsLoading(true);
     try {
       const start = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
       const end = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth()+1, 1);
-      const result = await apiFetch<{items:any[];nextCursor:string|null}>(`/social/events?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
-      setCampusEvents(Array.isArray(result.items) ? result.items : []);
+      const cursorSuffix=append&&eventsCursor?`&cursor=${encodeURIComponent(eventsCursor)}`:'';
+      const result = await apiFetch<{items:any[];nextCursor:string|null}>(`/social/events?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}${cursorSuffix}`);
+      const items=Array.isArray(result.items)?result.items:[];
+      setCampusEvents(previous=>append?[...previous,...items]:items);
+      setEventsCursor(result.nextCursor||null);
+      setEventsHasMore(!!result.nextCursor);
     } catch (error:any) {
       showToast(error?.message || 'Impossible de charger le calendrier CampusLink.', 'error');
       setCampusEvents([]);
-    } finally { setEventsLoading(false); }
+    } finally { if(append)setEventsMoreLoading(false);else setEventsLoading(false); }
   };
 
   const createCampusEvent = async (event: React.FormEvent) => {
@@ -341,7 +349,17 @@ export const CampusLinkApp: React.FC = () => {
     }
     const previewUrl = URL.createObjectURL(videoFile);
     setVideoPreviewUrl(previewUrl);
-    return () => URL.revokeObjectURL(previewUrl);
+    const probe=document.createElement('video');
+    probe.preload='metadata';
+    probe.onloadedmetadata=()=>{
+      const duration=Number.isFinite(probe.duration)?probe.duration:null;
+      setVideoDuration(duration);
+      if(duration!==null&&duration>90){setVideoFile(null);setVideoDuration(null);showToast('Campus Clips accepte des vidéos de 90 secondes maximum.','error');}
+      URL.revokeObjectURL(previewUrl);
+    };
+    probe.onerror=()=>URL.revokeObjectURL(previewUrl);
+    probe.src=previewUrl;
+    return () => {probe.onloadedmetadata=null;probe.onerror=null;probe.src='';URL.revokeObjectURL(previewUrl);};
   }, [videoFile]);
 
   const selectVideoFile = (file: File | null) => {
@@ -929,7 +947,7 @@ export const CampusLinkApp: React.FC = () => {
             xhr.send(videoFile);
           });
           uploaded={storageKey:ticket.storageKey,contentType:ticket.contentType,contentLength:videoFile.size};
-        } catch (directUploadError) {
+        } catch {
           setUploadProgress(5);
           uploaded=await apiFetch<{storageKey:string;contentType:string;contentLength:number}>('/social/videos/upload', {
             method:'POST', headers:{'Content-Type':contentType,'X-File-Name':encodeURIComponent(videoFile.name)}, body:videoFile,
@@ -1636,10 +1654,11 @@ export const CampusLinkApp: React.FC = () => {
                 <div className="grid grid-cols-7 gap-1">{calendarDays.map(day=>{const key=campusDateKey(day);const inMonth=day.getMonth()===eventsMonth.getMonth();const countForDay=(eventsByDate[key]||[]).length;const active=selectedEventDate===key;return <button key={key} type="button" onClick={()=>setSelectedEventDate(key)} aria-label={`${day.toLocaleDateString('fr-FR')} : ${countForDay} événement(s)`} aria-pressed={active} className={`relative flex min-h-[54px] flex-col items-center justify-center border text-xs ${active?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':inMonth?'border-[#EEF1EE] text-[#202522]':'border-transparent text-[#B0B8B1]'}`}><span className="font-semibold">{day.getDate()}</span>{countForDay>0&&<span className="mt-1 h-1.5 min-w-1.5 rounded-full bg-[#D9A900]"/>}</button>})}</div>
                 {eventsLoading&&<p className="mt-3 text-center text-[11px] text-[#69766F]">Chargement du calendrier…</p>}
                 {!eventsLoading&&campusEvents.length===0&&<p className="mt-3 border-t border-[#EEF1EE] pt-3 text-center text-[11px] text-[#69766F]">Aucun événement enregistré pour ce mois.</p>}
+                {eventsHasMore&&<button type="button" onClick={()=>loadCampusEvents(true)} disabled={eventsMoreLoading} className="mt-3 min-h-9 w-full border border-[#D7E6DB] text-[11px] font-semibold text-[#066B4D] disabled:opacity-50">{eventsMoreLoading?'Chargement…':'Afficher plus d’événements'}</button>}
               </section>
               <section className="border border-[#E4E7EC] bg-white p-4">
                 <div className="border-b border-[#EEF1EE] pb-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#087F5B]">Agenda du jour</p><h3 className="mt-1 text-sm font-extrabold text-[#202522]">{new Date(`${selectedEventDate}T12:00:00`).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h3></div>
-                {selectedDayEvents.length===0?<p className="py-8 text-center text-xs text-[#69766F]">Aucun événement à cette date.</p>:<div className="divide-y divide-[#EEF1EE]">{selectedDayEvents.map((item:any)=><article key={item.id} className="py-3"><p className="text-sm font-bold text-[#202522]">{item.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{new Date(item.startsAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:item.timezone})} · {item.groupName} · {item.organizationName}</p>{item.location&&<p className="mt-1 text-xs text-[#4B554E]">{item.location}</p>}{item.description&&<p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#58645C]">{item.description}</p>}<div className="mt-3 flex flex-wrap gap-2">{(['GOING','INTERESTED','NOT_GOING'] as const).map(status=><button key={status} type="button" onClick={()=>respondToCampusEvent(item,status)} className={`min-h-8 border px-2 text-[10px] font-semibold ${item.myRsvp===status?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#D7E6DB] text-[#69766F]'}`}>{status==='GOING'?'J’y vais':status==='INTERESTED'?'Intéressé':'Absent'} · {item.rsvpCounts?.[status]||0}</button>)}</div></article>)}</div>}
+                {selectedDayEvents.length===0?<p className="py-8 text-center text-xs text-[#69766F]">Aucun événement à cette date.</p>:<div className="divide-y divide-[#EEF1EE]">{selectedDayEvents.map((item:any)=><article key={item.id} className="py-3"><p className="text-sm font-bold text-[#202522]">{item.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{new Date(item.startsAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:item.timezone})} · {item.groupName} · {item.organizationName}</p>{item.location&&<p className="mt-1 text-xs text-[#4B554E]">{item.location}</p>}{item.description&&<p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#58645C]">{item.description}</p>}{item.canRSVP?<div className="mt-3 flex flex-wrap gap-2">{(['GOING','INTERESTED','NOT_GOING'] as const).map(status=><button key={status} type="button" onClick={()=>respondToCampusEvent(item,status)} className={`min-h-8 border px-2 text-[10px] font-semibold ${item.myRsvp===status?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#D7E6DB] text-[#69766F]'}`}>{status==='GOING'?'J’y vais':status==='INTERESTED'?'Intéressé':'Absent'} · {item.rsvpCounts?.[status]||0}</button>)}</div>:<p className="mt-2 text-[10px] text-[#69766F]">Rejoignez la communauté pour vous inscrire.</p>}</article>)}</div>}
               </section>
             </div>
             <section className="border border-[#E4E7EC] bg-white p-4 sm:p-5"><div className="mb-4"><h3 className="text-sm font-extrabold text-[#202522]">Créer un événement</h3><p className="mt-1 text-xs text-[#69766F]">La création reste liée à une communauté dont vous êtes membre ou responsable.</p></div>
