@@ -1355,4 +1355,14 @@ export const campusLinkStudioSavedDrafts = pgTable('campuslink_studio_saved_draf
   ownerUpdated: index('campuslink_studio_saved_owner_updated_idx').on(table.ownerId, table.updatedAt),
   organizationLookup: index('campuslink_studio_saved_org_idx').on(table.organizationId),
 }));
-
+ 
+// CampusLink notification preferences: muted social notification types per member and institution.
+export const campusLinkNotificationPreferences = pgTable('campuslink_notification_preferences', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  mutedTypes: text('muted_types').default('[]').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  memberUnique: uniqueIndex('campuslink_notification_preferences_member_unique').on(table.organizationId, table.userId),
+}));
