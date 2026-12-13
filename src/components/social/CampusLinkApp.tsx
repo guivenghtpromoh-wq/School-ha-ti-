@@ -34,6 +34,8 @@ type SocialPost = {
   content: string;
   mediaUrl?: string;
   mediaType?: string;
+  poll?: { id: string; question: string; endsAt: string | null; totalVotes: number; myOptionId: string | null; options: { id: string; label: string; position: number; votesCount: number }[] } | null;
+  commentsCount?: number;
   createdAt: string;
   likesCount: number;
   hasLiked: boolean;
@@ -65,7 +67,17 @@ export const CampusLinkApp: React.FC = () => {
   const [feedMode, setFeedMode] = useState<'recent' | 'following'>('recent');
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [postsCursor, setPostsCursor] = useState<string | null>(null);
+  const [postsHasMore, setPostsHasMore] = useState(false);
+  const [postsMoreLoading, setPostsMoreLoading] = useState(false);
   const [draft, setDraft] = useState('');
+  const [postKind, setPostKind] = useState<'TEXT' | 'PHOTO' | 'VIDEO' | 'POLL'>('TEXT');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const [pollEndsAt, setPollEndsAt] = useState('');
+  const [pollVotingPostId, setPollVotingPostId] = useState<string | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
@@ -182,16 +194,47 @@ export const CampusLinkApp: React.FC = () => {
   const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
     setLoading(true);
     try {
-      const result = await apiFetch<SocialPost[]>(`/social/posts?feed=${mode}`);
-      setPosts(Array.isArray(result) ? result : []);
+      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${mode}`);
+      setPosts(Array.isArray(result.items) ? result.items : []);
+      setPostsCursor(result.nextCursor || null);
+      setPostsHasMore(!!result.nextCursor);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger le fil CampusLink.', 'error');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
+  };
+
+  const loadMorePosts = async () => {
+    if (!postsCursor || postsMoreLoading) return;
+    setPostsMoreLoading(true);
+    try {
+      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${feedMode}&cursor=${encodeURIComponent(postsCursor)}`);
+      setPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
+      setPostsCursor(result.nextCursor || null);
+      setPostsHasMore(!!result.nextCursor);
+    } catch (error: any) { showToast(error?.message || 'Impossible de charger les publications suivantes.', 'error'); }
+    finally { setPostsMoreLoading(false); }
   };
 
   useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); }, [section, feedMode]);
+
+  useEffect(() => {
+    if (!photoFile) { setPhotoPreviewUrl(''); return; }
+    const previewUrl = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [photoFile]);
+
+  const selectPhotoFile = (file: File | null) => {
+    if (!file) { setPhotoFile(null); return; }
+    const extension = file.name.toLowerCase().split('.').pop();
+    const valid = (extension === 'jpg' || extension === 'jpeg') && file.type === 'image/jpeg'
+      || extension === 'png' && file.type === 'image/png'
+      || extension === 'webp' && file.type === 'image/webp';
+    if (!valid) { showToast('Formats acceptés : JPG, PNG ou WebP.', 'error'); return; }
+    if (file.size > 10 * 1024 * 1024) { showToast('La photo ne peut pas dépasser 10 Mo.', 'error'); return; }
+    setPhotoFile(file);
+    setVideoFile(null);
+  };
 
   useEffect(() => {
     if (!videoFile) {
@@ -610,11 +653,26 @@ export const CampusLinkApp: React.FC = () => {
   const publish = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = draft.trim();
-    if ((!text && !videoFile) || posting) return;
+    if (posting) return;
+    if (postKind === 'TEXT' && !text) return;
+    if (postKind === 'PHOTO' && !photoFile) return;
+    if (postKind === 'VIDEO' && !videoFile) return;
+    if (postKind === 'POLL' && (pollQuestion.trim().length < 5 || pollOptions.filter(value => value.trim()).length < 2)) return;
     setPosting(true);
     try {
       let post: SocialPost;
-      if (videoFile) {
+      if (postKind === 'POLL') {
+        const options = pollOptions.map(value => value.trim()).filter(Boolean);
+        post = await apiFetch<SocialPost>('/social/posts/poll', {
+          method: 'POST', body: JSON.stringify({ content: text, question: pollQuestion.trim(), options, endsAt: pollEndsAt ? new Date(pollEndsAt).toISOString() : null }),
+        });
+      } else if (postKind === 'PHOTO' && photoFile) {
+        post = await apiFetch<SocialPost>('/social/posts/photo', {
+          method: 'POST',
+          headers: { 'Content-Type': photoFile.type, 'X-File-Name': encodeURIComponent(photoFile.name), 'X-Post-Content': encodeURIComponent(text) },
+          body: photoFile,
+        });
+      } else if (postKind === 'VIDEO' && videoFile) {
         const extension = videoFile.name.toLowerCase().split('.').pop();
         const contentType = extension === 'webm' ? 'video/webm' : extension === 'mp4' ? 'video/mp4' : '';
         if (!contentType || videoFile.type !== contentType) throw new Error('Choisissez une vidéo MP4 ou WebM valide.');
@@ -638,13 +696,14 @@ export const CampusLinkApp: React.FC = () => {
         });
       } else {
         post = await apiFetch<SocialPost>('/social/posts', {
-          method: 'POST',
-          body: JSON.stringify({ content: text, mediaType: 'TEXT' }),
+          method: 'POST', body: JSON.stringify({ content: text, mediaType: 'TEXT' }),
         });
       }
       setPosts(previous => [post, ...previous]);
       setDraft('');
+      setPhotoFile(null);
       setVideoFile(null);
+      setPollQuestion(''); setPollOptions(['', '']); setPollEndsAt('');
       setUploadProgress(0);
       setSection('FOR_YOU');
       showToast('Publication ajoutée à CampusLink.', 'success');
@@ -673,6 +732,18 @@ export const CampusLinkApp: React.FC = () => {
     } catch (error: any) {
       showToast(error?.message || 'Impossible de transmettre le signalement.', 'error');
     } finally { setReportSending(false); }
+  };
+
+  const votePoll = async (post: SocialPost, optionId: string) => {
+    if (!post.poll || pollVotingPostId) return;
+    setPollVotingPostId(post.id);
+    try {
+      const result = await apiFetch<{pollId:string;totalVotes:number;myOptionId:string;options:{id:string;label:string;position:number;votesCount:number}[]}>(`/social/posts/${encodeURIComponent(post.id)}/poll/vote`, {
+        method: 'POST', body: JSON.stringify({ optionId }),
+      });
+      setPosts(previous => previous.map(item => item.id === post.id && item.poll ? { ...item, poll: { ...item.poll, totalVotes: result.totalVotes, myOptionId: result.myOptionId, options: result.options } } : item));
+    } catch (error: any) { showToast(error?.message || 'Vote impossible.', 'error'); }
+    finally { setPollVotingPostId(null); }
   };
 
   const toggleLike = async (post: SocialPost) => {
