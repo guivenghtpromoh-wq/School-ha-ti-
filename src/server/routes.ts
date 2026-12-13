@@ -4874,7 +4874,7 @@ apiRouter.get('/social/groups/:id/files', requireAuth, async (req: Authenticated
     return res.json(rows);
   } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILES_LIST');}
 });
-apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['application/pdf','image/jpeg','image/png','image/webp','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],limit:'20mb'}), async (req: AuthenticatedRequest,res: Response)=>{
+apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['application/pdf','image/jpeg','image/png','image/webp','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],limit:'15mb'}), async (req: AuthenticatedRequest,res: Response)=>{
   try{
     const actor=req.user!;
     if(actor.scope!=='SCHOOL'||!actor.organizationId||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
@@ -4884,7 +4884,7 @@ apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['appl
     const encoded=String(req.headers['x-file-name']||'document').slice(0,540);
     let fileName='document'; try{fileName=decodeURIComponent(encoded).slice(0,180);}catch{return res.status(400).json({error:'Nom de fichier invalide.'});}
     const checked=validateSchoolDocumentFile(fileName,req.body,String(req.headers['content-type']||''));
-    if(req.body.length>20*1024*1024) return res.status(413).json({error:'Taille maximale : 20 Mo.'});
+    if(req.body.length>15*1024*1024) return res.status(413).json({error:'Taille maximale : 20 Mo.'});
     const uploaded=await uploadFile({fileName:checked.safeFileName,buffer:req.body,contentType:checked.verifiedMime,organizationId:access.organizationId,category:'campuslink-community'});
     const id='gfl_'+crypto.randomUUID();
     await db.insert(groupFiles).values({id,groupId:req.params.id,organizationId:access.organizationId,uploadedByUserId:actor.id,fileName:checked.safeFileName,storageKey:uploaded.storageKey,storageType:uploaded.storageType,contentType:checked.verifiedMime,sizeBytes:req.body.length});
