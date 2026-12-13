@@ -664,6 +664,7 @@ export const CampusLinkApp: React.FC = () => {
     if (posting) return;
     if (postKind === 'TEXT' && !text) return;
     if (postKind === 'PHOTO' && !photoFile) return;
+    if (postKind === 'PHOTO' && text.length > 1000) { showToast('La légende d’une photo est limitée à 1 000 caractères.', 'error'); return; }
     if (postKind === 'VIDEO' && !videoFile) return;
     if (postKind === 'POLL' && (pollQuestion.trim().length < 5 || pollOptions.filter(value => value.trim()).length < 2)) return;
     setPosting(true);
@@ -711,7 +712,7 @@ export const CampusLinkApp: React.FC = () => {
       setDraft('');
       setPhotoFile(null);
       setVideoFile(null);
-      setPollQuestion(''); setPollOptions(['', '']); setPollEndsAt('');
+      setPollQuestion(''); setPollOptions(['', '']); setPollEndsAt(''); setPostKind('TEXT');
       setUploadProgress(0);
       setSection('FOR_YOU');
       showToast('Publication ajoutée à CampusLink.', 'success');
