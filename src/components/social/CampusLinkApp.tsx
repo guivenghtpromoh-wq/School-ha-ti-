@@ -588,7 +588,6 @@ export const CampusLinkApp: React.FC = () => {
               <p className="max-w-[180px] truncate text-xs font-bold text-[#28253E]">{user?.name || 'Membre'}</p>
               <p className="max-w-[180px] truncate text-[10px] text-[#8A849F]">{organization?.name || 'Établissement vérifié'}</p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EAE5FF] text-xs font-bold text-[#5945C7]">{(user?.name || 'M').slice(0, 1).toUpperCase()}</div>
           </div>
         </div>
       </header>
@@ -863,7 +862,7 @@ export const CampusLinkApp: React.FC = () => {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E9E5F2] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
           {navigation.filter(item => ['FOR_YOU','EXPLORE','CREATE','GROUPS','MESSAGES'].includes(item.id)).map(item => {
             const Icon = item.icon; const active = section === item.id;
             return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#6554D7]' : 'text-[#8E899F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
