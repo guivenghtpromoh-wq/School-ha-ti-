@@ -35,7 +35,8 @@ export async function requireActiveCampusLinkMember(userId: string): Promise<{ i
     .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
     .where(and(eq(users.id, userId), eq(users.isActive, true)))
     .limit(1);
-  return members[0] || null;
+  const member = members[0];
+  return member ? { id: member.id, organizationId: member.organizationId as string } : null;
 }
 
 export async function getTeacherForUser(userId: string, orgId: string) {
