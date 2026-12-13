@@ -256,7 +256,7 @@ export const DashboardLayout: React.FC = () => {
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
       <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white text-[#075448] text-lg font-extrabold tracking-tight">SH</div>
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white p-1"><img src="/school-haiti.svg" alt="School Haïti" className="h-full w-full object-contain" /></div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold tracking-wide">{organization?.name || 'SCHOOL HAÏT'}</p>
             <p className="mt-0.5 text-xs text-white/60">{organization?.code || 'Établissement scolaire'}</p>
