@@ -1326,3 +1326,17 @@ export const groupEventRsvps = pgTable('group_event_rsvps', {
 }, (table) => ({
   eventUserUnique: unique('group_event_rsvps_event_user_unique').on(table.eventId, table.userId),
 }));
+
+
+// CampusLink Studio: one private, cross-device text composer draft per member.
+export const campusLinkStudioDrafts = pgTable('campuslink_studio_drafts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  content: text('content').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  ownerUnique: uniqueIndex('campuslink_studio_drafts_owner_unique').on(table.ownerId),
+  updatedLookup: index('campuslink_studio_drafts_updated_idx').on(table.updatedAt),
+}));
