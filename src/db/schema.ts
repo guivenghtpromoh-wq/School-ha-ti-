@@ -1340,3 +1340,19 @@ export const campusLinkStudioDrafts = pgTable('campuslink_studio_drafts', {
   ownerUnique: uniqueIndex('campuslink_studio_drafts_owner_unique').on(table.ownerId),
   updatedLookup: index('campuslink_studio_drafts_updated_idx').on(table.updatedAt),
 }));
+
+// CampusLink Studio library: individually managed drafts, private to their author.
+export const campusLinkStudioSavedDrafts = pgTable('campuslink_studio_saved_drafts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  content: text('content').default('').notNull(),
+  mediaKind: text('media_kind').default('TEXT').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  ownerUpdated: index('campuslink_studio_saved_owner_updated_idx').on(table.ownerId, table.updatedAt),
+  organizationLookup: index('campuslink_studio_saved_org_idx').on(table.organizationId),
+}));
+
