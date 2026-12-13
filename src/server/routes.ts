@@ -4501,7 +4501,7 @@ apiRouter.post('/social/posts/video', requireAuth, async (req: AuthenticatedRequ
       return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
     }
     const input = z.object({
-      content: z.string().trim().min(1).max(5000),
+      content: z.string().trim().max(5000).optional().default(''),
       storageKey: z.string().min(1).max(300),
     }).parse(req.body);
     await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId);
