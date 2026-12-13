@@ -44,6 +44,7 @@ import {
   socialCollectionPosts,
   campusLinkStudioDrafts,
   campusLinkStudioSavedDrafts,
+  campusLinkNotificationPreferences,
   groups,
   groupMembers,
   groupJoinRequests,
@@ -97,7 +98,7 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, asc, desc, sql, count, inArray, isNull, lt, gt } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray, notInArray, isNull, lt, gt } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -6718,6 +6719,63 @@ apiRouter.delete('/social/studio/drafts/:id', requireAuth, async (req: Authentic
   }
 });
 
+// CampusLink notification preferences are private to the authenticated member and institution.
+const CAMPUSLINK_NOTIFICATION_TYPES = ['SOCIAL_EVENT', 'SOCIAL_EVENT_RSVP', 'SOCIAL_FOLLOW'] as const;
+
+apiRouter.get('/social/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [preference] = await db.select({ mutedTypes: campusLinkNotificationPreferences.mutedTypes })
+      .from(campusLinkNotificationPreferences)
+      .where(and(
+        eq(campusLinkNotificationPreferences.userId, actor.id),
+        eq(campusLinkNotificationPreferences.organizationId, actor.organizationId),
+      )).limit(1);
+    let mutedTypes: string[] = [];
+    try {
+      const parsed = JSON.parse(preference?.mutedTypes || '[]');
+      if (Array.isArray(parsed)) mutedTypes = parsed.filter((type): type is string =>
+        typeof type === 'string' && (CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type));
+    } catch { /* Invalid legacy preference data falls back to all notifications enabled. */ }
+    return res.json({ mutedTypes });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATION_PREFERENCES_GET');
+  }
+});
+
+apiRouter.patch('/social/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const requested = req.body?.mutedTypes;
+    if (!Array.isArray(requested) || requested.length > CAMPUSLINK_NOTIFICATION_TYPES.length ||
+        requested.some((type: unknown) => typeof type !== 'string' ||
+          !(CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type))) {
+      return res.status(400).json({ error: 'Préférences de notification invalides.' });
+    }
+    const mutedTypes = [...new Set(requested as string[])];
+    const now = new Date();
+    await db.insert(campusLinkNotificationPreferences).values({
+      id: 'clnp_' + crypto.randomUUID(),
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      mutedTypes: JSON.stringify(mutedTypes),
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: [campusLinkNotificationPreferences.organizationId, campusLinkNotificationPreferences.userId],
+      set: { mutedTypes: JSON.stringify(mutedTypes), updatedAt: now },
+    });
+    return res.json({ mutedTypes });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATION_PREFERENCES_UPDATE');
+  }
+});
+
 apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
@@ -6725,7 +6783,20 @@ apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedReq
     }
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
     const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    const [preference] = await db.select({ mutedTypes: campusLinkNotificationPreferences.mutedTypes })
+      .from(campusLinkNotificationPreferences)
+      .where(and(
+        eq(campusLinkNotificationPreferences.userId, req.user!.id),
+        eq(campusLinkNotificationPreferences.organizationId, req.user!.organizationId!),
+      )).limit(1);
+    let mutedTypes: string[] = [];
+    try {
+      const parsed = JSON.parse(preference?.mutedTypes || '[]');
+      if (Array.isArray(parsed)) mutedTypes = parsed.filter((type): type is string =>
+        typeof type === 'string' && (CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type));
+    } catch { /* Keep notifications visible if preference data is malformed. */ }
     const conditions: any[] = [eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!)];
+    if (mutedTypes.length) conditions.push(notInArray(notifications.type, mutedTypes));
     if (cursor) {
       const separator = cursor.indexOf('|');
       const cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
@@ -6764,11 +6835,25 @@ apiRouter.get('/social/notifications/unread-count', requireAuth, async (req: Aut
     if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
       return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     }
-    const [result] = await db.select({ value: count() }).from(notifications).where(and(
+    const [preference] = await db.select({ mutedTypes: campusLinkNotificationPreferences.mutedTypes })
+      .from(campusLinkNotificationPreferences)
+      .where(and(
+        eq(campusLinkNotificationPreferences.userId, actor.id),
+        eq(campusLinkNotificationPreferences.organizationId, actor.organizationId),
+      )).limit(1);
+    let mutedTypes: string[] = [];
+    try {
+      const parsed = JSON.parse(preference?.mutedTypes || '[]');
+      if (Array.isArray(parsed)) mutedTypes = parsed.filter((type): type is string =>
+        typeof type === 'string' && (CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type));
+    } catch { /* Count all notifications when preference data is malformed. */ }
+    const countConditions: any[] = [
       eq(notifications.userId, actor.id),
       eq(notifications.organizationId, actor.organizationId),
       eq(notifications.isRead, false),
-    ));
+    ];
+    if (mutedTypes.length) countConditions.push(notInArray(notifications.type, mutedTypes));
+    const [result] = await db.select({ value: count() }).from(notifications).where(and(...countConditions));
     return res.json({ unreadCount: Number(result?.value || 0) });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS_UNREAD_COUNT');
