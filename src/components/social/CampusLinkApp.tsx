@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
@@ -66,9 +66,14 @@ const formatVideoSize = (bytes: number) => bytes < 1024 * 1024
 
 export const CampusLinkApp: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  useEffect(() => {
+    const requested = new URLSearchParams(location.search).get('section');
+    if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
+  }, [location.search]);
   const [campusEvents, setCampusEvents] = useState<any[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsCursor, setEventsCursor] = useState<string|null>(null);
