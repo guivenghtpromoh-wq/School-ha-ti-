@@ -251,7 +251,8 @@ export const CampusLinkApp: React.FC = () => {
     if (!postsCursor || postsMoreLoading) return;
     setPostsMoreLoading(true);
     try {
-      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${feedMode}&cursor=${encodeURIComponent(postsCursor)}`);
+      const profileSuffix = section === 'PROFILE' && user?.id ? `&authorId=${encodeURIComponent(user.id)}` : '';
+      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${feedMode}${profileSuffix}&cursor=${encodeURIComponent(postsCursor)}`);
       setPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -532,14 +533,19 @@ export const CampusLinkApp: React.FC = () => {
 
   const loadProfile = async () => {
     if (!user?.id) return;
-    setProfileLoading(true);
+    setProfileLoading(true);setLoading(true);
     try {
-      const result = await apiFetch<any>(`/social/users/${encodeURIComponent(user.id)}/profile`);
+      const [result, feed] = await Promise.all([
+        apiFetch<any>(`/social/users/${encodeURIComponent(user.id)}/profile`),
+        apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=recent&authorId=${encodeURIComponent(user.id)}`),
+      ]);
       setProfileData(result);
       setProfileBioDraft(result.bio || '');
+      setPosts(Array.isArray(feed.items)?feed.items:[]);
+      setPostsCursor(feed.nextCursor||null);setPostsHasMore(!!feed.nextCursor);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger votre profil.', 'error');
-    } finally { setProfileLoading(false); }
+    } finally { setProfileLoading(false);setLoading(false); }
   };
 
   const loadCollections = async () => {
