@@ -88,7 +88,7 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, asc, desc, sql, count, inArray, isNull, lt } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray, isNull, lt, gt } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -5124,7 +5124,7 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
       .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
     if (group.visibility === 'PRIVATE' && !membership.length) {
       const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
-      return res.json({ ...group, isMember:false, myRole:null, memberCount:null, members:[], requestStatus:request?.status||null });
+      return res.json({ ...group, isMember:false, myRole:null, memberCount:null, members:[], membersNextCursor:null, requestStatus:request?.status||null });
     }
     const [memberCountRow] = await db.select({ total: count() }).from(groupMembers)
       .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
@@ -5139,15 +5139,43 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
     }).from(groupMembers)
       .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
       .where(eq(groupMembers.groupId, groupId))
-      .orderBy(asc(groupMembers.joinedAt))
-      .limit(100);
+      .orderBy(asc(groupMembers.joinedAt), asc(users.id))
+      .limit(51);
+    const membersHasMore=members.length>50;
+    const membersPage=members.slice(0,50);
+    const membersLast=membersPage[membersPage.length-1];
+    const membersNextCursor=membersHasMore&&membersLast?membersLast.joinedAt.toISOString()+'|'+membersLast.id:null;
     const [joinRequest] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
-    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, requestStatus:joinRequest?.status||null, memberCount: Number(memberCountRow?.total || 0), members });
+    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, requestStatus:joinRequest?.status||null, memberCount: Number(memberCountRow?.total || 0), members:membersPage, membersNextCursor });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_DETAILS');
   }
 });
 
+apiRouter.get('/social/groups/:id/members', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Communauté introuvable.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let condition:any=undefined;
+    if(cursor){
+      const separator=cursor.indexOf('|');
+      const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);
+      const id=separator>0?cursor.slice(separator+1):'';
+      if(!Number.isFinite(date.getTime())||!id||id.length>128) return res.status(400).json({error:'Curseur invalide.'});
+      condition=or(gt(groupMembers.joinedAt,date),and(eq(groupMembers.joinedAt,date),gt(users.id,id)));
+    }
+    const filters:any[]=[eq(groupMembers.groupId,req.params.id),eq(users.isActive,true)];
+    if(condition) filters.push(condition);
+    const rows=await db.select({id:users.id,name:users.fullName,role:users.role,avatarUrl:users.avatarUrl,memberRole:groupMembers.role,joinedAt:groupMembers.joinedAt})
+      .from(groupMembers).innerJoin(users,eq(users.id,groupMembers.userId))
+      .where(and(...filters)).orderBy(asc(groupMembers.joinedAt),asc(users.id)).limit(51);
+    const hasMore=rows.length>50, items=rows.slice(0,50), last=items[items.length-1];
+    return res.json({items,nextCursor:hasMore&&last?last.joinedAt.toISOString()+'|'+last.id:null});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_MEMBERS_PAGE');}
+});
 apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
