@@ -1952,7 +1952,7 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
       const activePlansResult: any = await tx.execute(sql`
         SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
         FROM fee_installments fi
-        INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+        INNER JOIN academic_years ay ON ay.id = fi.academic_year_id AND ay.organization_id = fi.organization_id
         WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
       `);
       const activePlans = activePlansResult.rows || activePlansResult;
@@ -2048,7 +2048,7 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
         const activePlansResult: any = await tx.execute(sql`
           SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
           FROM fee_installments fi
-          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id AND ay.organization_id = fi.organization_id
           WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
         `);
         const activePlans = activePlansResult.rows || activePlansResult;
@@ -3499,8 +3499,8 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
         const gateResult: any = await db.execute(sql`
           SELECT COUNT(*)::int AS blocked_count
           FROM student_fee_installments sfi
-          INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
-          INNER JOIN invoices inv ON inv.id = sfi.invoice_id
+          INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id AND fi.organization_id = sfi.organization_id
+          INNER JOIN invoices inv ON inv.id = sfi.invoice_id AND inv.organization_id = sfi.organization_id
           WHERE sfi.organization_id = ${orgId}
             AND sfi.student_id = ${studentId}
             AND fi.is_active = TRUE
@@ -3574,7 +3574,7 @@ apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'C
         fi.due_date AS "dueDate", fi.is_required_for_report_card AS "requiredForReportCard",
         fi.is_active AS "isActive", COUNT(sfi.id)::int AS "assignedStudents"
       FROM fee_installments fi
-      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id
+      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id AND sfi.organization_id = fi.organization_id
       WHERE fi.organization_id = ${orgId}
       GROUP BY fi.id
       ORDER BY fi.academic_year_id DESC, fi.installment_number ASC
