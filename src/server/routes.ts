@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import express, { Router, Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
@@ -121,6 +121,7 @@ import {
   getDocumentDownload,
   validateSchoolDocumentFile,
   createCampusLinkVideoUpload,
+  uploadCampusLinkVideo,
   verifyCampusLinkVideo,
 } from './storage.ts';
 import {
@@ -4473,24 +4474,24 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
   }
 });
 
-// CampusLink video upload ticket: direct-to-private-S3 upload, limited to active school members.
-apiRouter.post('/social/videos/upload-url', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+// CampusLink video upload: authenticated backend proxy to private S3, so the browser never calls Filebase directly.
+apiRouter.post('/social/videos/upload', requireAuth, express.raw({ type: ['video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId || !await requireActiveCampusLinkMember(req.user!.id)) {
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
-    const input = z.object({
-      fileName: z.string().min(1).max(180),
-      contentType: z.enum(['video/mp4', 'video/webm']),
-      contentLength: z.number().int().min(1).max(100 * 1024 * 1024),
-    }).parse(req.body);
-    const ticket = await createCampusLinkVideoUpload({
+    if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Fichier vidéo absent ou type de contenu invalide.' });
+    const fileName = String(req.headers['x-file-name'] || 'campus-video.mp4').slice(0, 180);
+    const contentType = req.headers['content-type'] || '';
+    const uploaded = await uploadCampusLinkVideo({
       organizationId: req.user!.organizationId,
-      ...input,
+      fileName,
+      contentType,
+      buffer: req.body,
     });
-    return res.json(ticket);
+    return res.status(201).json(uploaded);
   } catch (err: any) {
-    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_PRESIGN');
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_UPLOAD');
   }
 });
 
