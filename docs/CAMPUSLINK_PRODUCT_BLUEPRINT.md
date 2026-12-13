@@ -288,3 +288,13 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - La suppression passe par le statut REMOVED plutôt que par un effacement physique, afin de préserver l’intégrité des références sociales existantes.
 - L’interface propose les actions uniquement à l’auteur et aux responsables; elle retire de la liste la publication après confirmation.
 - Les fichiers partagés, événements internes, demandes d’adhésion et pagination restent à livrer avant de déclarer la Phase 1 terminée.
+
+## Pagination du fil des communautés — tranche livrée
+
+- La route GET /social/groups/:id/posts accepte désormais un curseur opaque composé de la date et de l’identifiant de la dernière publication de la page précédente.
+- Les pages retournent au maximum 50 publications et un nextCursor uniquement lorsqu’une page supplémentaire existe.
+- Le curseur est validé côté serveur; le tri est déterministe par date décroissante puis identifiant décroissant afin d’éviter les doublons ou omissions lorsque plusieurs publications partagent le même horodatage.
+- Les règles d’accès membre actif, établissement actif et blocage réciproque restent appliquées. Le curseur avance sur les lignes lues en base avant filtrage des membres bloqués, pour ne pas répéter indéfiniment une page contenant des auteurs masqués.
+- L’interface charge la première page puis propose « Afficher les publications précédentes »; les pages suivantes sont ajoutées sans remplacer le contenu déjà affiché.
+- Cette tranche remplace la limite fixe de 100 publications du fil communautaire. Les autres limites de pagination (annuaire des membres et découverte des communautés) restent à traiter.
+- Aucun test automatisé n’a été lancé.
