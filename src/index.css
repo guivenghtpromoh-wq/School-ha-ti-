@@ -65,3 +65,24 @@
   .mobile-action { min-height: 46px; border-radius: 12px; padding: 0.75rem 1rem; font-weight: 600; }
   .mobile-section { border: 1px solid var(--school-border); border-radius: 16px; background: var(--school-surface); padding: 1rem; }
 }
+
+
+/* Respect user motion preferences and preserve visible keyboard focus in high-contrast modes. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 3px;
+  }
+  button, [role="button"], input, select, textarea {
+    forced-color-adjust: auto;
+  }
+}
