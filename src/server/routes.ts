@@ -5013,6 +5013,10 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
       .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
       .limit(1);
     if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
+    const cursorValue=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let cursorCondition:any=undefined;
+    if(cursorValue){const separator=cursorValue.indexOf('|');const date=separator>0?new Date(cursorValue.slice(0,separator)):new Date(NaN);const id=separator>0?cursorValue.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groups.createdAt,date),and(eq(groups.createdAt,date),lt(groups.id,id)));}
+    const visibilityCondition=or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`);
     const rows = await db.select({
       id: groups.id,
       organizationId: groups.organizationId,
@@ -5027,10 +5031,14 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
     }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
-      .where(or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`))
-      .orderBy(desc(groups.createdAt))
-      .limit(100);
-    const result = await Promise.all(rows.map(async group => {
+      .where(cursorCondition?and(visibilityCondition,cursorCondition):visibilityCondition)
+      .orderBy(desc(groups.createdAt),desc(groups.id))
+      .limit(51);
+    const hasMore=rows.length>50;
+    const pageRows=rows.slice(0,50);
+    const last=pageRows[pageRows.length-1];
+    const nextCursor=hasMore&&last?last.createdAt.toISOString()+'|'+last.id:null;
+    const result = await Promise.all(pageRows.map(async group => {
       const [members, mine] = await Promise.all([
         db.select({ total: count() }).from(groupMembers)
           .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
@@ -5040,7 +5048,7 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
       const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,group.id),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
       return { ...group, memberCount: Number(members[0]?.total || 0), isMember: mine.length > 0, requestStatus: request?.status || null };
     }));
-    return res.json(result);
+    return res.json({items:result,nextCursor});
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_LIST');
   }
