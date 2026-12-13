@@ -553,7 +553,7 @@ export const CampusLinkApp: React.FC = () => {
     catch(error:any){showToast(error?.message||'Impossible de modifier la biographie.','error');}
     finally{setProfileSaving(false);}
   };
-  const loadDiscover = async (query='', append=false) => {
+  const loadDiscover = async (query='', append=false, kindOverride?: 'ALL'|'POSTS'|'VIDEOS'|'PEOPLE'|'COMMUNITIES'|'HASHTAGS') => {
     if (append && (!discoverCursor || discoverMoreLoading)) return;
     if (append) setDiscoverMoreLoading(true); else setDiscoverLoading(true);
     try {
@@ -561,7 +561,7 @@ export const CampusLinkApp: React.FC = () => {
       if (query.trim()) params.set('q', query.trim());
       if (append && discoverCursor) params.set('cursor', discoverCursor);
       params.set('limit', '20');
-      params.set('kind', discoverKind);
+      params.set('kind', kindOverride || discoverKind);
       const result = await apiFetch<any>('/social/discover?' + params.toString());
       const nextItems = Array.isArray(result.items) ? result.items : [];
       setDiscoverResults(previous => append ? [...previous, ...nextItems] : nextItems);
@@ -1541,7 +1541,7 @@ export const CampusLinkApp: React.FC = () => {
               <label htmlFor="campuslink-discover-search" className="block text-xs font-semibold text-[#303530]">Rechercher des publications et des hashtags</label>
               <div className="mt-2 flex gap-2">
                 <input id="campuslink-discover-search" value={discoverQuery} onChange={event=>setDiscoverQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")loadDiscover(discoverQuery);}} placeholder="Sujet, mot-clé ou #hashtag…" className="min-h-11 min-w-0 flex-1 border border-[#DDE2E8] bg-[#FCFDFC] px-3 text-sm outline-none focus:border-[#087F5B]"/>
-                <button type="button" onClick={()=>loadDiscover(discoverQuery)} disabled={discoverLoading||discoverQuery.trim().length===1} className="min-h-11 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">Explorer</button><div className="mt-3 flex flex-wrap gap-2">{([{value:'ALL',label:'Tout'},{value:'POSTS',label:'Publications'},{value:'VIDEOS',label:'Vidéos'},{value:'PEOPLE',label:'Personnes'},{value:'COMMUNITIES',label:'Communautés'},{value:'HASHTAGS',label:'Hashtags'}] as const).map(item=><button key={item.value} type="button" onClick={()=>{setDiscoverKind(item.value);loadDiscover(discoverQuery);}} className={discoverKind===item.value?"min-h-9 bg-[#066B4D] px-3 text-xs font-semibold text-white":"min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]"}>{item.label}</button>)}</div>
+                <button type="button" onClick={()=>loadDiscover(discoverQuery)} disabled={discoverLoading||discoverQuery.trim().length===1} className="min-h-11 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">Explorer</button><div className="mt-3 flex flex-wrap gap-2">{([{value:'ALL',label:'Tout'},{value:'POSTS',label:'Publications'},{value:'VIDEOS',label:'Vidéos'},{value:'PEOPLE',label:'Personnes'},{value:'COMMUNITIES',label:'Communautés'},{value:'HASHTAGS',label:'Hashtags'}] as const).map(item=><button key={item.value} type="button" onClick={()=>{setDiscoverKind(item.value);loadDiscover(discoverQuery,false,item.value);}} className={discoverKind===item.value?"min-h-9 bg-[#066B4D] px-3 text-xs font-semibold text-white":"min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]"}>{item.label}</button>)}</div>
               </div>
               {discoverCommunities.length>0&&<div className="mt-4 rounded-xl border border-[#E4E7EC] bg-white p-4"><h3 className="text-xs font-bold text-[#202522]">Communautés correspondantes</h3><div className="mt-2 divide-y divide-[#E7F2EB]">{discoverCommunities.map(group=><button key={group.id} type="button" onClick={()=>{setSection('GROUPS');openGroupDetails(group);}} className="block w-full py-3 text-left"><span className="block text-xs font-semibold text-[#066B4D]">{group.name}</span><span className="mt-1 block text-[10px] text-[#69766F]">{group.institution} · {group.visibility==='PUBLIC'?'Publique':'Privée'}</span><span className="mt-1 block text-xs text-[#535A68]">{group.description||'Communauté School Haïti.'}</span></button>)}</div></div>}
               {discoverHashtags.length>0&&<div className="mt-3 flex flex-wrap gap-2">{discoverHashtags.map((tag:any)=><button key={tag.tag} type="button" onClick={()=>{setDiscoverQuery(tag.tag);loadDiscover(tag.tag);}} className="border border-[#D7E6DB] bg-[#F6FAF7] px-3 py-2 text-xs font-semibold text-[#066B4D]">{tag.tag} <span className="ml-1 text-[#69766F]">{tag.count}</span></button>)}</div>}
