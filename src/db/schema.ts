@@ -416,6 +416,34 @@ export const posts = pgTable('posts', {
   groupFeedLookup: index('posts_group_created_idx').on(table.groupId, table.createdAt),
 }));
 
+export const socialPolls = pgTable('social_polls', {
+  id: text('id').primaryKey(),
+  postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }).notNull().unique(),
+  question: text('question').notNull(),
+  endsAt: timestamp('ends_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const socialPollOptions = pgTable('social_poll_options', {
+  id: text('id').primaryKey(),
+  pollId: text('poll_id').references(() => socialPolls.id, { onDelete: 'cascade' }).notNull(),
+  label: text('label').notNull(),
+  position: integer('position').default(0).notNull(),
+}, (table) => ({
+  pollPositionLookup: index('social_poll_options_position_idx').on(table.pollId, table.position),
+}));
+
+export const socialPollVotes = pgTable('social_poll_votes', {
+  id: text('id').primaryKey(),
+  pollId: text('poll_id').references(() => socialPolls.id, { onDelete: 'cascade' }).notNull(),
+  optionId: text('option_id').references(() => socialPollOptions.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  pollUserUnique: uniqueIndex('social_poll_votes_poll_user_unique').on(table.pollId, table.userId),
+  pollOptionLookup: index('social_poll_votes_option_idx').on(table.pollId, table.optionId),
+}));
+
 export const comments = pgTable('comments', {
   id: text('id').primaryKey(),
   postId: text('post_id').references(() => posts.id).notNull(),
