@@ -595,7 +595,7 @@ schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: Au
   try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
-schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, ...payrollManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const userId = requiredText(b.userId, 'Compte utilisateur', 100);
@@ -605,7 +605,17 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
     if (!Number.isFinite(salary) || salary < 0 || salary > 100000000) throw new Error('Salaire de base invalide.');
     const [row] = await db.insert(hrEmployees).values({ id, organizationId: org, userId, matricule: requiredText(b.matricule, 'Matricule', 60), department: requiredText(b.department, 'Service', 100), position: requiredText(b.position, 'Fonction', 100), hireDate: validDate(b.hireDate, 'Date d’embauche'), baseSalary: salary.toFixed(2), status: 'ACTIVE' }).returning();
     await audit(req, org, 'HR_EMPLOYEE_CREATED', 'HR_EMPLOYEE', id, row.matricule);
-    return res.status(201).json(row);
+    return res.status(201).json({
+      id: row.id,
+      organizationId: row.organizationId,
+      userId: row.userId,
+      matricule: row.matricule,
+      department: row.department,
+      position: row.position,
+      hireDate: row.hireDate,
+      status: row.status,
+      createdAt: row.createdAt,
+    });
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/hr/contracts', ...hrRead, async (req: AuthenticatedRequest, res) => {
