@@ -104,6 +104,11 @@ export const CampusLinkApp: React.FC = () => {
   const [people, setPeople] = useState<any[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
   const [collections, setCollections] = useState<any[]>([]);
+  const [selectedCollectionId, setSelectedCollectionId] = useState('');
+  const [selectedCollectionItems, setSelectedCollectionItems] = useState<any[]>([]);
+  const [selectedRelation, setSelectedRelation] = useState<'followers'|'following'|''>('');
+  const [relationPeople, setRelationPeople] = useState<any[]>([]);
+  const [relationLoading, setRelationLoading] = useState(false);
   const [collectionName, setCollectionName] = useState('');
   const [collectionVisibility, setCollectionVisibility] = useState<'PRIVATE'|'PUBLIC'>('PRIVATE');
   const [collectionBusy, setCollectionBusy] = useState(false);
@@ -537,6 +542,21 @@ export const CampusLinkApp: React.FC = () => {
     try{const suffix=query.trim()?'?q='+encodeURIComponent(query.trim()):'';const result=await apiFetch<any>('/social/discover'+suffix);setDiscoverResults(Array.isArray(result.items)?result.items:[]);setDiscoverHashtags(Array.isArray(result.hashtags)?result.hashtags:[]);}
     catch(error:any){showToast(error?.message||'Recherche CampusLink indisponible.','error');}
     finally{setDiscoverLoading(false);}
+  };
+
+  const loadCollectionPosts = async (id:string) => {
+    try{const result=await apiFetch<any>('/social/collections/'+encodeURIComponent(id)+'/posts');setSelectedCollectionId(id);setSelectedCollectionItems(Array.isArray(result.items)?result.items:[]);}
+    catch(error:any){showToast(error?.message||'Impossible de charger cette collection.','error');}
+  };
+  const savePostToCollection = async (postId:string) => {
+    if(!selectedCollectionId){showToast('Choisissez une collection dans votre profil.','error');return;}
+    try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts',{method:'POST',body:JSON.stringify({postId})});showToast('Publication enregistrée.','success');loadCollections();}
+    catch(error:any){showToast(error?.message||'Impossible d’enregistrer la publication.','error');}
+  };
+  const loadRelationPeople = async (relation:'followers'|'following') => {
+    if(!user?.id)return;setSelectedRelation(relation);setRelationLoading(true);
+    try{const result=await apiFetch<any>('/social/users/'+encodeURIComponent(user.id)+'/'+relation);setRelationPeople(Array.isArray(result.items)?result.items:[]);}
+    catch(error:any){showToast(error?.message||'Impossible de charger cette liste.','error');setRelationPeople([]);}finally{setRelationLoading(false);}
   };
 
   const loadBlockedMembers = async () => {
@@ -1475,10 +1495,11 @@ export const CampusLinkApp: React.FC = () => {
                 </div>
                 <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#535A68]">{profileData.bio || 'Votre biographie apparaîtra ici lorsqu’elle sera renseignée dans les paramètres du compte.'}</p>
                 <div className="mt-5 grid grid-cols-3 divide-x divide-[#E9ECF1] border-y border-[#E9ECF1] py-3 text-center">
-                  <div><p className="text-lg font-bold text-[#202522]">{profileData.postCount}</p><p className="text-[10px] text-[#7B8290]">Publications</p></div>
-                  <div><p className="text-lg font-bold text-[#202522]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></div>
-                  <div><p className="text-lg font-bold text-[#202522]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></div>
-                </div>
+ <div><p className="text-lg font-bold text-[#202522]">{profileData.postCount}</p><p className="text-[10px] text-[#7B8290]">Publications</p></div>
+ <button type="button" onClick={()=>loadRelationPeople('followers')} className="hover:bg-[#F6FAF7]"><p className="text-lg font-bold text-[#202522]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></button>
+ <button type="button" onClick={()=>loadRelationPeople('following')} className="hover:bg-[#F6FAF7]"><p className="text-lg font-bold text-[#202522]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></button>
+</div>
+{selectedRelation&&<div className="mt-3 border border-[#E1E8E2] p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold">{selectedRelation==='followers'?'Abonnés':'Abonnements'}</p><button type="button" onClick={()=>setSelectedRelation('')} className="text-xs">Fermer</button></div>{relationLoading?<p className="mt-2 text-xs">Chargement…</p>:relationPeople.length===0?<p className="mt-2 text-xs">Aucun membre à afficher.</p>:relationPeople.map(person=><div key={person.id} className="border-t border-[#E7F2EB] py-2"><p className="text-xs font-semibold">{person.name}</p><p className="text-[10px] text-[#69766F]">{person.role||'Membre'} · {person.institution}</p></div>)}</div>}
                 <div className="mt-5 border-t border-[#E7F2EB] pt-4">
                   <label htmlFor="campuslink-profile-bio" className="block text-xs font-semibold text-[#202522]">Ma biographie</label>
                   <textarea id="campuslink-profile-bio" value={profileBioDraft} onChange={event=>setProfileBioDraft(event.target.value)} maxLength={300} rows={3} className="mt-2 w-full border border-[#D7E6DB] bg-[#FCFDFC] p-3 text-sm outline-none focus:border-[#087F5B]" placeholder="Présentez-vous en quelques lignes."/>
