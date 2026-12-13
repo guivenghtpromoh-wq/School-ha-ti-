@@ -91,6 +91,10 @@ export const CampusLinkApp: React.FC = () => {
   const [postsHasMore, setPostsHasMore] = useState(false);
   const [postsMoreLoading, setPostsMoreLoading] = useState(false);
   const [draft, setDraft] = useState('');
+  const [studioSavedDrafts, setStudioSavedDrafts] = useState<any[]>([]);
+  const [studioSavedDraftsLoading, setStudioSavedDraftsLoading] = useState(false);
+  const [studioDraftTitle, setStudioDraftTitle] = useState('');
+  const [studioDraftSaving, setStudioDraftSaving] = useState(false);
   const studioDraftReadyRef = React.useRef(false);
   const studioDraftSaveWarningRef = React.useRef(false);
   useEffect(() => {
@@ -148,6 +152,57 @@ export const CampusLinkApp: React.FC = () => {
     }, 900);
     return () => window.clearTimeout(timeout);
   }, [draft, user?.id]);
+  const loadStudioSavedDrafts = async () => {
+    setStudioSavedDraftsLoading(true);
+    try {
+      const result = await apiFetch<any>('/social/studio/drafts');
+      setStudioSavedDrafts(Array.isArray(result?.items) ? result.items : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger la bibliothèque Studio.', 'error');
+    } finally {
+      setStudioSavedDraftsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (section === 'CREATE') void loadStudioSavedDrafts();
+  }, [section, user?.id]);
+
+  const saveStudioDraftToLibrary = async () => {
+    const title = studioDraftTitle.trim();
+    if (!title || !draft.trim() || studioDraftSaving) return;
+    setStudioDraftSaving(true);
+    try {
+      const saved = await apiFetch<any>('/social/studio/drafts', {
+        method: 'POST',
+        body: JSON.stringify({ title, content: draft, mediaKind: postKind === 'POLL' ? 'TEXT' : postKind }),
+      });
+      setStudioSavedDrafts(previous => [saved, ...previous]);
+      setStudioDraftTitle('');
+      showToast('Brouillon ajouté à votre bibliothèque Studio.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible d’enregistrer ce brouillon.', 'error');
+    } finally {
+      setStudioDraftSaving(false);
+    }
+  };
+
+  const resumeStudioSavedDraft = (saved: any) => {
+    setDraft(typeof saved.content === 'string' ? saved.content : '');
+    setPostKind(saved.mediaKind === 'PHOTO' || saved.mediaKind === 'VIDEO' ? saved.mediaKind : 'TEXT');
+    showToast('Brouillon chargé dans le compositeur. Les fichiers sources doivent être sélectionnés à nouveau.', 'info');
+  };
+
+  const deleteStudioSavedDraft = async (id: string) => {
+    try {
+      await apiFetch(`/social/studio/drafts/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({}) });
+      setStudioSavedDrafts(previous => previous.filter(item => item.id !== id));
+      showToast('Brouillon supprimé.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de supprimer ce brouillon.', 'error');
+    }
+  };
+
   const [postKind, setPostKind] = useState<'TEXT' | 'PHOTO' | 'VIDEO' | 'POLL'>('TEXT');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
@@ -1813,6 +1868,21 @@ export const CampusLinkApp: React.FC = () => {
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Créer une publication</h2>
               <p className="mt-1 text-sm leading-6 text-[#69766F]">Préparez un texte, une photo, une vidéo ou un sondage avant de le partager avec votre communauté scolaire.</p>
             </div>
+            <section className="border border-[#E4E7EC] bg-white p-4 sm:p-5">
+              <h3 className="text-sm font-bold text-[#202522]">Bibliothèque de brouillons</h3>
+              <p className="mt-1 text-xs leading-5 text-[#69766F]">Enregistrez plusieurs versions et retrouvez-les sur vos appareils. Les fichiers photo et vidéo devront être ajoutés de nouveau avant publication.</p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input value={studioDraftTitle} onChange={event=>setStudioDraftTitle(event.target.value)} maxLength={80} placeholder="Nom du brouillon" className="min-h-10 min-w-0 flex-1 border border-[#DDE2E8] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <button type="button" onClick={saveStudioDraftToLibrary} disabled={studioDraftSaving||!studioDraftTitle.trim()||!draft.trim()} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40">{studioDraftSaving?'Enregistrement…':'Enregistrer le brouillon'}</button>
+              </div>
+              {studioSavedDraftsLoading ? <p className="mt-3 text-xs text-[#69766F]">Chargement de la bibliothèque…</p> :
+                studioSavedDrafts.length===0 ? <p className="mt-3 text-xs text-[#69766F]">Aucun brouillon enregistré.</p> :
+                <div className="mt-3 divide-y divide-[#E7F2EB]">{studioSavedDrafts.map(saved=><div key={saved.id} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{saved.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{saved.mediaKind==='VIDEO'?'Vidéo':saved.mediaKind==='PHOTO'?'Photo':'Texte'} · Modifié le {new Date(saved.updatedAt).toLocaleDateString('fr-FR')}</p></div>
+                  <button type="button" onClick={()=>resumeStudioSavedDraft(saved)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#066B4D]">Reprendre</button>
+                  <button type="button" onClick={()=>deleteStudioSavedDraft(saved.id)} className="min-h-9 px-2 text-[10px] font-semibold text-[#9A3D48]">Supprimer</button>
+                </div>)}</div>}
+            </section>
             <form onSubmit={publish} className="space-y-4 border border-[#E4E7EC] bg-white p-4 sm:p-6">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E7F2EB] text-sm font-bold text-[#066B4D]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
