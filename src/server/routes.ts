@@ -6485,14 +6485,36 @@ apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedReq
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    const conditions: any[] = [eq(notifications.userId, req.user!.id)];
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de notifications invalide.' });
+      }
+      conditions.push(or(
+        lt(notifications.createdAt, cursorDate),
+        and(eq(notifications.createdAt, cursorDate), lt(notifications.id, cursorId)),
+      ));
+    }
     const rows = await db.select({
       id: notifications.id, type: notifications.type, title: notifications.title,
       body: notifications.body, link: notifications.link, isRead: notifications.isRead,
       createdAt: notifications.createdAt,
     }).from(notifications)
-      .where(eq(notifications.userId, req.user!.id))
-      .orderBy(desc(notifications.createdAt)).limit(50);
-    return res.json(rows);
+      .where(and(...conditions))
+      .orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return res.json({
+      items,
+      nextCursor: rows.length > limit && last
+        ? `${new Date(last.createdAt).toISOString()}|${last.id}`
+        : null,
+    });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS');
   }
