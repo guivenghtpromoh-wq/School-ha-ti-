@@ -4887,7 +4887,7 @@ apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['appl
     const encoded=String(req.headers['x-file-name']||'document').slice(0,540);
     let fileName='document'; try{fileName=decodeURIComponent(encoded).slice(0,180);}catch{return res.status(400).json({error:'Nom de fichier invalide.'});}
     const checked=validateSchoolDocumentFile(fileName,req.body,String(req.headers['content-type']||''));
-    if(req.body.length>15*1024*1024) return res.status(413).json({error:'Taille maximale : 20 Mo.'});
+    if(req.body.length>15*1024*1024) return res.status(413).json({error:'Taille maximale : 15 Mo.'});
     const uploaded=await uploadFile({fileName:checked.safeFileName,buffer:req.body,contentType:checked.verifiedMime,organizationId:access.organizationId,category:'campuslink-community'});
     const id='gfl_'+crypto.randomUUID();
     await db.insert(groupFiles).values({id,groupId:req.params.id,organizationId:access.organizationId,uploadedByUserId:actor.id,fileName:checked.safeFileName,storageKey:uploaded.storageKey,storageType:uploaded.storageType,contentType:checked.verifiedMime,sizeBytes:req.body.length});
