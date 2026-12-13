@@ -348,3 +348,18 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Cette clôture concerne l’implémentation du code sur la branche de travail. Elle ne signifie pas que la migration a été exécutée sur une base, que TURN/S3 sont configurés, ni que les appels ont été validés sur Android.
 - Les appels de groupe restent hors périmètre. E2EE_V1 reste une première version sans HKDF explicite, ratchet ni forward secrecy; ne pas la présenter comme un protocole audité ou équivalent à Signal. Une évolution cryptographique doit être versionnée et préserver le déchiffrement des anciens messages.
 - Aucun test automatisé, typecheck, build, test sur appareil, merge ou déploiement n’a été exécuté pendant cette phase.
+
+
+## 18. Phase 3 — Publications : implémentation sur la branche de travail
+
+- Fil général et fil Abonnements : pagination par curseur stable sur date + identifiant, 25 publications par page, ordre chronologique décroissant, membres et établissements actifs obligatoires, exclusion des communautés et filtrage réciproque des membres bloqués. Les résultats incluent les compteurs réels de réactions/commentaires et les données de sondage.
+- Publications textuelles : création et modification du texte par l'auteur, suppression logique par l'auteur avec retrait du média privé associé lorsque la publication en possède un.
+- Publications photo : téléversement JPG/JPEG, PNG et WebP, validation extension/MIME/signature binaire côté serveur, taille maximale 10 Mo, légende maximale 1 000 caractères pour rester dans les limites des en-têtes HTTP du flux brut. Les fichiers utilisent le stockage privé configuré; l'accès image vérifie à nouveau l'adhésion active, le statut du post, l'établissement et les blocages avant de générer un téléchargement signé ou servir le fichier local de développement.
+- Publications vidéo : flux de téléversement et de lecture existant conservé, avec contrôle serveur du format et de la taille (100 Mo), vérification de l'objet stocké avant publication et livraison privée via URL signée.
+- Sondages : une question de 5 à 240 caractères, de 2 à 6 choix distincts, date de clôture facultative, un vote par membre et par sondage; un membre peut modifier son choix tant que le sondage reste ouvert. Les totaux et résultats sont calculés depuis les votes enregistrés en base.
+- Réactions : J’aime, J’adore et Bravo; un membre ne peut avoir qu'une réaction par publication. La migration nettoie d'éventuels doublons historiques avant de créer l'index unique. Le membre peut changer de type ou retirer sa réaction.
+- Commentaires : lecture paginée par curseur (50 par page), filtrage des auteurs bloqués, création et mise à jour immédiate du compteur côté interface.
+- Modération utilisateur : signalement d'une publication, modification du texte et suppression par son auteur; les opérations sont contrôlées côté serveur et les publications supprimées sont masquées du fil.
+- Migration ajoutée : `0028_campuslink_publication_polls.sql` crée les tables de sondages/votes et impose l'unicité des réactions après nettoyage. Le lanceur `src/db/migrate.ts` appliquera la migration au prochain démarrage serveur si elle n'est pas déjà enregistrée; elle n'a pas été exécutée pendant cette phase.
+- Limites de périmètre explicites : une publication photo accepte une photo, pas encore un album multi-images; les commentaires ne disposent pas encore de réponses imbriquées ni de modification/suppression par leur auteur. Les réactions et compteurs affichés sont ceux réellement enregistrés, sans contenu de démonstration.
+- Revue statique du code et des contrats uniquement. Aucun test automatisé, typecheck, build, test Android, démarrage serveur, exécution de migration, merge ou déploiement n'a été effectué.
