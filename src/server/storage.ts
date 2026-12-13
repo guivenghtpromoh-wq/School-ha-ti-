@@ -383,6 +383,27 @@ export async function createCampusLinkVideoUpload(options: {
   return { uploadUrl, storageKey, contentType: options.contentType, method: 'PUT' };
 }
 
+/** Store a CampusLink video through the authenticated backend, avoiding browser-to-bucket CORS. */
+export async function uploadCampusLinkVideo(options: {
+  organizationId: string;
+  fileName: string;
+  contentType: string;
+  buffer: Buffer;
+}): Promise<{ storageKey: string; contentType: string; contentLength: number }> {
+  const allowed: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm' };
+  const extension = path.extname(options.fileName || '').toLowerCase();
+  if (!allowed[extension] || allowed[extension] !== options.contentType) throw new Error('Format vidéo non autorisé. Utilisez MP4 ou WebM.');
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide.');
+  if (!options.buffer?.length || options.buffer.length > 100 * 1024 * 1024) throw new Error('La vidéo doit peser entre 1 octet et 100 Mo.');
+  const isMp4 = options.contentType === 'video/mp4' && options.buffer.length >= 12 && options.buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+  const isWebm = options.contentType === 'video/webm' && options.buffer.length >= 4 && options.buffer[0] === 0x1a && options.buffer[1] === 0x45 && options.buffer[2] === 0xdf && options.buffer[3] === 0xa3;
+  if (!isMp4 && !isWebm) throw new Error('Le contenu du fichier ne correspond pas à une vidéo MP4 ou WebM valide.');
+  if (!s3Client || !bucket) throw new Error('Le stockage S3/Filebase n’est pas configuré sur le serveur.');
+  const storageKey = `organizations/${options.organizationId}/social/videos/${crypto.randomUUID()}${extension}`;
+  await s3Client.send(new PutObjectCommand({ Bucket: bucket, Key: storageKey, Body: options.buffer, ContentType: options.contentType, ContentLength: options.buffer.length }));
+  return { storageKey, contentType: options.contentType, contentLength: options.buffer.length };
+}
+
 /** Verify the uploaded object before allowing it to become a CampusLink post. */
 export async function verifyCampusLinkVideo(storageKey: string, organizationId: string): Promise<{ contentType: string; contentLength: number }> {
   if (!s3Client || !bucket) throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
