@@ -954,6 +954,25 @@ export const CampusLinkApp: React.FC = () => {
                   <div className="mt-3 divide-y divide-[#E7F2EB]">{groupPosts.map(post => <article key={post.id} className="py-4">
                     <div className="flex items-center gap-2"><div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{post.authorAvatar ? <img src={post.authorAvatar} alt="" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-xs font-semibold text-[#202522]">{post.authorName}</p><p className="text-[10px] text-[#69766F]">{post.createdAt ? new Date(post.createdAt).toLocaleString('fr-FR') : ''}</p></div></div>
                     <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{post.content}</p>
+                    {(post.authorId === user?.id || selectedGroup.myRole === 'ADMIN') && <div className="mt-2 flex gap-3 text-[10px]">
+                      <button type="button" onClick={async () => {
+                        const nextContent = window.prompt('Modifier la publication', post.content);
+                        if (nextContent === null || !nextContent.trim() || nextContent.trim() === post.content) return;
+                        try {
+                          await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/posts/${encodeURIComponent(post.id)}`, { method: 'PATCH', body: JSON.stringify({ content: nextContent }) });
+                          setGroupPosts(previous => previous.map(item => item.id === post.id ? { ...item, content: nextContent.trim() } : item));
+                          showToast('Publication modifiée.', 'success');
+                        } catch (error: any) { showToast(error?.message || 'Impossible de modifier cette publication.', 'error'); }
+                      }} className="font-semibold text-[#066B4D]">Modifier</button>
+                      <button type="button" onClick={async () => {
+                        if (!window.confirm('Retirer définitivement cette publication de la communauté ?')) return;
+                        try {
+                          await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/posts/${encodeURIComponent(post.id)}`, { method: 'DELETE' });
+                          setGroupPosts(previous => previous.filter(item => item.id !== post.id));
+                          showToast('Publication retirée.', 'success');
+                        } catch (error: any) { showToast(error?.message || 'Impossible de retirer cette publication.', 'error'); }
+                      }} className="font-semibold text-[#8A3030]">Supprimer</button>
+                    </div>}
                     <div className="mt-3 flex items-center gap-4 border-t border-[#EEF3EF] pt-3">
                       <button type="button" onClick={() => toggleLike(post)} className={`inline-flex min-h-9 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#087F5B]' : 'text-[#69766F]'}`} aria-pressed={post.hasLiked}><Heart size={15} fill={post.hasLiked ? 'currentColor' : 'none'}/> {post.likesCount || 0} J’aime</button>
                       <button type="button" onClick={() => toggleComments(post.id)} className="inline-flex min-h-9 items-center gap-2 text-xs font-semibold text-[#69766F]"><MessageSquare size={15}/> Commenter</button>

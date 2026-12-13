@@ -5011,6 +5011,73 @@ apiRouter.post('/social/groups/:id/posts', requireAuth, async (req: Authenticate
 });
 
 
+// Edit or remove a community post. The author or a community administrator may manage it.
+apiRouter.patch('/social/groups/:id/posts/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const postId = req.params.postId;
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 5000) {
+      return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
+    }
+    const [post] = await db.select({
+      id: posts.id, authorId: posts.authorId, groupId: posts.groupId,
+    }).from(posts)
+      .innerJoin(groups, eq(groups.id, posts.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable.' });
+    const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous ne faites plus partie de cette communauté.' });
+    if (post.authorId !== actor.id && membership.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Seul l’auteur ou un responsable peut modifier cette publication.' });
+    }
+    const [updated] = await db.update(posts).set({ content })
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .returning({ id: posts.id, content: posts.content, createdAt: posts.createdAt });
+    if (!updated) return res.status(404).json({ error: 'Publication introuvable.' });
+    return res.json({ ...updated, updated: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_EDIT');
+  }
+});
+
+apiRouter.delete('/social/groups/:id/posts/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const postId = req.params.postId;
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
+      .from(posts)
+      .innerJoin(groups, eq(groups.id, posts.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable.' });
+    const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous ne faites plus partie de cette communauté.' });
+    if (post.authorId !== actor.id && membership.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Seul l’auteur ou un responsable peut retirer cette publication.' });
+    }
+    await db.update(posts).set({ status: 'REMOVED' })
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')));
+    return res.json({ removed: true, postId });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_REMOVE');
+  }
+});
+
+
 apiRouter.post('/social/groups/:id/join', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {

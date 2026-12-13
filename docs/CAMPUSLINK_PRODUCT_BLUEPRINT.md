@@ -278,3 +278,13 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - Correction d'intégrité multi-établissement : une publication de groupe est enregistrée sous l'établissement propriétaire du groupe, et non sous celui du membre qui publie.
 - Les demandes d'adhésion/communautés privées, fichiers partagés, événements, règles configurables, épinglage, édition/suppression et pagination ne sont pas livrés et ne doivent pas être présentés comme disponibles.
 - Aucun test automatisé ou test sur appareil n'a été exécuté dans cette phase.
+
+
+## 16. Gestion des publications dans les communautés
+
+- L’auteur d’une publication de communauté peut modifier ou retirer sa publication.
+- Un responsable de la communauté peut également modérer ces publications.
+- Les modifications et suppressions sont vérifiées par l’API : membre actif, établissement actif, appartenance à la communauté et rôle autorisé.
+- La suppression passe par le statut REMOVED plutôt que par un effacement physique, afin de préserver l’intégrité des références sociales existantes.
+- L’interface propose les actions uniquement à l’auteur et aux responsables; elle retire de la liste la publication après confirmation.
+- Les fichiers partagés, événements internes, demandes d’adhésion et pagination restent à livrer avant de déclarer la Phase 1 terminée.
