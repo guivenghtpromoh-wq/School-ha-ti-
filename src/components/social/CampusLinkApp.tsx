@@ -103,6 +103,16 @@ export const CampusLinkApp: React.FC = () => {
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
   const [people, setPeople] = useState<any[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
+  const [collections, setCollections] = useState<any[]>([]);
+  const [collectionName, setCollectionName] = useState('');
+  const [collectionVisibility, setCollectionVisibility] = useState<'PRIVATE'|'PUBLIC'>('PRIVATE');
+  const [collectionBusy, setCollectionBusy] = useState(false);
+  const [discoverResults, setDiscoverResults] = useState<any[]>([]);
+  const [discoverHashtags, setDiscoverHashtags] = useState<any[]>([]);
+  const [discoverQuery, setDiscoverQuery] = useState('');
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [profileBioDraft, setProfileBioDraft] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -492,7 +502,7 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setPeopleLoading(false); }
   };
 
-  useEffect(() => { if (section === 'EXPLORE') loadPeople(); }, [section]);
+  useEffect(() => { if (section === 'EXPLORE') { loadPeople(); loadDiscover(''); } }, [section]);
 
   const loadProfile = async () => {
     if (!user?.id) return;
@@ -500,9 +510,33 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const result = await apiFetch<any>(`/social/users/${encodeURIComponent(user.id)}/profile`);
       setProfileData(result);
+      setProfileBioDraft(result.bio || '');
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger votre profil.', 'error');
     } finally { setProfileLoading(false); }
+  };
+
+  const loadCollections = async () => {
+    try { const result=await apiFetch<any[]>('/social/collections'); setCollections(Array.isArray(result)?result:[]); }
+    catch(error:any){showToast(error?.message||'Impossible de charger les collections.','error');}
+  };
+  const createCollection = async () => {
+    const name=collectionName.trim(); if(!name||collectionBusy)return; setCollectionBusy(true);
+    try { const created=await apiFetch<any>('/social/collections',{method:'POST',body:JSON.stringify({name,visibility:collectionVisibility})}); setCollections(previous=>[created,...previous]); setCollectionName(''); showToast('Collection créée.','success'); }
+    catch(error:any){showToast(error?.message||'Impossible de créer la collection.','error');}
+    finally{setCollectionBusy(false);}
+  };
+  const saveProfileBio = async () => {
+    if(profileSaving)return;setProfileSaving(true);
+    try{const result=await apiFetch<any>('/social/users/me/profile',{method:'PATCH',body:JSON.stringify({bio:profileBioDraft})});setProfileData((p:any)=>p?{...p,bio:result.bio}:p);showToast('Biographie mise à jour.','success');}
+    catch(error:any){showToast(error?.message||'Impossible de modifier la biographie.','error');}
+    finally{setProfileSaving(false);}
+  };
+  const loadDiscover = async (query='') => {
+    setDiscoverLoading(true);
+    try{const suffix=query.trim()?'?q='+encodeURIComponent(query.trim()):'';const result=await apiFetch<any>('/social/discover'+suffix);setDiscoverResults(Array.isArray(result.items)?result.items:[]);setDiscoverHashtags(Array.isArray(result.hashtags)?result.hashtags:[]);}
+    catch(error:any){showToast(error?.message||'Recherche CampusLink indisponible.','error');}
+    finally{setDiscoverLoading(false);}
   };
 
   const loadBlockedMembers = async () => {
@@ -527,7 +561,7 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setBlockedActionId(null); }
   };
 
-  useEffect(() => { if (section === 'PROFILE') { loadProfile(); loadBlockedMembers(); } }, [section, user?.id]);
+  useEffect(() => { if (section === 'PROFILE') { loadProfile(); loadBlockedMembers(); loadCollections(); } }, [section, user?.id]);
 
 
   const loadNotifications = async () => {
@@ -1406,6 +1440,15 @@ export const CampusLinkApp: React.FC = () => {
               {postKind==='VIDEO'&&videoFile&&posting&&<div className="h-1.5 overflow-hidden bg-[#E7F2EB]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#087F5B] transition-[width] duration-150" style={{width:`${uploadProgress}%`}}/></div>}
             </form>
           </section> : section === 'EXPLORE' ? <section className="space-y-4">
+            <div className="border border-[#E1E8E2] bg-white p-4 sm:p-5">
+              <label htmlFor="campuslink-discover-search" className="block text-xs font-semibold text-[#303530]">Rechercher des publications et des hashtags</label>
+              <div className="mt-2 flex gap-2">
+                <input id="campuslink-discover-search" value={discoverQuery} onChange={event=>setDiscoverQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")loadDiscover(discoverQuery);}} placeholder="Sujet, mot-clé ou #hashtag…" className="min-h-11 min-w-0 flex-1 border border-[#DDE2E8] bg-[#FCFDFC] px-3 text-sm outline-none focus:border-[#087F5B]"/>
+                <button type="button" onClick={()=>loadDiscover(discoverQuery)} disabled={discoverLoading||discoverQuery.trim().length===1} className="min-h-11 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">Explorer</button>
+              </div>
+              {discoverHashtags.length>0&&<div className="mt-3 flex flex-wrap gap-2">{discoverHashtags.map((tag:any)=><button key={tag.tag} type="button" onClick={()=>{setDiscoverQuery(tag.tag);loadDiscover(tag.tag);}} className="border border-[#D7E6DB] bg-[#F6FAF7] px-3 py-2 text-xs font-semibold text-[#066B4D]">{tag.tag} <span className="ml-1 text-[#69766F]">{tag.count}</span></button>)}</div>}
+              {discoverLoading?<p className="mt-3 text-xs text-[#69766F]">Recherche en cours…</p>:discoverResults.length>0?<div className="mt-3 divide-y divide-[#E7F2EB]">{discoverResults.map((item:any)=><article key={item.id} className="py-3"><p className="text-[11px] font-semibold text-[#066B4D]">{item.authorName} · {item.institution}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{item.content}</p><p className="mt-1 text-[10px] text-[#69766F]">{item.createdAt?new Date(item.createdAt).toLocaleDateString("fr-FR"):""}</p></article>)}</div>:<p className="mt-3 text-xs text-[#69766F]">Aucune publication correspondante pour le moment.</p>}
+            </div>
             <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
               <label className="block text-xs font-semibold text-[#303530]" htmlFor="campuslink-people-search">Découvrir les membres</label>
               <div className="mt-2 flex gap-2">
@@ -1435,6 +1478,16 @@ export const CampusLinkApp: React.FC = () => {
                   <div><p className="text-lg font-bold text-[#202522]">{profileData.postCount}</p><p className="text-[10px] text-[#7B8290]">Publications</p></div>
                   <div><p className="text-lg font-bold text-[#202522]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></div>
                   <div><p className="text-lg font-bold text-[#202522]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></div>
+                </div>
+                <div className="mt-5 border-t border-[#E7F2EB] pt-4">
+                  <label htmlFor="campuslink-profile-bio" className="block text-xs font-semibold text-[#202522]">Ma biographie</label>
+                  <textarea id="campuslink-profile-bio" value={profileBioDraft} onChange={event=>setProfileBioDraft(event.target.value)} maxLength={300} rows={3} className="mt-2 w-full border border-[#D7E6DB] bg-[#FCFDFC] p-3 text-sm outline-none focus:border-[#087F5B]" placeholder="Présentez-vous en quelques lignes."/>
+                  <div className="mt-2 flex items-center justify-between"><span className="text-[10px] text-[#69766F]">{profileBioDraft.length}/300</span><button type="button" onClick={saveProfileBio} disabled={profileSaving||profileBioDraft.length>300} className="min-h-9 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">{profileSaving?"Enregistrement…":"Enregistrer"}</button></div>
+                </div>
+                <div className="mt-5 border-t border-[#E7F2EB] pt-4">
+                  <h3 className="text-sm font-bold text-[#202522]">Mes collections</h3><p className="mt-1 text-xs text-[#69766F]">Organisez vos publications publiques enregistrées.</p>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={collectionName} onChange={event=>setCollectionName(event.target.value)} maxLength={60} placeholder="Nom de la collection" className="min-h-10 min-w-0 flex-1 border border-[#D7E6DB] px-3 text-xs outline-none focus:border-[#087F5B]"/><select value={collectionVisibility} onChange={event=>setCollectionVisibility(event.target.value as "PRIVATE"|"PUBLIC")} className="min-h-10 border border-[#D7E6DB] bg-white px-3 text-xs"><option value="PRIVATE">Privée</option><option value="PUBLIC">Publique</option></select><button type="button" onClick={createCollection} disabled={collectionBusy||!collectionName.trim()} className="min-h-10 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">{collectionBusy?"Création…":"Créer"}</button></div>
+                  {collections.length===0?<p className="mt-3 text-xs text-[#69766F]">Aucune collection créée.</p>:<div className="mt-3 divide-y divide-[#E7F2EB]">{collections.map((collection:any)=><div key={collection.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-xs font-semibold text-[#202522]">{collection.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{collection.postCount} publication(s) · {collection.visibility==="PRIVATE"?"Privée":"Publique"}</p></div><button type="button" onClick={async()=>{if(!window.confirm("Supprimer cette collection ?"))return;try{await apiFetch("/social/collections/"+encodeURIComponent(collection.id),{method:"DELETE"});setCollections(p=>p.filter(x=>x.id!==collection.id));}catch(e:any){showToast(e?.message||"Suppression impossible.","error");}}} className="text-xs font-semibold text-[#9A3D48]">Supprimer</button></div>)}</div>}
                 </div>
                 <div className="mt-4 flex items-center gap-2 text-[11px] text-[#626879]"><ShieldCheck size={15} className="text-[#066B4D]"/>Profil réservé aux membres actifs de CampusLink.</div>
               </div>
