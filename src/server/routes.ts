@@ -4943,37 +4943,49 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
   try {
     const postId = req.params.id;
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
-    const postCheck = await db.select({ id: posts.id, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (postCheck.length === 0) return res.status(404).json({ error: 'Publication introuvable.' });
-    if (postCheck[0].groupId) {
+    const [postCheck] = await db.select({ id: posts.id, groupId: posts.groupId, authorId: posts.authorId }).from(posts)
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (!postCheck || await isCampusLinkBlocked(req.user!.id, postCheck.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (postCheck.groupId) {
       const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
-        .where(and(eq(groupMembers.groupId, postCheck[0].groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+        .where(and(eq(groupMembers.groupId, postCheck.groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
       if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour lire les commentaires.' });
     }
-
+    const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursorValue) {
+      const separator = cursorValue.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursorValue.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursorValue.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) return res.status(400).json({ error: 'Curseur de commentaires invalide.' });
+      cursorCondition = or(lt(comments.createdAt, cursorDate), and(eq(comments.createdAt, cursorDate), lt(comments.id, cursorId)));
+    }
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
       .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
-    const commentList = await db
-      .select({
-        id: comments.id,
-        postId: comments.postId,
-        authorId: comments.authorId,
-        content: comments.content,
-        createdAt: comments.createdAt,
-        authorName: users.fullName,
-        authorRole: users.role,
-        authorAvatar: users.avatarUrl,
-      })
-      .from(comments)
+    const filters: any[] = [eq(comments.postId, postId)];
+    if (cursorCondition) filters.push(cursorCondition);
+    const rows = await db.select({
+      id: comments.id, postId: comments.postId, authorId: comments.authorId,
+      content: comments.content, createdAt: comments.createdAt,
+      authorName: users.fullName, authorRole: users.role, authorAvatar: users.avatarUrl,
+    }).from(comments)
       .innerJoin(users, and(eq(users.id, comments.authorId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(eq(comments.postId, postId))
-      .orderBy(comments.createdAt);
-
-    res.json(commentList.filter((comment: any) => !blockedIds.has(comment.authorId)));
+      .where(and(...filters))
+      .orderBy(desc(comments.createdAt), desc(comments.id))
+      .limit(51);
+    const hasMore = rows.length > 50;
+    const pageRows = rows.slice(0, 50);
+    const last = pageRows[pageRows.length - 1];
+    const visible = pageRows.filter(comment => !blockedIds.has(comment.authorId)).reverse();
+    return res.json({
+      items: visible,
+      nextCursor: hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null,
+    });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CAMPUSLINK_COMMENTS_LIST');
   }
 });
 
