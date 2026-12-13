@@ -51,6 +51,9 @@ import {
   socialMessages,
   socialMessageAttachments,
   socialCalls,
+  socialPolls,
+  socialPollOptions,
+  socialPollVotes,
   conversations,
   conversationMembers,
   messages,
@@ -4428,7 +4431,7 @@ apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTA
 // 5. SOCIAL NETWORK & E2EE MESSAGING
 // ============================================================
 
-// Get Social Posts (with reaction counts and author info)
+// Get the chronological CampusLink feed with cursor pagination and real poll/reaction metadata.
 apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
@@ -4438,59 +4441,81 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
     const feedMode = typeof req.query.feed === 'string' ? req.query.feed : 'recent';
-    if (!['recent', 'following'].includes(feedMode)) {
-      return res.status(400).json({ error: 'Type de fil invalide.' });
+    if (!['recent', 'following'].includes(feedMode)) return res.status(400).json({ error: 'Type de fil invalide.' });
+    const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursorValue) {
+      const separator = cursorValue.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursorValue.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursorValue.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de fil invalide.' });
+      }
+      cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
     }
     const postConditions: any[] = [eq(posts.status, 'ACTIVE'), isNull(posts.groupId)];
     if (feedMode === 'following') {
-      const followed = await db.select({ userId: follows.followingId }).from(follows)
-        .where(eq(follows.followerId, req.user!.id));
+      const followed = await db.select({ userId: follows.followingId }).from(follows).where(eq(follows.followerId, req.user!.id));
       const followedIds = followed.map(row => row.userId);
-      if (!followedIds.length) return res.json([]);
+      if (!followedIds.length) return res.json({ items: [], nextCursor: null });
       postConditions.push(inArray(posts.authorId, followedIds));
     }
-    const postList = await db
-      .select({
-        id: posts.id,
-        organizationId: posts.organizationId,
-        institutionName: organizations.name,
-        authorId: posts.authorId,
-        authorName: users.fullName,
-        authorRole: users.role,
-        authorAvatar: users.avatarUrl,
-        content: posts.content,
-        mediaUrl: posts.mediaUrl,
-        mediaType: posts.mediaType,
-        createdAt: posts.createdAt,
-      })
-      .from(posts)
+    if (cursorCondition) postConditions.push(cursorCondition);
+    const postList = await db.select({
+      id: posts.id, organizationId: posts.organizationId, institutionName: organizations.name,
+      authorId: posts.authorId, authorName: users.fullName, authorRole: users.role,
+      authorAvatar: users.avatarUrl, content: posts.content, mediaUrl: posts.mediaUrl,
+      mediaType: posts.mediaType, createdAt: posts.createdAt,
+    }).from(posts)
       .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.organizationId, posts.organizationId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(...postConditions))
-      .orderBy(desc(posts.createdAt))
-      .limit(100);
-
-    // A block is reciprocal for visibility: neither member sees the other's posts.
-    const visiblePostList = postList.filter((post: any) => !blockedIds.has(post.authorId));
-    // Attach real reaction counts and whether user liked
-    const enriched = await Promise.all(
-      visiblePostList.map(async (p: any) => {
-        const reactionsList = await db
-          .select({ userId: reactions.userId })
-          .from(reactions)
-          .where(eq(reactions.postId, p.id));
-
-        return {
-          ...p,
-          likesCount: reactionsList.length,
-          hasLiked: reactionsList.some((r: any) => r.userId === req.user!.id),
+      .orderBy(desc(posts.createdAt), desc(posts.id))
+      .limit(26);
+    const hasMore = postList.length > 25;
+    const pageRows = postList.slice(0, 25);
+    const last = pageRows[pageRows.length - 1];
+    const visiblePostList = pageRows.filter((post: any) => !blockedIds.has(post.authorId));
+    const enriched = await Promise.all(visiblePostList.map(async (post: any) => {
+      const [reactionRows, commentRows, pollRows] = await Promise.all([
+        db.select({ userId: reactions.userId, reactionType: reactions.reactionType }).from(reactions).where(eq(reactions.postId, post.id)),
+        db.select({ total: count() }).from(comments).where(eq(comments.postId, post.id)),
+        db.select().from(socialPolls).where(eq(socialPolls.postId, post.id)).limit(1),
+      ]);
+      let poll: any = null;
+      if (pollRows.length) {
+        const poll = pollRows[0];
+        const [options, votes] = await Promise.all([
+          db.select({ id: socialPollOptions.id, label: socialPollOptions.label, position: socialPollOptions.position })
+            .from(socialPollOptions).where(eq(socialPollOptions.pollId, poll.id)).orderBy(asc(socialPollOptions.position)),
+          db.select({ optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
+            .from(socialPollVotes).where(eq(socialPollVotes.pollId, poll.id)),
+        ]);
+        const totals = new Map<string, number>();
+        for (const vote of votes) totals.set(vote.optionId, (totals.get(vote.optionId) || 0) + 1);
+        poll = {
+          id: poll.id, question: poll.question, endsAt: poll.endsAt,
+          totalVotes: votes.length,
+          myOptionId: votes.find(vote => vote.userId === req.user!.id)?.optionId || null,
+          options: options.map(option => ({ ...option, votesCount: totals.get(option.id) || 0 })),
         };
-      })
-    );
-
-    res.json(enriched);
+      }
+      return {
+        ...post,
+        likesCount: reactionRows.length,
+        hasLiked: reactionRows.some((reaction: any) => reaction.userId === req.user!.id),
+        reactionCounts: {
+          LIKE: reactionRows.filter((reaction: any) => reaction.reactionType === 'LIKE').length,
+          LOVE: reactionRows.filter((reaction: any) => reaction.reactionType === 'LOVE').length,
+          APPLAUD: reactionRows.filter((reaction: any) => reaction.reactionType === 'APPLAUD').length,
+        },
+        commentsCount: Number(commentRows[0]?.total || 0),
+        poll,
+      };
+    }));
+    return res.json({ items: enriched, nextCursor: hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CAMPUSLINK_FEED');
   }
 });
 
