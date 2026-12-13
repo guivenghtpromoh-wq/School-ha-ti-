@@ -4476,44 +4476,68 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
     const pageRows = postList.slice(0, 25);
     const last = pageRows[pageRows.length - 1];
     const visiblePostList = pageRows.filter((post: any) => !blockedIds.has(post.authorId));
-    const enriched = await Promise.all(visiblePostList.map(async (post: any) => {
-      const [reactionRows, commentRows, pollRows] = await Promise.all([
-        db.select({ userId: reactions.userId, reactionType: reactions.reactionType }).from(reactions).where(eq(reactions.postId, post.id)),
-        db.select({ total: count() }).from(comments).where(eq(comments.postId, post.id)),
-        db.select().from(socialPolls).where(eq(socialPolls.postId, post.id)).limit(1),
-      ]);
+    const postIds = visiblePostList.map((post: any) => post.id);
+    const [reactionRows, commentRows, pollRows] = postIds.length ? await Promise.all([
+      db.select({ postId: reactions.postId, userId: reactions.userId, reactionType: reactions.reactionType })
+        .from(reactions).where(inArray(reactions.postId, postIds)),
+      db.select({ postId: comments.postId, total: count() }).from(comments)
+        .where(inArray(comments.postId, postIds)).groupBy(comments.postId),
+      db.select().from(socialPolls).where(inArray(socialPolls.postId, postIds)),
+    ]) : [[], [], []];
+    const pollIds = pollRows.map((poll: any) => poll.id);
+    const [pollOptionRows, pollVoteRows] = pollIds.length ? await Promise.all([
+      db.select({ id: socialPollOptions.id, pollId: socialPollOptions.pollId, label: socialPollOptions.label, position: socialPollOptions.position })
+        .from(socialPollOptions).where(inArray(socialPollOptions.pollId, pollIds)).orderBy(asc(socialPollOptions.position)),
+      db.select({ pollId: socialPollVotes.pollId, optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
+        .from(socialPollVotes).where(inArray(socialPollVotes.pollId, pollIds)),
+    ]) : [[], []];
+    const reactionsByPost = new Map<string, any[]>();
+    for (const reaction of reactionRows as any[]) {
+      const list = reactionsByPost.get(reaction.postId) || [];
+      list.push(reaction); reactionsByPost.set(reaction.postId, list);
+    }
+    const commentsByPostCount = new Map<string, number>((commentRows as any[]).map(row => [row.postId, Number(row.total)]));
+    const pollByPost = new Map<string, any>((pollRows as any[]).map(poll => [poll.postId, poll]));
+    const optionsByPoll = new Map<string, any[]>();
+    for (const option of pollOptionRows as any[]) {
+      const list = optionsByPoll.get(option.pollId) || [];
+      list.push(option); optionsByPoll.set(option.pollId, list);
+    }
+    const votesByPoll = new Map<string, any[]>();
+    for (const vote of pollVoteRows as any[]) {
+      const list = votesByPoll.get(vote.pollId) || [];
+      list.push(vote); votesByPoll.set(vote.pollId, list);
+    }
+    const enriched = visiblePostList.map((post: any) => {
+      const postReactions = reactionsByPost.get(post.id) || [];
+      const pollRecord = pollByPost.get(post.id);
       let poll: any = null;
-      if (pollRows.length) {
-        const pollRecord = pollRows[0];
-        const [options, votes] = await Promise.all([
-          db.select({ id: socialPollOptions.id, label: socialPollOptions.label, position: socialPollOptions.position })
-            .from(socialPollOptions).where(eq(socialPollOptions.pollId, pollRecord.id)).orderBy(asc(socialPollOptions.position)),
-          db.select({ optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
-            .from(socialPollVotes).where(eq(socialPollVotes.pollId, pollRecord.id)),
-        ]);
+      if (pollRecord) {
+        const options = optionsByPoll.get(pollRecord.id) || [];
+        const votes = votesByPoll.get(pollRecord.id) || [];
         const totals = new Map<string, number>();
         for (const vote of votes) totals.set(vote.optionId, (totals.get(vote.optionId) || 0) + 1);
         poll = {
           id: pollRecord.id, question: pollRecord.question, endsAt: pollRecord.endsAt,
           totalVotes: votes.length,
-          myOptionId: votes.find(vote => vote.userId === req.user!.id)?.optionId || null,
-          options: options.map(option => ({ ...option, votesCount: totals.get(option.id) || 0 })),
+          myOptionId: votes.find((vote: any) => vote.userId === req.user!.id)?.optionId || null,
+          options: options.map((option: any) => ({ id: option.id, label: option.label, position: option.position, votesCount: totals.get(option.id) || 0 })),
         };
       }
       return {
         ...post,
-        likesCount: reactionRows.length,
-        hasLiked: reactionRows.some((reaction: any) => reaction.userId === req.user!.id),
-        myReaction: reactionRows.find((reaction: any) => reaction.userId === req.user!.id)?.reactionType || null,
+        likesCount: postReactions.length,
+        hasLiked: postReactions.some((reaction: any) => reaction.userId === req.user!.id),
+        myReaction: postReactions.find((reaction: any) => reaction.userId === req.user!.id)?.reactionType || null,
         reactionCounts: {
-          LIKE: reactionRows.filter((reaction: any) => reaction.reactionType === 'LIKE').length,
-          LOVE: reactionRows.filter((reaction: any) => reaction.reactionType === 'LOVE').length,
-          APPLAUD: reactionRows.filter((reaction: any) => reaction.reactionType === 'APPLAUD').length,
+          LIKE: postReactions.filter((reaction: any) => reaction.reactionType === 'LIKE').length,
+          LOVE: postReactions.filter((reaction: any) => reaction.reactionType === 'LOVE').length,
+          APPLAUD: postReactions.filter((reaction: any) => reaction.reactionType === 'APPLAUD').length,
         },
-        commentsCount: Number(commentRows[0]?.total || 0),
+        commentsCount: commentsByPostCount.get(post.id) || 0,
         poll,
       };
-    }));
+    });
     return res.json({ items: enriched, nextCursor: hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_FEED');
