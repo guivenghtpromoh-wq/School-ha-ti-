@@ -44,7 +44,7 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SECURITY';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
   { id: 'FOR_YOU', label: 'Fil', icon: Home },
@@ -56,6 +56,7 @@ const navigation: { id: SocialSection; label: string; icon: React.ElementType }[
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
   { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+  { id: 'SECURITY', label: 'Sécurité', icon: ShieldCheck },
 ];
 
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -95,6 +96,10 @@ export const CampusLinkApp: React.FC = () => {
   const [studioSavedDraftsLoading, setStudioSavedDraftsLoading] = useState(false);
   const [studioDraftTitle, setStudioDraftTitle] = useState('');
   const [studioDraftSaving, setStudioDraftSaving] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordChanging, setPasswordChanging] = useState(false);
   const studioDraftReadyRef = React.useRef(false);
   const studioDraftSaveWarningRef = React.useRef(false);
   useEffect(() => {
@@ -152,6 +157,34 @@ export const CampusLinkApp: React.FC = () => {
     }, 900);
     return () => window.clearTimeout(timeout);
   }, [draft, user?.id]);
+  const changeCampusLinkPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (passwordChanging) return;
+    if (newPassword.length < 8) {
+      showToast('Le nouveau mot de passe doit comporter au moins 8 caractères.', 'error');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      showToast('La confirmation du nouveau mot de passe ne correspond pas.', 'error');
+      return;
+    }
+    setPasswordChanging(true);
+    try {
+      await apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      showToast('Mot de passe modifié. Les autres sessions ont été révoquées.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de modifier le mot de passe.', 'error');
+    } finally {
+      setPasswordChanging(false);
+    }
+  };
+
   const loadStudioSavedDrafts = async () => {
     setStudioSavedDraftsLoading(true);
     try {
@@ -1963,6 +1996,19 @@ export const CampusLinkApp: React.FC = () => {
                 {publicProfileHasMore&&<button type="button" onClick={loadMorePublicProfilePosts} disabled={publicProfileLoading} className="mt-3 min-h-10 w-full border border-[#D7E6DB] text-xs font-semibold text-[#066B4D]">{publicProfileLoading?'Chargement…':'Charger plus de publications'}</button>}
               </>}
             </div>}
+          </section> : section === 'SECURITY' ? <section className="mx-auto max-w-2xl space-y-4">
+            <div className="border-b border-[#E4E7EC] pb-4">
+              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">Compte CampusLink</p>
+              <h2 className="mt-1 text-lg font-bold text-[#202522]">Sécurité du compte</h2>
+              <p className="mt-1 text-sm leading-6 text-[#69766F]">Modifiez le mot de passe de votre compte School Haïti. Cette action ferme les autres sessions ouvertes sur vos appareils.</p>
+            </div>
+            <form onSubmit={changeCampusLinkPassword} className="space-y-3 border border-[#E4E7EC] bg-white p-4 sm:p-6">
+              <label className="block text-xs font-semibold text-[#303530]">Mot de passe actuel<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
+              <label className="block text-xs font-semibold text-[#303530]">Nouveau mot de passe<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={event=>setNewPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
+              <label className="block text-xs font-semibold text-[#303530]">Confirmer le nouveau mot de passe<input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={event=>setConfirmNewPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
+              <p className="text-[11px] leading-5 text-[#69766F]">Minimum 8 caractères. Le serveur vérifie le mot de passe actuel et révoque les sessions précédentes après modification.</p>
+              <button type="submit" disabled={passwordChanging||!currentPassword||!newPassword||!confirmNewPassword} className="min-h-11 bg-[#087F5B] px-5 text-xs font-bold text-white disabled:opacity-40">{passwordChanging?'Modification…':'Modifier le mot de passe'}</button>
+            </form>
           </section> : section === 'PROFILE' ? <section className="space-y-4">
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement du profil…</div> : profileData ? <>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
