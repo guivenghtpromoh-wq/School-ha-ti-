@@ -36,6 +36,8 @@ type SocialPost = {
   mediaType?: string;
   poll?: { id: string; question: string; endsAt: string | null; totalVotes: number; myOptionId: string | null; options: { id: string; label: string; position: number; votesCount: number }[] } | null;
   commentsCount?: number;
+  myReaction?: 'LIKE' | 'LOVE' | 'APPLAUD' | null;
+  reactionCounts?: { LIKE: number; LOVE: number; APPLAUD: number };
   createdAt: string;
   likesCount: number;
   hasLiked: boolean;
@@ -776,22 +778,23 @@ export const CampusLinkApp: React.FC = () => {
     finally { setPollVotingPostId(null); }
   };
 
-  const toggleLike = async (post: SocialPost) => {
+  const toggleReaction = async (post: SocialPost, reactionType: 'LIKE' | 'LOVE' | 'APPLAUD') => {
     try {
-      const result = await apiFetch<{ liked: boolean }>(`/social/posts/${encodeURIComponent(post.id)}/react`, {
-        method: 'POST',
-        body: JSON.stringify({ reactionType: 'LIKE' }),
+      const result = await apiFetch<{ liked: boolean; reactionType: 'LIKE' | 'LOVE' | 'APPLAUD' | null }>(`/social/posts/${encodeURIComponent(post.id)}/react`, {
+        method: 'POST', body: JSON.stringify({ reactionType }),
       });
-      const updateLike = (items: SocialPost[]) => items.map(item => item.id !== post.id ? item : {
-        ...item,
-        hasLiked: result.liked,
-        likesCount: Math.max(0, item.likesCount + (result.liked ? 1 : -1)),
+      const previousType = post.myReaction || (post.hasLiked ? 'LIKE' : null);
+      const nextType = result.liked ? (result.reactionType || reactionType) : null;
+      const update = (items: SocialPost[]) => items.map(item => {
+        if (item.id !== post.id) return item;
+        const counts = { LIKE: item.reactionCounts?.LIKE || 0, LOVE: item.reactionCounts?.LOVE || 0, APPLAUD: item.reactionCounts?.APPLAUD || 0 };
+        if (previousType) counts[previousType] = Math.max(0, counts[previousType] - 1);
+        if (nextType) counts[nextType] += 1;
+        return { ...item, myReaction: nextType, hasLiked: !!nextType, reactionCounts: counts,
+          likesCount: Math.max(0, item.likesCount + (previousType ? 0 : nextType ? 1 : 0)) };
       });
-      setPosts(updateLike);
-      setGroupPosts(updateLike);
-    } catch (error: any) {
-      showToast(error?.message || 'Réaction impossible.', 'error');
-    }
+      setPosts(update); setGroupPosts(update);
+    } catch (error: any) { showToast(error?.message || 'Réaction impossible.', 'error'); }
   };
 
   const toggleComments = async (postId: string) => {
@@ -1240,7 +1243,7 @@ export const CampusLinkApp: React.FC = () => {
                   {post.content && <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-5">{post.content}</p>}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      <button type="button" onClick={() => toggleLike(post)} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
+                      <button type="button" onClick={() => toggleReaction(post, 'LIKE')} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
                       <button type="button" onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-white"><MessageCircle size={19}/>Commenter</button>
                     </div>
                     <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
@@ -1325,8 +1328,8 @@ export const CampusLinkApp: React.FC = () => {
                   <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#69766F] sm:px-5">
                     <span>{post.likesCount || 0} réactions · {post.commentsCount || 0} commentaire(s)</span><span>Publication institutionnelle</span>
                   </div>
-                  <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1">
-                    <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.hasLiked ? 'text-[#D9A900]' : 'text-[#69766F]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
+                  <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1 sm:grid-cols-4">
+                    {([['LIKE','J’aime'],['LOVE','J’adore'],['APPLAUD','Bravo']] as const).map(([type,label])=><button key={type} type="button" onClick={()=>toggleReaction(post,type)} aria-pressed={post.myReaction===type} className={`flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.myReaction===type?'text-[#087F5B]':'text-[#69766F]'}`}>{label} <span className="ml-1 tabular-nums">{post.reactionCounts?.[type] || 0}</span></button>)}
                     <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#69766F] transition hover:bg-[#FCFDFC]"><MessageCircle size={16}/>Commenter</button>
                   </div>
                   {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-3 border-t border-[#F0EDF5] bg-[#FFFCFC] px-4 py-4 sm:px-5">
