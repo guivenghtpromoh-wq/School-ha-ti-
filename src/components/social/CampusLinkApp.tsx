@@ -117,6 +117,9 @@ export const CampusLinkApp: React.FC = () => {
   const [discoverHashtags, setDiscoverHashtags] = useState<any[]>([]);
   const [discoverQuery, setDiscoverQuery] = useState('');
   const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverCursor, setDiscoverCursor] = useState<string | null>(null);
+  const [discoverHasMore, setDiscoverHasMore] = useState(false);
+  const [discoverMoreLoading, setDiscoverMoreLoading] = useState(false);
   const [profileBioDraft, setProfileBioDraft] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -538,11 +541,29 @@ export const CampusLinkApp: React.FC = () => {
     catch(error:any){showToast(error?.message||'Impossible de modifier la biographie.','error');}
     finally{setProfileSaving(false);}
   };
-  const loadDiscover = async (query='') => {
-    setDiscoverLoading(true);
-    try{const suffix=query.trim()?'?q='+encodeURIComponent(query.trim()):'';const result=await apiFetch<any>('/social/discover'+suffix);setDiscoverResults(Array.isArray(result.items)?result.items:[]);setDiscoverHashtags(Array.isArray(result.hashtags)?result.hashtags:[]);setDiscoverRecommended(Array.isArray(result.recommended)?result.recommended:[]);}
-    catch(error:any){showToast(error?.message||'Recherche CampusLink indisponible.','error');}
-    finally{setDiscoverLoading(false);}
+  const loadDiscover = async (query='', append=false) => {
+    if (append && (!discoverCursor || discoverMoreLoading)) return;
+    if (append) setDiscoverMoreLoading(true); else setDiscoverLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim());
+      if (append && discoverCursor) params.set('cursor', discoverCursor);
+      params.set('limit', '20');
+      const result = await apiFetch<any>('/social/discover?' + params.toString());
+      const nextItems = Array.isArray(result.items) ? result.items : [];
+      setDiscoverResults(previous => append ? [...previous, ...nextItems] : nextItems);
+      if (!append) {
+        setDiscoverHashtags(Array.isArray(result.hashtags) ? result.hashtags : []);
+        setDiscoverRecommended(Array.isArray(result.recommended) ? result.recommended : []);
+      }
+      setDiscoverCursor(result.nextCursor || null);
+      setDiscoverHasMore(Boolean(result.hasMore && result.nextCursor));
+    } catch(error:any) {
+      showToast(error?.message || 'Recherche CampusLink indisponible.','error');
+    } finally {
+      setDiscoverLoading(false);
+      setDiscoverMoreLoading(false);
+    }
   };
 
   const loadCollectionPosts = async (id:string) => {
@@ -1470,6 +1491,7 @@ export const CampusLinkApp: React.FC = () => {
               {discoverHashtags.length>0&&<div className="mt-3 flex flex-wrap gap-2">{discoverHashtags.map((tag:any)=><button key={tag.tag} type="button" onClick={()=>{setDiscoverQuery(tag.tag);loadDiscover(tag.tag);}} className="border border-[#D7E6DB] bg-[#F6FAF7] px-3 py-2 text-xs font-semibold text-[#066B4D]">{tag.tag} <span className="ml-1 text-[#69766F]">{tag.count}</span></button>)}</div>}
               {discoverRecommended.length>0&&<div className="mt-4 border-t border-[#E7F2EB] pt-3"><h3 className="text-xs font-bold text-[#202522]">Publications les plus suivies récemment</h3><div className="mt-2 divide-y divide-[#E7F2EB]">{discoverRecommended.map((item:any)=><article key={item.id} className="py-3"><p className="text-[11px] font-semibold text-[#066B4D]">{item.authorName} · {item.institution}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{item.content}</p></article>)}</div></div>}
               {discoverLoading?<p className="mt-3 text-xs text-[#69766F]">Recherche en cours…</p>:discoverResults.length>0?<div className="mt-3 divide-y divide-[#E7F2EB]">{discoverResults.map((item:any)=><article key={item.id} className="py-3"><p className="text-[11px] font-semibold text-[#066B4D]">{item.authorName} · {item.institution}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{item.content}</p><p className="mt-1 text-[10px] text-[#69766F]">{item.createdAt?new Date(item.createdAt).toLocaleDateString("fr-FR"):""}</p></article>)}</div>:<p className="mt-3 text-xs text-[#69766F]">Aucune publication correspondante pour le moment.</p>}
+              {discoverHasMore&&<div className="mt-3 flex justify-center"><button type="button" onClick={()=>loadDiscover(discoverQuery,true)} disabled={discoverMoreLoading} className="min-h-10 border border-[#D7E6DB] px-4 text-xs font-semibold text-[#066B4D] disabled:opacity-50">{discoverMoreLoading?'Chargement…':'Charger plus de publications'}</button></div>}
             </div>
             <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
               <label className="block text-xs font-semibold text-[#303530]" htmlFor="campuslink-people-search">Découvrir les membres</label>
@@ -1511,7 +1533,7 @@ export const CampusLinkApp: React.FC = () => {
                   <h3 className="text-sm font-bold text-[#202522]">Mes collections</h3><p className="mt-1 text-xs text-[#69766F]">Organisez vos publications publiques enregistrées.</p>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={collectionName} onChange={event=>setCollectionName(event.target.value)} maxLength={60} placeholder="Nom de la collection" className="min-h-10 min-w-0 flex-1 border border-[#D7E6DB] px-3 text-xs outline-none focus:border-[#087F5B]"/><select value={collectionVisibility} onChange={event=>setCollectionVisibility(event.target.value as "PRIVATE"|"PUBLIC")} className="min-h-10 border border-[#D7E6DB] bg-white px-3 text-xs"><option value="PRIVATE">Privée</option><option value="PUBLIC">Publique</option></select><button type="button" onClick={createCollection} disabled={collectionBusy||!collectionName.trim()} className="min-h-10 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">{collectionBusy?"Création…":"Créer"}</button></div>
                   {selectedCollectionId&&<div className="mt-3 border border-[#D7E6DB] p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold text-[#202522]">Publications enregistrées</p><button type="button" onClick={()=>{setSelectedCollectionId('');setSelectedCollectionItems([]);}} className="text-xs text-[#69766F]">Fermer</button></div>{selectedCollectionItems.length===0?<p className="mt-2 text-xs text-[#69766F]">Cette collection est vide.</p>:selectedCollectionItems.map((item:any)=><div key={item.id} className="flex items-start justify-between gap-3 border-t border-[#E7F2EB] py-3"><p className="min-w-0 whitespace-pre-wrap text-xs text-[#303530]">{item.content}</p><button type="button" onClick={async()=>{try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts/'+encodeURIComponent(item.id),{method:'DELETE'});setSelectedCollectionItems(p=>p.filter(x=>x.id!==item.id));loadCollections();}catch(e:any){showToast(e?.message||'Retrait impossible.','error');}}} className="shrink-0 text-xs text-[#9A3D48]">Retirer</button></div>)}</div>}
-                  {collections.length===0?<p className="mt-3 text-xs text-[#69766F]">Aucune collection créée.</p>:<div className="mt-3 divide-y divide-[#E7F2EB]">{collections.map((collection:any)=><div key={collection.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-xs font-semibold text-[#202522]">{collection.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{collection.postCount} publication(s) · {collection.visibility==="PRIVATE"?"Privée":"Publique"}</p></div><div className="flex gap-3"><button type="button" onClick={()=>loadCollectionPosts(collection.id)} className="text-xs font-semibold text-[#066B4D]">Ouvrir</button><button type="button" onClick={async()=>{if(!window.confirm("Supprimer cette collection ?"))return;try{await apiFetch("/social/collections/"+encodeURIComponent(collection.id),{method:"DELETE"});setCollections(p=>p.filter(x=>x.id!==collection.id));}catch(e:any){showToast(e?.message||"Suppression impossible.","error");}}} className="text-xs font-semibold text-[#9A3D48]">Supprimer</button></div></div>)}</div>}
+                  {collections.length===0?<p className="mt-3 text-xs text-[#69766F]">Aucune collection créée.</p>:<div className="mt-3 divide-y divide-[#E7F2EB]">{collections.map((collection:any)=><div key={collection.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-xs font-semibold text-[#202522]">{collection.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{collection.postCount} publication(s) · {collection.visibility==="PRIVATE"?"Privée":"Publique"}</p></div><div className="flex gap-3"><button type="button" onClick={async()=>{const nextName=window.prompt("Nouveau nom de la collection",collection.name);if(nextName===null||!nextName.trim())return;try{const updated=await apiFetch<any>("/social/collections/"+encodeURIComponent(collection.id),{method:"PATCH",body:JSON.stringify({name:nextName.trim()})});setCollections(p=>p.map(x=>x.id===collection.id?{...x,...updated}:x));showToast("Collection renommée.","success");}catch(e:any){showToast(e?.message||"Renommage impossible.","error");}}} className="text-xs font-semibold text-[#066B4D]">Renommer</button><button type="button" onClick={()=>loadCollectionPosts(collection.id)} className="text-xs font-semibold text-[#066B4D]">Ouvrir</button><button type="button" onClick={async()=>{if(!window.confirm("Supprimer cette collection ?"))return;try{await apiFetch("/social/collections/"+encodeURIComponent(collection.id),{method:"DELETE"});setCollections(p=>p.filter(x=>x.id!==collection.id));if(selectedCollectionId===collection.id){setSelectedCollectionId("");setSelectedCollectionItems([]);}}catch(e:any){showToast(e?.message||"Suppression impossible.","error");}}} className="text-xs font-semibold text-[#9A3D48]">Supprimer</button></div></div>)}</div>}
                 </div>
                 <div className="mt-4 flex items-center gap-2 text-[11px] text-[#626879]"><ShieldCheck size={15} className="text-[#066B4D]"/>Profil réservé aux membres actifs de CampusLink.</div>
               </div>
