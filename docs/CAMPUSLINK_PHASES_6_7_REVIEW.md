@@ -58,3 +58,19 @@ Phase 7 reste **en cours**. Les événements communautaires et RSVP existent, ma
 - Aucun changement de schéma ni migration effectué dans cette revue.
 - Aucun test automatisé, build, démarrage serveur, test Android, merge ou déploiement lancé.
 - La branche de production n'a pas été modifiée.
+
+
+## Mise à jour après implémentation partielle — 2026-12-13
+
+### Ajouts réalisés
+- Phase 6 : endpoint de ticket d'upload S3 présigné, envoi direct depuis le navigateur avec progression, repli vers l'upload proxy existant si le PUT direct échoue, vérification serveur conservée avant publication, limite d'interface de 90 secondes et raccourci mobile Campus Clips.
+- Phase 7 : route de calendrier global filtrant les communautés publiques et les communautés dont l'utilisateur est membre; prise en compte des établissements/créateurs actifs et des blocages; compteurs RSVP et état personnel; calendrier mensuel, sélection de date, pagination, création dans une communauté rejointe et RSVP depuis l'agenda.
+- Aucun changement de schéma ni migration n'a été nécessaire.
+
+### État réel après cette tranche
+- Phase 6 : **toujours en cours**. Le transcodage, les miniatures, le streaming adaptatif, les uploads reprenables, les signaux de visionnage et la validation Android restent absents. La limite de durée de 90 secondes est côté interface seulement. Le PUT direct dépend de la configuration CORS du bucket; un repli proxy est conservé.
+- Phase 7 : **toujours en cours**. Le calendrier global et l'inscription sont ajoutés, mais les rappels, les notifications d'événement, les capacités/listes d'attente et les événements non rattachés à une communauté restent absents.
+- Les événements de groupes privés ne sont visibles qu'à leurs membres. Les événements publics sont consultables par les membres actifs de CampusLink; l'inscription reste réservée aux membres du groupe.
+
+### Validation
+Revue statique uniquement. Aucun test automatisé, typecheck, build, test d'upload S3/CORS, test Android, migration, merge ou déploiement n'a été lancé.
