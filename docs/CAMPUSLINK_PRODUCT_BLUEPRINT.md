@@ -319,7 +319,7 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Messages E2EE côté client : ECDH P-256 et AES-GCM. Chaque message récent est chiffré séparément pour chaque participant, y compris l'expéditeur, puis stocké sous forme d'enveloppes par identifiant de destinataire. Le serveur ne reçoit pas le texte clair ni la clé privée. Le champ de protocole est versionné E2EE_V1.
 - Les empreintes des clés publiques sont mémorisées côté client selon une politique TOFU (trust on first use) : la première clé est mémorisée automatiquement, puis tout changement ultérieur déclenche un avertissement et bloque le déchiffrement jusqu'à vérification hors bande. La sauvegarde/récupération locale de la clé privée est chiffrée. Le premier contact reste vulnérable à une substitution de clé si l'empreinte n'est pas vérifiée par un canal indépendant.
 - Confidentialité de l'historique de groupe : les messages antérieurs à l'adhésion ne sont pas retournés aux nouveaux membres; les membres retirés ou ayant quitté le groupe perdent l'accès à l'historique et aux pièces jointes.
-- Pièces jointes chiffrées dans le navigateur avec AES-GCM avant téléversement. Le serveur stocke uniquement le fichier chiffré, exige une adhésion active au téléchargement et renvoie les octets au membre autorisé. Limite actuelle de l'interface : une pièce jointe par message, 1,5 Mo maximum. Le stockage de production exige le S3/Filebase déjà configuré.
+- Pièces jointes chiffrées dans le navigateur avec AES-GCM avant téléversement. Le serveur stocke uniquement le fichier chiffré, exige une adhésion active au téléchargement et renvoie les octets au membre autorisé. L’interface permet jusqu’à cinq pièces jointes chiffrées par message, avec une limite de 1,5 Mo par fichier; les téléversements incomplets sont retirés si l’envoi du message échoue. Le stockage de production exige le S3/Filebase déjà configuré.
 - Historique paginé par curseur (50 messages par page), compteurs de non-lus et événements de nouveau message via le WebSocket authentifié.
 - Appels individuels audio/vidéo intégrés via WebRTC; signalisation protégée par l'appartenance active à la conversation et les blocages, historique d'appels en base, reconnexion WebSocket avec temporisation progressive et statut MISSED pour les appels sans réponse. Les identifiants TURN temporaires sont générés à partir de TURN_SERVER_URI et TURN_CREDENTIAL (secret REST TURN compatible coturn). Les appels de groupe ne sont pas implémentés.
 - Limites de sécurité : E2EE_V1 utilise des clés ECDH P-256 persistantes et AES-GCM; aucun HKDF explicite, ratchet cryptographique, forward secrecy, audit indépendant ou test multi-appareils n'a été effectué. Les changements de clé et la perte de la clé privée peuvent rendre d'anciens messages illisibles; conserver une sauvegarde chiffrée hors de l'appareil.
@@ -329,3 +329,12 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Les enveloppes E2EE acceptées par l'API doivent correspondre exactement aux membres actifs de la conversation; les destinataires externes ou enveloppes supplémentaires sont rejetés.
 - Le chargement des conversations évite qu'une réponse réseau tardive remplace le fil d'une autre conversation; le canal WebSocket se reconnecte automatiquement après une perte de connexion.
 - Revue statique uniquement : aucun build, typecheck, test automatisé, test sur Android ni déploiement n'a été exécuté.
+
+
+### Phase 2 — Pièces jointes multiples
+
+- Le compositeur de messages permet de sélectionner jusqu’à cinq fichiers par message.
+- Chaque fichier est chiffré séparément dans le navigateur avant téléversement; limite de 1,5 Mo par fichier.
+- Les métadonnées et clés de déchiffrement restent incluses dans le contenu du message chiffré de bout en bout.
+- Si la publication du message échoue après un ou plusieurs téléversements, l’interface tente de retirer les fichiers temporaires déjà envoyés.
+- La revue est statique; aucun test automatisé, build ou essai sur appareil n’a été lancé.
