@@ -1269,8 +1269,24 @@ export const CampusLinkApp: React.FC = () => {
                       </a>
                     </div>
                   </div>}
+                  {post.mediaType === 'PHOTO' && <div className="border-y border-[#F0EDF5] bg-[#F8FAF8]"><img src={`/api/social/photos/${encodeURIComponent(post.id)}`} alt={post.content ? `Photo publiée par ${post.authorName}` : 'Photo publiée sur CampusLink'} loading="lazy" className="max-h-[620px] w-full object-contain"/></div>}
+                  {post.poll && <section className="mx-4 mb-4 rounded-lg border border-[#E1E8E2] bg-[#FCFDFC] p-4 sm:mx-5" aria-label="Sondage">
+                    <h3 className="text-sm font-bold leading-5 text-[#202522]">{post.poll.question}</h3>
+                    <div className="mt-3 space-y-2">
+                      {post.poll.options.map(option => {
+                        const voted = post.poll?.myOptionId === option.id;
+                        const percent = post.poll?.totalVotes ? Math.round(option.votesCount / post.poll.totalVotes * 100) : 0;
+                        const closed = !!post.poll?.endsAt && new Date(post.poll.endsAt).getTime() <= Date.now();
+                        return <button key={option.id} type="button" onClick={() => votePoll(post, option.id)} disabled={closed || pollVotingPostId===post.id} className={`relative flex min-h-10 w-full items-center justify-between gap-3 overflow-hidden rounded-md border px-3 py-2 text-left text-xs ${voted?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#DDE5DE] bg-white text-[#303530]'} disabled:cursor-default`}>
+                          <span className="absolute inset-y-0 left-0 bg-[#E7F2EB]" style={{width:`${percent}%`}}/>
+                          <span className="relative z-10 font-semibold">{option.label}</span><span className="relative z-10 tabular-nums">{post.poll?.totalVotes ? `${percent}% · ${option.votesCount}` : 'Voter'}</span>
+                        </button>;
+                      })}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between text-[10px] text-[#69766F]"><span>{post.poll.totalVotes} vote(s)</span><span>{post.poll.endsAt ? (new Date(post.poll.endsAt).getTime() <= Date.now() ? 'Sondage terminé' : `Clôture le ${new Date(post.poll.endsAt).toLocaleDateString('fr-FR')}`) : 'Sans date de clôture'}</span></div>
+                  </section>}
                   <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#69766F] sm:px-5">
-                    <span>{post.likesCount || 0} réactions</span><span>Publication institutionnelle</span>
+                    <span>{post.likesCount || 0} réactions · {post.commentsCount || 0} commentaire(s)</span><span>Publication institutionnelle</span>
                   </div>
                   <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1">
                     <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.hasLiked ? 'text-[#D9A900]' : 'text-[#69766F]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
@@ -1295,6 +1311,7 @@ export const CampusLinkApp: React.FC = () => {
                     </form>
                   </div>}
                 </article>)}
+              {postsHasMore && <div className="flex justify-center py-3"><button type="button" onClick={loadMorePosts} disabled={postsMoreLoading} className="min-h-10 rounded-lg border border-[#DDE5DE] bg-white px-5 text-xs font-semibold text-[#087F5B] disabled:opacity-50">{postsMoreLoading ? 'Chargement…' : 'Charger plus de publications'}</button></div>}
             </div>}
           </> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
