@@ -40,6 +40,10 @@ const navigation: { id: SocialSection; label: string; icon: React.ElementType }[
   { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
 ];
 
+const formatVideoSize = (bytes: number) => bytes < 1024 * 1024
+  ? `${Math.max(1, Math.round(bytes / 1024))} Ko`
+  : `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+
 export const CampusLinkApp: React.FC = () => {
   const navigate = useNavigate();
   const { user, organization } = useAuth();
@@ -330,20 +334,32 @@ export const CampusLinkApp: React.FC = () => {
           method: 'POST',
           body: JSON.stringify({ fileName: videoFile.name, contentType, contentLength: videoFile.size }),
         });
+        if (!ticket?.uploadUrl || ticket.method !== 'PUT' || !ticket.storageKey) {
+          throw new Error('Le serveur a renvoyé un ticket de téléversement invalide. Réessayez plus tard.');
+        }
         setUploadProgress(0);
         await new Promise<void>((resolve, reject) => {
           const request = new XMLHttpRequest();
           request.open('PUT', ticket.uploadUrl);
+          request.timeout = 300000;
           request.setRequestHeader('Content-Type', contentType);
           request.upload.onprogress = event => {
             if (event.lengthComputable) setUploadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
           };
           request.onload = () => {
-            if (request.status >= 200 && request.status < 300) resolve();
-            else reject(new Error('Le stockage a refusé la vidéo. Vérifiez la configuration CORS du bucket.'));
+            if (request.status >= 200 && request.status < 300) {
+              resolve();
+              return;
+            }
+            if (request.status === 0) {
+              reject(new Error('Le navigateur n’a pas pu accéder au stockage. Vérifiez la règle CORS de Filebase et la connexion réseau.'));
+              return;
+            }
+            reject(new Error(`Filebase a refusé le téléversement (HTTP ${request.status}). Vérifiez le bucket, les droits et la signature de l’URL.`));
           };
-          request.onerror = () => reject(new Error('Connexion interrompue pendant le téléversement de la vidéo.'));
-          request.onabort = () => reject(new Error('Téléversement de la vidéo interrompu.'));
+          request.onerror = () => reject(new Error('Échec de la requête vers Filebase : réseau indisponible ou requête bloquée par CORS.'));
+          request.ontimeout = () => reject(new Error('Le téléversement a dépassé 5 minutes. Vérifiez la connexion et réessayez.'));
+          request.onabort = () => reject(new Error('Téléversement interrompu avant la fin.'));
           request.send(videoFile);
         });
         setUploadProgress(100);
@@ -667,7 +683,7 @@ export const CampusLinkApp: React.FC = () => {
                         <ImagePlus size={15}/> Ajouter une vidéo
                         <input type="file" accept="video/mp4,video/webm,.mp4,.webm" className="sr-only" capture="environment" onChange={event => { selectVideoFile(event.target.files?.[0] || null); event.target.value = ''; }}/>
                       </label>
-                      <span className="text-[11px] text-[#8B869C]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 / WebM · 100 Mo maximum'}</span>
+                      <span className="text-[11px] text-[#8B869C]">{videoFile ? videoFile.name + ' · ' + formatVideoSize(videoFile.size) : 'MP4 / WebM · 100 Mo maximum'}</span>
                       {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#6554D7]">{uploadProgress}%</span>}
                       {videoFile && <button type="button" onClick={() => selectVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                     </div>
@@ -805,7 +821,7 @@ export const CampusLinkApp: React.FC = () => {
               <CampusLinkVideoEditor onVideoReady={selectVideoFile}/>
               {videoFile && videoPreviewUrl && <div className="overflow-hidden border border-[#E5E0F0] bg-[#171426]">
                 <video src={videoPreviewUrl} controls playsInline preload="metadata" className="max-h-[420px] w-full bg-black"/>
-                <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#302B49]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#777188]">{(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · Vérifiez le résultat avant publication.</p></div>
+                <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#302B49]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#777188]">{formatVideoSize(videoFile.size)} · Vérifiez le résultat avant publication.</p></div>
               </div>}
               <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#EEF0F3] pt-4">
                 <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
