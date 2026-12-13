@@ -330,42 +330,22 @@ export const CampusLinkApp: React.FC = () => {
         const contentType = extension === 'webm' ? 'video/webm' : extension === 'mp4' ? 'video/mp4' : '';
         if (!contentType || videoFile.type !== contentType) throw new Error('Choisissez une vidéo MP4 ou WebM valide.');
         if (videoFile.size > 100 * 1024 * 1024) throw new Error('La vidéo ne peut pas dépasser 100 Mo.');
-        const ticket = await apiFetch<{ uploadUrl: string; storageKey: string; method: 'PUT' }>('/social/videos/upload-url', {
+        setUploadProgress(5);
+        const uploaded = await apiFetch<{ storageKey: string; contentType: string; contentLength: number }>('/social/videos/upload', {
           method: 'POST',
-          body: JSON.stringify({ fileName: videoFile.name, contentType, contentLength: videoFile.size }),
+          headers: {
+            'Content-Type': contentType,
+            'X-File-Name': encodeURIComponent(videoFile.name),
+          },
+          body: videoFile,
         });
-        if (!ticket?.uploadUrl || ticket.method !== 'PUT' || !ticket.storageKey) {
-          throw new Error('Le serveur a renvoyé un ticket de téléversement invalide. Réessayez plus tard.');
+        if (!uploaded?.storageKey || uploaded.contentLength !== videoFile.size || uploaded.contentType !== contentType) {
+          throw new Error('Le serveur n’a pas confirmé l’enregistrement complet de la vidéo.');
         }
-        setUploadProgress(0);
-        await new Promise<void>((resolve, reject) => {
-          const request = new XMLHttpRequest();
-          request.open('PUT', ticket.uploadUrl);
-          request.timeout = 300000;
-          request.setRequestHeader('Content-Type', contentType);
-          request.upload.onprogress = event => {
-            if (event.lengthComputable) setUploadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-          };
-          request.onload = () => {
-            if (request.status >= 200 && request.status < 300) {
-              resolve();
-              return;
-            }
-            if (request.status === 0) {
-              reject(new Error('Le navigateur n’a pas pu accéder au stockage. Vérifiez la règle CORS de Filebase et la connexion réseau.'));
-              return;
-            }
-            reject(new Error(`Filebase a refusé le téléversement (HTTP ${request.status}). Vérifiez le bucket, les droits et la signature de l’URL.`));
-          };
-          request.onerror = () => reject(new Error('Échec de la requête vers Filebase : réseau indisponible ou requête bloquée par CORS.'));
-          request.ontimeout = () => reject(new Error('Le téléversement a dépassé 5 minutes. Vérifiez la connexion et réessayez.'));
-          request.onabort = () => reject(new Error('Téléversement interrompu avant la fin.'));
-          request.send(videoFile);
-        });
         setUploadProgress(100);
         post = await apiFetch<SocialPost>('/social/posts/video', {
           method: 'POST',
-          body: JSON.stringify({ content: text, storageKey: ticket.storageKey }),
+          body: JSON.stringify({ content: text, storageKey: uploaded.storageKey }),
         });
       } else {
         post = await apiFetch<SocialPost>('/social/posts', {
