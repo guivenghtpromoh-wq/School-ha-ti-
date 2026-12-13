@@ -5920,6 +5920,7 @@ apiRouter.get('/social/messages/conversations/:id/members', requireAuth, async(r
 
 apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
     const [mine]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     if(!conv||conv.type!=='GROUP'||!mine||!['OWNER','ADMIN'].includes(mine.role))return res.status(403).json({error:'Seul un responsable du groupe peut ajouter des membres.'});
@@ -5940,6 +5941,7 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
 
 apiRouter.delete('/social/messages/conversations/:id/members/:userId', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [actor]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     const [target]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.params.userId),isNull(socialConversationMembers.leftAt))).limit(1);
     const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
@@ -5953,6 +5955,7 @@ apiRouter.delete('/social/messages/conversations/:id/members/:userId', requireAu
 
 apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [mine]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     if(!mine)return res.status(404).json({error:'Conversation introuvable.'});
     const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
@@ -5977,7 +5980,7 @@ apiRouter.get('/social/messages/conversations/:id', requireAuth, async(req:Authe
     const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';let cursorCondition:any=undefined;
     if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(socialMessages.createdAt,date),and(eq(socialMessages.createdAt,date),lt(socialMessages.id,id)));}
     const filters:any[]=[eq(socialMessages.conversationId,req.params.id),sql`${socialMessages.createdAt} >= ${mine.joinedAt}`];if(cursorCondition)filters.push(cursorCondition);
-    const rows=await db.select({id:socialMessages.id,senderId:socialMessages.senderId,ciphertext:socialMessages.ciphertext,iv:socialMessages.iv,senderPublicKey:socialMessages.senderPublicKey,encryptedPayloads:socialMessages.encryptedPayloads,createdAt:socialMessages.createdAt})
+    const rows=await db.select({id:socialMessages.id,senderId:socialMessages.senderId,ciphertext:socialMessages.ciphertext,iv:socialMessages.iv,senderPublicKey:socialMessages.senderPublicKey,encryptedPayloads:socialMessages.encryptedPayloads,encryptionVersion:socialMessages.encryptionVersion,createdAt:socialMessages.createdAt})
       .from(socialMessages).where(and(...filters)).orderBy(desc(socialMessages.createdAt),desc(socialMessages.id)).limit(51);
     const hasMore=rows.length>50,pageRows=rows.slice(0,50),last=pageRows[pageRows.length-1];
     await db.update(socialConversationMembers).set({lastReadAt:new Date()}).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id)));
@@ -6006,6 +6009,7 @@ apiRouter.post('/social/messages/conversations/:id/attachments', requireAuth, as
 
 apiRouter.delete('/social/messages/attachments/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [attachment]=await db.select().from(socialMessageAttachments).where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId))).limit(1);
     if(!attachment)return res.status(404).json({error:'Pièce jointe temporaire introuvable.'});
     await deleteFile(attachment.storageKey);
@@ -6053,6 +6057,7 @@ apiRouter.post('/social/messages/conversations/:id/calls', requireAuth, async(re
 
 apiRouter.get('/social/messages/conversations/:id/calls', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
     const rows=await db.select().from(socialCalls).where(eq(socialCalls.conversationId,req.params.id)).orderBy(desc(socialCalls.startedAt)).limit(30);
