@@ -873,6 +873,17 @@ export const CampusLinkApp: React.FC = () => {
 
   useEffect(() => { loadNotifications(); }, []);
   useEffect(() => { if (section === 'NOTIFICATIONS') loadNotifications(); }, [section]);
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void loadNotifications();
+    };
+    const interval = window.setInterval(refreshWhenVisible, 60000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [user?.id]);
 
   const markNotificationRead = async (notification: any) => {
     if (notification.isRead) return;
@@ -882,6 +893,12 @@ export const CampusLinkApp: React.FC = () => {
     } catch (error: any) {
       showToast(error?.message || 'Impossible de mettre la notification à jour.', 'error');
     }
+  };
+
+  const openNotification = async (notification: any) => {
+    await markNotificationRead(notification);
+    const target = typeof notification.link === 'string' ? notification.link.trim() : '';
+    if (target.startsWith('/') && !target.startsWith('//')) navigate(target);
   };
 
   const markAllNotificationsRead = async () => {
@@ -1905,7 +1922,7 @@ export const CampusLinkApp: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-[#777C87]">Les alertes liées à votre activité sur CampusLink.</p><div className="flex items-center gap-3"><button type="button" onClick={markAllNotificationsRead} disabled={notificationsLoading || !socialNotifications.some(item => !item.isRead)} className="text-xs font-semibold text-[#066B4D] disabled:opacity-40">Tout marquer comme lu</button><button type="button" onClick={loadNotifications} disabled={notificationsLoading} className="text-xs font-semibold text-[#066B4D] disabled:opacity-50">Actualiser</button></div></div>
             {notificationsLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des notifications…</div> :
               socialNotifications.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Bell size={24} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucune notification</h2><p className="mt-2 text-xs text-[#777C87]">Les nouvelles interactions apparaîtront ici.</p></div> :
-              socialNotifications.map(notification => <button key={notification.id} type="button" onClick={() => markNotificationRead(notification)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${notification.isRead ? 'border-[#E4E7EC] bg-white' : 'border-[#CDE8D8] bg-[#FCFDFC]'}`}>
+              socialNotifications.map(notification => <button key={notification.id} type="button" onClick={() => openNotification(notification)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${notification.isRead ? 'border-[#E4E7EC] bg-white' : 'border-[#CDE8D8] bg-[#FCFDFC]'}`}>
                 <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E7F2EB] text-[#066B4D]"><Bell size={16}/></span>
                 <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#202522]">{notification.title}</span><span className="mt-1 block text-xs leading-5 text-[#626879]">{notification.body}</span><span className="mt-2 block text-[10px] text-[#69766F]">{notification.createdAt ? new Date(notification.createdAt).toLocaleString('fr-FR') : ''}</span></span>
                 {!notification.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#087F5B]"/>}
