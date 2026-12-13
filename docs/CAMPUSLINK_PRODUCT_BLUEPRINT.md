@@ -429,3 +429,26 @@ Cette section remplace les limites historiques des sections précédentes, qui d
 - Les tendances sont un indicateur de fréquence sur un échantillon récent et les recommandations un classement d'engagement explicable, pas un moteur de recommandation personnalisé.
 - Aucun champ de bannière/couverture n'existe dans le schéma utilisateur actuel; la photo de profil/avatar est prise en charge, mais aucune couverture n'est inventée.
 - Les résultats secondaires (personnes, communautés, établissements et événements) sont bornés à 12 éléments par recherche; la pagination détaillée est disponible pour le flux de publications et les listes de relations.
+
+
+### Avancement complémentaire — phases 6 et 7
+
+Cette section décrit les ajouts de la tranche actuelle. Elle ne clôt pas les phases 6 et 7.
+
+#### Phase 6 — Campus Clips
+- Un endpoint authentifié `POST /social/videos/upload-ticket` délivre une URL S3 présignée courte durée, liée à l'établissement actif, au type MP4/WebM et à une taille déclarée maximale de 100 Mo.
+- Le navigateur tente désormais un envoi direct vers le stockage privé avec progression réelle du transfert. Si l'accès direct échoue (notamment en cas de CORS non configuré), il revient au téléversement proxy same-origin existant.
+- La publication reste séparée de l'upload : le serveur vérifie l'objet S3, son établissement, sa taille, son type et sa signature de contenu avant de créer le post vidéo.
+- Le client refuse les vidéos de plus de 90 secondes après lecture des métadonnées. Cette limite est une validation d'interface; elle n'est pas encore garantie par une analyse média côté serveur.
+- Sur mobile, Campus Clips et le calendrier disposent maintenant de raccourcis dédiés dans l'en-tête, sans modifier les cinq destinations principales de la barre inférieure.
+- Limites non résolues : pas de transcodage serveur, de miniatures générées, de HLS/DASH, de téléversement multipart reprenable ni de classement basé sur des événements de visionnage. Le bon fonctionnement du PUT présigné dépend du CORS réel du bucket; le proxy reste le chemin de secours. Aucune validation Android n'a été exécutée.
+
+#### Phase 7 — Événements
+- Nouvelle route `GET /social/events` qui rassemble les événements actifs des communautés publiques et des communautés dont le membre CampusLink est membre. Les événements de communautés privées ne sont pas exposés aux non-membres.
+- Les résultats sont limités aux établissements actifs, créateurs actifs et auteurs non bloqués. La route renvoie les compteurs RSVP depuis la base, l'état de réponse personnel, le groupe d'origine et l'éligibilité à l'inscription.
+- Nouveau calendrier mensuel dans CampusLink : navigation entre les mois, sélection d'une date, agenda du jour, pagination des résultats et création d'événements dans une communauté dont l'utilisateur est membre.
+- Les inscriptions utilisent les routes RSVP existantes et restent soumises aux contrôles d'appartenance à la communauté.
+- Limites non résolues : rappels automatiques avant événement, notifications métier à la création/modification/annulation, capacité maximale, liste d'attente et événements indépendants d'une communauté ne sont pas encore implémentés.
+
+#### Vérification
+- Revue statique des modifications et cohérence des routes effectuées. Aucun test automatisé, typecheck, build, test de stockage S3, test Android, migration, merge ou déploiement n'a été lancé.
