@@ -200,3 +200,15 @@ Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés 
 - La vérification des blocages réciproques et des membres/établissements actifs demeure appliquée au chargement.
 - Limite connue: la route utilise encore un maximum fixe de 100 éléments et ne possède pas encore de pagination par curseur. La recommandation algorithmique n'est pas implémentée et n'est pas présentée comme telle.
 - Cette tranche n'a pas encore été validée par build ou test fonctionnel.
+
+
+## 12. Deuxième tranche fonctionnelle commencée — fiches de communautés
+
+- Nouvelle route authentifiée GET /social/groups/:id/details.
+- Accès réservé aux membres actifs de CampusLink.
+- La route retourne les informations réelles du groupe, son établissement actif, son créateur actif, le statut d'adhésion du demandeur et les membres actifs avec leur rôle dans le groupe.
+- Limite d'affichage actuelle: 100 membres par fiche; pagination à ajouter si nécessaire.
+- L'interface Communautés permet maintenant d'ouvrir une fiche détaillée depuis une communauté, de voir sa description, son nombre de membres et la liste des membres réels; aucun profil ni compteur fictif n'est ajouté.
+- Les fonctions de création et d'adhésion existantes sont conservées.
+- Pas encore de fil de publications propre à chaque communauté, de fichiers partagés, de calendrier de groupe ni de gestion complète des rôles; ces éléments restent dans le plan produit.
+- Cette tranche n'a pas encore été validée par build ou test fonctionnel.
