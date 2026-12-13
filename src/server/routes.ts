@@ -84,7 +84,7 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
