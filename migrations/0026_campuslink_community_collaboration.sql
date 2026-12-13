@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS group_files (
   storage_key text NOT NULL,
   storage_type text NOT NULL CHECK(storage_type IN ('S3','LOCAL')),
   content_type text NOT NULL,
-  size_bytes integer NOT NULL CHECK(size_bytes > 0 AND size_bytes <= 20971520),
+  size_bytes integer NOT NULL CHECK(size_bytes > 0 AND size_bytes <= 15728640),
   status text NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','REMOVED')),
   created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
