@@ -6023,7 +6023,7 @@ apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedR
     }
     const conditions: any[] = [
       eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId),
-      eq(users.isActive, true), eq(organizations.status, 'ACTIVE'),
+      eq(users.scope, 'SCHOOL'), eq(users.isActive, true), eq(organizations.status, 'ACTIVE'),
     ];
     if (cursorCondition) conditions.push(cursorCondition);
     const rows = await db.select({
@@ -6151,9 +6151,9 @@ apiRouter.delete('/social/collections/:id', requireAuth, async (req: Authenticat
 apiRouter.get('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [collection]=await db.select({id:socialCollections.id,name:socialCollections.name,visibility:socialCollections.visibility,ownerId:socialCollections.ownerId}).from(socialCollections).where(and(eq(socialCollections.id,req.params.id),or(eq(socialCollections.ownerId,actor.id),eq(socialCollections.visibility,'PUBLIC')))).limit(1);
-    if(!collection)return res.status(404).json({error:'Collection introuvable.'});
+    if(!collection || (collection.ownerId !== actor.id && await isCampusLinkBlocked(actor.id, collection.ownerId)))return res.status(404).json({error:'Collection introuvable.'});
     const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl}).from(socialCollectionPosts).innerJoin(posts,eq(posts.id,socialCollectionPosts.postId)).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(socialCollectionPosts.addedAt)).limit(50);
-    const visible=rows.filter(row=>row.authorId===actor.id);const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockedRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
+    const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockedRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
     return res.json({collection:{id:collection.id,name:collection.name,visibility:collection.visibility},items:rows.filter(row=>!blocked.has(row.authorId))});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_POSTS');}
 });
@@ -6230,7 +6230,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     let people: any[] = [];
     let communities: any[] = [];
     if (!cursor) {
-      const peopleConditions: any[] = [eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
+      const peopleConditions: any[] = [eq(users.scope, 'SCHOOL'), eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
       if (q.length >= 2) peopleConditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
       people = kind === 'ALL' || kind === 'PEOPLE' ? await db.select({
         id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
@@ -6244,13 +6244,13 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         const followed = new Set(relationRows.map(row=>row.followingId));
         people = people.map(person=>({...person,isFollowing:followed.has(person.id)}));
       }
-      const recent = await db.select({ content: posts.content }).from(posts)
-        .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      const recent = await db.select({ content: posts.content, authorId: users.id }).from(posts)
+        .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
         .orderBy(desc(posts.createdAt), desc(posts.id)).limit(200);
       const counts = new Map<string, number>();
-      for (const row of recent) {
+      for (const row of recent.filter(item => !blocked.has(item.authorId))) {
         const tags = row.content.match(/#[\p{L}\p{N}_]{2,40}/gu) || [];
         for (const tag of tags) {
           const key = tag.toLocaleLowerCase();
@@ -6263,20 +6263,32 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
         communities = await db.select({
           id: groups.id, name: groups.name, description: groups.description,
-          imageUrl: groups.imageUrl, visibility: groups.visibility,
+          imageUrl: groups.imageUrl, visibility: groups.visibility, creatorId: users.id,
           institution: organizations.name, creatorName: users.fullName,
         }).from(groups)
           .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
           .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
           .where(and(visibilityCondition, sql`(${groups.name} ILIKE ${'%' + q + '%'} OR ${groups.description} ILIKE ${'%' + q + '%'})`))
           .orderBy(groups.name).limit(12);
+        communities = communities.filter(group => !blocked.has(group.creatorId));
       }
-      const engagement = await db.select({ postId: reactions.postId, total: count() })
-        .from(reactions).groupBy(reactions.postId);
-      const score = new Map(engagement.map(x => [x.postId, Number(x.total) || 0]));
-      recommended = rows.filter(x => !blocked.has(x.authorId))
-        .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
-          || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
+      if (kind === 'ALL') {
+        const candidates = await db.select({
+          id: posts.id, content: posts.content, mediaType: posts.mediaType, createdAt: posts.createdAt,
+          authorId: users.id, authorName: users.fullName, institution: organizations.name,
+        }).from(posts)
+          .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
+          .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+          .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
+          .orderBy(desc(posts.createdAt), desc(posts.id)).limit(80);
+        const candidateIds = candidates.filter(item => !blocked.has(item.authorId)).map(item => item.id);
+        const engagement = candidateIds.length ? await db.select({ postId: reactions.postId, total: count() })
+          .from(reactions).where(inArray(reactions.postId, candidateIds)).groupBy(reactions.postId) : [];
+        const score = new Map(engagement.map(x => [x.postId, Number(x.total) || 0]));
+        recommended = candidates.filter(item => !blocked.has(item.authorId))
+          .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
+            || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
+      }
     }
     return res.json({ items, hashtags, recommended, people, communities, hasMore, nextCursor });
   } catch (err: any) {
