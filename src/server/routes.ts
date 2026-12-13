@@ -4241,7 +4241,7 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
       db
         .select({ count: count() })
         .from(payments)
-        .innerJoin(students, eq(students.id, payments.studentId))
+        .innerJoin(students, and(eq(students.id, payments.studentId), eq(students.organizationId, orgId)))
         .where(and(...paymentConditions)),
       db
         .select({
@@ -4262,10 +4262,10 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
           cashierName: users.fullName,
         })
         .from(payments)
-        .innerJoin(students, eq(students.id, payments.studentId))
-        .leftJoin(classes, eq(classes.id, students.classId))
-        .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
-        .leftJoin(users, eq(users.id, payments.cashierId))
+        .innerJoin(students, and(eq(students.id, payments.studentId), eq(students.organizationId, orgId)))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+        .innerJoin(invoices, and(eq(invoices.id, payments.invoiceId), eq(invoices.organizationId, orgId)))
+        .leftJoin(users, and(eq(users.id, payments.cashierId), eq(users.organizationId, orgId)))
         .where(and(...paymentConditions))
         .orderBy(desc(payments.createdAt))
         .limit(limit)
