@@ -4903,8 +4903,8 @@ apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (r
     const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
     const target=await getDocumentDownload(file.storageKey,file.fileName);
-    if(target.type==='REDIRECT') return res.redirect(302,target.target);
-    return res.download(target.target,file.fileName);
+    const downloadUrl=target.type==='REDIRECT'?target.target:`/api/documents/local/${encodeURIComponent(file.storageKey)}`;
+    return res.json({url:downloadUrl,fileName:file.fileName});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_DOWNLOAD');}
 });
 apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
