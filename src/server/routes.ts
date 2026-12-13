@@ -133,6 +133,7 @@ import {
   getDocumentDownload,
   validateSchoolDocumentFile,
   uploadCampusLinkVideo,
+  createCampusLinkVideoUpload,
   verifyCampusLinkVideo,
   readStoredFile,
 } from './storage.ts';
@@ -4561,6 +4562,25 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
   }
 });
 
+// Issue a short-lived, size-bound S3 upload ticket. The post is still finalized only after HEAD + signature verification.
+apiRouter.post('/social/videos/upload-ticket', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const input = z.object({
+      fileName: z.string().trim().min(1).max(180),
+      contentType: z.enum(['video/mp4', 'video/webm']),
+      contentLength: z.number().int().min(1).max(100 * 1024 * 1024),
+    }).parse(req.body);
+    const ticket = await createCampusLinkVideoUpload({ organizationId: actor.organizationId, ...input });
+    return res.status(201).json(ticket);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_UPLOAD_TICKET');
+  }
+});
+
 // CampusLink video upload: authenticated backend proxy to private S3, so the browser never calls Filebase directly.
 apiRouter.post('/social/videos/upload', requireAuth, express.raw({ type: ['video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -5208,6 +5228,78 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
     await db.update(groupFiles).set({status:'REMOVED'}).where(eq(groupFiles.id,file.id));
     return res.json({removed:true});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_REMOVE');}
+});
+
+// Global CampusLink calendar: public community events and private events for groups the actor has joined.
+apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const start = typeof req.query.start === 'string' ? new Date(req.query.start) : new Date(Date.now() - 30 * 86400000);
+    const end = typeof req.query.end === 'string' ? new Date(req.query.end) : new Date(Date.now() + 90 * 86400000);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || end.getTime() - start.getTime() > 370 * 86400000) {
+      return res.status(400).json({ error: 'Période de calendrier invalide.' });
+    }
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const date = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const id = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(date.getTime()) || !id || id.length > 128) return res.status(400).json({ error: 'Curseur invalide.' });
+      cursorCondition = or(gt(groupEvents.startsAt, date), and(eq(groupEvents.startsAt, date), gt(groupEvents.id, id)));
+    }
+    const filters: any[] = [
+      eq(groupEvents.status, 'ACTIVE'),
+      gt(groupEvents.startsAt, start),
+      lt(groupEvents.startsAt, end),
+      or(eq(groups.visibility, 'PUBLIC'), eq(groupMembers.userId, actor.id)),
+    ];
+    if (cursorCondition) filters.push(cursorCondition);
+    const rows = await db.select({
+      id: groupEvents.id,
+      groupId: groupEvents.groupId,
+      groupName: groups.name,
+      organizationName: organizations.name,
+      title: groupEvents.title,
+      description: groupEvents.description,
+      location: groupEvents.location,
+      timezone: groupEvents.timezone,
+      startsAt: groupEvents.startsAt,
+      endsAt: groupEvents.endsAt,
+      creatorName: users.fullName,
+      createdByUserId: groupEvents.createdByUserId,
+      groupCreatorId: groups.creatorId,
+      groupRole: groupMembers.role,
+    }).from(groupEvents)
+      .innerJoin(groups, eq(groups.id, groupEvents.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+      .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, actor.id)))
+      .where(and(...filters))
+      .orderBy(asc(groupEvents.startsAt), asc(groupEvents.id))
+      .limit(101);
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId));
+    const visibleRows = rows.filter(event => !blockedIds.has(event.createdByUserId));
+    const hasMore = visibleRows.length > 100;
+    const page = visibleRows.slice(0, 100);
+    const items = await Promise.all(page.map(async event => {
+      const [mine] = await db.select({ status: groupEventRsvps.status }).from(groupEventRsvps)
+        .where(and(eq(groupEventRsvps.eventId, event.id), eq(groupEventRsvps.userId, actor.id))).limit(1);
+      const counts = await db.select({ status: groupEventRsvps.status, total: count() }).from(groupEventRsvps)
+        .where(eq(groupEventRsvps.eventId, event.id)).groupBy(groupEventRsvps.status);
+      const { createdByUserId, groupCreatorId, groupRole, ...safeEvent } = event;
+      return { ...safeEvent, canManage: createdByUserId === actor.id || groupCreatorId === actor.id || groupRole === 'ADMIN', myRsvp: mine?.status || null, rsvpCounts: Object.fromEntries(counts.map(row => [row.status, Number(row.total)])) };
+    }));
+    const last = page[page.length - 1];
+    return res.json({ items, nextCursor: hasMore && last ? last.startsAt.toISOString() + '|' + last.id : null });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GLOBAL_EVENTS');
+  }
 });
 
 apiRouter.get('/social/groups/:id/events', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
