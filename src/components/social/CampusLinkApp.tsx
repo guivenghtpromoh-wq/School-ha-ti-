@@ -139,6 +139,7 @@ export const CampusLinkApp: React.FC = () => {
   const [discoverMoreLoading, setDiscoverMoreLoading] = useState(false);
   const [profileBioDraft, setProfileBioDraft] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -565,6 +566,27 @@ export const CampusLinkApp: React.FC = () => {
     catch(error:any){showToast(error?.message||'Impossible de modifier la biographie.','error');}
     finally{setProfileSaving(false);}
   };
+  const updateProfileAvatar = async (file:File|null) => {
+    if(!file||avatarSaving)return;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){showToast('Formats acceptés : JPG, PNG ou WebP.','error');return;}
+    if(file.size>1_500_000){showToast('La photo doit faire 1,5 Mo maximum.','error');return;}
+    const reader=new FileReader();
+    reader.onerror=()=>showToast('Impossible de lire cette image.','error');
+    reader.onload=async()=>{
+      const avatarData=typeof reader.result==='string'?reader.result:'';
+      if(!avatarData.startsWith('data:image/')){showToast('Image invalide.','error');return;}
+      setAvatarSaving(true);
+      try{
+        const result=await apiFetch<any>('/social/users/me/avatar',{method:'POST',body:JSON.stringify({avatarData})});
+        setProfileData((previous:any)=>previous?{...previous,avatarUrl:result.avatarUrl}:previous);
+        setPosts(previous=>previous.map(post=>post.authorId===user?.id?{...post,authorAvatar:result.avatarUrl}:post));
+        showToast('Photo de profil mise à jour.','success');
+      }catch(error:any){showToast(error?.message||'Impossible de mettre à jour la photo.','error');}
+      finally{setAvatarSaving(false);}
+    };
+    reader.readAsDataURL(file);
+  };
+
   const loadDiscover = async (query='', append=false, kindOverride?: 'ALL'|'POSTS'|'VIDEOS'|'PEOPLE'|'COMMUNITIES'|'SCHOOLS'|'EVENTS'|'HASHTAGS') => {
     if (append && (!discoverCursor || discoverMoreLoading)) return;
     if (append) setDiscoverMoreLoading(true); else setDiscoverLoading(true);
@@ -1615,7 +1637,7 @@ export const CampusLinkApp: React.FC = () => {
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
                 <div className="flex items-center gap-4">
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-2xl font-bold text-[#066B4D]">{profileData.avatarUrl ? <img src={profileData.avatarUrl} alt="" className="h-full w-full object-cover"/> : (profileData.name || 'M').slice(0,1).toUpperCase()}</div>
-                  <div className="min-w-0"><h2 className="truncate text-lg font-bold text-[#202522]">{profileData.name}</h2><p className="mt-1 text-xs text-[#6F7583]">{profileData.role || 'Membre'} · {profileData.institution}</p></div>
+                  <div className="min-w-0 flex-1"><h2 className="truncate text-lg font-bold text-[#202522]">{profileData.name}</h2><p className="mt-1 text-xs text-[#6F7583]">{profileData.role || 'Membre'} · {profileData.institution}</p><label className="mt-2 inline-flex min-h-8 cursor-pointer items-center border border-[#D7E6DB] px-3 text-[11px] font-semibold text-[#066B4D]">{avatarSaving?'Envoi…':'Changer la photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={avatarSaving} onChange={event=>{updateProfileAvatar(event.target.files?.[0]||null);event.currentTarget.value='';}}/></label></div>
                 </div>
                 <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#535A68]">{profileData.bio || 'Votre biographie apparaîtra ici lorsqu’elle sera renseignée dans les paramètres du compte.'}</p>
                 <div className="mt-5 grid grid-cols-3 divide-x divide-[#E9ECF1] border-y border-[#E9ECF1] py-3 text-center">
