@@ -30,3 +30,13 @@ CREATE TABLE IF NOT EXISTS social_poll_votes (
 
 CREATE INDEX IF NOT EXISTS social_poll_votes_option_idx
   ON social_poll_votes (poll_id, option_id);
+
+-- Normalize any legacy duplicate reactions before enforcing idempotency.
+DELETE FROM reactions older
+USING reactions newer
+WHERE older.post_id = newer.post_id
+  AND older.user_id = newer.user_id
+  AND older.id > newer.id;
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_reactions_post_user_unique
+  ON reactions (post_id, user_id);
