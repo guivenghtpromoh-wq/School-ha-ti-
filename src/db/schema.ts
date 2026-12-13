@@ -409,7 +409,7 @@ export const posts = pgTable('posts', {
   authorId: text('author_id').references(() => users.id).notNull(),
   content: text('content').notNull(),
   mediaUrl: text('media_url').default(''),
-  mediaType: text('media_type').default('TEXT').notNull(), // 'TEXT' | 'PHOTO' | 'VIDEO'
+  mediaType: text('media_type').default('TEXT').notNull(), // 'TEXT' | 'PHOTO' | 'VIDEO' | 'POLL'
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'FLAGGED' | 'REMOVED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
