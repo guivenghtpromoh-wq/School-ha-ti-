@@ -438,7 +438,6 @@ export const CampusLinkApp: React.FC = () => {
   const [conversationMembers, setConversationMembers] = useState<any[]>([]);
   const [groupTitle, setGroupTitle] = useState('');
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([]);
-  const [groupCreating, setGroupCreating] = useState(false);
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [decryptedAttachments, setDecryptedAttachments] = useState<Record<string,any[]>>({});
   const [callStatus, setCallStatus] = useState<'idle'|'calling'|'incoming'|'connecting'|'connected'>('idle');
@@ -1541,8 +1540,8 @@ export const CampusLinkApp: React.FC = () => {
 
   const downloadMessageAttachment = async (attachment:any) => {
     try{const response=await fetch('/api/social/messages/attachments/'+encodeURIComponent(attachment.id)+'/download',{credentials:'include'});if(!response.ok)throw new Error('Téléchargement refusé ou fichier indisponible.');
-      const encrypted=await response.arrayBuffer();const key=await crypto.subtle.importKey('raw',campusBase64ToBytes(attachment.key),{name:'AES-GCM'},false,['decrypt']);
-      const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:campusBase64ToBytes(attachment.iv)},key,encrypted);const blob=new Blob([clear],{type:attachment.type||'application/octet-stream'});
+      const encrypted=await response.arrayBuffer();const keyBytes=campusBase64ToBytes(attachment.key).slice();const ivBytes=campusBase64ToBytes(attachment.iv).slice();const key=await crypto.subtle.importKey('raw',keyBytes.buffer as ArrayBuffer,{name:'AES-GCM'},false,['decrypt']);
+      const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:ivBytes.buffer as ArrayBuffer},key,encrypted);const blob=new Blob([clear],{type:attachment.type||'application/octet-stream'});
       const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=String(attachment.name||'piece-jointe').replace(/[\\/\\\\]/g,'_');link.click();window.setTimeout(()=>URL.revokeObjectURL(url),30000);
     }catch(error:any){showToast(error?.message||'Impossible de télécharger cette pièce jointe.','error');}
   };
