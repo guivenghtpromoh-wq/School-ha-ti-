@@ -7385,12 +7385,24 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
-      if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
-      const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
-        .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
-        .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
-      if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
-      await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
+      const [communityFile] = await db.select({id:groupFiles.id,groupId:groupFiles.groupId,organizationId:groupFiles.organizationId})
+        .from(groupFiles).innerJoin(groups,eq(groups.id,groupFiles.groupId))
+        .innerJoin(organizations,and(eq(organizations.id,groups.organizationId),eq(organizations.status,'ACTIVE')))
+        .where(and(eq(groupFiles.storageKey,filename),eq(groupFiles.status,'ACTIVE'))).limit(1);
+      if (communityFile) {
+        if (!await requireActiveCampusLinkMember(user.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+        const [membership] = await db.select({id:groupMembers.id}).from(groupMembers)
+          .where(and(eq(groupMembers.groupId,communityFile.groupId),eq(groupMembers.userId,user.id))).limit(1);
+        if (!membership) return res.status(403).json({error:'Vous devez être membre de cette communauté pour télécharger ce fichier.'});
+        await logAudit({organizationId:communityFile.organizationId,userId:user.id,action:'CAMPUSLINK_GROUP_FILE_DOWNLOADED',entity:'CAMPUSLINK_GROUP_FILE',entityId:communityFile.id,details:'Téléchargement d’un fichier partagé dans une communauté.'});
+      } else {
+        if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
+        const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
+          .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+          .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
+        if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
+        await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
+      }
     }
     res.setHeader('Cache-Control', 'private, no-store');
     const download = await getDocumentDownload(fileUrl);
