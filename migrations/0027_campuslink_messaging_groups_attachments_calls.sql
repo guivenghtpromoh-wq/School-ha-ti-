@@ -9,7 +9,11 @@ ALTER TABLE social_conversation_members
   ADD COLUMN IF NOT EXISTS left_at timestamp;
 
 ALTER TABLE social_messages
-  ADD COLUMN IF NOT EXISTS encrypted_payloads text NOT NULL DEFAULT '';
+  ADD COLUMN IF NOT EXISTS encrypted_payloads text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS encryption_version text NOT NULL DEFAULT 'E2EE_V1';
+
+ALTER TABLE social_conversations ADD CONSTRAINT social_conversations_type_check CHECK (conversation_type IN ('DIRECT','GROUP'));
+ALTER TABLE social_conversation_members ADD CONSTRAINT social_conversation_members_role_check CHECK (role IN ('OWNER','ADMIN','MEMBER'));
 
 CREATE INDEX IF NOT EXISTS social_conversation_members_user_active_idx
   ON social_conversation_members(user_id, conversation_id) WHERE left_at IS NULL;
