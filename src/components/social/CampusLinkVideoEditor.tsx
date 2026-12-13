@@ -226,7 +226,7 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
     </div>}
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E7F2EB] pt-3 text-xs text-[#69766F]"><span>{clips.length}/{MAX_CLIPS} séquences · {totalDuration.toFixed(1)} s / {MAX_SEQUENCE_SECONDS} s</span><span>Export WebM · limite 100 Mo</span></div>
     {exporting && <div className="h-1.5 overflow-hidden bg-[#E7F2EB]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={exportProgress}><div className="h-full bg-[#087F5B]" style={{ width: `${exportProgress}%` }}/></div>}
-    {message && <p role="status" className="text-xs leading-5 text-[#6554A4]">{message}</p>}
+    {message && <p role="status" className="text-xs leading-5 text-[#087F5B]">{message}</p>}
     <button type="button" onClick={exportSequence} disabled={exporting || !clips.length || clips.some(clip => !clip.duration || clip.end <= clip.start) || totalDuration > MAX_SEQUENCE_SECONDS} className="inline-flex min-h-11 w-full items-center justify-center gap-2 bg-[#066B4D] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Scissors size={16}/>{exporting ? 'Assemblage en cours…' : 'Assembler les séquences'}</button>
   </section>;
 };
