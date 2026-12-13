@@ -6327,7 +6327,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           .where(and(eq(groupEvents.status, 'ACTIVE'), visibleGroups, sql`${groupEvents.endsAt} > ${new Date()}`,
             sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})`))
           .orderBy(groupEvents.startsAt).limit(12);
-        events = events.filter(event => !blocked.has(event.createdByUserId));
+        events = events.filter(event => !blocked.has(event.createdByUserId)).map(({createdByUserId, ...event}) => event);
       }
       if (kind === 'ALL') {
         const candidates = await db.select({
