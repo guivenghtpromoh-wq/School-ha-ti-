@@ -39,3 +39,16 @@ La commande de build Cloudflare Pages est configurée pour exécuter d'abord le 
 - Un test qui n'a pas été exécuté n'est pas un test réussi.
 - Aucun déploiement de production ni migration réelle sans sauvegarde vérifiée et autorisation explicite.
 - Conserver les logs, le commit testé, le résultat de chaque étape et la version de la base.
+
+
+## Scénarios complémentaires — phases 8 à 10
+- Un membre actif peut lire et modifier uniquement ses préférences CampusLink dans son établissement.
+- Les types désactivés (SOCIAL_FOLLOW, SOCIAL_EVENT, SOCIAL_EVENT_RSVP) sont exclus du flux et du compteur non lu; les types non désactivés restent visibles.
+- Une valeur de préférence inconnue, un tableau mal formé ou une tentative d'accès à un autre membre est rejeté ou retombe sur le comportement sûr (notifications visibles).
+- Un membre peut renommer un brouillon dont il est propriétaire; un autre membre ou un autre établissement ne peut ni le lire ni le modifier.
+- Le renommage refuse un titre vide ou supérieur à 80 caractères.
+- Un utilisateur peut lister ses sessions, mais ne peut révoquer que ses autres sessions actives; sa session courante et celles d'un autre compte restent protégées.
+- Le changement de mot de passe vérifie l'ancien secret et révoque les sessions précédentes.
+
+## Statut d'exécution
+Ces scénarios sont ajoutés au plan, mais ne sont pas déclarés exécutés. Les tests restent à lancer avec autorisation explicite.
