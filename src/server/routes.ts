@@ -6017,8 +6017,8 @@ apiRouter.get('/social/messages/ice-servers', requireAuth, async(req:Authenticat
   try{
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const iceServers:any[]=[{urls:'stun:stun.l.google.com:19302'}];
-    const urls=(process.env.TURN_URLS||'').split(',').map(x=>x.trim()).filter(Boolean);
-    const secret=process.env.TURN_SHARED_SECRET;
+    const urls=(process.env.TURN_SERVER_URI||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const secret=process.env.TURN_CREDENTIAL;
     if(urls.length&&secret){const expiry=Math.floor(Date.now()/1000)+3600;const username=expiry+':'+req.user!.id;const credential=crypto.createHmac('sha1',secret).update(username).digest('base64');iceServers.push({urls,username,credential});}
     return res.json({iceServers,turnConfigured:iceServers.length>1,expiresInSeconds:3600});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_ICE_SERVERS');}
