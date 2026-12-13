@@ -4611,6 +4611,86 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
   }
 });
 
+// Publish one validated photo as a private CampusLink media object.
+apiRouter.post('/social/posts/photo', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '10mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  let uploadedKey: string | null = null;
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
+    }
+    if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Image absente ou type de contenu invalide.' });
+    const content = (() => { try { return decodeURIComponent(String(req.headers['x-post-content'] || '')); } catch { return ''; } })().trim();
+    if (content.length > 5000) return res.status(400).json({ error: 'Le texte ne peut pas dépasser 5 000 caractères.' });
+    const encodedName = String(req.headers['x-file-name'] || 'campus-photo.jpg').slice(0, 540);
+    let fileName = 'campus-photo.jpg';
+    try { fileName = decodeURIComponent(encodedName).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.body.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'La photo ne peut pas dépasser 10 Mo.' });
+    const extension = fileName.toLowerCase().split('.').pop();
+    const allowed = (extension === 'jpg' || extension === 'jpeg') && contentType === 'image/jpeg'
+      || extension === 'png' && contentType === 'image/png'
+      || extension === 'webp' && contentType === 'image/webp';
+    if (!allowed) return res.status(400).json({ error: 'Formats acceptés : JPG, PNG ou WebP.' });
+    const checked = validateSchoolDocumentFile(fileName, req.body, contentType);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(checked.verifiedMime)) {
+      return res.status(400).json({ error: 'Le fichier ne contient pas une image autorisée.' });
+    }
+    const upload = await uploadFile({
+      fileName: checked.safeFileName,
+      buffer: req.body,
+      contentType: checked.verifiedMime,
+      organizationId: actor.organizationId,
+      category: 'campuslink-post-photo',
+    });
+    uploadedKey = upload.storageKey;
+    const id = 'pst_' + crypto.randomUUID();
+    await db.insert(posts).values({
+      id, organizationId: actor.organizationId, authorId: actor.id,
+      content, mediaUrl: upload.storageKey, mediaType: 'PHOTO', status: 'ACTIVE',
+    });
+    return res.status(201).json({
+      id, organizationId: actor.organizationId, authorId: actor.id,
+      authorName: actor.fullName, authorRole: actor.role, authorAvatar: actor.avatarUrl || '',
+      content, mediaUrl: upload.storageKey, mediaType: 'PHOTO',
+      createdAt: new Date().toISOString(), likesCount: 0, hasLiked: false,
+      reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 }, commentsCount: 0, poll: null,
+    });
+  } catch (err: any) {
+    if (uploadedKey) { try { await deleteFile(uploadedKey); } catch {} }
+    return sendError(res, err, req, 'CAMPUSLINK_PHOTO_POST');
+  }
+});
+
+// Private photo delivery rechecks membership, post state, institution and reciprocal blocks.
+apiRouter.get('/social/photos/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [post] = await db.select({
+      id: posts.id, authorId: posts.authorId, mediaUrl: posts.mediaUrl,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'PHOTO'), isNull(posts.groupId)))
+      .limit(1);
+    if (!post || !post.mediaUrl || await isCampusLinkBlocked(actor.id, post.authorId)) {
+      return res.status(404).json({ error: 'Photo introuvable.' });
+    }
+    const download = await getDocumentDownload(post.mediaUrl);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const extension = post.mediaUrl.toLowerCase().split('.').pop();
+    res.setHeader('Content-Type', extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg');
+    if (download.type === 'REDIRECT') return res.redirect(302, download.target);
+    return res.sendFile(download.target);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PHOTO_DELIVERY');
+  }
+});
+
 // Create Social Post
 apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
