@@ -4899,7 +4899,7 @@ apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['appl
     const uploaded=await uploadFile({fileName:checked.safeFileName,buffer:req.body,contentType:checked.verifiedMime,organizationId:access.organizationId,category:'campuslink-community'});
     const id='gfl_'+crypto.randomUUID();
     await db.insert(groupFiles).values({id,groupId:req.params.id,organizationId:access.organizationId,uploadedByUserId:actor.id,fileName:checked.safeFileName,storageKey:uploaded.storageKey,storageType:uploaded.storageType,contentType:checked.verifiedMime,sizeBytes:req.body.length});
-    return res.status(201).json({id,fileName:checked.safeFileName,contentType:checked.verifiedMime,sizeBytes:req.body.length,createdAt:new Date().toISOString()});
+    return res.status(201).json({id,fileName:checked.safeFileName,contentType:checked.verifiedMime,sizeBytes:req.body.length,uploadedByUserId:actor.id,uploaderName:actor.fullName,createdAt:new Date().toISOString()});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_UPLOAD');}
 });
 apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
