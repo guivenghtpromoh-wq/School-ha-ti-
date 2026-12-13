@@ -4796,10 +4796,11 @@ apiRouter.patch('/social/posts/:id', requireAuth, async (req: AuthenticatedReque
     if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
     if (content.length > 5000) return res.status(400).json({ error: 'Le texte ne peut pas dépasser 5 000 caractères.' });
-    const [post] = await db.select({ id: posts.id, content: posts.content })
+    const [post] = await db.select({ id: posts.id, mediaType: posts.mediaType })
       .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(posts.id, req.params.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))).limit(1);
     if (!post) return res.status(404).json({ error: 'Publication introuvable ou modification non autorisée.' });
+    if (!content && post.mediaType === 'TEXT') return res.status(400).json({ error: 'Une publication textuelle ne peut pas être vide.' });
     await db.update(posts).set({ content }).where(and(eq(posts.id, post.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE')));
     return res.json({ updated: true, content });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_POST_EDIT'); }
