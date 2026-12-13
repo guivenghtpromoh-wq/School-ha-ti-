@@ -40,3 +40,9 @@ WHERE older.post_id = newer.post_id
 
 CREATE UNIQUE INDEX IF NOT EXISTS social_reactions_post_user_unique
   ON reactions (post_id, user_id);
+
+CREATE INDEX IF NOT EXISTS posts_feed_created_idx
+  ON posts (created_at, id);
+
+CREATE INDEX IF NOT EXISTS comments_post_created_idx
+  ON comments (post_id, created_at, id);
