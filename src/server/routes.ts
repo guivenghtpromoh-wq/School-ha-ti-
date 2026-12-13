@@ -5965,7 +5965,7 @@ apiRouter.get('/social/messages/conversations/:id', requireAuth, async(req:Authe
       .from(socialMessages).innerJoin(socialConversationMembers,and(eq(socialConversationMembers.conversationId,socialMessages.conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt)))
       .where(eq(socialMessages.conversationId,req.params.id)).orderBy(asc(socialMessages.createdAt)).limit(200);
     await db.update(socialConversationMembers).set({lastReadAt:new Date()}).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id)));
-    const visible=rows.map(row=>{if(!row.encryptedPayloads)return row;let envelopes:any={};try{envelopes=JSON.parse(row.encryptedPayloads);}catch{}const envelope=envelopes[req.user!.id];return {...row,ciphertext:envelope?.ciphertext||'',iv:envelope?.iv||'',encryptedPayloads:undefined};});
+    const visible=await Promise.all(rows.map(async row=>{let envelope:any=null;if(row.encryptedPayloads){let envelopes:any={};try{envelopes=JSON.parse(row.encryptedPayloads);}catch{}envelope=envelopes[req.user!.id]||null;}const attachments=await db.select({id:socialMessageAttachments.id,sizeBytes:socialMessageAttachments.sizeBytes}).from(socialMessageAttachments).where(and(eq(socialMessageAttachments.messageId,row.id),eq(socialMessageAttachments.status,'ACTIVE')));return {...row,ciphertext:envelope?.ciphertext||row.ciphertext,iv:envelope?.iv||row.iv,encryptedPayloads:undefined,attachmentIds:attachments.map(x=>x.id)};}));
     return res.json(visible);
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_HISTORY');}
 });
@@ -6045,12 +6045,14 @@ apiRouter.post('/social/messages/conversations/:id', requireAuth, async(req:Auth
       const ids=participants.map(x=>x.id);if(ids.some(id=>!encryptedPayloads[id]||typeof encryptedPayloads[id].ciphertext!=='string'||encryptedPayloads[id].ciphertext.length>30000||typeof encryptedPayloads[id].iv!=='string'||encryptedPayloads[id].iv.length>256))return res.status(400).json({error:'Chaque membre doit disposer de sa propre enveloppe chiffrée.'});
       ciphertext='GROUP_ENCRYPTED';iv='GROUP_ENCRYPTED';
     }
+    const envelopePayloads=conversation.type==='GROUP'?encryptedPayloads:req.body?.encryptedPayloads;
+    if(conversation.type==='DIRECT'&&envelopePayloads){const ids=participants.map(x=>x.id);if(ids.some(id=>!envelopePayloads[id]||typeof envelopePayloads[id].ciphertext!=='string'||envelopePayloads[id].ciphertext.length>30000||typeof envelopePayloads[id].iv!=='string'||envelopePayloads[id].iv.length>256))return res.status(400).json({error:'Enveloppes chiffrées individuelles invalides.'});}
     const attachmentIds=Array.isArray(req.body?.attachmentIds)?[...new Set(req.body.attachmentIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
     if(attachmentIds.length>5)return res.status(400).json({error:'Cinq pièces jointes maximum par message.'});
     if(attachmentIds.length){const rows=await db.select({id:socialMessageAttachments.id}).from(socialMessageAttachments).where(and(inArray(socialMessageAttachments.id,attachmentIds),eq(socialMessageAttachments.conversationId,conversationId),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId)));if(rows.length!==attachmentIds.length)return res.status(400).json({error:'Une pièce jointe est invalide ou déjà utilisée.'});}
     const id='smsg_'+crypto.randomUUID(),now=new Date();
     await db.transaction(async tx=>{
-      await tx.insert(socialMessages).values({id,conversationId,senderId:req.user!.id,ciphertext,iv,senderPublicKey:req.body.senderPublicKey,encryptedPayloads:conversation.type==='GROUP'?JSON.stringify(encryptedPayloads):''});
+      await tx.insert(socialMessages).values({id,conversationId,senderId:req.user!.id,ciphertext,iv,senderPublicKey:req.body.senderPublicKey,encryptedPayloads:envelopePayloads?JSON.stringify(envelopePayloads):''});
       if(attachmentIds.length)await tx.update(socialMessageAttachments).set({messageId:id}).where(inArray(socialMessageAttachments.id,attachmentIds));
       await tx.update(socialConversations).set({updatedAt:now}).where(eq(socialConversations.id,conversationId));
     });
