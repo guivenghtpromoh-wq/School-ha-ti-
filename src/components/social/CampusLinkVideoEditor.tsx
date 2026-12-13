@@ -83,11 +83,9 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
   };
 
   const removeClip = (id: string) => {
-    setClips(previous => {
-      const clip = previous.find(item => item.id === id);
-      if (clip) URL.revokeObjectURL(clip.url);
-      return previous.filter(item => item.id !== id);
-    });
+    const clip = clips.find(item => item.id === id);
+    if (clip) URL.revokeObjectURL(clip.url);
+    setClips(previous => previous.filter(item => item.id !== id));
     onVideoReady(null);
   };
 
@@ -160,7 +158,7 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
         videos.push(video);
         video.preload = 'auto';
         video.playsInline = true;
-        video.src = clip.url;
+        if (index > 0) video.src = clip.url;
         await waitForMetadata(video);
         const source = audioContext.createMediaElementSource(video);
         source.connect(audioOutput);
