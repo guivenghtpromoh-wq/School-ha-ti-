@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Building2, UserRound
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -26,12 +26,14 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; creatorId: string; creatorName?: string; memberCount: number; isMember: boolean; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
-  { id: 'FOR_YOU', label: 'Pour toi', icon: Home },
-  { id: 'EXPLORE', label: 'Explorer', icon: Compass },
-  { id: 'GROUPS', label: 'Groupes', icon: Users },
+  { id: 'FOR_YOU', label: 'Fil', icon: Home },
+  { id: 'EXPLORE', label: 'Découvrir', icon: Compass },
+  { id: 'VIDEOS', label: 'Vidéos', icon: Video },
+  { id: 'CREATE', label: 'Créer', icon: Plus },
+  { id: 'GROUPS', label: 'Communautés', icon: Users },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
   { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
@@ -274,6 +276,7 @@ export const CampusLinkApp: React.FC = () => {
     const query = search.trim().toLocaleLowerCase('fr');
     let result = posts;
     if (section === 'PROFILE') result = result.filter(post => post.authorId === user?.id);
+    if (section === 'VIDEOS') result = result.filter(post => post.mediaType === 'VIDEO');
     if (query) result = result.filter(post =>
       [post.content, post.authorName, post.institutionName, post.authorRole]
         .some(value => String(value || '').toLocaleLowerCase('fr').includes(query))
@@ -538,7 +541,7 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
-  const isFeed = ['FOR_YOU'].includes(section);
+  const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
 
   return (
     <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
@@ -578,7 +581,9 @@ export const CampusLinkApp: React.FC = () => {
               <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher dans CampusLink" className="w-full bg-transparent text-sm text-[#25223B] outline-none placeholder:text-[#9A96A8]"/>
             </label>
           </div>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#625C75] hover:bg-[#F5F3FA]" aria-label="Ouvrir les notifications" title="Notifications"><Bell size={19}/></button>
+            <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EAE5FF] text-xs font-bold text-[#5945C7]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
             <div className="hidden text-right sm:block">
               <p className="max-w-[180px] truncate text-xs font-bold text-[#28253E]">{user?.name || 'Membre'}</p>
               <p className="max-w-[180px] truncate text-[10px] text-[#8A849F]">{organization?.name || 'Établissement vérifié'}</p>
@@ -616,13 +621,13 @@ export const CampusLinkApp: React.FC = () => {
           <div className="mb-5 flex items-center justify-between">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8C83B6]">CampusLink / {currentNav?.label || 'Accueil'}</p>
-              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#1B1931]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'EXPLORE' ? 'Découvrir les établissements' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
+              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#1B1931]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
             </div>
             <button onClick={() => setSection('FOR_YOU')} className="hidden rounded-full border border-[#E5E0F0] bg-white px-3 py-2 text-xs font-semibold text-[#6554C9] hover:bg-[#F8F6FF] sm:inline-flex">Actualiser le fil</button>
           </div>
 
           {isFeed ? <>
-            {section !== 'PROFILE' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
+            {section === 'FOR_YOU' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
               <div className="flex gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
@@ -644,8 +649,8 @@ export const CampusLinkApp: React.FC = () => {
               </div>
             </form>}
 
-            {section !== 'PROFILE' && <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
-              <button onClick={() => setSection('FOR_YOU')} className={`rounded-full px-4 py-2 text-xs font-bold ${section === 'FOR_YOU' ? 'bg-[#1B1931] text-white' : 'bg-white text-[#777188]'}`}>Pour toi</button>
+            {section === 'FOR_YOU' && <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
+              <button onClick={() => setSection('FOR_YOU')} className="rounded-full bg-[#1B1931] px-4 py-2 text-xs font-bold text-white">Fil chronologique</button>
               <button onClick={() => setSection('EXPLORE')} className={`rounded-full px-4 py-2 text-xs font-bold ${section === 'EXPLORE' ? 'bg-[#1B1931] text-white' : 'bg-white text-[#777188]'}`}>Explorer</button>
             </div>}
 
@@ -653,8 +658,8 @@ export const CampusLinkApp: React.FC = () => {
               {loading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement du fil…</div> :
                 visiblePosts.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><MessageSquare size={22}/></div>
-                  <h2 className="mt-4 text-sm font-bold text-[#2B2842]">{section === 'PROFILE' ? 'Aucune publication personnelle' : 'Le fil commence ici'}</h2>
-                  <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#8B869C]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
+                  <h2 className="mt-4 text-sm font-bold text-[#2B2842]">{section === 'PROFILE' ? 'Aucune publication personnelle' : section === 'VIDEOS' ? 'Aucune vidéo disponible' : 'Le fil commence ici'}</h2>
+                  <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#8B869C]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : section === 'VIDEOS' ? 'Les vidéos publiées par les membres actifs apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
                 </div> :
                 visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
                   <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
@@ -718,7 +723,33 @@ export const CampusLinkApp: React.FC = () => {
                   </div>}
                 </article>)}
             </div>
-          </> : section === 'EXPLORE' ? <section className="space-y-4">
+          </> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
+            <div className="border-b border-[#E4E7EC] pb-4">
+              <h2 className="text-lg font-bold text-[#25233A]">Créer une publication</h2>
+              <p className="mt-1 text-sm leading-6 text-[#777188]">Partagez une idée, une photo ou une vidéo avec les membres actifs de CampusLink.</p>
+            </div>
+            <form onSubmit={publish} className="space-y-4 border border-[#E4E7EC] bg-white p-4 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#EEEAFE] text-sm font-bold text-[#5141B8]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
+                <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#292641]">{user?.name || 'Votre profil'}</p><p className="text-xs text-[#89849A]">{organization?.name || 'Établissement vérifié'}</p></div>
+              </div>
+              <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Qu’avez-vous envie de partager ?" className="min-h-[150px] w-full resize-y border border-[#DDE2E8] bg-[#FAFAFC] p-4 text-sm leading-6 text-[#26233D] outline-none focus:border-[#6554D7]"/>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF0F3] pt-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 border border-[#E5E0F0] px-3 text-xs font-semibold text-[#5141B8] hover:bg-[#F8F6FF]">
+                    <Video size={16}/> Choisir une vidéo
+                    <input type="file" accept="video/mp4,video/webm,.mp4,.webm" className="sr-only" onChange={event => setVideoFile(event.target.files?.[0] || null)}/>
+                  </label>
+                  <span className="max-w-full truncate text-xs text-[#777188]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 ou WebM · 100 Mo maximum'}</span>
+                  {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-xs font-semibold text-[#9A3D48]">Retirer</button>}
+                </div>
+                <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                  <Send size={14}/>{posting ? 'Envoi en cours…' : 'Publier'}
+                </button>
+              </div>
+              {videoFile && posting && <div className="h-1.5 overflow-hidden bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#6554D7] transition-[width] duration-150" style={{width: `${uploadProgress}%`}}/></div>}
+            </form>
+          </section> : section === 'EXPLORE' ? <section className="space-y-4">
             <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
               <label className="block text-xs font-semibold text-[#34364A]" htmlFor="campuslink-people-search">Découvrir les membres</label>
               <div className="mt-2 flex gap-2">
@@ -833,7 +864,7 @@ export const CampusLinkApp: React.FC = () => {
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E9E5F2] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
-          {navigation.filter(item => ['FOR_YOU','GROUPS','NOTIFICATIONS','PROFILE'].includes(item.id)).map(item => {
+          {navigation.filter(item => ['FOR_YOU','EXPLORE','CREATE','GROUPS','MESSAGES'].includes(item.id)).map(item => {
             const Icon = item.icon; const active = section === item.id;
             return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#6554D7]' : 'text-[#8E899F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
           })}
