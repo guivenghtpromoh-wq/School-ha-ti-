@@ -49,6 +49,8 @@ import {
   socialConversations,
   socialConversationMembers,
   socialMessages,
+  socialMessageAttachments,
+  socialCalls,
   conversations,
   conversationMembers,
   messages,
@@ -127,6 +129,7 @@ import {
   validateSchoolDocumentFile,
   uploadCampusLinkVideo,
   verifyCampusLinkVideo,
+  readStoredFile,
 } from './storage.ts';
 import {
   loginSchema,
@@ -5821,192 +5824,239 @@ apiRouter.delete('/social/users/:id/follow', requireAuth, async (req: Authentica
 
 apiRouter.get('/social/messages/members', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
-      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
-    }
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     if (q.length < 2) return res.json([]);
-    const matches = await db.select({
-      id: users.id, name: users.fullName, role: users.role,
-      institution: organizations.name, publicKeyE2ee: users.publicKeyE2ee,
-    }).from(users)
-      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(
-        eq(users.isActive, true),
-        sql`${users.id} <> ${req.user!.id}`,
-        sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`
-      )).orderBy(users.fullName).limit(20);
-    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
-      .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
-    const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
-    return res.json(matches.filter(member => !blockedIds.has(member.id)));
-  } catch (err: any) {
-    return sendError(res, err, req, 'CAMPUSLINK_MEMBER_SEARCH');
-  }
+    const matches = await db.select({id:users.id,name:users.fullName,role:users.role,institution:organizations.name,publicKeyE2ee:users.publicKeyE2ee})
+      .from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+      .where(and(eq(users.isActive,true),sql`${users.id} <> ${req.user!.id}`,sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`))
+      .orderBy(users.fullName).limit(30);
+    const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks)
+      .where(or(eq(socialBlocks.blockerId,req.user!.id),eq(socialBlocks.blockedId,req.user!.id)));
+    const blockedIds=new Set(blockedRows.map(row=>row.blockerId===req.user!.id?row.blockedId:row.blockerId));
+    return res.json(matches.filter(member=>!blockedIds.has(member.id)));
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MEMBER_SEARCH');}
 });
 
-apiRouter.get('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
-      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
-    }
-    const memberships = await db.select({
-      conversationId: socialConversationMembers.conversationId,
-      lastReadAt: socialConversationMembers.lastReadAt,
-    }).from(socialConversationMembers).innerJoin(
-      socialConversations, eq(socialConversations.id, socialConversationMembers.conversationId)
-    ).where(eq(socialConversationMembers.userId, req.user!.id))
+apiRouter.get('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const memberships=await db.select({conversationId:socialConversationMembers.conversationId,lastReadAt:socialConversationMembers.lastReadAt})
+      .from(socialConversationMembers).innerJoin(socialConversations,eq(socialConversations.id,socialConversationMembers.conversationId))
+      .where(and(eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt)))
       .orderBy(desc(socialConversations.updatedAt)).limit(100);
-
-    const result = await Promise.all(memberships.map(async membership => {
-      const [other] = await db.select({
-        id: users.id, fullName: users.fullName, avatarUrl: users.avatarUrl,
-        role: users.role, organizationName: organizations.name, publicKeyE2ee: users.publicKeyE2ee,
-      }).from(socialConversationMembers)
-        .innerJoin(users, and(eq(users.id, socialConversationMembers.userId), eq(users.isActive, true)))
-        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-        .where(and(
-          eq(socialConversationMembers.conversationId, membership.conversationId),
-          sql`${socialConversationMembers.userId} <> ${req.user!.id}`
-        )).limit(1);
-      const [lastMessage] = await db.select({
-        id: socialMessages.id, senderId: socialMessages.senderId, createdAt: socialMessages.createdAt,
-      }).from(socialMessages).where(eq(socialMessages.conversationId, membership.conversationId))
-        .orderBy(desc(socialMessages.createdAt)).limit(1);
-      const [unread] = await db.select({ count: count() }).from(socialMessages)
-        .where(and(
-          eq(socialMessages.conversationId, membership.conversationId),
-          sql`${socialMessages.senderId} <> ${req.user!.id}`,
-          membership.lastReadAt ? sql`${socialMessages.createdAt} > ${membership.lastReadAt}` : sql`TRUE`
-        ));
-      return {
-        id: membership.conversationId,
-        participant: other || null,
-        lastMessageAt: lastMessage?.createdAt || null,
-        unreadCount: Number(unread?.count || 0),
-      };
+    const result=await Promise.all(memberships.map(async membership=>{
+      const [conversation]=await db.select({type:socialConversations.conversationType,title:socialConversations.title})
+        .from(socialConversations).where(eq(socialConversations.id,membership.conversationId)).limit(1);
+      const people=await db.select({id:users.id,fullName:users.fullName,avatarUrl:users.avatarUrl,role:users.role,organizationName:organizations.name,publicKeyE2ee:users.publicKeyE2ee,memberRole:socialConversationMembers.role})
+        .from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true)))
+        .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+        .where(and(eq(socialConversationMembers.conversationId,membership.conversationId),isNull(socialConversationMembers.leftAt)));
+      const others=people.filter(person=>person.id!==req.user!.id);
+      const [lastMessage]=await db.select({createdAt:socialMessages.createdAt}).from(socialMessages).where(eq(socialMessages.conversationId,membership.conversationId)).orderBy(desc(socialMessages.createdAt)).limit(1);
+      const [unread]=await db.select({count:count()}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.senderId} <> ${req.user!.id}`,membership.lastReadAt?gt(socialMessages.createdAt,membership.lastReadAt):sql`TRUE`));
+      const blocked=conversation?.type==='DIRECT'&&others.length===1?await isCampusLinkBlocked(req.user!.id,others[0].id):false;
+      if(blocked)return null;
+      return {id:membership.conversationId,type:conversation?.type||'DIRECT',title:conversation?.title||'',participant:others[0]||null,participants:people.map(p=>({id:p.id,fullName:p.fullName,role:p.role,organizationName:p.organizationName,memberRole:p.memberRole})),memberCount:people.length,lastMessageAt:lastMessage?.createdAt||null,unreadCount:Number(unread?.count||0)};
     }));
-    const visible = await Promise.all(result.map(async item => {
-      const peer = item.participant;
-      if (!peer || await isCampusLinkBlocked(req.user!.id, peer.id)) return null;
-      return item;
-    }));
-    return res.json(visible.filter((item): item is NonNullable<typeof item> => item !== null));
-  } catch (err: any) {
-    return sendError(res, err, req, 'CAMPUSLINK_CONVERSATION_LIST');
-  }
+    return res.json(result.filter(Boolean));
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_LIST');}
 });
 
-apiRouter.post('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
-      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
-    }
-    const targetId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
-    if (!targetId || targetId === req.user!.id) return res.status(400).json({ error: 'Destinataire invalide.' });
-    const target = await requireActiveCampusLinkMember(targetId);
-    if (!target) return res.status(404).json({ error: 'Ce membre est introuvable ou son accès institutionnel est inactif.' });
-    if (await isCampusLinkBlocked(req.user!.id, targetId)) return res.status(403).json({ error: 'La messagerie entre ces membres est indisponible.' });
-    const directKey = [req.user!.id, targetId].sort().join(':');
-    const conversationId = 'scv_' + crypto.randomUUID();
-    await db.transaction(async tx => {
-      await tx.insert(socialConversations).values({ id: conversationId, directKey })
-        .onConflictDoNothing({ target: socialConversations.directKey });
-      const [conversation] = await tx.select({ id: socialConversations.id }).from(socialConversations)
-        .where(eq(socialConversations.directKey, directKey)).limit(1);
-      if (!conversation) throw new Error('Impossible de créer la conversation.');
-      for (const memberId of [req.user!.id, targetId]) {
-        await tx.insert(socialConversationMembers).values({
-          id: 'scm_' + crypto.randomUUID(), conversationId: conversation.id, userId: memberId,
-        }).onConflictDoNothing();
-      }
-    });
-    const [conversation] = await db.select({ id: socialConversations.id }).from(socialConversations)
-      .where(eq(socialConversations.directKey, directKey)).limit(1);
-    return res.status(201).json({ id: conversation.id });
-  } catch (err: any) {
-    return sendError(res, err, req, 'CAMPUSLINK_CONVERSATION_CREATE');
-  }
-});
-
-apiRouter.get('/social/messages/conversations/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
-      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
-    }
-    const conversationId = req.params.id;
-    const membership = await db.select({ id: socialConversationMembers.id })
-      .from(socialConversationMembers).where(and(
-        eq(socialConversationMembers.conversationId, conversationId),
-        eq(socialConversationMembers.userId, req.user!.id)
-      )).limit(1);
-    if (!membership.length) return res.status(404).json({ error: 'Conversation introuvable.' });
-    const participants = await db.select({ userId: socialConversationMembers.userId }).from(socialConversationMembers)
-      .where(eq(socialConversationMembers.conversationId, conversationId));
-    const peer = participants.find(member => member.userId !== req.user!.id);
-    if (!peer || await isCampusLinkBlocked(req.user!.id, peer.userId)) return res.status(404).json({ error: 'Conversation introuvable.' });
-    const rows = await db.select({
-      id: socialMessages.id, senderId: socialMessages.senderId,
-      ciphertext: socialMessages.ciphertext, iv: socialMessages.iv,
-      senderPublicKey: socialMessages.senderPublicKey,
-      createdAt: socialMessages.createdAt,
-    }).from(socialMessages)
-      .innerJoin(users, and(eq(users.id, socialMessages.senderId), eq(users.isActive, true)))
-      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(eq(socialMessages.conversationId, conversationId))
-      .orderBy(socialMessages.createdAt).limit(200);
-    await db.update(socialConversationMembers).set({ lastReadAt: new Date() })
-      .where(and(eq(socialConversationMembers.conversationId, conversationId), eq(socialConversationMembers.userId, req.user!.id)));
-    return res.json(rows);
-  } catch (err: any) {
-    return sendError(res, err, req, 'CAMPUSLINK_MESSAGE_HISTORY');
-  }
-});
-
-apiRouter.post('/social/messages/conversations/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
-      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
-    }
-    const conversationId = req.params.id;
-    const ciphertext = typeof req.body?.ciphertext === 'string' ? req.body.ciphertext : '';
-    const iv = typeof req.body?.iv === 'string' ? req.body.iv : '';
-    const senderPublicKey = typeof req.body?.senderPublicKey === 'string' ? req.body.senderPublicKey : '';
-    if (!ciphertext || ciphertext.length > 30000 || !iv || iv.length > 256 || !senderPublicKey || senderPublicKey.length > 4096) {
-      return res.status(400).json({ error: 'Charge chiffrée, vecteur IV ou clé publique invalide.' });
-    }
-    const member = await db.select({ id: socialConversationMembers.id })
-      .from(socialConversationMembers).where(and(
-        eq(socialConversationMembers.conversationId, conversationId),
-        eq(socialConversationMembers.userId, req.user!.id)
-      )).limit(1);
-    if (!member.length) return res.status(404).json({ error: 'Conversation introuvable.' });
-    const [registeredKey] = await db.select({ publicKeyE2ee: users.publicKeyE2ee }).from(users)
-      .where(eq(users.id, req.user!.id)).limit(1);
-    if (!registeredKey?.publicKeyE2ee || registeredKey.publicKeyE2ee !== senderPublicKey) {
-      return res.status(409).json({ error: 'La clé publique envoyée ne correspond pas à la clé enregistrée pour ce compte.' });
-    }
-    const activeParticipants = await db.select({ id: users.id }).from(socialConversationMembers)
-      .innerJoin(users, and(eq(users.id, socialConversationMembers.userId), eq(users.isActive, true)))
-      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(eq(socialConversationMembers.conversationId, conversationId));
-    if (activeParticipants.length !== 2) return res.status(403).json({ error: 'La conversation nécessite deux membres institutionnels actifs.' });
-    const peer = activeParticipants.find(participant => participant.id !== req.user!.id);
-    if (!peer || await isCampusLinkBlocked(req.user!.id, peer.id)) return res.status(403).json({ error: 'La messagerie entre ces membres est indisponible.' });
-    const id = 'smsg_' + crypto.randomUUID();
-    await db.transaction(async tx => {
-      await tx.insert(socialMessages).values({
-        id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey,
+apiRouter.post('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const type=req.body?.type==='GROUP'?'GROUP':'DIRECT';
+    if(type==='DIRECT'){
+      const targetId=typeof req.body?.userId==='string'?req.body.userId.trim():'';
+      if(!targetId||targetId===actor.id)return res.status(400).json({error:'Destinataire invalide.'});
+      const target=await requireActiveCampusLinkMember(targetId);
+      if(!target)return res.status(404).json({error:'Ce membre est introuvable ou inactif.'});
+      if(await isCampusLinkBlocked(actor.id,targetId))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
+      const [keys]=await db.select({own:users.publicKeyE2ee}).from(users).where(eq(users.id,actor.id)).limit(1);
+      const [peer]=await db.select({key:users.publicKeyE2ee}).from(users).where(eq(users.id,targetId)).limit(1);
+      if(!keys?.own||!peer?.key)return res.status(409).json({error:'Les deux membres doivent configurer leur chiffrement avant de démarrer une conversation.'});
+      const directKey=[actor.id,targetId].sort().join(':');
+      const newId='scv_'+crypto.randomUUID();
+      await db.transaction(async tx=>{
+        await tx.insert(socialConversations).values({id:newId,directKey,conversationType:'DIRECT',createdByUserId:actor.id}).onConflictDoNothing({target:socialConversations.directKey});
+        const [conv]=await tx.select({id:socialConversations.id}).from(socialConversations).where(eq(socialConversations.directKey,directKey)).limit(1);
+        if(!conv)throw new Error('Impossible de créer la conversation.');
+        for(const memberId of [actor.id,targetId])await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:conv.id,userId:memberId,role:memberId===actor.id?'OWNER':'MEMBER'}).onConflictDoNothing();
       });
-      await tx.update(socialConversations).set({ updatedAt: new Date() })
-        .where(eq(socialConversations.id, conversationId));
+      const [conv]=await db.select({id:socialConversations.id}).from(socialConversations).where(eq(socialConversations.directKey,directKey)).limit(1);
+      return res.status(201).json({id:conv.id,type:'DIRECT'});
+    }
+    const title=typeof req.body?.title==='string'?req.body.title.trim().slice(0,80):'';
+    const rawIds=Array.isArray(req.body?.memberIds)?req.body.memberIds:[];
+    const memberIds=[...new Set(rawIds.filter((id:any)=>typeof id==='string'&&id!==actor.id))] as string[];
+    if(title.length<3||title.length>80||memberIds.length<2||memberIds.length>19)return res.status(400).json({error:'Un groupe doit avoir un nom et au moins deux autres membres (20 participants maximum).'});
+    const allIds=[actor.id,...memberIds];
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.isActive,true)));
+    if(active.length!==allIds.length)return res.status(400).json({error:'Un ou plusieurs membres ne sont plus actifs.'});
+    if(active.some(member=>!member.publicKeyE2ee))return res.status(409).json({error:'Tous les membres doivent configurer leur clé de chiffrement avant leur ajout au groupe.'});
+    for(let i=0;i<allIds.length;i++)for(let j=i+1;j<allIds.length;j++)if(await isCampusLinkBlocked(allIds[i],allIds[j]))return res.status(403).json({error:'Ce groupe ne peut pas réunir des membres ayant bloqué la messagerie entre eux.'});
+    const id='scv_'+crypto.randomUUID(),directKey='group:'+crypto.randomUUID();
+    await db.transaction(async tx=>{
+      await tx.insert(socialConversations).values({id,directKey,conversationType:'GROUP',title,createdByUserId:actor.id});
+      for(const memberId of allIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:id,userId:memberId,role:memberId===actor.id?'OWNER':'MEMBER'});
     });
-    return res.status(201).json({ id, conversationId, senderId: req.user!.id, createdAt: new Date().toISOString() });
-  } catch (err: any) {
-    return sendError(res, err, req, 'CAMPUSLINK_MESSAGE_SEND');
-  }
+    return res.status(201).json({id,type:'GROUP'});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_CREATE');}
 });
 
+apiRouter.get('/social/messages/conversations/:id/members', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [mine]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!mine)return res.status(404).json({error:'Conversation introuvable.'});
+    const rows=await db.select({id:users.id,name:users.fullName,role:users.role,organization:organizations.name,publicKeyE2ee:users.publicKeyE2ee,memberRole:socialConversationMembers.role,joinedAt:socialConversationMembers.joinedAt})
+      .from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+      .where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt))).orderBy(asc(socialConversationMembers.joinedAt));
+    return res.json(rows);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_MEMBERS');}
+});
+
+apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    const [mine]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!conv||conv.type!=='GROUP'||!mine||!['OWNER','ADMIN'].includes(mine.role))return res.status(403).json({error:'Seul un responsable du groupe peut ajouter des membres.'});
+    const ids=Array.isArray(req.body?.memberIds)?[...new Set(req.body.memberIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
+    if(!ids.length||ids.length>19)return res.status(400).json({error:'Sélection de membres invalide.'});
+    const existing=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
+    const existingIds=new Set(existing.map(x=>x.userId));
+    const addIds=ids.filter(id=>!existingIds.has(id));
+    if(!addIds.length)return res.json({added:0});
+    if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
+    if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
+    for(const memberId of addIds)for(const existingId of [...existingIds])if(await isCampusLinkBlocked(memberId,existingId))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
+    await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
+    return res.status(201).json({added:addIds.length});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_ADD_MEMBERS');}
+});
+
+apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    const [mine]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!mine)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conv?.type!=='GROUP')return res.status(400).json({error:'Une conversation privée ne peut pas être quittée de cette manière.'});
+    await db.transaction(async tx=>{
+      await tx.update(socialConversationMembers).set({leftAt:new Date()}).where(eq(socialConversationMembers.id,mine.id));
+      if(mine.role==='OWNER'){const [next]=await tx.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt),sql`${socialConversationMembers.userId} <> ${req.user!.id}`)).orderBy(asc(socialConversationMembers.joinedAt)).limit(1);if(next)await tx.update(socialConversationMembers).set({role:'OWNER'}).where(eq(socialConversationMembers.id,next.id));}
+    });
+    return res.json({left:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_LEAVE');}
+});
+
+apiRouter.get('/social/messages/conversations/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    const [mine]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!conversation||!mine)return res.status(404).json({error:'Conversation introuvable.'});
+    const people=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
+    if(conversation.type==='DIRECT'){const peer=people.find(x=>x.id!==req.user!.id);if(people.length!==2||!peer||await isCampusLinkBlocked(req.user!.id,peer.id))return res.status(404).json({error:'Conversation introuvable.'});}
+    if(people.length<2)return res.status(404).json({error:'Conversation introuvable.'});
+    const rows=await db.select({id:socialMessages.id,senderId:socialMessages.senderId,ciphertext:socialMessages.ciphertext,iv:socialMessages.iv,senderPublicKey:socialMessages.senderPublicKey,encryptedPayloads:socialMessages.encryptedPayloads,createdAt:socialMessages.createdAt})
+      .from(socialMessages).innerJoin(socialConversationMembers,and(eq(socialConversationMembers.conversationId,socialMessages.conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt)))
+      .where(eq(socialMessages.conversationId,req.params.id)).orderBy(asc(socialMessages.createdAt)).limit(200);
+    await db.update(socialConversationMembers).set({lastReadAt:new Date()}).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id)));
+    const visible=rows.map(row=>{if(!row.encryptedPayloads)return row;let envelopes:any={};try{envelopes=JSON.parse(row.encryptedPayloads);}catch{}const envelope=envelopes[req.user!.id];return {...row,ciphertext:envelope?.ciphertext||'',iv:envelope?.iv||'',encryptedPayloads:undefined};});
+    return res.json(visible);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_HISTORY');}
+});
+
+apiRouter.post('/social/messages/conversations/:id/attachments', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
+    const fileName=typeof req.body?.fileName==='string'?req.body.fileName.replace(/[\\/\\\\]/g,'_').slice(0,120):'piece-jointe.bin';
+    const contentType=typeof req.body?.contentType==='string'?req.body.contentType:'application/octet-stream';
+    const encoded=typeof req.body?.encryptedBase64==='string'?req.body.encryptedBase64:'';
+    if(contentType!=='application/octet-stream'||!encoded||encoded.length>2_100_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return res.status(400).json({error:'Pièce jointe chiffrée invalide ou trop volumineuse (1,5 Mo maximum).'});
+    const buffer=Buffer.from(encoded,'base64');if(!buffer.length||buffer.length>1_572_864)return res.status(400).json({error:'Taille de pièce jointe invalide.'});
+    const owner=await requireActiveCampusLinkMember(req.user!.id);if(!owner)return res.status(403).json({error:'Compte inactif.'});
+    const stored=await uploadFile({fileName:'encrypted-'+crypto.randomUUID()+'.bin',buffer,contentType:'application/octet-stream',organizationId:owner.organizationId,category:'campuslink-messages'});
+    const id='sma_'+crypto.randomUUID();
+    await db.insert(socialMessageAttachments).values({id,conversationId:req.params.id,uploadedByUserId:req.user!.id,storageKey:stored.storageKey,storageType:stored.storageType,contentType:'application/octet-stream',sizeBytes:buffer.length});
+    return res.status(201).json({id,sizeBytes:buffer.length});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_UPLOAD');}
+});
+
+apiRouter.get('/social/messages/attachments/:id/download', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [attachment]=await db.select().from(socialMessageAttachments).where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.status,'ACTIVE'))).limit(1);
+    if(!attachment||!attachment.messageId)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,attachment.conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!membership)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    const bytes=await readStoredFile(attachment.storageKey,attachment.storageType as 'S3'|'LOCAL');
+    res.setHeader('Content-Type','application/octet-stream');res.setHeader('Content-Length',String(bytes.length));res.setHeader('Cache-Control','private, no-store');
+    return res.status(200).send(bytes);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_DOWNLOAD');}
+});
+
+apiRouter.post('/social/messages/conversations/:id/calls', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(!conversation||conversation.type!=='DIRECT')return res.status(400).json({error:'Les appels audio/vidéo nécessitent une conversation privée individuelle.'});
+    const people=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
+    if(people.length!==2||!people.some(x=>x.userId===req.user!.id))return res.status(404).json({error:'Conversation introuvable.'});
+    const peer=people.find(x=>x.userId!==req.user!.id)!;if(await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(403).json({error:'Appel indisponible entre ces membres.'});
+    const callType=req.body?.callType==='VIDEO'?'VIDEO':'AUDIO';
+    const id=crypto.randomUUID();await db.insert(socialCalls).values({id,conversationId:req.params.id,callerId:req.user!.id,calleeId:peer.userId,callType,status:'INITIATED'});
+    return res.status(201).json({id,callType,targetUserId:peer.userId});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_CREATE');}
+});
+
+apiRouter.get('/social/messages/conversations/:id/calls', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
+    const rows=await db.select().from(socialCalls).where(eq(socialCalls.conversationId,req.params.id)).orderBy(desc(socialCalls.startedAt)).limit(30);
+    return res.json(rows);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_HISTORY');}
+});
+
+apiRouter.post('/social/messages/conversations/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const conversationId=req.params.id;
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,conversationId)).limit(1);
+    const [member]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!conversation||!member)return res.status(404).json({error:'Conversation introuvable.'});
+    const participants=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialConversationMembers.conversationId,conversationId),isNull(socialConversationMembers.leftAt)));
+    if(participants.length<2||participants.length>(conversation.type==='DIRECT'?2:20))return res.status(409).json({error:'La liste des participants de cette conversation est invalide.'});
+    const own=participants.find(x=>x.id===req.user!.id);if(!own?.publicKeyE2ee||req.body?.senderPublicKey!==own.publicKeyE2ee)return res.status(409).json({error:'La clé publique envoyée ne correspond pas à la clé enregistrée.'});
+    const encryptedPayloads=conversation.type==='GROUP'?req.body?.encryptedPayloads:null;
+    let ciphertext=typeof req.body?.ciphertext==='string'?req.body.ciphertext:'';
+    let iv=typeof req.body?.iv==='string'?req.body.iv:'';
+    if(conversation.type==='DIRECT'){
+      if(!ciphertext||ciphertext.length>30000||!iv||iv.length>256)return res.status(400).json({error:'Charge chiffrée ou vecteur IV invalide.'});
+      const peer=participants.find(x=>x.id!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.id))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
+    }else{
+      if(!encryptedPayloads||typeof encryptedPayloads!=='object'||Array.isArray(encryptedPayloads))return res.status(400).json({error:'Enveloppes chiffrées du groupe manquantes.'});
+      const ids=participants.map(x=>x.id);if(ids.some(id=>!encryptedPayloads[id]||typeof encryptedPayloads[id].ciphertext!=='string'||encryptedPayloads[id].ciphertext.length>30000||typeof encryptedPayloads[id].iv!=='string'||encryptedPayloads[id].iv.length>256))return res.status(400).json({error:'Chaque membre doit disposer de sa propre enveloppe chiffrée.'});
+      ciphertext='GROUP_ENCRYPTED';iv='GROUP_ENCRYPTED';
+    }
+    const attachmentIds=Array.isArray(req.body?.attachmentIds)?[...new Set(req.body.attachmentIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
+    if(attachmentIds.length>5)return res.status(400).json({error:'Cinq pièces jointes maximum par message.'});
+    if(attachmentIds.length){const rows=await db.select({id:socialMessageAttachments.id}).from(socialMessageAttachments).where(and(inArray(socialMessageAttachments.id,attachmentIds),eq(socialMessageAttachments.conversationId,conversationId),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId)));if(rows.length!==attachmentIds.length)return res.status(400).json({error:'Une pièce jointe est invalide ou déjà utilisée.'});}
+    const id='smsg_'+crypto.randomUUID(),now=new Date();
+    await db.transaction(async tx=>{
+      await tx.insert(socialMessages).values({id,conversationId,senderId:req.user!.id,ciphertext,iv,senderPublicKey:req.body.senderPublicKey,encryptedPayloads:conversation.type==='GROUP'?JSON.stringify(encryptedPayloads):''});
+      if(attachmentIds.length)await tx.update(socialMessageAttachments).set({messageId:id}).where(inArray(socialMessageAttachments.id,attachmentIds));
+      await tx.update(socialConversations).set({updatedAt:now}).where(eq(socialConversations.id,conversationId));
+    });
+    return res.status(201).json({id,conversationId,senderId:req.user!.id,ciphertext,iv,senderPublicKey:req.body.senderPublicKey,createdAt:now.toISOString(),attachmentIds});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_SEND');}
+});
 // User Search (within organization only - strict tenant isolation)
 // Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone, no sensitive ID)
 apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
