@@ -42,6 +42,7 @@ import {
   socialBlocks,
   socialCollections,
   socialCollectionPosts,
+  campusLinkStudioDrafts,
   groups,
   groupMembers,
   groupJoinRequests,
@@ -6477,6 +6478,76 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     return res.json({ items, hashtags, recommended, people, communities, schools, events, hasMore, nextCursor });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_DISCOVER');
+  }
+});
+
+apiRouter.get('/social/studio/draft', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [draft] = await db.select({
+      content: campusLinkStudioDrafts.content,
+      updatedAt: campusLinkStudioDrafts.updatedAt,
+    }).from(campusLinkStudioDrafts).where(and(
+      eq(campusLinkStudioDrafts.ownerId, actor.id),
+      eq(campusLinkStudioDrafts.organizationId, actor.organizationId),
+    )).limit(1);
+    return res.json(draft || { content: '', updatedAt: null });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_GET');
+  }
+});
+
+apiRouter.put('/social/studio/draft', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const content = typeof req.body?.content === 'string' ? req.body.content : null;
+    if (content === null || content.length > 100000) {
+      return res.status(400).json({ error: 'Le brouillon est invalide ou dépasse la limite autorisée.' });
+    }
+    if (!content.trim()) {
+      await db.delete(campusLinkStudioDrafts).where(and(
+        eq(campusLinkStudioDrafts.ownerId, actor.id),
+        eq(campusLinkStudioDrafts.organizationId, actor.organizationId),
+      ));
+      return res.json({ saved: true, deleted: true });
+    }
+    const now = new Date();
+    await db.insert(campusLinkStudioDrafts).values({
+      id: 'cldraft_' + crypto.randomUUID(),
+      organizationId: actor.organizationId,
+      ownerId: actor.id,
+      content,
+      createdAt: now,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: campusLinkStudioDrafts.ownerId,
+      set: { content, organizationId: actor.organizationId, updatedAt: now },
+    });
+    return res.json({ saved: true, updatedAt: now });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_SAVE');
+  }
+});
+
+apiRouter.delete('/social/studio/draft', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    await db.delete(campusLinkStudioDrafts).where(and(
+      eq(campusLinkStudioDrafts.ownerId, actor.id),
+      eq(campusLinkStudioDrafts.organizationId, actor.organizationId),
+    ));
+    return res.json({ deleted: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_DELETE');
   }
 });
 
