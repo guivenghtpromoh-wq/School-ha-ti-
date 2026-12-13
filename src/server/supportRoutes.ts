@@ -42,7 +42,7 @@ supportRouter.get('/support/tickets', requireAuth, async (req: AuthenticatedRequ
       resolvedAt: supportTickets.resolvedAt,
       requesterName: users.fullName,
     }).from(supportTickets)
-      .innerJoin(users, eq(users.id, supportTickets.requesterUserId))
+      .innerJoin(users, and(eq(users.id, supportTickets.requesterUserId), eq(users.organizationId, supportTickets.organizationId)))
       .where(and(...conditions))
       .orderBy(desc(supportTickets.updatedAt)).limit(100);
     return res.json(rows);
