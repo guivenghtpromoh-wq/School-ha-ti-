@@ -10,6 +10,19 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
 
+function campusBytesToBase64(bytes: Uint8Array): string {
+  let binary=''; const chunk=0x8000; for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,i+chunk)); return btoa(binary);
+}
+function campusBase64ToBytes(value: string): Uint8Array {
+  const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes;
+}
+async function encryptCampusAttachment(file: File): Promise<{encryptedBase64:string;key:string;iv:string}> {
+  const rawKey=crypto.getRandomValues(new Uint8Array(32));const iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await crypto.subtle.importKey('raw',rawKey,{name:'AES-GCM'},false,['encrypt']);
+  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,await file.arrayBuffer());
+  return {encryptedBase64:campusBytesToBase64(new Uint8Array(encrypted)),key:campusBytesToBase64(rawKey),iv:campusBytesToBase64(iv)};
+}
+
 type SocialPost = {
   id: string;
   organizationId: string;
@@ -132,6 +145,24 @@ export const CampusLinkApp: React.FC = () => {
   const [recoveryBackup, setRecoveryBackup] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [conversationMembers, setConversationMembers] = useState<any[]>([]);
+  const [groupTitle, setGroupTitle] = useState('');
+  const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([]);
+  const [groupCreating, setGroupCreating] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File|null>(null);
+  const [decryptedAttachments, setDecryptedAttachments] = useState<Record<string,any[]>>({});
+  const [callStatus, setCallStatus] = useState<'idle'|'calling'|'incoming'|'connecting'|'connected'>('idle');
+  const [incomingCall, setIncomingCall] = useState<any|null>(null);
+  const [activeCall, setActiveCall] = useState<any|null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream|null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream|null>(null);
+  const callSocketRef = React.useRef<WebSocket|null>(null);
+  const peerConnectionRef = React.useRef<RTCPeerConnection|null>(null);
+  const localStreamRef = React.useRef<MediaStream|null>(null);
+  const pendingIceRef = React.useRef<RTCIceCandidateInit[]>([]);
+  const remoteVideoRef = React.useRef<HTMLVideoElement|null>(null);
+  const remoteAudioRef = React.useRef<HTMLAudioElement|null>(null);
+  const localVideoRef = React.useRef<HTMLVideoElement|null>(null);
 
 
   const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
@@ -731,22 +762,27 @@ export const CampusLinkApp: React.FC = () => {
     setActiveConversationId(id);
     setHistoryLoading(true);
     try {
-      const result = await apiFetch<any[]>(`/social/messages/conversations/${encodeURIComponent(id)}`);
-      setMessageHistory(Array.isArray(result) ? result : []);
+      const [result,members] = await Promise.all([
+        apiFetch<any[]>(`/social/messages/conversations/${encodeURIComponent(id)}`),
+        apiFetch<any[]>(`/social/messages/conversations/${encodeURIComponent(id)}/members`),
+      ]);
+      setMessageHistory(Array.isArray(result) ? result : []);setConversationMembers(Array.isArray(members)?members:[]);
       const selected = conversations.find(item => item.id === id);
-      const participant = selected?.participant || participantOverride;
-      const peerKey = participant?.publicKeyE2ee;
-      if (!privateKey || !peerKey) { setKeyWarning('Clé de chiffrement du correspondant indisponible.'); setDecryptedMessages({}); }
+      const peer = selected?.participant || participantOverride;
+      if (!privateKey || !ownPublicKey) { setKeyWarning('Clé de chiffrement locale indisponible.'); setDecryptedMessages({}); }
       else {
-        const trust = await checkPeerKeyFingerprint(participant.id, peerKey);
-        if (trust.changed) { setPendingPeerFingerprint({ id: participant.id, key: peerKey, fingerprint: trust.currentFingerprint }); setKeyWarning('La clé de sécurité de ce contact a changé. Comparez son empreinte avec le correspondant par un autre canal avant de l’accepter.'); setDecryptedMessages({}); }
+        let changed:any=null;
+        for(const member of (Array.isArray(members)?members:[])){if(member.id===user?.id||!member.publicKeyE2ee)continue;const trust=await checkPeerKeyFingerprint(member.id,member.publicKeyE2ee);if(trust.changed){changed={id:member.id,key:member.publicKeyE2ee,fingerprint:trust.currentFingerprint};break;}}
+        if(changed){setPendingPeerFingerprint(changed);setKeyWarning('La clé de sécurité d’un participant a changé. Vérifiez son empreinte avec lui par un autre canal avant de l’accepter.');setDecryptedMessages({});}
         else {
-          const decoded: Record<string, string> = {};
-          for (const item of Array.isArray(result) ? result : []) {
-            const senderKey = item.senderId === user?.id ? peerKey : item.senderPublicKey;
-            decoded[item.id] = senderKey ? await decryptE2EEMessage(item.ciphertext, item.iv, privateKey, senderKey) : '[Clé de chiffrement indisponible]';
+          const decoded:Record<string,string>={},attachments:Record<string,any[]>={};
+          for(const item of (Array.isArray(result)?result:[])){
+            const senderKey=item.senderId===user?.id?(peer?.publicKeyE2ee||ownPublicKey):item.senderPublicKey;
+            if(!item.ciphertext||!senderKey){decoded[item.id]='[Clé de chiffrement indisponible]';continue;}
+            const plain=await decryptE2EEMessage(item.ciphertext,item.iv,privateKey,senderKey);
+            try{const parsed=JSON.parse(plain);if(parsed&&typeof parsed==='object'&&('text'in parsed||'attachments'in parsed)){decoded[item.id]=typeof parsed.text==='string'?parsed.text:'';attachments[item.id]=Array.isArray(parsed.attachments)?parsed.attachments:[];}else decoded[item.id]=plain;}catch{decoded[item.id]=plain;}
           }
-          setDecryptedMessages(decoded); setKeyWarning(''); setPendingPeerFingerprint(null);
+          setDecryptedMessages(decoded);setDecryptedAttachments(attachments);setKeyWarning('');setPendingPeerFingerprint(null);
         }
       }
       await loadConversations();
@@ -781,18 +817,20 @@ export const CampusLinkApp: React.FC = () => {
   };
   const sendCampusMessage = async (event: React.FormEvent) => {
     event.preventDefault();
-    const active = conversations.find(item => item.id === activeConversationId);
-    const peerKey = active?.participant?.publicKeyE2ee;
-    if (!messageDraft.trim() || !activeConversationId || !privateKey || !ownPublicKey || !peerKey || messageSending || keyWarning) return;
-    setMessageSending(true);
-    try {
-      const encrypted = await encryptE2EEMessage(messageDraft.trim(), privateKey, peerKey);
-      const sent = await apiFetch<any>('/social/messages/conversations/' + encodeURIComponent(activeConversationId), { method: 'POST', body: JSON.stringify({ ...encrypted, senderPublicKey: ownPublicKey }) });
-      setMessageHistory(previous => [...previous, sent]);
-      setDecryptedMessages(previous => ({ ...previous, [sent.id]: messageDraft.trim() }));
-      setMessageDraft(''); await loadConversations();
-    } catch (error: any) { showToast(error?.message || 'Envoi du message impossible.', 'error'); }
-    finally { setMessageSending(false); }
+    const active=conversations.find(item=>item.id===activeConversationId);
+    if((!messageDraft.trim()&&!attachmentFile)||!activeConversationId||!privateKey||!ownPublicKey||messageSending||keyWarning)return;
+    setMessageSending(true);let uploadedAttachmentId:string|null=null;
+    try{
+      let attachmentMetadata:any[]=[];
+      if(attachmentFile){if(attachmentFile.size>1_572_864)throw new Error('La pièce jointe ne peut pas dépasser 1,5 Mo.');const encryptedFile=await encryptCampusAttachment(attachmentFile);const uploaded=await apiFetch<{id:string}>('/social/messages/conversations/'+encodeURIComponent(activeConversationId)+'/attachments',{method:'POST',body:JSON.stringify({fileName:attachmentFile.name,contentType:'application/octet-stream',encryptedBase64:encryptedFile.encryptedBase64})});uploadedAttachmentId=uploaded.id;attachmentMetadata=[{id:uploaded.id,name:attachmentFile.name,type:attachmentFile.type||'application/octet-stream',size:attachmentFile.size,key:encryptedFile.key,iv:encryptedFile.iv}];}
+      const participants=conversationMembers.length?conversationMembers:[{id:user?.id,publicKeyE2ee:ownPublicKey},{id:active?.participant?.id,publicKeyE2ee:active?.participant?.publicKeyE2ee}];
+      const envelopePayload=JSON.stringify({text:messageDraft.trim(),attachments:attachmentMetadata});const encryptedPayloads:Record<string,{ciphertext:string;iv:string}>={};
+      for(const member of participants){if(!member?.id||!member.publicKeyE2ee)throw new Error('Tous les participants doivent disposer d’une clé de chiffrement valide.');encryptedPayloads[member.id]=await encryptE2EEMessage(envelopePayload,privateKey,member.publicKeyE2ee);}
+      const ownEnvelope=encryptedPayloads[user!.id];
+      const sent=await apiFetch<any>('/social/messages/conversations/'+encodeURIComponent(activeConversationId),{method:'POST',body:JSON.stringify({...ownEnvelope,encryptedPayloads,senderPublicKey:ownPublicKey,attachmentIds:attachmentMetadata.map(x=>x.id)})});
+      setMessageHistory(previous=>[...previous,sent]);setDecryptedMessages(previous=>({...previous,[sent.id]:messageDraft.trim()}));setDecryptedAttachments(previous=>({...previous,[sent.id]:attachmentMetadata}));setMessageDraft('');setAttachmentFile(null);await loadConversations();
+    }catch(error:any){if(uploadedAttachmentId){try{await apiFetch('/social/messages/attachments/'+encodeURIComponent(uploadedAttachmentId),{method:'DELETE'});}catch{}}showToast(error?.message||'Envoi du message impossible.','error');}
+    finally{setMessageSending(false);}
   };
   const startConversation = async (member: any) => {
     try {
@@ -808,6 +846,13 @@ export const CampusLinkApp: React.FC = () => {
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer la conversation.', 'error');
     }
+  };
+
+  const createGroupConversation = async () => {
+    if(groupTitle.trim().length<3||selectedGroupMemberIds.length<2||groupCreating)return;
+    setGroupCreating(true);
+    try{const result=await apiFetch<{id:string}>('/social/messages/conversations',{method:'POST',body:JSON.stringify({type:'GROUP',title:groupTitle.trim(),memberIds:selectedGroupMemberIds})});setGroupTitle('');setSelectedGroupMemberIds([]);setMemberQuery('');setMemberResults([]);await loadConversations();await openConversation(result.id);showToast('Conversation de groupe créée.','success');}
+    catch(error:any){showToast(error?.message||'Création du groupe impossible.','error');}finally{setGroupCreating(false);}
   };
 
   useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
