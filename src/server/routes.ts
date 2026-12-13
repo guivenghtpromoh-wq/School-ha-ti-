@@ -4776,7 +4776,7 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
         postId,
         userId: req.user!.id,
         reactionType: reactionType || 'LIKE',
-      });
+      }).onConflictDoNothing({ target: [reactions.postId, reactions.userId] });
       return res.json({ liked: true });
     }
   } catch (err: any) {
