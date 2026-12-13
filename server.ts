@@ -467,7 +467,7 @@ async function startServer() {
         const data = JSON.parse(messageRaw.toString('utf8'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
-        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT']);
+        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT', 'CAMPUS_NEW_MESSAGE']);
         if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
 
         if (['ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(data.type)) {
@@ -589,6 +589,16 @@ async function startServer() {
             await db.update(socialCalls).set({status:data.type==='CAMPUS_CALL_REJECT'?'REJECTED':'ENDED',endedAt:new Date()}).where(eq(socialCalls.id,data.callId));
             await signalingBroker.sendToUser(targetId,{type:data.type,callId:data.callId,conversationId:data.conversationId,fromUserId:currentUserId});return;
           }
+        }
+        if(data.type==='CAMPUS_NEW_MESSAGE'){
+          if(typeof data.conversationId!=='string'||data.conversationId.length>160)return;
+          const members=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers)
+            .innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true)))
+            .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+            .where(and(eq(socialConversationMembers.conversationId,data.conversationId),isNull(socialConversationMembers.leftAt)));
+          if(!members.some(x=>x.userId===currentUserId))return;
+          for(const member of members){if(member.userId!==currentUserId)await signalingBroker.sendToUser(member.userId,{type:'CAMPUS_NEW_MESSAGE',conversationId:data.conversationId,senderId:currentUserId});}
+          return;
         }
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
