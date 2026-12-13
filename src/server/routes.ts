@@ -4947,7 +4947,8 @@ apiRouter.post('/social/groups/:id/events', requireAuth, async (req: Authenticat
     const location=typeof req.body?.location==='string'?req.body.location.trim():'';
     const timezone=typeof req.body?.timezone==='string'?req.body.timezone:'America/Port-au-Prince';
     const startsAt=new Date(req.body?.startsAt), endsAt=new Date(req.body?.endsAt);
-    if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt||startsAt.getTime()<Date.now()-60000||!['America/Port-au-Prince','America/New_York','America/Toronto','UTC'].includes(timezone)) return res.status(400).json({error:'Informations d’événement invalides. Vérifiez le titre, les dates, le lieu et le fuseau horaire.'});
+    let validTimezone=false; try { new Intl.DateTimeFormat('fr-FR',{timeZone:timezone}); validTimezone=true; } catch {}
+    if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt||startsAt.getTime()<Date.now()-60000||!validTimezone) return res.status(400).json({error:'Informations d’événement invalides. Vérifiez le titre, les dates, le lieu et le fuseau horaire.'});
     const id='gev_'+crypto.randomUUID();
     await db.insert(groupEvents).values({id,groupId:req.params.id,organizationId:access.organizationId,createdByUserId:actor.id,title,description,location,timezone,startsAt,endsAt});
     return res.status(201).json({id,title,description,location,timezone,startsAt,endsAt,createdByUserId:actor.id,creatorName:actor.fullName,myRsvp:null,rsvpCounts:{}});
