@@ -2718,7 +2718,7 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       .innerJoin(classes, and(eq(classes.id, timetables.classId), eq(classes.organizationId, orgId)))
       .innerJoin(subjects, and(eq(subjects.id, timetables.subjectId), eq(subjects.organizationId, orgId)))
       .leftJoin(teachers, and(eq(teachers.id, timetables.teacherId), eq(teachers.organizationId, orgId)))
-      .leftJoin(users, eq(users.id, teachers.userId))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
       .where(and(...timetableConditions))
       .orderBy(timetables.dayOfWeek, timetables.startTime);
 
@@ -3534,8 +3534,8 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
         termName: terms.name,
       })
       .from(reportCards)
-      .innerJoin(students, eq(students.id, reportCards.studentId))
-      .innerJoin(classes, eq(classes.id, reportCards.classId))
+      .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
+      .innerJoin(classes, and(eq(classes.id, reportCards.classId), eq(classes.organizationId, orgId)))
       .innerJoin(terms, eq(terms.id, reportCards.termId))
       .where(and(...rpcConditions))
       .orderBy(desc(reportCards.generatedAt));
