@@ -4813,10 +4813,12 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
       .limit(100);
     const result = await Promise.all(rows.map(async group => {
       const [members, mine] = await Promise.all([
-        db.select({ id: groupMembers.id }).from(groupMembers).where(eq(groupMembers.groupId, group.id)),
+        db.select({ total: count() }).from(groupMembers)
+          .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+          .where(eq(groupMembers.groupId, group.id)),
         db.select({ id: groupMembers.id }).from(groupMembers).where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, req.user!.id))).limit(1),
       ]);
-      return { ...group, memberCount: members.length, isMember: mine.length > 0 };
+      return { ...group, memberCount: Number(members[0]?.total || 0), isMember: mine.length > 0 };
     }));
     return res.json(result);
   } catch (err: any) {
@@ -4896,6 +4898,9 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
     const group = rows[0];
     const membership = await db.select({ id: groupMembers.id, role: groupMembers.role })
       .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+    const [memberCountRow] = await db.select({ total: count() }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+      .where(eq(groupMembers.groupId, groupId));
     const members = await db.select({
       id: users.id,
       name: users.fullName,
@@ -4908,7 +4913,7 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
       .where(eq(groupMembers.groupId, groupId))
       .orderBy(asc(groupMembers.joinedAt))
       .limit(100);
-    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, memberCount: members.length, members });
+    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, memberCount: Number(memberCountRow?.total || 0), members });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_DETAILS');
   }
