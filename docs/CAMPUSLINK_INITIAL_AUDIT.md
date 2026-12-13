@@ -51,3 +51,12 @@ Le schéma de finalisation vidéo impose content min(1), et le formulaire impose
 4. Unifier les composants de fil après cartographie de leurs usages.
 5. Établir une matrice UI/API/permissions/tests pour chaque fonctionnalité.
 6. Valider en environnement de test isolé avant toute migration ou mise en production.
+
+## Addendum — refonte de navigation (2026-12-13)
+
+- La route `/campuslink/*` de `src/App.tsx` monte `CampusLinkApp.tsx`.
+- Dans cette branche, `DashboardLayout.tsx` ne référence pas `SocialFeed`; le composant `SocialFeed.tsx` reste présent comme ancien composant et ne doit pas être réintroduit dans le parcours CampusLink.
+- La navigation mobile a été réorganisée autour de cinq destinations: Fil, Découvrir, Créer, Communautés et Messages. Notifications et Profil sont accessibles depuis l'en-tête.
+- Une rubrique Vidéos filtre les publications vidéo déjà retournées par l'API sociale. Elle ne prétend pas encore fournir un algorithme de recommandation ou un lecteur vertical à défilement automatique.
+- L'écran Créer réutilise le même parcours de publication et de téléversement que le fil; il n'introduit pas une seconde implémentation de publication.
+- Aucun endpoint ni schéma de données n'a été ajouté pendant cette étape. Aucun test automatisé, aucune migration et aucun déploiement n'ont été lancés.
