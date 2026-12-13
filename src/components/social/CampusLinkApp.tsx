@@ -582,37 +582,37 @@ export const CampusLinkApp: React.FC = () => {
         .campuslink nav.fixed button { min-height:54px; font-size:10px; letter-spacing:.01em; }
       `}</style>
 
-      <header className="sticky top-0 z-40 border-b border-[#E9E5F2] bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-[#E7F2EB] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[68px] max-w-[1280px] items-center gap-4 px-4 sm:px-6">
-          <button onClick={() => navigate('/')} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#77738D] transition hover:bg-[#F2EFF9]" aria-label="Retour à School Haïti" title="Retour à School Haïti">
+          <button onClick={() => navigate('/')} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#69766F] transition hover:bg-[#F3F7F3]" aria-label="Retour à School Haïti" title="Retour à School Haïti">
             <ArrowLeft size={19} />
           </button>
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#15142B]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#111111]">
               <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true">
-                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#FFB703"/><stop offset=".48" stopColor="#F45B83"/><stop offset="1" stopColor="#6554E8"/></linearGradient></defs>
+                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#FFB703"/><stop offset=".48" stopColor="#E0B51B"/><stop offset="1" stopColor="#087F5B"/></linearGradient></defs>
                 <path d="M19.5 8.5c-5.8-4.2-13.2.5-12 7.2.7 3.7 4.4 5.2 8.3 6.2 5.7 1.4 9.3 3.1 9.3 7.3 0 4.2-4.3 7-8.7 5.6-3.1-1-5.1-3.4-5.5-6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
                 <path d="M20.5 31.5c5.8 4.2 13.2-.5 12-7.2-.7-3.7-4.4-5.2-8.3-6.2-5.7-1.4-9.3-3.1-9.3-7.3 0-4.2 4.3-7 8.7-5.6 3.1 1 5.1 3.4 5.5 6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
-                <circle cx="10" cy="6" r="3.3" fill="#A54CD4"/><circle cx="31" cy="5.5" r="3.3" fill="#F45B83"/>
+                <circle cx="10" cy="6" r="3.3" fill="#D9A900"/><circle cx="31" cy="5.5" r="3.3" fill="#E0B51B"/>
               </svg>
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[18px] font-extrabold tracking-[-.04em] text-[#17152B]">Campus<span className="bg-gradient-to-r from-[#F45B83] to-[#6554E8] bg-clip-text text-transparent">Link</span></p>
-              <p className="hidden text-[10px] font-semibold uppercase tracking-[.16em] text-[#8A849F] sm:block">Connecter. Partager. Grandir.</p>
+              <p className="truncate text-[18px] font-extrabold tracking-[-.04em] text-[#111111]">Campus<span className="bg-gradient-to-r from-[#E0B51B] to-[#087F5B] bg-clip-text text-transparent">Link</span></p>
+              <p className="hidden text-[10px] font-semibold uppercase tracking-[.16em] text-[#69766F] sm:block">Connecter. Partager. Grandir.</p>
             </div>
           </div>
           <div className="mx-auto hidden max-w-[460px] flex-1 md:block">
-            <label className="flex h-11 items-center gap-2 rounded-full bg-[#F4F2F8] px-4 text-[#8B879B] focus-within:ring-2 focus-within:ring-[#7762E8]/20">
+            <label className="flex h-11 items-center gap-2 rounded-full bg-[#F4F7F4] px-4 text-[#69766F] focus-within:ring-2 focus-within:ring-[#087F5B]/20">
               <Search size={17}/>
-              <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher dans CampusLink" className="w-full bg-transparent text-sm text-[#25223B] outline-none placeholder:text-[#9A96A8]"/>
+              <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher dans CampusLink" className="w-full bg-transparent text-sm text-[#202522] outline-none placeholder:text-[#69766F]"/>
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#625C75] hover:bg-[#F5F3FA]" aria-label="Ouvrir les notifications" title="Notifications"><Bell size={19}/></button>
-            <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EAE5FF] text-xs font-bold text-[#5945C7]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
+            <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label="Ouvrir les notifications" title="Notifications"><Bell size={19}/></button>
+            <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
             <div className="hidden text-right sm:block">
-              <p className="max-w-[180px] truncate text-xs font-bold text-[#28253E]">{user?.name || 'Membre'}</p>
-              <p className="max-w-[180px] truncate text-[10px] text-[#8A849F]">{organization?.name || 'Établissement vérifié'}</p>
+              <p className="max-w-[180px] truncate text-xs font-bold text-[#202522]">{user?.name || 'Membre'}</p>
+              <p className="max-w-[180px] truncate text-[10px] text-[#69766F]">{organization?.name || 'Établissement vérifié'}</p>
             </div>
           </div>
         </div>
@@ -622,22 +622,22 @@ export const CampusLinkApp: React.FC = () => {
         <aside className="hidden lg:block">
           <div className="sticky top-[92px] space-y-5">
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-              <p className="px-2 pb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#A09AAF]">Navigation</p>
+              <p className="px-2 pb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#69766F]">Navigation</p>
               <nav className="space-y-1">
                 {navigation.map(item => {
                   const Icon = item.icon;
                   const active = section === item.id;
-                  return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#F0EDFF] text-[#5D49D7]' : 'text-[#666178] hover:bg-[#F8F7FB] hover:text-[#292541]'}`}>
+                  return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#E7F2EB] text-[#087F5B]' : 'text-[#58645C] hover:bg-[#FCFDFC] hover:text-[#202522]'}`}>
                     <Icon size={18} strokeWidth={active ? 2.3 : 1.8}/>{item.label}
-                    {item.id === 'NOTIFICATIONS' && <span className="ml-auto h-2 w-2 rounded-full bg-[#F45B83]"/>}
+                    {item.id === 'NOTIFICATIONS' && <span className="ml-auto h-2 w-2 rounded-full bg-[#E0B51B]"/>}
                   </button>;
                 })}
               </nav>
             </div>
-            <div className="rounded-xl bg-[#25243A] p-4 text-white">
-              <div className="flex items-center gap-2 text-[#BEB4FF]"><ShieldCheck size={17}/><span className="text-xs font-bold">Réseau privé</span></div>
+            <div className="rounded-xl bg-[#202522] p-4 text-white">
+              <div className="flex items-center gap-2 text-[#A8D5BA]"><ShieldCheck size={17}/><span className="text-xs font-bold">Réseau privé</span></div>
               <p className="mt-2 text-xs leading-5 text-white/65">CampusLink est réservé aux membres actifs des établissements inscrits sur School Haïti.</p>
-              <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold text-[#D4CCFF]"><Building2 size={13}/> Accès institutionnel vérifié</div>
+              <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold text-[#CDE8D8]"><Building2 size={13}/> Accès institutionnel vérifié</div>
             </div>
           </div>
         </aside>
@@ -645,44 +645,44 @@ export const CampusLinkApp: React.FC = () => {
         <main className="min-w-0">
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8C83B6]">CampusLink / {currentNav?.label || 'Accueil'}</p>
-              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#1B1931]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
+              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
+              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#171A18]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
             </div>
-            <button onClick={() => setSection('FOR_YOU')} className="hidden rounded-full border border-[#E5E0F0] bg-white px-3 py-2 text-xs font-semibold text-[#6554C9] hover:bg-[#F8F6FF] sm:inline-flex">Actualiser le fil</button>
+            <button onClick={() => setSection('FOR_YOU')} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>
           </div>
 
           {isFeed ? <>
             {section === 'FOR_YOU' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
               <div className="flex gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] font-bold text-[#5945C7]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] font-bold text-[#087F5B]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
-                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F8F9FB] p-3 text-sm leading-6 text-[#26233D] outline-none placeholder:text-[#9B97A9] focus:ring-2 focus:ring-[#7762E8]/20"/>
+                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F8F9FB] p-3 text-sm leading-6 text-[#202522] outline-none placeholder:text-[#69766F] focus:ring-2 focus:ring-[#087F5B]/20"/>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0EDF5] pt-3">
                     <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#E5E0F0] px-3 text-[11px] font-semibold text-[#6554D7] hover:bg-[#F8F6FF]">
+                      <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#E1E8E2] px-3 text-[11px] font-semibold text-[#087F5B] hover:bg-[#FCFDFC]">
                         <ImagePlus size={15}/> Ajouter une vidéo
                         <input type="file" accept="video/mp4,video/webm,.mp4,.webm" className="sr-only" capture="environment" onChange={event => { selectVideoFile(event.target.files?.[0] || null); event.target.value = ''; }}/>
                       </label>
-                      <span className="text-[11px] text-[#8B869C]">{videoFile ? videoFile.name + ' · ' + formatVideoSize(videoFile.size) : 'MP4 / WebM · 100 Mo maximum'}</span>
-                      {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#6554D7]">{uploadProgress}%</span>}
+                      <span className="text-[11px] text-[#69766F]">{videoFile ? videoFile.name + ' · ' + formatVideoSize(videoFile.size) : 'MP4 / WebM · 100 Mo maximum'}</span>
+                      {videoFile && posting && <span className="text-[11px] font-semibold tabular-nums text-[#087F5B]">{uploadProgress}%</span>}
                       {videoFile && <button type="button" onClick={() => selectVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                     </div>
-                    <button disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
+                    <button disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#066B4D] px-4 text-xs font-bold text-white transition hover:bg-[#43349F] disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
                   </div>
-                  {videoFile && posting && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full rounded-full bg-[#6554D7] transition-[width] duration-150" style={{ width: `${uploadProgress}%` }}/></div>}
+                  {videoFile && posting && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#E7F2EB]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full rounded-full bg-[#087F5B] transition-[width] duration-150" style={{ width: `${uploadProgress}%` }}/></div>}
                 </div>
               </div>
             </form>}
 
             {section === 'FOR_YOU' && <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
-              <button onClick={() => setSection('FOR_YOU')} className="rounded-full bg-[#1B1931] px-4 py-2 text-xs font-bold text-white">Fil chronologique</button>
-              <button onClick={() => setSection('EXPLORE')} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#777188]">Explorer</button>
+              <button onClick={() => setSection('FOR_YOU')} className="rounded-full bg-[#171A18] px-4 py-2 text-xs font-bold text-white">Fil chronologique</button>
+              <button onClick={() => setSection('EXPLORE')} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#69766F]">Explorer</button>
             </div>}
 
             {section === 'VIDEOS' && !loading && visiblePosts.length > 0 ? <div className="mx-auto h-[min(76vh,820px)] max-w-[620px] snap-y snap-mandatory space-y-4 overflow-y-auto overscroll-contain rounded-2xl" aria-label="Fil de vidéos Campus Clips">
-              {visiblePosts.map(post => <article key={post.id} className="relative flex min-h-[min(76vh,820px)] snap-start flex-col overflow-hidden rounded-2xl bg-[#151323] text-white shadow-sm">
+              {visiblePosts.map(post => <article key={post.id} className="relative flex min-h-[min(76vh,820px)] snap-start flex-col overflow-hidden rounded-2xl bg-[#111111] text-white shadow-sm">
                 <div className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#5141B8] text-sm font-bold">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#066B4D] text-sm font-bold">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{post.authorName || 'Membre CampusLink'}</p>
                     <p className="truncate text-[11px] text-white/60">{post.institutionName || 'Établissement membre'} · {post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</p>
@@ -698,7 +698,7 @@ export const CampusLinkApp: React.FC = () => {
                   {post.content && <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-5">{post.content}</p>}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      <button type="button" onClick={() => toggleLike(post)} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#FF79A6]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
+                      <button type="button" onClick={() => toggleLike(post)} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
                       <button type="button" onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-white"><MessageCircle size={19}/>Commenter</button>
                     </div>
                     <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
@@ -706,38 +706,38 @@ export const CampusLinkApp: React.FC = () => {
                   {openCommentsPostId === post.id && <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg bg-white/10 p-3">
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-white/65">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="text-xs"><span className="font-bold">{comment.authorName || 'Membre'} </span><span className="text-white/85">{comment.content}</span></div>)}
                     <form onSubmit={event => submitComment(event, post.id)} className="flex gap-2">
-                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Ajouter un commentaire…" className="min-h-9 min-w-0 flex-1 rounded-lg border-0 bg-white px-3 text-xs text-[#26233D] outline-none"/>
-                      <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-lg bg-[#7652C8] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
+                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Ajouter un commentaire…" className="min-h-9 min-w-0 flex-1 rounded-lg border-0 bg-white px-3 text-xs text-[#202522] outline-none"/>
+                      <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-lg bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
                     </form>
                   </div>}
                   {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-2 rounded-lg bg-white/10 p-3">
                     <label className="block text-xs font-semibold" htmlFor={`clip-report-${post.id}`}>Motif du signalement</label>
-                    <textarea id={`clip-report-${post.id}`} value={reportReason} onChange={event => setReportReason(event.target.value)} minLength={5} maxLength={500} rows={2} required className="w-full rounded-lg bg-white p-2 text-xs text-[#26233D]"/>
+                    <textarea id={`clip-report-${post.id}`} value={reportReason} onChange={event => setReportReason(event.target.value)} minLength={5} maxLength={500} rows={2} required className="w-full rounded-lg bg-white p-2 text-xs text-[#202522]"/>
                     <div className="flex justify-end gap-2"><button type="button" onClick={() => setReportingPostId(null)} className="px-3 py-2 text-xs">Annuler</button><button type="submit" disabled={reportSending || reportReason.trim().length < 5} className="rounded-lg bg-[#8F3048] px-3 py-2 text-xs font-bold disabled:opacity-50">{reportSending ? 'Envoi…' : 'Signaler'}</button></div>
                   </form>}
                 </div>
               </article>)}
             </div> : <div className="space-y-4">
-              {loading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement du fil…</div> :
+              {loading ? <div className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement du fil…</div> :
                 visiblePosts.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0EDFF] text-[#6554D7]"><MessageSquare size={22}/></div>
-                  <h2 className="mt-4 text-sm font-bold text-[#2B2842]">{section === 'PROFILE' ? 'Aucune publication personnelle' : section === 'VIDEOS' ? 'Aucune vidéo disponible' : 'Le fil commence ici'}</h2>
-                  <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#8B869C]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : section === 'VIDEOS' ? 'Les vidéos publiées par les membres actifs apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E7F2EB] text-[#087F5B]"><MessageSquare size={22}/></div>
+                  <h2 className="mt-4 text-sm font-bold text-[#202522]">{section === 'PROFILE' ? 'Aucune publication personnelle' : section === 'VIDEOS' ? 'Aucune vidéo disponible' : 'Le fil commence ici'}</h2>
+                  <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#69766F]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : section === 'VIDEOS' ? 'Les vidéos publiées par les membres actifs apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
                 </div> :
                 visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
                   <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D8DDE5] bg-white p-[2px]">
-                      <div className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold text-[#5E4ACB]">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                      <div className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold text-[#087F5B]">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-bold text-[#27243D]">{post.authorName || 'Membre CampusLink'}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[#8E899F]">
+                      <p className="truncate text-[13px] font-bold text-[#202522]">{post.authorName || 'Membre CampusLink'}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[#69766F]">
                         <span>{post.authorRole || 'Membre'}</span><span>·</span><span>{post.institutionName || 'Établissement membre'}</span><span>·</span><span>{post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</span>
                       </div>
                     </div>
-                    <button type="button" onClick={() => { setReportingPostId(reportingPostId === post.id ? null : post.id); setReportReason(''); }} className="rounded-lg p-2 text-[#9A95A8] hover:bg-[#F7F5FB]" aria-label="Signaler cette publication" title="Signaler cette publication"><MoreHorizontal size={19}/></button>
+                    <button type="button" onClick={() => { setReportingPostId(reportingPostId === post.id ? null : post.id); setReportReason(''); }} className="rounded-lg p-2 text-[#69766F] hover:bg-[#F4F7F4]" aria-label="Signaler cette publication" title="Signaler cette publication"><MoreHorizontal size={19}/></button>
                   </div>
-                  <p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#39364D] sm:px-5">{post.content}</p>
+                  <p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#303530] sm:px-5">{post.content}</p>
                   {post.mediaType === 'VIDEO' && <div className="border-y border-[#F0EDF5] bg-black">
                     <video
                       className="max-h-[560px] w-full"
@@ -759,175 +759,175 @@ export const CampusLinkApp: React.FC = () => {
                       </a>
                     </div>
                   </div>}
-                  <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#89849A] sm:px-5">
+                  <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#69766F] sm:px-5">
                     <span>{post.likesCount || 0} réactions</span><span>Publication institutionnelle</span>
                   </div>
                   <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1">
-                    <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#F8F6FC] ${post.hasLiked ? 'text-[#E34E83]' : 'text-[#777188]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
-                    <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#777188] transition hover:bg-[#F8F6FC]"><MessageCircle size={16}/>Commenter</button>
+                    <button onClick={() => toggleLike(post)} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.hasLiked ? 'text-[#D9A900]' : 'text-[#69766F]'}`}><Heart size={16} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.hasLiked ? 'J’aime' : 'J’aime'}</button>
+                    <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#69766F] transition hover:bg-[#FCFDFC]"><MessageCircle size={16}/>Commenter</button>
                   </div>
                   {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-3 border-t border-[#F0EDF5] bg-[#FFFCFC] px-4 py-4 sm:px-5">
-                    <label className="block text-xs font-semibold text-[#34364A]" htmlFor={`report-${post.id}`}>Pourquoi signalez-vous cette publication ?</label>
+                    <label className="block text-xs font-semibold text-[#303530]" htmlFor={`report-${post.id}`}>Pourquoi signalez-vous cette publication ?</label>
                     <textarea id={`report-${post.id}`} value={reportReason} onChange={event => setReportReason(event.target.value)} minLength={5} maxLength={500} rows={3} required placeholder="Décrivez le problème de manière précise…" className="w-full rounded-lg border border-[#E4DDE1] bg-white p-3 text-xs leading-5 outline-none focus:border-[#B64A65]"/>
                     <div className="flex justify-end gap-2"><button type="button" onClick={() => setReportingPostId(null)} className="min-h-9 rounded-lg border border-[#E0E3E9] px-3 text-xs font-semibold text-[#626879]">Annuler</button><button type="submit" disabled={reportSending || reportReason.trim().length < 5} className="min-h-9 rounded-lg bg-[#8F3048] px-3 text-xs font-semibold text-white disabled:opacity-50">{reportSending ? 'Envoi…' : 'Envoyer le signalement'}</button></div>
                   </form>}
-                  {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFBFE] px-4 py-4 sm:px-5">
-                    {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#918CA0]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] text-[10px] font-bold text-[#5945C7]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                  {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-4 sm:px-5">
+                    {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#69766F]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-[10px] font-bold text-[#087F5B]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
                       <div className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2">
-                        <p className="text-[11px] font-bold text-[#39354D]">{comment.authorName || 'Membre'}</p>
-                        <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[#625D72]">{comment.content}</p>
+                        <p className="text-[11px] font-bold text-[#303530]">{comment.authorName || 'Membre'}</p>
+                        <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[#58645C]">{comment.content}</p>
                       </div>
                     </div>)}
                     <form onSubmit={event => submitComment(event, post.id)} className="flex gap-2">
-                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Écrire un commentaire…" className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#E9E5F2] bg-white px-3 text-xs outline-none focus:border-[#7762E8]"/>
-                      <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-xl bg-[#6554D7] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
+                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Écrire un commentaire…" className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#E7F2EB] bg-white px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                      <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-xl bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
                     </form>
                   </div>}
                 </article>)}
             </div>}
           </> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
-              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#7766C8]">CampusLink Studio</p>
-              <h2 className="mt-1 text-lg font-bold text-[#25233A]">Créer une publication</h2>
-              <p className="mt-1 text-sm leading-6 text-[#777188]">Préparez votre vidéo ou votre message avant de le partager avec votre communauté scolaire.</p>
+              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">CampusLink Studio</p>
+              <h2 className="mt-1 text-lg font-bold text-[#202522]">Créer une publication</h2>
+              <p className="mt-1 text-sm leading-6 text-[#69766F]">Préparez votre vidéo ou votre message avant de le partager avec votre communauté scolaire.</p>
             </div>
             <form onSubmit={publish} className="space-y-4 border border-[#E4E7EC] bg-white p-4 sm:p-6">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#EEEAFE] text-sm font-bold text-[#5141B8]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
-                <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#292641]">{user?.name || 'Votre profil'}</p><p className="text-xs text-[#89849A]">{organization?.name || 'Établissement vérifié'}</p></div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E7F2EB] text-sm font-bold text-[#066B4D]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
+                <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#202522]">{user?.name || 'Votre profil'}</p><p className="text-xs text-[#69766F]">{organization?.name || 'Établissement vérifié'}</p></div>
               </div>
-              <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Écrivez une légende pour accompagner votre publication…" className="min-h-[130px] w-full resize-y border border-[#DDE2E8] bg-[#FAFAFC] p-4 text-sm leading-6 text-[#26233D] outline-none focus:border-[#6554D7]"/>
+              <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Écrivez une légende pour accompagner votre publication…" className="min-h-[130px] w-full resize-y border border-[#DDE2E8] bg-[#FCFDFC] p-4 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/>
               <CampusLinkVideoEditor onVideoReady={selectVideoFile}/>
-              {videoFile && videoPreviewUrl && <div className="overflow-hidden border border-[#E5E0F0] bg-[#171426]">
+              {videoFile && videoPreviewUrl && <div className="overflow-hidden border border-[#E1E8E2] bg-[#111111]">
                 <video src={videoPreviewUrl} controls playsInline preload="metadata" className="max-h-[420px] w-full bg-black"/>
-                <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#302B49]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#777188]">{formatVideoSize(videoFile.size)} · Vérifiez le résultat avant publication.</p></div>
+                <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#202522]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#69766F]">{formatVideoSize(videoFile.size)} · Vérifiez le résultat avant publication.</p></div>
               </div>}
               <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#EEF0F3] pt-4">
-                <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#066B4D] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
                   <Send size={14}/>{posting ? 'Envoi en cours…' : 'Publier'}
                 </button>
               </div>
-              {videoFile && posting && <div className="h-1.5 overflow-hidden bg-[#EEEAF8]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#6554D7] transition-[width] duration-150" style={{width: `${uploadProgress}%`}}/></div>}
+              {videoFile && posting && <div className="h-1.5 overflow-hidden bg-[#E7F2EB]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#087F5B] transition-[width] duration-150" style={{width: `${uploadProgress}%`}}/></div>}
             </form>
           </section> : section === 'EXPLORE' ? <section className="space-y-4">
             <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
-              <label className="block text-xs font-semibold text-[#34364A]" htmlFor="campuslink-people-search">Découvrir les membres</label>
+              <label className="block text-xs font-semibold text-[#303530]" htmlFor="campuslink-people-search">Découvrir les membres</label>
               <div className="mt-2 flex gap-2">
-                <input id="campuslink-people-search" value={peopleQuery} onChange={event => setPeopleQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') loadPeople(peopleQuery); }} placeholder="Nom ou établissement…" className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#DDE2E8] bg-[#F8F9FB] px-3 text-sm outline-none focus:border-[#6554D7]" />
-                <button type="button" onClick={() => loadPeople(peopleQuery)} disabled={peopleLoading || peopleQuery.trim().length === 1} className="min-h-11 rounded-lg bg-[#5141B8] px-4 text-xs font-bold text-white disabled:opacity-50">Rechercher</button>
+                <input id="campuslink-people-search" value={peopleQuery} onChange={event => setPeopleQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') loadPeople(peopleQuery); }} placeholder="Nom ou établissement…" className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#DDE2E8] bg-[#F8F9FB] px-3 text-sm outline-none focus:border-[#087F5B]" />
+                <button type="button" onClick={() => loadPeople(peopleQuery)} disabled={peopleLoading || peopleQuery.trim().length === 1} className="min-h-11 rounded-lg bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">Rechercher</button>
               </div>
               <p className="mt-2 text-[11px] text-[#777C87]">Annuaire réservé aux membres actifs des établissements School Haïti.</p>
             </div>
             {peopleLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des membres…</div> :
-              people.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Users size={24} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucun membre trouvé</h2><p className="mt-2 text-xs text-[#777C87]">Essayez un autre nom ou établissement.</p></div> :
+              people.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Users size={24} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucun membre trouvé</h2><p className="mt-2 text-xs text-[#777C87]">Essayez un autre nom ou établissement.</p></div> :
               <div className="grid gap-3 sm:grid-cols-2">{people.map(person => <article key={person.id} className="rounded-xl border border-[#E4E7EC] bg-white p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEEAFE] text-sm font-bold text-[#5141B8]">{person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover"/> : (person.name || 'M').slice(0,1).toUpperCase()}</div>
-                  <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#242638]">{person.name}</h2><p className="mt-1 truncate text-[11px] text-[#777C87]">{person.role || 'Membre'} · {person.institution}</p><p className="mt-2 line-clamp-2 text-xs leading-5 text-[#5E6370]">{person.bio || 'Membre de la communauté School Haïti.'}</p></div>
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-sm font-bold text-[#066B4D]">{person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover"/> : (person.name || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#202522]">{person.name}</h2><p className="mt-1 truncate text-[11px] text-[#777C87]">{person.role || 'Membre'} · {person.institution}</p><p className="mt-2 line-clamp-2 text-xs leading-5 text-[#5E6370]">{person.bio || 'Membre de la communauté School Haïti.'}</p></div>
                 </div>
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><div className="flex items-center gap-2"><button type="button" onClick={() => blockMember(person)} disabled={blockedActionId === person.id} title="Bloquer ce membre" aria-label={`Bloquer ${person.name}`} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#E5D7D7] px-3 text-xs font-semibold text-[#9A3D48] disabled:opacity-50"><Ban size={14}/>{blockedActionId === person.id ? '…' : 'Bloquer'}</button><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#5141B8] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/>}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div></div>
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EEF0F3] pt-3"><span className="text-[11px] text-[#777C87]">{person.followerCount} abonné(s)</span><div className="flex items-center gap-2"><button type="button" onClick={() => blockMember(person)} disabled={blockedActionId === person.id} title="Bloquer ce membre" aria-label={`Bloquer ${person.name}`} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#E5D7D7] px-3 text-xs font-semibold text-[#9A3D48] disabled:opacity-50"><Ban size={14}/>{blockedActionId === person.id ? '…' : 'Bloquer'}</button><button type="button" onClick={() => toggleFollow(person)} disabled={followActionId === person.id} className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${person.isFollowing ? 'border border-[#D8DCE4] bg-white text-[#414656]' : 'bg-[#066B4D] text-white'} disabled:opacity-50`}>{person.isFollowing ? <UserCheck size={14}/> : <UserPlus size={14}/>}{followActionId === person.id ? '…' : person.isFollowing ? 'Abonné' : 'Suivre'}</button></div></div>
               </article>)}</div>}
           </section> : section === 'PROFILE' ? <section className="space-y-4">
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement du profil…</div> : profileData ? <>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEEAFE] text-2xl font-bold text-[#5141B8]">{profileData.avatarUrl ? <img src={profileData.avatarUrl} alt="" className="h-full w-full object-cover"/> : (profileData.name || 'M').slice(0,1).toUpperCase()}</div>
-                  <div className="min-w-0"><h2 className="truncate text-lg font-bold text-[#242638]">{profileData.name}</h2><p className="mt-1 text-xs text-[#6F7583]">{profileData.role || 'Membre'} · {profileData.institution}</p></div>
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-2xl font-bold text-[#066B4D]">{profileData.avatarUrl ? <img src={profileData.avatarUrl} alt="" className="h-full w-full object-cover"/> : (profileData.name || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="min-w-0"><h2 className="truncate text-lg font-bold text-[#202522]">{profileData.name}</h2><p className="mt-1 text-xs text-[#6F7583]">{profileData.role || 'Membre'} · {profileData.institution}</p></div>
                 </div>
                 <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#535A68]">{profileData.bio || 'Votre biographie apparaîtra ici lorsqu’elle sera renseignée dans les paramètres du compte.'}</p>
                 <div className="mt-5 grid grid-cols-3 divide-x divide-[#E9ECF1] border-y border-[#E9ECF1] py-3 text-center">
-                  <div><p className="text-lg font-bold text-[#25283A]">{profileData.postCount}</p><p className="text-[10px] text-[#7B8290]">Publications</p></div>
-                  <div><p className="text-lg font-bold text-[#25283A]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></div>
-                  <div><p className="text-lg font-bold text-[#25283A]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></div>
+                  <div><p className="text-lg font-bold text-[#202522]">{profileData.postCount}</p><p className="text-[10px] text-[#7B8290]">Publications</p></div>
+                  <div><p className="text-lg font-bold text-[#202522]">{profileData.followerCount}</p><p className="text-[10px] text-[#7B8290]">Abonnés</p></div>
+                  <div><p className="text-lg font-bold text-[#202522]">{profileData.followingCount}</p><p className="text-[10px] text-[#7B8290]">Abonnements</p></div>
                 </div>
-                <div className="mt-4 flex items-center gap-2 text-[11px] text-[#626879]"><ShieldCheck size={15} className="text-[#5141B8]"/>Profil réservé aux membres actifs de CampusLink.</div>
+                <div className="mt-4 flex items-center gap-2 text-[11px] text-[#626879]"><ShieldCheck size={15} className="text-[#066B4D]"/>Profil réservé aux membres actifs de CampusLink.</div>
               </div>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-                <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#292641]">Membres bloqués</h3><p className="mt-1 text-xs text-[#777C87]">Ils ne verront plus vos publications et ne pourront pas vous contacter.</p></div><span className="rounded-full bg-[#F5F3FB] px-2.5 py-1 text-xs font-semibold text-[#5141B8]">{blockedMembers.length}</span></div>
+                <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#202522]">Membres bloqués</h3><p className="mt-1 text-xs text-[#777C87]">Ils ne verront plus vos publications et ne pourront pas vous contacter.</p></div><span className="rounded-full bg-[#F4F7F4] px-2.5 py-1 text-xs font-semibold text-[#066B4D]">{blockedMembers.length}</span></div>
                 {blockedMembersLoading ? <p className="mt-4 text-xs text-[#777C87]">Chargement…</p> : blockedMembers.length === 0 ? <p className="mt-4 text-xs text-[#777C87]">Aucun membre bloqué.</p> :
-                  <div className="mt-3 divide-y divide-[#EEF0F3]">{blockedMembers.map(member => <div key={member.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-semibold text-[#292641]">{member.name}</p><p className="mt-1 truncate text-[10px] text-[#777C87]">{member.role} · {member.institution}</p></div><button type="button" onClick={() => unblockMember(member)} disabled={blockedActionId === member.id} className="min-h-9 shrink-0 rounded-lg border border-[#D8DCE4] px-3 text-xs font-semibold text-[#414656] disabled:opacity-50">{blockedActionId === member.id ? '…' : 'Débloquer'}</button></div>)}</div>}
+                  <div className="mt-3 divide-y divide-[#EEF0F3]">{blockedMembers.map(member => <div key={member.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-semibold text-[#202522]">{member.name}</p><p className="mt-1 truncate text-[10px] text-[#777C87]">{member.role} · {member.institution}</p></div><button type="button" onClick={() => unblockMember(member)} disabled={blockedActionId === member.id} className="min-h-9 shrink-0 rounded-lg border border-[#D8DCE4] px-3 text-xs font-semibold text-[#414656] disabled:opacity-50">{blockedActionId === member.id ? '…' : 'Débloquer'}</button></div>)}</div>}
               </div>
             </> : <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white p-8 text-center text-sm text-[#777C87]">Profil indisponible.</div>}
           </section> : section === 'NOTIFICATIONS' ? <section className="space-y-3">
-            <div className="flex items-center justify-between"><p className="text-xs text-[#777C87]">Les alertes liées à votre activité sur CampusLink.</p><button type="button" onClick={loadNotifications} disabled={notificationsLoading} className="text-xs font-semibold text-[#5141B8] disabled:opacity-50">Actualiser</button></div>
+            <div className="flex items-center justify-between"><p className="text-xs text-[#777C87]">Les alertes liées à votre activité sur CampusLink.</p><button type="button" onClick={loadNotifications} disabled={notificationsLoading} className="text-xs font-semibold text-[#066B4D] disabled:opacity-50">Actualiser</button></div>
             {notificationsLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des notifications…</div> :
-              socialNotifications.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Bell size={24} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucune notification</h2><p className="mt-2 text-xs text-[#777C87]">Les nouvelles interactions apparaîtront ici.</p></div> :
-              socialNotifications.map(notification => <button key={notification.id} type="button" onClick={() => markNotificationRead(notification)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${notification.isRead ? 'border-[#E4E7EC] bg-white' : 'border-[#D9D2F7] bg-[#F8F7FF]'}`}>
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEEAFE] text-[#5141B8]"><Bell size={16}/></span>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#242638]">{notification.title}</span><span className="mt-1 block text-xs leading-5 text-[#626879]">{notification.body}</span><span className="mt-2 block text-[10px] text-[#858B98]">{notification.createdAt ? new Date(notification.createdAt).toLocaleString('fr-FR') : ''}</span></span>
-                {!notification.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#6554D7]"/>}
+              socialNotifications.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Bell size={24} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucune notification</h2><p className="mt-2 text-xs text-[#777C87]">Les nouvelles interactions apparaîtront ici.</p></div> :
+              socialNotifications.map(notification => <button key={notification.id} type="button" onClick={() => markNotificationRead(notification)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${notification.isRead ? 'border-[#E4E7EC] bg-white' : 'border-[#CDE8D8] bg-[#F8F7FF]'}`}>
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E7F2EB] text-[#066B4D]"><Bell size={16}/></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#202522]">{notification.title}</span><span className="mt-1 block text-xs leading-5 text-[#626879]">{notification.body}</span><span className="mt-2 block text-[10px] text-[#69766F]">{notification.createdAt ? new Date(notification.createdAt).toLocaleString('fr-FR') : ''}</span></span>
+                {!notification.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#087F5B]"/>}
               </button>)}
           </section> : section === 'GROUPS' ? <div className="space-y-5">
             <form onSubmit={createGroup} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-              <div className="mb-4"><h2 className="text-sm font-extrabold text-[#292641]">Créer une communauté</h2><p className="mt-1 text-xs text-[#89849A]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
+              <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] px-3 text-xs outline-none focus:border-[#7762E8]"/>
-                <input value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] px-3 text-xs outline-none focus:border-[#7762E8]"/>
+                <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <input value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
               </div>
-              <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
+              <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
             </form>
-            {groupsLoading ? <div className="rounded-2xl border border-[#E9E5F2] bg-white p-8 text-center text-sm text-[#89849A]">Chargement des communautés…</div> :
-              groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#DCD6EA] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#6554D7]"/><h2 className="mt-3 text-sm font-bold text-[#292641]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#89849A]">Créez la première communauté de CampusLink.</p></div> :
-              <div className="grid gap-3 md:grid-cols-2">{groupsList.map(group => <article key={group.id} className="rounded-2xl border border-[#E9E5F2] bg-white p-5">
-                <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0EDFF] text-[#6554D7]"><Users size={19}/></div><span className="rounded-full bg-[#F5F3FB] px-2.5 py-1 text-[10px] font-semibold text-[#777188]">{group.memberCount} membre(s)</span></div>
-                <h3 className="mt-4 text-sm font-extrabold text-[#292641]">{group.name}</h3>
-                <p className="mt-1 min-h-10 text-xs leading-5 text-[#89849A]">{group.description || 'Communauté CampusLink ouverte aux membres des établissements actifs.'}</p>
-                <p className="mt-3 text-[10px] text-[#8E899F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
-                {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F5F3FB] text-xs font-bold text-[#6554D7]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E5E0F0] bg-white text-[#6554D7]' : 'bg-[#6554D7] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
+            {groupsLoading ? <div className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement des communautés…</div> :
+              groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#69766F]">Créez la première communauté de CampusLink.</p></div> :
+              <div className="grid gap-3 md:grid-cols-2">{groupsList.map(group => <article key={group.id} className="rounded-2xl border border-[#E7F2EB] bg-white p-5">
+                <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><Users size={19}/></div><span className="rounded-full bg-[#F4F7F4] px-2.5 py-1 text-[10px] font-semibold text-[#69766F]">{group.memberCount} membre(s)</span></div>
+                <h3 className="mt-4 text-sm font-extrabold text-[#202522]">{group.name}</h3>
+                <p className="mt-1 min-h-10 text-xs leading-5 text-[#69766F]">{group.description || 'Communauté CampusLink ouverte aux membres des établissements actifs.'}</p>
+                <p className="mt-3 text-[10px] text-[#69766F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
+                {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F4F7F4] text-xs font-bold text-[#087F5B]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E1E8E2] bg-white text-[#087F5B]' : 'bg-[#087F5B] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
               </article>)}</div>}
           </div> : section === 'MESSAGES' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
             <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
-              <h2 className="text-sm font-extrabold text-[#292641]">Nouvelle conversation</h2>
-              <p className="mt-1 text-xs leading-5 text-[#89849A]">Recherchez un membre actif de n’importe quel établissement inscrit.</p>
+              <h2 className="text-sm font-extrabold text-[#202522]">Nouvelle conversation</h2>
+              <p className="mt-1 text-xs leading-5 text-[#69766F]">Recherchez un membre actif de n’importe quel établissement inscrit.</p>
               <div className="relative mt-3">
-                <Search size={15} className="absolute left-3 top-3 text-[#928DA1]"/>
-                <input value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] pl-9 pr-3 text-xs outline-none focus:border-[#7762E8]"/>
+                <Search size={15} className="absolute left-3 top-3 text-[#69766F]"/>
+                <input value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] pl-9 pr-3 text-xs outline-none focus:border-[#087F5B]"/>
               </div>
-              {memberSearching && <p className="py-3 text-xs text-[#89849A]">Recherche…</p>}
-              {memberResults.map(member => <button key={member.id} disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="mt-2 flex w-full items-center justify-between rounded-xl border border-[#F0EDF5] p-3 text-left hover:bg-[#FAF9FD]">
-                <span><span className="block text-xs font-bold text-[#292641]">{member.name}</span><span className="mt-1 block text-[10px] text-[#89849A]">{member.role} · {member.institution}</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span><MessageCircle size={16} className="text-[#6554D7]"/>
+              {memberSearching && <p className="py-3 text-xs text-[#69766F]">Recherche…</p>}
+              {memberResults.map(member => <button key={member.id} disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="mt-2 flex w-full items-center justify-between rounded-xl border border-[#F0EDF5] p-3 text-left hover:bg-[#FCFDFC]">
+                <span><span className="block text-xs font-bold text-[#202522]">{member.name}</span><span className="mt-1 block text-[10px] text-[#69766F]">{member.role} · {member.institution}</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span><MessageCircle size={16} className="text-[#087F5B]"/>
               </button>)}
-              {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#89849A]">Aucun membre actif trouvé.</p>}
+              {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#69766F]">Aucun membre actif trouvé.</p>}
               <div className="my-4 border-t border-[#F0EDF5]"/>
-              <h3 className="text-xs font-extrabold text-[#292641]">Vos conversations</h3>
-              {conversationsLoading ? <p className="py-5 text-center text-xs text-[#89849A]">Chargement…</p> : conversations.length === 0 ? <p className="py-5 text-center text-xs text-[#89849A]">Aucune conversation pour le moment.</p> : conversations.map(conversation => <button key={conversation.id} onClick={() => openConversation(conversation.id)} className={`mt-2 flex w-full items-center gap-3 rounded-xl p-3 text-left ${activeConversationId === conversation.id ? 'bg-[#F0EDFF]' : 'hover:bg-[#FAF9FD]'}`}>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EAE5FF] text-xs font-bold text-[#5945C7]">{(conversation.participant?.fullName || 'M').slice(0,1).toUpperCase()}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#292641]">{conversation.participant?.fullName || 'Membre'}</span><span className="block truncate text-[10px] text-[#89849A]">{conversation.participant?.organizationName || 'Établissement'}</span></span>
-                {conversation.unreadCount > 0 && <span className="rounded-full bg-[#6554D7] px-2 py-1 text-[9px] font-bold text-white">{conversation.unreadCount}</span>}
+              <h3 className="text-xs font-extrabold text-[#202522]">Vos conversations</h3>
+              {conversationsLoading ? <p className="py-5 text-center text-xs text-[#69766F]">Chargement…</p> : conversations.length === 0 ? <p className="py-5 text-center text-xs text-[#69766F]">Aucune conversation pour le moment.</p> : conversations.map(conversation => <button key={conversation.id} onClick={() => openConversation(conversation.id)} className={`mt-2 flex w-full items-center gap-3 rounded-xl p-3 text-left ${activeConversationId === conversation.id ? 'bg-[#E7F2EB]' : 'hover:bg-[#FCFDFC]'}`}>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]">{(conversation.participant?.fullName || 'M').slice(0,1).toUpperCase()}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#202522]">{conversation.participant?.fullName || 'Membre'}</span><span className="block truncate text-[10px] text-[#69766F]">{conversation.participant?.organizationName || 'Établissement'}</span></span>
+                {conversation.unreadCount > 0 && <span className="rounded-full bg-[#087F5B] px-2 py-1 text-[9px] font-bold text-white">{conversation.unreadCount}</span>}
               </button>)}
             </section>
-            <section className="flex min-h-[420px] flex-col rounded-2xl border border-[#E9E5F2] bg-white p-4">
-              <h2 className="text-sm font-extrabold text-[#292641]">Conversation privée</h2><details className="mt-3 rounded-xl border border-[#E9E5F2] bg-[#FBFAFD] p-3"><summary className="cursor-pointer text-[11px] font-bold text-[#6554D7]">Sauvegarde et récupération de la clé privée</summary><p className="mt-2 text-[10px] leading-5 text-[#89849A]">La sauvegarde est chiffrée localement avec une phrase secrète. Ne partagez ni le fichier ni cette phrase. Sans sauvegarde, la perte de cet appareil peut rendre les anciens messages illisibles.</p><input type="password" value={recoveryPassphrase} onChange={event => setRecoveryPassphrase(event.target.value)} placeholder="Phrase secrète (12 caractères minimum)" className="mt-2 h-9 w-full rounded-lg border border-[#E9E5F2] bg-white px-3 text-xs"/><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={createKeyBackup} disabled={!keyReady || recoveryBusy || recoveryPassphrase.length < 12} className="rounded-lg bg-[#6554D7] px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">Télécharger la sauvegarde</button></div><textarea value={recoveryBackup} onChange={event => setRecoveryBackup(event.target.value)} rows={3} placeholder="Coller ici le contenu du fichier de sauvegarde pour restaurer…" className="mt-3 w-full rounded-lg border border-[#E9E5F2] bg-white p-2 text-[10px]"/><button type="button" onClick={restoreKeyBackup} disabled={!recoveryBackup.trim() || recoveryBusy || recoveryPassphrase.length < 12} className="mt-2 rounded-lg border border-[#D8D0F4] px-3 py-2 text-[10px] font-bold text-[#6554D7] disabled:opacity-40">Restaurer cette clé sur cet appareil</button></details>
-              {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#B3A9D8]"/><p className="mt-3 text-xs text-[#89849A]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
-                historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#89849A]">Chargement des messages…</p> :
-                <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#89849A]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#F0EDFF] text-[#4D3CB7]' : 'bg-[#F6F4FA] text-[#514C61]'}`}><p className="font-semibold">{decryptedMessages[message.id] || "[Message chiffré]"}</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
-              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}{pendingPeerFingerprint && <><p className="mt-2 break-all font-mono text-[10px]">{pendingPeerFingerprint.fingerprint}</p><button type="button" onClick={async () => { await acceptPeerKeyFingerprint(pendingPeerFingerprint.id, pendingPeerFingerprint.key); setPendingPeerFingerprint(null); setKeyWarning(""); if (activeConversationId) await openConversation(activeConversationId); }} className="mt-2 rounded-lg bg-[#6554D7] px-3 py-2 text-[10px] font-bold text-white">J’ai vérifié et j’accepte cette clé</button></>}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 flex gap-2 border-t border-[#F0EDF5] pt-3"><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E9E5F2] px-3 text-xs outline-none focus:border-[#7762E8]"/><button type="submit" disabled={!messageDraft.trim() || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#6554D7] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></form>}
+            <section className="flex min-h-[420px] flex-col rounded-2xl border border-[#E7F2EB] bg-white p-4">
+              <h2 className="text-sm font-extrabold text-[#202522]">Conversation privée</h2><details className="mt-3 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] p-3"><summary className="cursor-pointer text-[11px] font-bold text-[#087F5B]">Sauvegarde et récupération de la clé privée</summary><p className="mt-2 text-[10px] leading-5 text-[#69766F]">La sauvegarde est chiffrée localement avec une phrase secrète. Ne partagez ni le fichier ni cette phrase. Sans sauvegarde, la perte de cet appareil peut rendre les anciens messages illisibles.</p><input type="password" value={recoveryPassphrase} onChange={event => setRecoveryPassphrase(event.target.value)} placeholder="Phrase secrète (12 caractères minimum)" className="mt-2 h-9 w-full rounded-lg border border-[#E7F2EB] bg-white px-3 text-xs"/><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={createKeyBackup} disabled={!keyReady || recoveryBusy || recoveryPassphrase.length < 12} className="rounded-lg bg-[#087F5B] px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">Télécharger la sauvegarde</button></div><textarea value={recoveryBackup} onChange={event => setRecoveryBackup(event.target.value)} rows={3} placeholder="Coller ici le contenu du fichier de sauvegarde pour restaurer…" className="mt-3 w-full rounded-lg border border-[#E7F2EB] bg-white p-2 text-[10px]"/><button type="button" onClick={restoreKeyBackup} disabled={!recoveryBackup.trim() || recoveryBusy || recoveryPassphrase.length < 12} className="mt-2 rounded-lg border border-[#D7E6DB] px-3 py-2 text-[10px] font-bold text-[#087F5B] disabled:opacity-40">Restaurer cette clé sur cet appareil</button></details>
+              {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#A8D5BA]"/><p className="mt-3 text-xs text-[#69766F]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
+                historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#69766F]">Chargement des messages…</p> :
+                <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#69766F]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[85%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#E7F2EB] text-[#066B4D]' : 'bg-[#F4F7F4] text-[#514C61]'}`}><p className="font-semibold">{decryptedMessages[message.id] || "[Message chiffré]"}</p><p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
+              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}{pendingPeerFingerprint && <><p className="mt-2 break-all font-mono text-[10px]">{pendingPeerFingerprint.fingerprint}</p><button type="button" onClick={async () => { await acceptPeerKeyFingerprint(pendingPeerFingerprint.id, pendingPeerFingerprint.key); setPendingPeerFingerprint(null); setKeyWarning(""); if (activeConversationId) await openConversation(activeConversationId); }} className="mt-2 rounded-lg bg-[#087F5B] px-3 py-2 text-[10px] font-bold text-white">J’ai vérifié et j’accepte cette clé</button></>}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 flex gap-2 border-t border-[#F0EDF5] pt-3"><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E7F2EB] px-3 text-xs outline-none focus:border-[#087F5B]"/><button type="submit" disabled={!messageDraft.trim() || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></form>}
             </section>
-          </div> : <div className="rounded-xl border border-[#E4E7EC] bg-white px-6 py-12 text-center"><p className="text-sm font-semibold text-[#34364A]">Cette rubrique n’est pas disponible.</p></div>}
+          </div> : <div className="rounded-xl border border-[#E4E7EC] bg-white px-6 py-12 text-center"><p className="text-sm font-semibold text-[#303530]">Cette rubrique n’est pas disponible.</p></div>}
         </main>
 
         <aside className="hidden lg:block">
           <div className="sticky top-[92px] space-y-4">
-            <div className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
-              <h2 className="text-xs font-extrabold text-[#292641]">Votre établissement</h2>
-              <div className="mt-3 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0EDFF] text-[#6554D7]"><GraduationCap size={20}/></div><div className="min-w-0"><p className="truncate text-xs font-bold">{organization?.name || 'Établissement'}</p><p className="mt-1 text-[10px] text-[#928DA1]">Membre de CampusLink</p></div></div>
-              <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F5F3FB] p-2.5 text-[10px] leading-4 text-[#777188]"><ShieldCheck size={14} className="shrink-0 text-[#6554D7]"/>Votre accès dépend de votre compte scolaire actif.</div>
+            <div className="rounded-2xl border border-[#E7F2EB] bg-white p-4">
+              <h2 className="text-xs font-extrabold text-[#202522]">Votre établissement</h2>
+              <div className="mt-3 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><GraduationCap size={20}/></div><div className="min-w-0"><p className="truncate text-xs font-bold">{organization?.name || 'Établissement'}</p><p className="mt-1 text-[10px] text-[#69766F]">Membre de CampusLink</p></div></div>
+              <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F4F7F4] p-2.5 text-[10px] leading-4 text-[#69766F]"><ShieldCheck size={14} className="shrink-0 text-[#087F5B]"/>Votre accès dépend de votre compte scolaire actif.</div>
             </div>
-            <div className="rounded-2xl border border-[#E9E5F2] bg-white p-4">
-              <h2 className="text-xs font-extrabold text-[#292641]">À propos de CampusLink</h2>
-              <p className="mt-2 text-[11px] leading-5 text-[#89849A]">Un espace privé pour les élèves, parents, enseignants et personnels des établissements inscrits sur School Haïti.</p>
-              <p className="mt-3 text-[10px] font-semibold text-[#6554D7]">Connecter. Partager. Grandir.</p>
+            <div className="rounded-2xl border border-[#E7F2EB] bg-white p-4">
+              <h2 className="text-xs font-extrabold text-[#202522]">À propos de CampusLink</h2>
+              <p className="mt-2 text-[11px] leading-5 text-[#69766F]">Un espace privé pour les élèves, parents, enseignants et personnels des établissements inscrits sur School Haïti.</p>
+              <p className="mt-3 text-[10px] font-semibold text-[#087F5B]">Connecter. Partager. Grandir.</p>
             </div>
           </div>
         </aside>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E9E5F2] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
           {navigation.filter(item => ['FOR_YOU','EXPLORE','CREATE','GROUPS','MESSAGES'].includes(item.id)).map(item => {
             const Icon = item.icon; const active = section === item.id;
-            return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#6554D7]' : 'text-[#8E899F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
+            return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
           })}
         </div>
       </nav>
