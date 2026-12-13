@@ -5231,16 +5231,20 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
 });
 
 async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
-  const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
-    .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
-    .where(eq(groupMembers.groupId, groupId));
-  const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
-    await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
-  const values = recipients.filter((userId): userId is string => !!userId).map(userId => ({
-    id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'SOCIAL_EVENT', title, body,
-    link: '/campuslink?section=EVENTS',
-  }));
-  if (values.length) await db.insert(notifications).values(values);
+  try {
+    const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+      .where(eq(groupMembers.groupId, groupId));
+    const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
+      await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
+    const values = recipients.filter((userId): userId is string => !!userId).map(userId => ({
+      id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'SOCIAL_EVENT', title, body,
+      link: '/campuslink?section=EVENTS',
+    }));
+    if (values.length) await db.insert(notifications).values(values);
+  } catch (error) {
+    console.error('CampusLink event notification delivery failed:', error);
+  }
 }
 
 // Global CampusLink calendar: public community events and private events for groups the actor has joined.
@@ -5404,7 +5408,9 @@ apiRouter.put('/social/groups/:id/events/:eventId/rsvp', requireAuth, async (req
     await db.insert(groupEventRsvps).values({id:'ger_'+crypto.randomUUID(),eventId:event.id,userId:actor.id,status,updatedAt:new Date()})
       .onConflictDoUpdate({target:[groupEventRsvps.eventId,groupEventRsvps.userId],set:{status,updatedAt:new Date()}});
     if((!previousRsvp||previousRsvp.status!==status)&&event.createdByUserId!==actor.id&&!await isCampusLinkBlocked(actor.id,event.createdByUserId)) {
-      await db.insert(notifications).values({id:'ntf_'+crypto.randomUUID(),organizationId:event.organizationId,userId:event.createdByUserId,type:'SOCIAL_EVENT_RSVP',title:'Nouvelle réponse à un événement',body:`${actor.fullName} a répondu à « ${event.title} ».`,link:'/campuslink?section=EVENTS'});
+      try {
+        await db.insert(notifications).values({id:'ntf_'+crypto.randomUUID(),organizationId:event.organizationId,userId:event.createdByUserId,type:'SOCIAL_EVENT_RSVP',title:'Nouvelle réponse à un événement',body:`${actor.fullName} a répondu à « ${event.title} ».`,link:'/campuslink?section=EVENTS'});
+      } catch (notificationError) { console.error('CampusLink RSVP notification delivery failed:', notificationError); }
     }
     return res.json({updated:true,status});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_RSVP');}
