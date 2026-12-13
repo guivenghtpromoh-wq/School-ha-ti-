@@ -5505,7 +5505,7 @@ async function requireActiveCampusLinkMember(userId: string) {
   const rows = await db.select({ id: users.id, organizationId: users.organizationId })
     .from(users)
     .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-    .where(and(eq(users.id, userId), eq(users.isActive, true)))
+    .where(and(eq(users.id, userId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true)))
     .limit(1);
   return rows[0] || null;
 }
@@ -5829,7 +5829,7 @@ apiRouter.get('/social/messages/members', requireAuth, async (req: Authenticated
     if (q.length < 2) return res.json([]);
     const matches = await db.select({id:users.id,name:users.fullName,role:users.role,institution:organizations.name,publicKeyE2ee:users.publicKeyE2ee})
       .from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
-      .where(and(eq(users.isActive,true),sql`${users.id} <> ${req.user!.id}`,sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`))
+      .where(and(eq(users.scope,'SCHOOL'),eq(users.isActive,true),sql`${users.id} <> ${req.user!.id}`,sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`))
       .orderBy(users.fullName).limit(30);
     const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks)
       .where(or(eq(socialBlocks.blockerId,req.user!.id),eq(socialBlocks.blockedId,req.user!.id)));
@@ -5893,7 +5893,7 @@ apiRouter.post('/social/messages/conversations', requireAuth, async (req: Authen
     const memberIds=[...new Set(rawIds.filter((id:any)=>typeof id==='string'&&id!==actor.id))] as string[];
     if(title.length<3||title.length>80||memberIds.length<2||memberIds.length>19)return res.status(400).json({error:'Un groupe doit avoir un nom et au moins deux autres membres (20 participants maximum).'});
     const allIds=[actor.id,...memberIds];
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.scope,'SCHOOL'),eq(users.isActive,true)));
     if(active.length!==allIds.length)return res.status(400).json({error:'Un ou plusieurs membres ne sont plus actifs.'});
     if(active.some(member=>!member.publicKeyE2ee))return res.status(409).json({error:'Tous les membres doivent configurer leur clé de chiffrement avant leur ajout au groupe.'});
     for(let i=0;i<allIds.length;i++)for(let j=i+1;j<allIds.length;j++)if(await isCampusLinkBlocked(allIds[i],allIds[j]))return res.status(403).json({error:'Ce groupe ne peut pas réunir des membres ayant bloqué la messagerie entre eux.'});
@@ -5933,7 +5933,7 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
     const addIds=ids.filter(id=>!existingIds.has(id));
     if(!addIds.length)return res.json({added:0});
     if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.scope,'SCHOOL'),eq(users.isActive,true)));
     if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
     const allMemberIds=[...existingIds,...addIds];for(let i=0;i<allMemberIds.length;i++)for(let j=i+1;j<allMemberIds.length;j++)if(await isCampusLinkBlocked(allMemberIds[i],allMemberIds[j]))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
     await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
@@ -6118,11 +6118,11 @@ apiRouter.post('/social/messages/conversations/:id', requireAuth, async(req:Auth
       const peer=participants.find(x=>x.id!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.id))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
     }else{
       if(!encryptedPayloads||typeof encryptedPayloads!=='object'||Array.isArray(encryptedPayloads))return res.status(400).json({error:'Enveloppes chiffrées du groupe manquantes.'});
-      const ids=participants.map(x=>x.id);if(ids.some(id=>!encryptedPayloads[id]||typeof encryptedPayloads[id].ciphertext!=='string'||encryptedPayloads[id].ciphertext.length>30000||typeof encryptedPayloads[id].iv!=='string'||encryptedPayloads[id].iv.length>256))return res.status(400).json({error:'Chaque membre doit disposer de sa propre enveloppe chiffrée.'});
+      const ids=participants.map(x=>x.id);if(Object.keys(encryptedPayloads).length!==ids.length||ids.some(id=>!encryptedPayloads[id]||typeof encryptedPayloads[id].ciphertext!=='string'||encryptedPayloads[id].ciphertext.length>30000||typeof encryptedPayloads[id].iv!=='string'||encryptedPayloads[id].iv.length>256))return res.status(400).json({error:'Chaque membre doit disposer de sa propre enveloppe chiffrée.'});
       ciphertext='GROUP_ENCRYPTED';iv='GROUP_ENCRYPTED';
     }
     const envelopePayloads=conversation.type==='GROUP'?encryptedPayloads:req.body?.encryptedPayloads;
-    if(conversation.type==='DIRECT'&&envelopePayloads){const ids=participants.map(x=>x.id);if(ids.some(id=>!envelopePayloads[id]||typeof envelopePayloads[id].ciphertext!=='string'||envelopePayloads[id].ciphertext.length>30000||typeof envelopePayloads[id].iv!=='string'||envelopePayloads[id].iv.length>256))return res.status(400).json({error:'Enveloppes chiffrées individuelles invalides.'});}
+    if(conversation.type==='DIRECT'&&envelopePayloads){const ids=participants.map(x=>x.id);if(Object.keys(envelopePayloads).length!==ids.length||ids.some(id=>!envelopePayloads[id]||typeof envelopePayloads[id].ciphertext!=='string'||envelopePayloads[id].ciphertext.length>30000||typeof envelopePayloads[id].iv!=='string'||envelopePayloads[id].iv.length>256))return res.status(400).json({error:'Enveloppes chiffrées individuelles invalides.'});}
     const attachmentIds=Array.isArray(req.body?.attachmentIds)?[...new Set(req.body.attachmentIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
     if(attachmentIds.length>5)return res.status(400).json({error:'Cinq pièces jointes maximum par message.'});
     if(attachmentIds.length){const rows=await db.select({id:socialMessageAttachments.id}).from(socialMessageAttachments).where(and(inArray(socialMessageAttachments.id,attachmentIds),eq(socialMessageAttachments.conversationId,conversationId),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId)));if(rows.length!==attachmentIds.length)return res.status(400).json({error:'Une pièce jointe est invalide ou déjà utilisée.'});}
