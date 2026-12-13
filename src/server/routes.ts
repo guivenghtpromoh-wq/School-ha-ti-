@@ -3840,7 +3840,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
       db
         .select({ count: count() })
         .from(invoices)
-        .innerJoin(students, eq(students.id, invoices.studentId))
+        .innerJoin(students, and(eq(students.id, invoices.studentId), eq(students.organizationId, orgId)))
         .where(and(...invoiceConditions)),
       db
         .select({
@@ -3860,8 +3860,8 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
           className: classes.name,
         })
         .from(invoices)
-        .innerJoin(students, eq(students.id, invoices.studentId))
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(students, and(eq(students.id, invoices.studentId), eq(students.organizationId, orgId)))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
         .where(and(...invoiceConditions))
         .orderBy(desc(invoices.createdAt))
         .limit(limit)
