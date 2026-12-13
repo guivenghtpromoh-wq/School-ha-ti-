@@ -80,6 +80,9 @@ export const CampusLinkApp: React.FC = () => {
   const [blockedMembers, setBlockedMembers] = useState<any[]>([]);
   const [blockedMembersLoading, setBlockedMembersLoading] = useState(false);
   const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupsCursor, setGroupsCursor] = useState<string | null>(null);
+  const [groupsHasMore, setGroupsHasMore] = useState(false);
+  const [groupsMoreLoading, setGroupsMoreLoading] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
   const [groupVisibility, setGroupVisibility] = useState<'PUBLIC'|'PRIVATE'>('PUBLIC');
@@ -169,8 +172,10 @@ export const CampusLinkApp: React.FC = () => {
   const loadGroups = async () => {
     setGroupsLoading(true);
     try {
-      const result = await apiFetch<SocialGroup[]>('/social/groups');
-      setGroupsList(Array.isArray(result) ? result : []);
+      const result = await apiFetch<{items:SocialGroup[];nextCursor:string|null}>('/social/groups');
+      setGroupsList(Array.isArray(result.items) ? result.items : []);
+      setGroupsCursor(result.nextCursor||null);
+      setGroupsHasMore(!!result.nextCursor);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger les groupes.', 'error');
     } finally {
@@ -266,6 +271,18 @@ export const CampusLinkApp: React.FC = () => {
       setGroupMembersHasMore(!!page.nextCursor);
     } catch(error:any){showToast(error?.message||'Impossible de charger les membres suivants.','error');}
     finally{setGroupMembersLoadingMore(false);}
+  };
+
+  const loadMoreGroups = async () => {
+    if (!groupsCursor || groupsMoreLoading) return;
+    setGroupsMoreLoading(true);
+    try {
+      const result = await apiFetch<{items:SocialGroup[];nextCursor:string|null}>('/social/groups?cursor='+encodeURIComponent(groupsCursor));
+      setGroupsList(previous=>[...previous,...(result.items||[])]);
+      setGroupsCursor(result.nextCursor||null);
+      setGroupsHasMore(!!result.nextCursor);
+    } catch(error:any){showToast(error?.message||'Impossible de charger les communautés suivantes.','error');}
+    finally{setGroupsMoreLoading(false);}
   };
 
   const loadGroupPosts = async (groupId: string) => {
@@ -1148,7 +1165,7 @@ export const CampusLinkApp: React.FC = () => {
                         <button type="submit" disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="min-h-10 bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? 'Envoi…' : 'Envoyer'}</button>
                       </form>
                     </div>}
-                  </article>)}</div>}
+                  </article>)}</div>}{groupsHasMore&&<div className="pt-2 text-center"><button type="button" onClick={loadMoreGroups} disabled={groupsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D]">{groupsMoreLoading?'Chargement…':'Afficher plus de communautés'}</button></div>}
                 {groupPostsHasMore && <div className="pt-4 text-center"><button type="button" onClick={loadMoreGroupPosts} disabled={groupPostsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D] disabled:opacity-50">{groupPostsMoreLoading ? 'Chargement…' : 'Afficher les publications précédentes'}</button></div>}
               </section>}
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
