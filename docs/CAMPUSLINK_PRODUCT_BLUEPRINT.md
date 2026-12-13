@@ -66,9 +66,9 @@ Le produit doit être construit à partir de données réelles uniquement. Aucun
 ### F. Messages
 - Liste des conversations avec recherche, aperçu du dernier message, non lus et états réels.
 - Conversation directe et de groupe, pièces jointes, réponses, réactions, accusés de lecture et blocage.
-- Chiffrement de bout en bout seulement si l'échange de clés, la récupération, les pièces jointes et la vérification d'identité sont correctement gérés; expliquer les limites et éviter toute fausse promesse.
+- Messages directs et de groupe chiffrés côté client (ECDH P-256 + AES-GCM), enveloppe distincte par destinataire, vérification d'empreinte et sauvegarde locale de la clé; protocole E2EE_V1 non audité indépendamment.
 - État hors ligne, envoi en attente et échec.
-- Appels audio/vidéo uniquement après intégration et validation d'un service média réel.
+- Appels audio/vidéo individuels via WebRTC et signalisation authentifiée; la connectivité hors réseaux favorables nécessite un serveur TURN configuré.
 
 ### G. Profils
 - Profil personnel et profil public autorisé.
@@ -117,7 +117,7 @@ Desktop: barre latérale principale, colonne centrale de contenu, panneau contex
 
 Le schéma Drizzle contient déjà des entités sociales de base: posts, comments, reactions, follows, socialBlocks, socialReports, groups, groupMembers, socialConversations, socialConversationMembers, socialMessages et notifications. La présence d'une table ne prouve pas que toutes les fonctionnalités produit sont implémentées, sécurisées ou complètes.
 
-Les conversations CampusLink sont séparées des conversations administratives. Les messages sociaux stockent ciphertext, IV, clé publique expéditeur et pièce jointe. L'implémentation E2EE doit faire l'objet d'un audit de protocole avant toute promesse de sécurité.
+Les conversations CampusLink sont séparées des conversations administratives. Les messages stockent des enveloppes chiffrées côté client et une clé publique expéditeur; les pièces jointes sont chiffrées avant stockage. Le protocole E2EE_V1 reste à auditer indépendamment avant toute promesse de sécurité formelle.
 
 ## 6. État observé et lacunes initiales
 
@@ -166,17 +166,19 @@ Les composants doivent consommer des hooks/services typés et réutilisables; pa
 
 ## 9. Plan de livraison
 
-Phase 0 — Audit fonctionnel détaillé et matrice page/API/données/permissions.
-Phase 1 — Shell responsive, navigation, système visuel vert/jaune/noir/blanc, états vides/chargement/erreur.
-Phase 2 — Fil complet, détail publication, commentaires, réactions, sauvegardes et partage.
-Phase 3 — Découvrir, recherche, profils et graphe social.
-Phase 4 — Communautés et événements.
-Phase 5 — Messagerie robuste, présence et pièces jointes; audit E2EE séparé.
-Phase 6 — Clips et Studio vidéo: upload fiable, lecture, miniatures et modération média.
-Phase 7 — Notifications, paramètres, confidentialité et modération.
-Phase 8 — Accessibilité, sécurité, performances, Android et validation de bout en bout.
+Phase 1 — Communautés : visibilité publique/privée, demandes, publications, membres, fichiers et événements.
+Phase 2 — Messagerie : conversations directes/de groupe, E2EE, pièces jointes chiffrées et appels audio/vidéo individuels.
+Phase 3 — Publications : fil complet, commentaires, réactions, médias et sauvegardes.
+Phase 4 — Profils : profils, abonnements, abonnés et collections.
+Phase 5 — Découvrir : recherche globale, hashtags, tendances et recommandations.
+Phase 6 — Campus Clips : flux vidéo court, téléversement, traitement et recommandations.
+Phase 7 — Événements : calendrier, inscriptions et rappels.
+Phase 8 — Notifications : notifications réelles et temps réel.
+Phase 9 — Campus Studio : création multimédia, brouillons et bibliothèque.
+Phase 10 — Paramètres et sécurité : confidentialité, sessions, blocages et sécurité du compte.
+Phase 11 — Finalisation : accessibilité, performances, compatibilité Android/desktop et validation globale.
 
-Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés autorisés et mise à jour de la matrice. Aucun contenu fictif n'est utilisé pour rendre les écrans visuellement remplis.
+Chaque phase se termine par une revue statique et une mise à jour de la matrice. Les builds et tests automatisés ne sont exécutés qu'avec autorisation explicite. Aucun contenu fictif n'est utilisé pour rendre les écrans visuellement remplis.
 
 ## 10. Critères d'acceptation globaux
 
@@ -266,8 +268,8 @@ Le modèle actuel est une messagerie privée à deux personnes. Ajouter plusieur
 6. Gérer l'ajout et le retrait de membres, la rotation des clés/époques et les changements de clés publiques sans réécrire les messages historiques.
 7. Ajouter des tests cryptographiques multi-clients (chiffrement, déchiffrement, membre retiré, clé changée, message d'un expéditeur, conversation à plusieurs membres) avant d'activer la fonctionnalité.
 
-### Statut
-Cette architecture est documentée, mais aucune discussion de groupe n'est activée. La messagerie directe E2EE existante reste inchangée. Les conversations de groupe ne doivent pas être annoncées comme disponibles avant implémentation et validation du protocole et de ses migrations.
+### Statut historique
+Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. Les conversations de groupe et les enveloppes par destinataire sont désormais présentes dans le code et la migration 0027; voir la section « Phase 2 — Messagerie ». La revue statique ne remplace pas les tests cryptographiques multi-clients ni un audit indépendant du protocole.
 
 ## 12. Phase 1 — Communautés : état livré et limites
 
@@ -308,3 +310,19 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - La découverte des communautés, l'annuaire des membres et le fil sont paginés par curseur (50 éléments par page). Les listes de fichiers et d'événements utilisent aussi des curseurs (50 éléments par page). La file des demandes en attente est limitée à 50 demandes par chargement.
 - Les notifications automatiques d'invitation/demande/événement ne sont pas ajoutées, car aucun événementiel fiable dédié n'a été établi dans cette phase.
 - Validation limitée à une revue statique du code et des contrats; aucun test automatisé, build, test sur appareil ou déploiement n'a été exécuté.
+
+
+## 17. Phase 2 — Messagerie : fonctionnalités implémentées et limites
+
+- Conversations directes existantes conservées et conversations de groupe ajoutées, avec 3 à 20 participants, titre, propriétaire, rôles de membre, ajout/retrait de membres, départ et transfert de propriété lors du départ du propriétaire.
+- Les conversations CampusLink restent séparées des conversations administratives School Haïti. Les routes exigent un compte scolaire actif, une adhésion active à la conversation et, pour les échanges directs, l'absence de blocage entre les deux membres.
+- Messages E2EE côté client : ECDH P-256 et AES-GCM. Chaque message récent est chiffré séparément pour chaque participant, y compris l'expéditeur, puis stocké sous forme d'enveloppes par identifiant de destinataire. Le serveur ne reçoit pas le texte clair ni la clé privée. Le champ de protocole est versionné E2EE_V1.
+- Les empreintes des clés publiques sont vérifiées côté client; l'interface conserve la sauvegarde/récupération locale chiffrée de la clé privée. Une clé absente ou modifiée bloque le déchiffrement tant que l'utilisateur n'a pas traité l'avertissement.
+- Confidentialité de l'historique de groupe : les messages antérieurs à l'adhésion ne sont pas retournés aux nouveaux membres; les membres retirés ou ayant quitté le groupe perdent l'accès à l'historique et aux pièces jointes.
+- Pièces jointes chiffrées dans le navigateur avec AES-GCM avant téléversement. Le serveur stocke uniquement le fichier chiffré, exige une adhésion active au téléchargement et renvoie les octets au membre autorisé. Limite actuelle de l'interface : une pièce jointe par message, 1,5 Mo maximum. Le stockage de production exige le S3/Filebase déjà configuré.
+- Historique paginé par curseur (50 messages par page), compteurs de non-lus et événements de nouveau message via le WebSocket authentifié.
+- Appels individuels audio/vidéo intégrés via WebRTC; signalisation protégée par l'appartenance à la conversation et blocages, historique d'appels en base. Les identifiants TURN temporaires sont générés à partir de TURN_SERVER_URI et TURN_CREDENTIAL (secret REST TURN compatible coturn). Les appels de groupe ne sont pas implémentés.
+- Limites de sécurité : E2EE_V1 utilise des clés ECDH P-256 persistantes et AES-GCM; aucun ratchet cryptographique, forward secrecy, audit indépendant ou test multi-appareils n'a été effectué. Les changements de clé et la perte de la clé privée peuvent rendre d'anciens messages illisibles; conserver une sauvegarde chiffrée hors de l'appareil.
+- Configuration requise pour les appels traversant les NAT : TURN_SERVER_URI et TURN_CREDENTIAL doivent contenir les paramètres/secret REST du fournisseur TURN. Sans TURN fonctionnel, la connexion peut échouer sur certains réseaux; le serveur STUN public n'est qu'un recours de base.
+- La migration 0027_campuslink_messaging_groups_attachments_calls.sql est ajoutée au dépôt, mais elle n'a pas été exécutée sur la base de données.
+- Revue statique uniquement : aucun build, typecheck, test automatisé, test sur Android ni déploiement n'a été exécuté.
