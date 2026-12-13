@@ -5841,7 +5841,7 @@ apiRouter.get('/social/messages/members', requireAuth, async (req: Authenticated
 apiRouter.get('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
   try{
     if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
-    const memberships=await db.select({conversationId:socialConversationMembers.conversationId,lastReadAt:socialConversationMembers.lastReadAt})
+    const memberships=await db.select({conversationId:socialConversationMembers.conversationId,lastReadAt:socialConversationMembers.lastReadAt,joinedAt:socialConversationMembers.joinedAt})
       .from(socialConversationMembers).innerJoin(socialConversations,eq(socialConversations.id,socialConversationMembers.conversationId))
       .where(and(eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt)))
       .orderBy(desc(socialConversations.updatedAt)).limit(100);
@@ -5854,7 +5854,7 @@ apiRouter.get('/social/messages/conversations', requireAuth, async (req: Authent
         .where(and(eq(socialConversationMembers.conversationId,membership.conversationId),isNull(socialConversationMembers.leftAt)));
       const others=people.filter(person=>person.id!==req.user!.id);
       const [lastMessage]=await db.select({createdAt:socialMessages.createdAt}).from(socialMessages).where(eq(socialMessages.conversationId,membership.conversationId)).orderBy(desc(socialMessages.createdAt)).limit(1);
-      const [unread]=await db.select({count:count()}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.senderId} <> ${req.user!.id}`,membership.lastReadAt?gt(socialMessages.createdAt,membership.lastReadAt):sql`TRUE`));
+      const [unread]=await db.select({count:count()}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.senderId} <> ${req.user!.id}`,and(sql`${socialMessages.createdAt} >= ${membership.joinedAt}`,membership.lastReadAt?gt(socialMessages.createdAt,membership.lastReadAt):sql`TRUE`)));
       const blocked=conversation?.type==='DIRECT'&&others.length===1?await isCampusLinkBlocked(req.user!.id,others[0].id):false;
       if(blocked)return null;
       return {id:membership.conversationId,type:conversation?.type||'DIRECT',title:conversation?.title||'',participant:others[0]||null,participants:people.map(p=>({id:p.id,fullName:p.fullName,role:p.role,organizationName:p.organizationName,memberRole:p.memberRole})),memberCount:people.length,lastMessageAt:lastMessage?.createdAt||null,unreadCount:Number(unread?.count||0)};
