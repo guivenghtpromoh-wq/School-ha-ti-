@@ -4877,8 +4877,9 @@ apiRouter.get('/social/groups/:id/files', requireAuth, async (req: Authenticated
     const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
     const rows=await db.select({id:groupFiles.id,fileName:groupFiles.fileName,contentType:groupFiles.contentType,sizeBytes:groupFiles.sizeBytes,uploadedByUserId:groupFiles.uploadedByUserId,createdAt:groupFiles.createdAt,uploaderName:users.fullName})
       .from(groupFiles).innerJoin(users,and(eq(users.id,groupFiles.uploadedByUserId),eq(users.isActive,true)))
-      .where(and(eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).orderBy(desc(groupFiles.createdAt)).limit(100);
-    return res.json(rows);
+      .where(and(...filters)).orderBy(desc(groupFiles.createdAt),desc(groupFiles.id)).limit(51);
+    const hasMore=rows.length>50,items=rows.slice(0,50),last=items[items.length-1];
+    return res.json({items,nextCursor:hasMore&&last?last.createdAt.toISOString()+'|'+last.id:null});
   } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILES_LIST');}
 });
 apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['application/pdf','image/jpeg','image/png','image/webp','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],limit:'15mb'}), async (req: AuthenticatedRequest,res: Response)=>{
@@ -4932,15 +4933,20 @@ apiRouter.get('/social/groups/:id/events', requireAuth, async (req: Authenticate
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access||!access.membership) return res.status(404).json({error:'Événements introuvables.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let cursorCondition:any=undefined;
+    if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(gt(groupEvents.startsAt,date),and(eq(groupEvents.startsAt,date),gt(groupEvents.id,id)));}
+    const eventFilters:any[]=[eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE')];if(cursorCondition)eventFilters.push(cursorCondition);
     const rows=await db.select({id:groupEvents.id,title:groupEvents.title,description:groupEvents.description,location:groupEvents.location,timezone:groupEvents.timezone,startsAt:groupEvents.startsAt,endsAt:groupEvents.endsAt,createdByUserId:groupEvents.createdByUserId,creatorName:users.fullName,createdAt:groupEvents.createdAt})
       .from(groupEvents).innerJoin(users,and(eq(users.id,groupEvents.createdByUserId),eq(users.isActive,true)))
-      .where(and(eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).orderBy(asc(groupEvents.startsAt)).limit(100);
-    const enriched=await Promise.all(rows.map(async event=>{
+      .where(and(...eventFilters)).orderBy(asc(groupEvents.startsAt),asc(groupEvents.id)).limit(51);
+    const hasMore=rows.length>50,pageRows=rows.slice(0,50),last=pageRows[pageRows.length-1];
+    const enriched=await Promise.all(pageRows.map(async event=>{
       const [mine]=await db.select({status:groupEventRsvps.status}).from(groupEventRsvps).where(and(eq(groupEventRsvps.eventId,event.id),eq(groupEventRsvps.userId,actor.id))).limit(1);
       const counts=await db.select({status:groupEventRsvps.status,total:count()}).from(groupEventRsvps).where(eq(groupEventRsvps.eventId,event.id)).groupBy(groupEventRsvps.status);
       return {...event,myRsvp:mine?.status||null,rsvpCounts:Object.fromEntries(counts.map(row=>[row.status,Number(row.total)]))};
     }));
-    return res.json(enriched);
+    return res.json({items:enriched,nextCursor:hasMore&&last?last.startsAt.toISOString()+'|'+last.id:null});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENTS_LIST');}
 });
 apiRouter.post('/social/groups/:id/events', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
