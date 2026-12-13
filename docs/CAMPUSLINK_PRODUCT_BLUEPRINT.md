@@ -391,3 +391,12 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Les profils n'ont pas encore de téléversement d'avatar/couverture, ni de champs de présentation supplémentaires modifiables depuis CampusLink.
 - La gestion de visibilité des collections est disponible; l'interface permet de les ouvrir et de les supprimer, mais pas encore de renommer une collection après création.
 - Aucun test automatisé, build, typecheck, migration, test Android ou déploiement n'a été lancé. Le code reste à valider avant activation.
+
+
+### Mise à niveau complémentaire — phases 4 et 5
+
+- Phase 5 : la recherche de publications accepte maintenant un curseur composé de la date et de l'identifiant, avec une limite configurable bornée côté serveur (20 par défaut, 40 maximum). L'ordre est stable sur date + identifiant; les auteurs bloqués et les comptes/établissements inactifs restent exclus.
+- Phase 5 : l'interface peut charger les pages suivantes sans remplacer les résultats déjà affichés. Les hashtags et la sélection d'engagement restent calculés sur la première page/requête, et ne sont pas artificiellement répétés à chaque page.
+- Phase 4 : le renommage d'une collection est désormais accessible depuis l'interface et utilise la route PATCH déjà protégée par la propriété de la collection. La suppression d'une collection ouverte referme aussi son panneau de contenu.
+- Limites restantes : les profils publics des autres membres ne disposent pas encore d'une vue complète dédiée dans l'interface; l'édition de la photo de profil/couverture n'est pas implémentée. La pagination des listes abonnés/abonnements est disponible dans l'API mais le bouton de chargement des pages suivantes reste à exposer dans l'interface.
+- Revue statique uniquement. Aucun test automatisé, typecheck, build, migration, test Android, merge ou déploiement n'a été lancé.
