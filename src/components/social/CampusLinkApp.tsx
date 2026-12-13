@@ -100,6 +100,9 @@ export const CampusLinkApp: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [passwordChanging, setPasswordChanging] = useState(false);
+  const [accountSessions, setAccountSessions] = useState<any[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [revokingSessionId, setRevokingSessionId] = useState('');
   const studioDraftReadyRef = React.useRef(false);
   const studioDraftSaveWarningRef = React.useRef(false);
   useEffect(() => {
@@ -157,6 +160,36 @@ export const CampusLinkApp: React.FC = () => {
     }, 900);
     return () => window.clearTimeout(timeout);
   }, [draft, user?.id]);
+  const loadAccountSessions = async () => {
+    setSessionsLoading(true);
+    try {
+      const result = await apiFetch<any>('/auth/sessions');
+      setAccountSessions(Array.isArray(result?.items) ? result.items : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les sessions.', 'error');
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (section === 'SECURITY') void loadAccountSessions();
+  }, [section, user?.id]);
+
+  const revokeAccountSession = async (id: string) => {
+    if (!id || revokingSessionId) return;
+    setRevokingSessionId(id);
+    try {
+      await apiFetch(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setAccountSessions(previous => previous.filter(item => item.id !== id));
+      showToast('Session révoquée.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de révoquer cette session.', 'error');
+    } finally {
+      setRevokingSessionId('');
+    }
+  };
+
   const changeCampusLinkPassword = async (event: React.FormEvent) => {
     event.preventDefault();
     if (passwordChanging) return;
@@ -2009,6 +2042,15 @@ export const CampusLinkApp: React.FC = () => {
               <p className="text-[11px] leading-5 text-[#69766F]">Minimum 8 caractères. Le serveur vérifie le mot de passe actuel et révoque les sessions précédentes après modification.</p>
               <button type="submit" disabled={passwordChanging||!currentPassword||!newPassword||!confirmNewPassword} className="min-h-11 bg-[#087F5B] px-5 text-xs font-bold text-white disabled:opacity-40">{passwordChanging?'Modification…':'Modifier le mot de passe'}</button>
             </form>
+            <div className="border border-[#E4E7EC] bg-white p-4 sm:p-6">
+              <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#202522]">Sessions actives</h3><p className="mt-1 text-xs text-[#69766F]">Fermez une session ouverte sur un autre appareil.</p></div><button type="button" onClick={loadAccountSessions} disabled={sessionsLoading} className="text-xs font-semibold text-[#087F5B] disabled:opacity-40">Actualiser</button></div>
+              {sessionsLoading ? <p className="mt-4 text-xs text-[#69766F]">Chargement des sessions…</p> :
+                accountSessions.length===0 ? <p className="mt-4 text-xs text-[#69766F]">Aucune autre session active trouvée.</p> :
+                <div className="mt-3 divide-y divide-[#E7ECE8]">{accountSessions.map(session=><div key={session.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#202522]">{session.isCurrent?'Cet appareil':'Autre appareil'}</p><p className="mt-1 break-words text-[10px] text-[#69766F]">{session.userAgent||'Appareil non identifié'}</p><p className="mt-1 text-[10px] text-[#69766F]">Ouverte le {new Date(session.createdAt).toLocaleString('fr-FR')}</p></div>
+                  {session.isCurrent ? <span className="border border-[#D7E6DB] px-2 py-1 text-[10px] font-semibold text-[#087F5B]">Session actuelle</span> : <button type="button" onClick={()=>revokeAccountSession(session.id)} disabled={!!revokingSessionId} className="min-h-9 border border-[#E8D6D8] px-3 text-[10px] font-semibold text-[#9A3D48] disabled:opacity-40">{revokingSessionId===session.id?'Fermeture…':'Révoquer'}</button>}
+                </div>)}</div>}
+            </div>
           </section> : section === 'PROFILE' ? <section className="space-y-4">
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement du profil…</div> : profileData ? <>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
