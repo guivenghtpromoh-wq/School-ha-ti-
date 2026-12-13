@@ -904,7 +904,7 @@ export const CampusLinkApp: React.FC = () => {
     stream.getTracks().forEach(track=>pc.addTrack(track,stream));
     pc.ontrack=event=>{const remote=event.streams?.[0];if(remote)setRemoteStream(remote);};
     pc.onicecandidate=event=>{if(event.candidate){const candidate=event.candidate.toJSON();if(!callSignalingReadyRef.current){localIceQueueRef.current.push(candidate);return;}try{sendCallSignal({type:'CAMPUS_CALL_ICE',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,candidate});}catch(error){showToast((error as any)?.message||'Signal réseau indisponible.','error');}}};
-    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setCallStatus('connected');if(pc.connectionState==='failed')showToast('Connexion audio/vidéo interrompue. Vérifiez le réseau ou le serveur TURN.','error');};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected'){if(callTimeoutRef.current!==null){window.clearTimeout(callTimeoutRef.current);callTimeoutRef.current=null;}setCallStatus('connected');}if(pc.connectionState==='failed'){try{sendCallSignal({type:'CAMPUS_CALL_HANGUP',callId:call.callId,conversationId:call.conversationId});}catch{}cleanupCampusCall();showToast('Connexion audio/vidéo interrompue. Vérifiez le réseau ou le serveur TURN.','error');}};
     peerConnectionRef.current=pc;return pc;
   };
   const flushCampusIce = (call:any) => {callSignalingReadyRef.current=true;for(const candidate of localIceQueueRef.current.splice(0)){try{sendCallSignal({type:'CAMPUS_CALL_ICE',callId:call.callId,conversationId:call.conversationId,targetUserId:call.targetUserId,candidate});}catch(error:any){showToast(error?.message||'Signal réseau indisponible.','error');}}};
@@ -979,9 +979,9 @@ export const CampusLinkApp: React.FC = () => {
       socket.onmessage=async(event)=>{
         try{const message=JSON.parse(String(event.data));
           if(message.type==='CAMPUS_NEW_MESSAGE'){if(activeConversationIdRef.current===message.conversationId){void openConversation(message.conversationId);}else{void loadConversations();}return;}
-          if(message.type==='CAMPUS_CALL_OFFER'){setIncomingCall(message);setCallStatus('incoming');setActiveConversationId(message.conversationId);setSection('MESSAGES');void loadConversations();void openConversation(message.conversationId);return;}
+          if(message.type==='CAMPUS_CALL_OFFER'){pendingIceRef.current=[];setIncomingCall(message);setCallStatus('incoming');setActiveConversationId(message.conversationId);setSection('MESSAGES');void loadConversations();void openConversation(message.conversationId);return;}
           if(message.type==='CAMPUS_CALL_ANSWER'){const pc=peerConnectionRef.current;if(pc&&message.sdp){await pc.setRemoteDescription(new RTCSessionDescription(message.sdp));for(const candidate of pendingIceRef.current.splice(0))await pc.addIceCandidate(new RTCIceCandidate(candidate));setCallStatus('connecting');}return;}
-          if(message.type==='CAMPUS_CALL_ICE'){const pc=peerConnectionRef.current;if(pc&&message.candidate){if(pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(message.candidate));else pendingIceRef.current.push(message.candidate);}return;}
+          if(message.type==='CAMPUS_CALL_ICE'){const pc=peerConnectionRef.current;if(message.candidate){if(pc?.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(message.candidate));else pendingIceRef.current.push(message.candidate);}return;}
           if(message.type==='CAMPUS_CALL_REJECT'){cleanupCampusCall();showToast('L’appel a été refusé.','error');return;}
           if(message.type==='CAMPUS_CALL_HANGUP'){cleanupCampusCall();showToast('L’appel est terminé.','success');return;}
         }catch(error){console.warn('CampusLink signaling message rejected:',error);}
