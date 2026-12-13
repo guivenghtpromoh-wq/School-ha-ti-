@@ -5973,18 +5973,19 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     const targetId = req.params.id;
+    if (!await requireActiveCampusLinkMember(targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
     if (targetId !== req.user!.id && await isCampusLinkBlocked(req.user!.id, targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
     const [profile] = await db.select({
       id: users.id, name: users.fullName, role: users.role,
       avatarUrl: users.avatarUrl, bio: users.bio, institution: organizations.name,
     }).from(users)
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(users.id, targetId), eq(users.isActive, true))).limit(1);
+      .where(and(eq(users.id, targetId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true))).limit(1);
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     const [followers, following, publicationCount, relationship] = await Promise.all([
       db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, targetId)),
       db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, targetId)),
-      db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'))),
+      db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))),
       db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, targetId))).limit(1),
     ]);
     return res.json({
@@ -6179,6 +6180,8 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
     }
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    const kind = typeof req.query.kind === 'string' ? req.query.kind.toUpperCase() : 'ALL';
+    if (!['ALL','POSTS','VIDEOS','PEOPLE','COMMUNITIES','HASHTAGS'].includes(kind)) return res.status(400).json({error:'Filtre de découverte invalide.'});
     if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères.' });
     const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
     const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
@@ -6198,10 +6201,13 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
     const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
     const conditions: any[] = [
-      eq(posts.status, 'ACTIVE'), isNull(posts.groupId), eq(users.isActive, true),
+      eq(posts.status, 'ACTIVE'), isNull(posts.groupId), eq(users.scope, 'SCHOOL'), eq(users.isActive, true),
       eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`,
     ];
-    if (q.length >= 2) conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'} OR ${users.fullName} ILIKE ${'%' + q + '%'})`);
+    if (kind === 'VIDEOS') conditions.push(eq(posts.mediaType, 'VIDEO'));
+    if (kind === 'POSTS') conditions.push(or(eq(posts.mediaType, 'TEXT'), eq(posts.mediaType, 'PHOTO'), isNull(posts.mediaType)));
+    if (kind === 'PEOPLE' || kind === 'COMMUNITIES' || kind === 'HASHTAGS') conditions.push(sql`false`);
+    if (q.length >= 2) conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'})`);
     if (cursorDate) conditions.push(or(
       lt(posts.createdAt, cursorDate),
       and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)),
@@ -6222,14 +6228,15 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     let hashtags: { tag: string; count: number }[] = [];
     let recommended: typeof items = [];
     let people: any[] = [];
+    let communities: any[] = [];
     if (!cursor) {
       const peopleConditions: any[] = [eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
       if (q.length >= 2) peopleConditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
-      people = await db.select({
+      people = kind === 'ALL' || kind === 'PEOPLE' ? await db.select({
         id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
         bio: users.bio, institution: organizations.name,
       }).from(users).innerJoin(organizations, eq(organizations.id, users.organizationId))
-        .where(and(...peopleConditions)).orderBy(users.fullName).limit(12);
+        .where(and(...peopleConditions)).orderBy(users.fullName).limit(12) : [];
       people = people.filter(person => !blocked.has(person.id)).map(person => ({...person, isFollowing: false}));
       if (people.length) {
         const relationRows = await db.select({followingId:follows.followingId}).from(follows)
@@ -6244,14 +6251,26 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         .orderBy(desc(posts.createdAt), desc(posts.id)).limit(200);
       const counts = new Map<string, number>();
       for (const row of recent) {
-        const tags = row.content.match(/#[\\p{L}\\p{N}_]{2,40}/gu) || [];
+        const tags = row.content.match(/#[\p{L}\p{N}_]{2,40}/gu) || [];
         for (const tag of tags) {
           const key = tag.toLocaleLowerCase();
           counts.set(key, (counts.get(key) || 0) + 1);
         }
       }
-      hashtags = [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
-        .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count }));
+      hashtags = kind === 'ALL' || kind === 'HASHTAGS' ? [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
+        .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count })) : [];
+      if ((kind === 'ALL' || kind === 'COMMUNITIES') && q.length >= 2) {
+        const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        communities = await db.select({
+          id: groups.id, name: groups.name, description: groups.description,
+          imageUrl: groups.imageUrl, visibility: groups.visibility,
+          institution: organizations.name, creatorName: users.fullName,
+        }).from(groups)
+          .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+          .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+          .where(and(visibilityCondition, sql`(${groups.name} ILIKE ${'%' + q + '%'} OR ${groups.description} ILIKE ${'%' + q + '%'})`))
+          .orderBy(groups.name).limit(12);
+      }
       const engagement = await db.select({ postId: reactions.postId, total: count() })
         .from(reactions).groupBy(reactions.postId);
       const score = new Map(engagement.map(x => [x.postId, Number(x.total) || 0]));
@@ -6259,7 +6278,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
           || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
     }
-    return res.json({ items, hashtags, recommended, people, hasMore, nextCursor });
+    return res.json({ items, hashtags, recommended, people, communities, hasMore, nextCursor });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_DISCOVER');
   }
