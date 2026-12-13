@@ -7,6 +7,10 @@ Branche : `feat/campuslink-social-rebuild`
 
 ### Ajouts effectués dans cette tranche
 - Ajout de `PATCH /social/notifications/read-all`.
+- Pagination serveur par curseur stable (date + identifiant), limite bornée et validation des curseurs.
+- Chargement progressif de l'historique dans l'interface, sans doublons.
+- Actualisation périodique lorsque l'application est visible, avec reprise lors du retour au premier plan.
+- Ouverture des destinations de notification uniquement vers des chemins internes à l'application.
 - La route exige une session authentifiée et un membre CampusLink actif.
 - La mise à jour est limitée aux notifications du compte courant encore non lues.
 - L'API retourne le nombre réel de notifications modifiées.
@@ -14,8 +18,7 @@ Branche : `feat/campuslink-social-rebuild`
 - Les notifications métier existantes pour les événements (création, modification, annulation et RSVP) sont conservées.
 
 ### Restant avant clôture
-- Pagination serveur du centre de notifications.
-- Flux temps réel ou actualisation en arrière-plan avec stratégie de reconnexion.
+- Flux temps réel poussé (WebSocket/SSE); l'actualisation actuelle est périodique et ne constitue pas du temps réel instantané.
 - Préférences par catégorie et canal.
 - Compteur non lu global cohérent dans l'en-tête et la navigation.
 - Vérification de la navigation vers chaque ressource liée.
@@ -24,21 +27,26 @@ Branche : `feat/campuslink-social-rebuild`
 ## Phase 9 — Campus Studio
 
 ### Ajouts effectués dans cette tranche
-- Le texte du compositeur est restauré depuis le stockage local de l'appareil et sauvegardé automatiquement pendant la saisie.
-- La clé de stockage est isolée par identifiant de membre; aucun brouillon n'est partagé entre comptes sur le même appareil.
+- Le texte du compositeur est restauré depuis le stockage local et depuis une API serveur authentifiée.
+- Sauvegarde automatique différée côté serveur, avec une copie locale de secours.
+- Une table dédiée conserve un brouillon privé par membre, rattaché à son établissement; les lectures, écritures et suppressions sont limitées au membre connecté.
+- Migration SQL ajoutée pour créer cette table sans données de démonstration.
+- La clé de stockage local reste isolée par identifiant de membre; aucun brouillon local n'est partagé entre comptes sur le même appareil.
 - Si le stockage local est indisponible ou saturé, l'interface affiche une erreur au lieu de prétendre que le brouillon a été sauvegardé.
 - Le compositeur existant continue de gérer les formats déjà supportés par le backend; l'éditeur vidéo existant reste accessible.
 
 ### Restant avant clôture
 - Bibliothèque média persistante côté serveur, avec suppression et métadonnées.
-- Brouillons serveur multi-appareils et états de synchronisation.
-- Brouillons photo/vidéo avec conservation sécurisée des fichiers sources.
+- Liste de plusieurs brouillons, renommage, reprise et suppression depuis une bibliothèque Studio.
+- Brouillons photo/vidéo avec conservation sécurisée des fichiers sources et synchronisation multi-appareils.
+- Indicateur visible de l'état de synchronisation et gestion des conflits entre appareils.
 - Gestion complète des brouillons (liste, reprise, renommage, suppression).
 - Prévisualisation unifiée avant publication.
 - Contrôle d'accès et quotas de stockage pour la bibliothèque.
 
 ## Validation
 - Modifications poussées sur la branche de travail.
-- Revue statique des points modifiés uniquement.
+- Revue statique des blocs modifiés uniquement; aucune validation d'exécution n'a été effectuée.
+- Fichiers concernés : `src/server/routes.ts`, `src/db/schema.ts`, `src/components/social/CampusLinkApp.tsx`, `migrations/0030_campuslink_studio_drafts.sql`.
 - Aucun test automatisé, typecheck, build, test Android, migration, merge ou déploiement n'a été lancé.
 - Les phases 8 et 9 ne sont pas déclarées terminées : les éléments listés dans « Restant avant clôture » doivent être implémentés et validés avant clôture.
