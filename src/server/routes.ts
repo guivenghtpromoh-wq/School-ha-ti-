@@ -4786,6 +4786,37 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
 
 // Get Comments for Post
 
+// Authors can edit the text of their own active, non-community publication.
+apiRouter.patch('/social/posts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (content.length > 5000) return res.status(400).json({ error: 'Le texte ne peut pas dépasser 5 000 caractères.' });
+    const [post] = await db.select({ id: posts.id, content: posts.content })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))).limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable ou modification non autorisée.' });
+    await db.update(posts).set({ content }).where(and(eq(posts.id, post.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE')));
+    return res.json({ updated: true, content });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_POST_EDIT'); }
+});
+
+// Authors may remove their own publication; the post is soft-deleted and its private media is removed.
+apiRouter.delete('/social/posts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [post] = await db.select({ id: posts.id, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))).limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable ou suppression non autorisée.' });
+    if (post.mediaUrl && ['PHOTO', 'VIDEO'].includes(post.mediaType)) await deleteFile(post.mediaUrl);
+    await db.update(posts).set({ status: 'REMOVED' }).where(and(eq(posts.id, post.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE')));
+    return res.json({ removed: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_POST_REMOVE'); }
+});
+
 // Create a poll post and all of its options atomically.
 apiRouter.post('/social/posts/poll', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
