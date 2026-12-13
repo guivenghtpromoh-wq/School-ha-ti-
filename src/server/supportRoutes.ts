@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { supportTickets, supportTicketMessages, users } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth } from './auth.ts';
@@ -92,7 +92,13 @@ supportRouter.get('/support/tickets/:id', requireAuth, async (req: Authenticated
       createdAt: supportTicketMessages.createdAt,
       authorName: users.fullName,
     }).from(supportTicketMessages)
-      .innerJoin(users, eq(users.id, supportTicketMessages.authorUserId))
+      .innerJoin(users, and(
+        eq(users.id, supportTicketMessages.authorUserId),
+        or(
+          and(eq(supportTicketMessages.authorScope, 'SCHOOL'), eq(users.organizationId, org)),
+          and(eq(supportTicketMessages.authorScope, 'PLATFORM'), isNull(users.organizationId)),
+        ),
+      ))
       .where(and(eq(supportTicketMessages.ticketId, ticket.id), eq(supportTicketMessages.organizationId, org)))
       .orderBy(supportTicketMessages.createdAt);
     return res.json({ ticket, messages });
