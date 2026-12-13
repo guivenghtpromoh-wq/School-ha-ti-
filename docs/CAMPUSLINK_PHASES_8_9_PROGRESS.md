@@ -101,3 +101,25 @@ Branche : `feat/campuslink-social-rebuild`
 ### Validation de cette tranche
 - Lecture de la branche et des fonctions d'authentification serveur; vérification statique de la présence des nouvelles routes et de l'interface.
 - Aucun test automatisé, typecheck, build, test appareil, migration SQL, merge ou déploiement n'a été lancé.
+
+
+## Mise à jour — préférences et bibliothèque Studio (2026-12-13)
+
+### Phase 8 — préférences de notification
+- Ajout de la table `campuslink_notification_preferences`, isolée par membre et établissement.
+- Ajout de `GET /social/notifications/preferences` et `PATCH /social/notifications/preferences`.
+- Les préférences permettent de masquer les notifications de nouveaux abonnés, d'événements et de réponses aux événements.
+- Les catégories désactivées sont exclues de la liste et du compteur non lu; les notifications en base ne sont pas supprimées.
+- Les routes valident le membre actif, le périmètre institutionnel et la liste fermée des types autorisés.
+- L'interface permet de modifier ces catégories depuis le centre de notifications.
+
+### Phase 9 — bibliothèque Studio
+- Ajout du renommage d'un brouillon depuis la bibliothèque, via la route PATCH existante.
+- La liste conserve les actions de reprise et de suppression; le serveur garde le propriétaire et l'établissement comme contraintes de chaque opération.
+
+### Limites non clôturées
+- Pas de livraison push/WebSocket/SSE ni de préférences par canal.
+- Les médias photo/vidéo sources ne sont toujours pas archivés dans la bibliothèque de brouillons; l'utilisateur doit les sélectionner de nouveau à la reprise.
+- Pas de synchronisation multi-appareils avec résolution de conflits ni de prévisualisation média unifiée.
+- La migration `0032_campuslink_notification_preferences.sql` est ajoutée au dépôt, mais n'a pas été exécutée.
+- Aucun test automatisé, typecheck, build, test Android, merge ou déploiement n'a été lancé.
