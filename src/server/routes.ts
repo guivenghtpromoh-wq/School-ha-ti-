@@ -4856,6 +4856,48 @@ apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, 
   }
 });
 
+apiRouter.get('/social/groups/:id/details', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const rows = await db.select({
+      id: groups.id,
+      name: groups.name,
+      description: groups.description,
+      imageUrl: groups.imageUrl,
+      creatorId: groups.creatorId,
+      creatorName: users.fullName,
+      organizationId: groups.organizationId,
+      institutionName: organizations.name,
+      createdAt: groups.createdAt,
+    }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!rows.length) return res.status(404).json({ error: 'Communauté introuvable.' });
+    const group = rows[0];
+    const membership = await db.select({ id: groupMembers.id, role: groupMembers.role })
+      .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+    const members = await db.select({
+      id: users.id,
+      name: users.fullName,
+      role: users.role,
+      avatarUrl: users.avatarUrl,
+      memberRole: groupMembers.role,
+      joinedAt: groupMembers.joinedAt,
+    }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+      .where(eq(groupMembers.groupId, groupId))
+      .orderBy(asc(groupMembers.joinedAt))
+      .limit(100);
+    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, memberCount: members.length, members });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_DETAILS');
+  }
+});
+
 apiRouter.post('/social/groups/:id/join', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
