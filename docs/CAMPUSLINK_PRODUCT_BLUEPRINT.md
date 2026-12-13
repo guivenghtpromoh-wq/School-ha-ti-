@@ -400,3 +400,32 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - Phase 4 : le renommage d'une collection est désormais accessible depuis l'interface et utilise la route PATCH déjà protégée par la propriété de la collection. La suppression d'une collection ouverte referme aussi son panneau de contenu.
 - Limites restantes : les profils publics des autres membres ne disposent pas encore d'une vue complète dédiée dans l'interface; l'édition de la photo de profil/couverture n'est pas implémentée. La pagination des listes abonnés/abonnements est disponible dans l'API mais le bouton de chargement des pages suivantes reste à exposer dans l'interface.
 - Revue statique uniquement. Aucun test automatisé, typecheck, build, migration, test Android, merge ou déploiement n'a été lancé.
+
+
+### Clôture d'implémentation — phases 4 et 5
+
+Cette section remplace les limites historiques des sections précédentes, qui décrivaient un état intermédiaire.
+
+#### Phase 4 — Profils : périmètre implémenté
+- Profils personnels et profils publics des membres actifs School Haïti : identité, rôle, établissement, biographie, avatar et compteurs réels.
+- Modification de la biographie et téléversement d'avatar depuis CampusLink. L'avatar est limité à 1,5 Mo, aux formats JPEG/PNG/WebP, et vérifié côté serveur avant stockage privé.
+- Publications personnelles chargées depuis une requête dédiée, avec pagination et interactions du fil conservées.
+- Abonnements et désabonnements réels, notifications de nouvel abonné, compteurs synchronisés et listes abonnés/abonnements consultables avec pagination par curseur.
+- Collections personnelles : création, renommage, changement de visibilité privé/public, suppression, ouverture, ajout et retrait de publications.
+- Profils publics : consultation des publications personnelles publiques et des collections publiques; les collections privées restent accessibles uniquement à leur propriétaire.
+- Les endpoints vérifient l'appartenance CampusLink active, le statut de l'établissement, les permissions du propriétaire et les blocages réciproques.
+
+#### Phase 5 — Découvrir : périmètre implémenté
+- Recherche globale avec filtres Tout, Personnes, Publications, Clips/Vidéos, Communautés, Établissements, Événements et Hashtags.
+- Recherche des publications par contenu; recherche des personnes par nom/établissement; recherche des communautés par nom/description; recherche des établissements par nom; recherche des événements actifs à venir par titre, description, lieu ou communauté.
+- Hashtags extraits des publications réelles récentes, sans données préremplies.
+- Tendances calculées sur les 200 dernières publications actives visibles; recommandations fondées sur les réactions réellement enregistrées parmi les 80 publications actives récentes.
+- Pagination stable des publications par date + identifiant, limite par défaut 20 et maximum 40; les filtres de recherche sont conservés pendant le chargement des pages suivantes.
+- Les comptes inactifs, établissements inactifs, auteurs bloqués, groupes privés non accessibles et événements de groupes non accessibles sont exclus des résultats.
+
+#### Validation et limites techniques explicites
+- Revue statique du code et des routes effectuée après les modifications. Aucun test automatisé, typecheck, build, test Android, démarrage serveur, exécution de migration, merge ou déploiement n'a été lancé.
+- La recherche utilise les index et requêtes SQL existants (notamment ILIKE); aucun moteur externe de recherche plein texte n'a été ajouté.
+- Les tendances sont un indicateur de fréquence sur un échantillon récent et les recommandations un classement d'engagement explicable, pas un moteur de recommandation personnalisé.
+- Aucun champ de bannière/couverture n'existe dans le schéma utilisateur actuel; la photo de profil/avatar est prise en charge, mais aucune couverture n'est inventée.
+- Les résultats secondaires (personnes, communautés, établissements et événements) sont bornés à 12 éléments par recherche; la pagination détaillée est disponible pour le flux de publications et les listes de relations.
