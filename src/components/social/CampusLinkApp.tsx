@@ -742,7 +742,7 @@ export const CampusLinkApp: React.FC = () => {
 
   const removePost = async (post: SocialPost) => {
     if (post.authorId !== user?.id) return;
-    if (!window.confirm('Supprimer définitivement cette publication de votre fil ?')) return;
+    if (!window.confirm('Retirer cette publication de votre fil ?')) return;
     try {
       await apiFetch(`/social/posts/${encodeURIComponent(post.id)}`, { method: 'DELETE' });
       setPosts(previous => previous.filter(item => item.id !== post.id));
