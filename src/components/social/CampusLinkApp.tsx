@@ -87,6 +87,9 @@ export const CampusLinkApp: React.FC = () => {
   const [selectedGroup, setSelectedGroup] = useState<any>(null);
   const [groupPosts, setGroupPosts] = useState<SocialPost[]>([]);
   const [groupPostsLoading, setGroupPostsLoading] = useState(false);
+  const [groupPostsCursor, setGroupPostsCursor] = useState<string | null>(null);
+  const [groupPostsHasMore, setGroupPostsHasMore] = useState(false);
+  const [groupPostsMoreLoading, setGroupPostsMoreLoading] = useState(false);
   const [groupPostDraft, setGroupPostDraft] = useState('');
   const [groupPostSending, setGroupPostSending] = useState(false);
   const [groupDetailsLoading, setGroupDetailsLoading] = useState(false);
@@ -166,14 +169,33 @@ export const CampusLinkApp: React.FC = () => {
 
   const loadGroupPosts = async (groupId: string) => {
     setGroupPostsLoading(true);
+    setGroupPostsCursor(null);
+    setGroupPostsHasMore(false);
     try {
-      const result = await apiFetch<SocialPost[]>(`/social/groups/${encodeURIComponent(groupId)}/posts`);
-      setGroupPosts(Array.isArray(result) ? result : []);
+      const result = await apiFetch<{ items: SocialPost[]; nextCursor: string | null }>(`/social/groups/${encodeURIComponent(groupId)}/posts`);
+      setGroupPosts(Array.isArray(result.items) ? result.items : []);
+      setGroupPostsCursor(result.nextCursor || null);
+      setGroupPostsHasMore(Boolean(result.nextCursor));
     } catch (error: any) {
       setGroupPosts([]);
       showToast(error?.message || 'Impossible de charger les publications de cette communauté.', 'error');
     } finally {
       setGroupPostsLoading(false);
+    }
+  };
+
+  const loadMoreGroupPosts = async () => {
+    if (!selectedGroup?.id || !groupPostsCursor || groupPostsMoreLoading) return;
+    setGroupPostsMoreLoading(true);
+    try {
+      const result = await apiFetch<{ items: SocialPost[]; nextCursor: string | null }>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/posts?cursor=${encodeURIComponent(groupPostsCursor)}`);
+      setGroupPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
+      setGroupPostsCursor(result.nextCursor || null);
+      setGroupPostsHasMore(Boolean(result.nextCursor));
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger la suite des publications.', 'error');
+    } finally {
+      setGroupPostsMoreLoading(false);
     }
   };
 
@@ -988,6 +1010,7 @@ export const CampusLinkApp: React.FC = () => {
                       </form>
                     </div>}
                   </article>)}</div>}
+                {groupPostsHasMore && <div className="pt-4 text-center"><button type="button" onClick={loadMoreGroupPosts} disabled={groupPostsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D] disabled:opacity-50">{groupPostsMoreLoading ? 'Chargement…' : 'Afficher les publications précédentes'}</button></div>}
               </section>}
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
               {selectedGroup.members?.length ? <div className="mt-2 divide-y divide-[#EEF0F3]">{selectedGroup.members.map((member: any) => <div key={member.id} className="flex items-center gap-3 py-3">
