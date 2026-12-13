@@ -42,6 +42,10 @@ import {
   socialBlocks,
   groups,
   groupMembers,
+  groupJoinRequests,
+  groupFiles,
+  groupEvents,
+  groupEventRsvps,
   socialConversations,
   socialConversationMembers,
   socialMessages,
@@ -117,6 +121,7 @@ import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
 import {
   uploadFile,
+  deleteFile,
   getLocalFilePath,
   getDocumentDownload,
   validateSchoolDocumentFile,
@@ -4785,6 +4790,221 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
   }
 });
 
+
+/* CampusLink community collaboration endpoints. Every resource is scoped to an
+   active CampusLink member and the target community's active institution. */
+async function getCampusLinkGroupAccess(groupId: string, userId: string) {
+  const [group] = await db.select({
+    id: groups.id, organizationId: groups.organizationId, visibility: groups.visibility,
+    creatorId: groups.creatorId, name: groups.name,
+  }).from(groups)
+    .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+    .where(eq(groups.id, groupId)).limit(1);
+  if (!group) return null;
+  const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+    .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId))).limit(1);
+  return { ...group, membership };
+}
+function isGroupManager(access: any) {
+  return !!access?.membership && (access.membership.role === 'ADMIN' || access.creatorId);
+}
+apiRouter.get('/social/groups/:id/requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access) return res.status(404).json({error:'Communauté introuvable.'});
+    if(!access.membership || (access.membership.role!=='ADMIN' && access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
+    const rows=await db.select({id:groupJoinRequests.id,userId:groupJoinRequests.userId,status:groupJoinRequests.status,createdAt:groupJoinRequests.createdAt,name:users.fullName,avatarUrl:users.avatarUrl,role:users.role})
+      .from(groupJoinRequests).innerJoin(users,and(eq(users.id,groupJoinRequests.userId),eq(users.isActive,true)))
+      .where(and(eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING')))
+      .orderBy(asc(groupJoinRequests.createdAt)).limit(50);
+    return res.json(rows);
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUESTS');}
+});
+apiRouter.post('/social/groups/:id/requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access) return res.status(404).json({error:'Communauté introuvable.'});
+    if(access.visibility!=='PRIVATE') return res.status(409).json({error:'Cette communauté est publique. Rejoignez-la directement.'});
+    if(access.membership) return res.status(409).json({error:'Vous êtes déjà membre.'});
+    await db.insert(groupJoinRequests).values({id:'gjr_'+crypto.randomUUID(),groupId:req.params.id,userId:actor.id,status:'PENDING'})
+      .onConflictDoUpdate({target:[groupJoinRequests.groupId,groupJoinRequests.userId],set:{status:'PENDING',reviewedByUserId:null,reviewedAt:null,createdAt:new Date()}});
+    return res.status(201).json({requested:true,status:'PENDING'});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUEST_CREATE');}
+});
+apiRouter.delete('/social/groups/:id/requests/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    await db.update(groupJoinRequests).set({status:'CANCELLED'}).where(and(eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.userId,actor.id),eq(groupJoinRequests.status,'PENDING')));
+    return res.json({cancelled:true});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUEST_CANCEL');}
+});
+apiRouter.patch('/social/groups/:id/requests/:requestId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const decision=req.body?.decision;
+    if(!['APPROVED','REJECTED'].includes(decision)) return res.status(400).json({error:'Décision invalide.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access) return res.status(404).json({error:'Communauté introuvable.'});
+    if(!access.membership||(access.membership.role!=='ADMIN'&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
+    const [request]=await db.select().from(groupJoinRequests).where(and(eq(groupJoinRequests.id,req.params.requestId),eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING'))).limit(1);
+    if(!request) return res.status(404).json({error:'Demande introuvable ou déjà traitée.'});
+    await db.transaction(async tx=>{
+      if(decision==='APPROVED'){
+        await tx.insert(groupMembers).values({id:'gmb_'+crypto.randomUUID(),groupId:req.params.id,userId:request.userId,role:'MEMBER'}).onConflictDoNothing();
+      }
+      await tx.update(groupJoinRequests).set({status:decision,reviewedByUserId:actor.id,reviewedAt:new Date()}).where(eq(groupJoinRequests.id,request.id));
+    });
+    return res.json({updated:true,status:decision,userId:request.userId});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUEST_REVIEW');}
+});
+
+apiRouter.get('/social/groups/:id/files', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Ressource introuvable.'});
+    const rows=await db.select({id:groupFiles.id,fileName:groupFiles.fileName,contentType:groupFiles.contentType,sizeBytes:groupFiles.sizeBytes,uploadedByUserId:groupFiles.uploadedByUserId,createdAt:groupFiles.createdAt,uploaderName:users.fullName})
+      .from(groupFiles).innerJoin(users,and(eq(users.id,groupFiles.uploadedByUserId),eq(users.isActive,true)))
+      .where(and(eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).orderBy(desc(groupFiles.createdAt)).limit(100);
+    return res.json(rows);
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILES_LIST');}
+});
+apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['application/pdf','image/jpeg','image/png','image/webp','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],limit:'20mb'}), async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!actor.organizationId||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(403).json({error:'Vous devez être membre pour partager un fichier.'});
+    if(!Buffer.isBuffer(req.body)) return res.status(400).json({error:'Fichier absent ou type non accepté.'});
+    const encoded=String(req.headers['x-file-name']||'document').slice(0,540);
+    let fileName='document'; try{fileName=decodeURIComponent(encoded).slice(0,180);}catch{return res.status(400).json({error:'Nom de fichier invalide.'});}
+    const checked=validateSchoolDocumentFile(fileName,req.body,String(req.headers['content-type']||''));
+    if(req.body.length>20*1024*1024) return res.status(413).json({error:'Taille maximale : 20 Mo.'});
+    const uploaded=await uploadFile({fileName:checked.safeFileName,buffer:req.body,contentType:checked.verifiedMime,organizationId:access.organizationId,category:'campuslink-community'});
+    const id='gfl_'+crypto.randomUUID();
+    await db.insert(groupFiles).values({id,groupId:req.params.id,organizationId:access.organizationId,uploadedByUserId:actor.id,fileName:checked.safeFileName,storageKey:uploaded.storageKey,storageType:uploaded.storageType,contentType:checked.verifiedMime,sizeBytes:req.body.length});
+    return res.status(201).json({id,fileName:checked.safeFileName,contentType:checked.verifiedMime,sizeBytes:req.body.length,createdAt:new Date().toISOString()});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_UPLOAD');}
+});
+apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    if(!file) return res.status(404).json({error:'Fichier introuvable.'});
+    const target=await getDocumentDownload(file.storageKey,file.fileName);
+    if(target.type==='REDIRECT') return res.redirect(302,target.target);
+    return res.download(target.target,file.fileName);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_DOWNLOAD');}
+});
+apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    if(!file) return res.status(404).json({error:'Fichier introuvable.'});
+    if(file.uploadedByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul l’auteur ou un responsable peut retirer ce fichier.'});
+    await deleteFile(file.storageKey);
+    await db.update(groupFiles).set({status:'REMOVED'}).where(eq(groupFiles.id,file.id));
+    return res.json({removed:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_REMOVE');}
+});
+
+apiRouter.get('/social/groups/:id/events', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événements introuvables.'});
+    const rows=await db.select({id:groupEvents.id,title:groupEvents.title,description:groupEvents.description,location:groupEvents.location,timezone:groupEvents.timezone,startsAt:groupEvents.startsAt,endsAt:groupEvents.endsAt,createdByUserId:groupEvents.createdByUserId,creatorName:users.fullName,createdAt:groupEvents.createdAt})
+      .from(groupEvents).innerJoin(users,and(eq(users.id,groupEvents.createdByUserId),eq(users.isActive,true)))
+      .where(and(eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).orderBy(asc(groupEvents.startsAt)).limit(100);
+    const enriched=await Promise.all(rows.map(async event=>{
+      const [mine]=await db.select({status:groupEventRsvps.status}).from(groupEventRsvps).where(and(eq(groupEventRsvps.eventId,event.id),eq(groupEventRsvps.userId,actor.id))).limit(1);
+      const counts=await db.select({status:groupEventRsvps.status,total:count()}).from(groupEventRsvps).where(eq(groupEventRsvps.eventId,event.id)).groupBy(groupEventRsvps.status);
+      return {...event,myRsvp:mine?.status||null,rsvpCounts:Object.fromEntries(counts.map(row=>[row.status,Number(row.total)]))};
+    }));
+    return res.json(enriched);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENTS_LIST');}
+});
+apiRouter.post('/social/groups/:id/events', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(403).json({error:'Vous devez être membre pour créer un événement.'});
+    const title=typeof req.body?.title==='string'?req.body.title.trim():'';
+    const description=typeof req.body?.description==='string'?req.body.description.trim():'';
+    const location=typeof req.body?.location==='string'?req.body.location.trim():'';
+    const timezone=typeof req.body?.timezone==='string'?req.body.timezone:'America/Port-au-Prince';
+    const startsAt=new Date(req.body?.startsAt), endsAt=new Date(req.body?.endsAt);
+    if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt||startsAt.getTime()<Date.now()-60000||!['America/Port-au-Prince','America/New_York','America/Toronto','UTC'].includes(timezone)) return res.status(400).json({error:'Informations d’événement invalides. Vérifiez le titre, les dates, le lieu et le fuseau horaire.'});
+    const id='gev_'+crypto.randomUUID();
+    await db.insert(groupEvents).values({id,groupId:req.params.id,organizationId:access.organizationId,createdByUserId:actor.id,title,description,location,timezone,startsAt,endsAt});
+    return res.status(201).json({id,title,description,location,timezone,startsAt,endsAt,createdByUserId:actor.id,creatorName:actor.fullName,myRsvp:null,rsvpCounts:{}});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_CREATE');}
+});
+apiRouter.patch('/social/groups/:id/events/:eventId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
+    const [event]=await db.select().from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul le créateur ou un responsable peut modifier cet événement.'});
+    const title=typeof req.body?.title==='string'?req.body.title.trim():event.title;
+    const description=typeof req.body?.description==='string'?req.body.description.trim():event.description;
+    const location=typeof req.body?.location==='string'?req.body.location.trim():event.location;
+    const startsAt=req.body?.startsAt?new Date(req.body.startsAt):event.startsAt;
+    const endsAt=req.body?.endsAt?new Date(req.body.endsAt):event.endsAt;
+    if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt) return res.status(400).json({error:'Informations d’événement invalides.'});
+    await db.update(groupEvents).set({title,description,location,startsAt,endsAt,updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
+    return res.json({updated:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_UPDATE');}
+});
+apiRouter.delete('/social/groups/:id/events/:eventId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
+    const [event]=await db.select().from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Action réservée au créateur ou aux responsables.'});
+    await db.update(groupEvents).set({status:'CANCELLED',updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
+    return res.json({cancelled:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_CANCEL');}
+});
+apiRouter.put('/social/groups/:id/events/:eventId/rsvp', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
+    const status=req.body?.status;
+    if(!['GOING','INTERESTED','NOT_GOING'].includes(status)) return res.status(400).json({error:'Réponse invalide.'});
+    const [event]=await db.select({id:groupEvents.id}).from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    await db.insert(groupEventRsvps).values({id:'ger_'+crypto.randomUUID(),eventId:event.id,userId:actor.id,status,updatedAt:new Date()})
+      .onConflictDoUpdate({target:[groupEventRsvps.eventId,groupEventRsvps.userId],set:{status,updatedAt:new Date()}});
+    return res.json({updated:true,status});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_RSVP');}
+});
+
+
 // CampusLink groups: discoverable across active School Haïti institutions.
 apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -4803,12 +5023,14 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
       name: groups.name,
       description: groups.description,
       imageUrl: groups.imageUrl,
+      visibility: groups.visibility,
       creatorId: groups.creatorId,
       creatorName: users.fullName,
       createdAt: groups.createdAt,
     }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
+      .where(or(eq(groups.visibility, 'PUBLIC'), sql\`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})\`))
       .orderBy(desc(groups.createdAt))
       .limit(100);
     const result = await Promise.all(rows.map(async group => {
@@ -4818,7 +5040,8 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
           .where(eq(groupMembers.groupId, group.id)),
         db.select({ id: groupMembers.id }).from(groupMembers).where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, req.user!.id))).limit(1),
       ]);
-      return { ...group, memberCount: Number(members[0]?.total || 0), isMember: mine.length > 0 };
+      const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,group.id),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
+      return { ...group, memberCount: Number(members[0]?.total || 0), isMember: mine.length > 0, requestStatus: request?.status || null };
     }));
     return res.json(result);
   } catch (err: any) {
@@ -4833,6 +5056,7 @@ apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, 
     }
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    const visibility = req.body?.visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC';
     if (name.length < 3 || name.length > 80 || description.length > 500) {
       return res.status(400).json({ error: 'Le nom doit contenir 3 à 80 caractères et la description au maximum 500 caractères.' });
     }
@@ -4848,6 +5072,7 @@ apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, 
         organizationId: req.user!.organizationId!,
         name,
         description,
+        visibility,
         creatorId: req.user!.id,
       });
       await tx.insert(groupMembers).values({
@@ -4863,6 +5088,7 @@ apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, 
       institutionName: '',
       name,
       description,
+      visibility,
       creatorId: req.user!.id,
       creatorName: req.user!.fullName,
       createdAt: new Date().toISOString(),
@@ -4885,6 +5111,7 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
       name: groups.name,
       description: groups.description,
       imageUrl: groups.imageUrl,
+      visibility: groups.visibility,
       creatorId: groups.creatorId,
       creatorName: users.fullName,
       organizationId: groups.organizationId,
@@ -4898,6 +5125,10 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
     const group = rows[0];
     const membership = await db.select({ id: groupMembers.id, role: groupMembers.role })
       .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+    if (group.visibility === 'PRIVATE' && !membership.length) {
+      const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
+      return res.json({ ...group, isMember:false, myRole:null, memberCount:null, members:[], requestStatus:request?.status||null });
+    }
     const [memberCountRow] = await db.select({ total: count() }).from(groupMembers)
       .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
       .where(eq(groupMembers.groupId, groupId));
@@ -4913,7 +5144,8 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
       .where(eq(groupMembers.groupId, groupId))
       .orderBy(asc(groupMembers.joinedAt))
       .limit(100);
-    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, memberCount: Number(memberCountRow?.total || 0), members });
+    const [joinRequest] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
+    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, requestStatus:joinRequest?.status||null, memberCount: Number(memberCountRow?.total || 0), members });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_DETAILS');
   }
@@ -4926,6 +5158,8 @@ apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: Authenticated
       return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     }
     const groupId = req.params.id;
+    const groupAccess=await getCampusLinkGroupAccess(groupId,actor.id);
+    if(!groupAccess||groupAccess.visibility==='PRIVATE'&&!groupAccess.membership) return res.status(404).json({error:'Communauté introuvable.'});
     const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
       .innerJoin(groups, eq(groups.id, groupMembers.groupId))
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
@@ -5113,12 +5347,13 @@ apiRouter.post('/social/groups/:id/join', requireAuth, async (req: Authenticated
         .limit(1);
       if (!activeMember.length) throw Object.assign(new Error('Votre accès institutionnel n’est plus actif.'), { status: 403 });
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${groupId + ':' + req.user!.id}))`);
-      const group = await tx.select({ id: groups.id }).from(groups)
+      const group = await tx.select({ id: groups.id, visibility:groups.visibility }).from(groups)
         .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(groups.id, groupId)).limit(1);
       if (!group.length) throw Object.assign(new Error('Groupe introuvable ou établissement inactif.'), { status: 404 });
       const member = await tx.select({ id: groupMembers.id }).from(groupMembers)
         .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (group[0].visibility === 'PRIVATE') throw Object.assign(new Error('Cette communauté est privée. Envoyez une demande d’adhésion.'), { status: 403 });
       if (!member.length) {
         await tx.insert(groupMembers).values({ id: 'gmb_' + crypto.randomUUID(), groupId, userId: req.user!.id, role: 'MEMBER' });
       }
