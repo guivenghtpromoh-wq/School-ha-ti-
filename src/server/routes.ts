@@ -6016,13 +6016,13 @@ apiRouter.get('/social/users/:id/:relation', requireAuth, async (req: Authentica
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs des établissements.'});
     if(relation!=='followers'&&relation!=='following')return res.status(404).json({error:'Liste introuvable.'});
     if(!await requireActiveCampusLinkMember(req.params.id))return res.status(404).json({error:'Profil introuvable.'});
-    const limit=Math.min(50,Math.max(1,Number(req.query.limit)||25));
+    const limit=Math.min(50,Math.max(1,Number(req.query.limit)||25)); const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
     const edge=relation==='followers'?follows.followingId:follows.followerId;
     const personId=relation==='followers'?follows.followerId:follows.followingId;
     const rows=await db.select({id:users.id,name:users.fullName,role:users.role,avatarUrl:users.avatarUrl,bio:users.bio,institution:organizations.name,createdAt:follows.createdAt})
       .from(follows).innerJoin(users,and(eq(users.id,personId),eq(users.isActive,true)))
       .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
-      .where(eq(edge,req.params.id)).orderBy(desc(follows.createdAt),desc(follows.id)).limit(limit+1);
+      .where(and(eq(edge,req.params.id),cursor?lt(follows.createdAt,new Date(cursor)):sql`true`)).orderBy(desc(follows.createdAt),desc(follows.id)).limit(limit+1);
     const blockRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));
     const blocked=new Set(blockRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
     const visible=rows.filter(x=>x.id!==actor.id&&!blocked.has(x.id));
@@ -6056,6 +6056,16 @@ apiRouter.delete('/social/collections/:id', requireAuth, async (req: Authenticat
     const rows=await db.delete(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).returning({id:socialCollections.id});if(!rows.length)return res.status(404).json({error:'Collection introuvable.'});return res.json({deleted:true});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_DELETE');}
 });
+apiRouter.get('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [collection]=await db.select({id:socialCollections.id,name:socialCollections.name,visibility:socialCollections.visibility,ownerId:socialCollections.ownerId}).from(socialCollections).where(and(eq(socialCollections.id,req.params.id),or(eq(socialCollections.ownerId,actor.id),eq(socialCollections.visibility,'PUBLIC')))).limit(1);
+    if(!collection)return res.status(404).json({error:'Collection introuvable.'});
+    const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl}).from(socialCollectionPosts).innerJoin(posts,eq(posts.id,socialCollectionPosts.postId)).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(socialCollectionPosts.addedAt)).limit(50);
+    const visible=rows.filter(row=>row.authorId===actor.id);const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockedRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
+    return res.json({collection:{id:collection.id,name:collection.name,visibility:collection.visibility},items:rows.filter(row=>!blocked.has(row.authorId))});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_POSTS');}
+});
+
 apiRouter.post('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
     const [collection]=await db.select().from(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).limit(1);if(!collection)return res.status(404).json({error:'Collection introuvable.'});
@@ -6080,7 +6090,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     const items=rows.filter(x=>x.authorId!==actor.id&&!blocked.has(x.authorId)).slice(0,25);
     const recent=await db.select({content:posts.content}).from(posts).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(posts.createdAt)).limit(200);
     const counts=new Map<string,number>();for(const row of recent){const tags=row.content.match(/#[\p{L}\p{N}_]{2,40}/gu)||[];for(const tag of tags){const key=tag.toLocaleLowerCase();counts.set(key,(counts.get(key)||0)+1);}}
-    const hashtags=[...counts.entries()].filter(([tag])=>!q||tag.includes(q.toLocaleLowerCase())).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([tag,count])=>({tag,count}));return res.json({items,hashtags,hasMore:rows.length>25});
+    const hashtags=[...counts.entries()].filter(([tag])=>!q||tag.includes(q.toLocaleLowerCase())).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([tag,count])=>({tag,count}));const engagement=await db.select({postId:reactions.postId,total:count()}).from(reactions).groupBy(reactions.postId);const score=new Map(engagement.map(x=>[x.postId,Number(x.total)||0]));const recommended=rows.filter(x=>x.authorId!==actor.id&&!blocked.has(x.authorId)).sort((a,b)=>(score.get(b.id)||0)-(score.get(a.id)||0)||new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()).slice(0,8);return res.json({items,hashtags,recommended,hasMore:rows.length>25});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_DISCOVER');}
 });
 
