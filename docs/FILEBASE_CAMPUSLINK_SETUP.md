@@ -66,3 +66,12 @@ Le téléchargement déclenché par le lien passe par l'API authentifiée, puis 
 ## Limites connues
 
 La configuration du compte, du bucket, des clés et du CORS doit être effectuée dans le compte Filebase. Ce dépôt ne contient et ne doit contenir aucun secret. Aucun compte, bucket, secret, test d'upload ni déploiement n'est créé par ce guide.
+
+
+## 4. Téléversement CampusLink via le backend
+
+Le téléversement des vidéos CampusLink passe désormais par l'API authentifiée School Haïti (POST /api/social/videos/upload). Le navigateur n'envoie plus de requête PUT directe vers Filebase : la vidéo est reçue par le backend, validée (format réel MP4/WebM et taille maximale de 100 Mo), puis enregistrée avec les identifiants S3 côté serveur.
+
+Conséquence : la règle CORS du bucket Filebase n'est plus nécessaire pour l'envoi des vidéos CampusLink. Les clés S3 ne doivent jamais être exposées au navigateur. La lecture et le téléchargement des vidéos utilisent toujours les URL temporaires privées générées par le backend.
+
+Le backend doit disposer de S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY. Le service backend doit accepter des corps de requête vidéo jusqu'à 100 Mo. Aucun test réel de téléversement n'est considéré réussi tant qu'une vidéo n'a pas été publiée puis relue depuis un compte membre autorisé.
