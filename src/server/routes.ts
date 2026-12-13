@@ -4551,7 +4551,9 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
     }
     const verified = await verifyCampusLinkVideo(post.mediaUrl || '', post.organizationId);
     if (!verified.contentLength) return res.status(404).json({ error: 'Vidéo introuvable.' });
-    const download = await getDocumentDownload(post.mediaUrl);
+    const wantsDownload = req.query.download === '1';
+    const extension = verified.contentType === 'video/webm' ? 'webm' : 'mp4';
+    const download = await getDocumentDownload(post.mediaUrl, wantsDownload ? `campuslink-${post.id}.${extension}` : undefined);
     if (download.type !== 'REDIRECT') return res.status(404).json({ error: 'Vidéo indisponible.' });
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
