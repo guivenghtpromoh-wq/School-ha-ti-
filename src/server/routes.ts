@@ -3311,7 +3311,7 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
 
       // 3. Batch fetch all grades for these assessments
       const allGrades = assessmentIds.length > 0
-        ? await tx.select().from(grades).where(inArray(grades.assessmentId, assessmentIds))
+        ? await tx.select().from(grades).where(and(inArray(grades.assessmentId, assessmentIds), inArray(grades.studentId, studentIds)))
         : [];
 
       // 4. Batch fetch attendance absences
@@ -3999,7 +3999,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 
       // Verify student belongs to tenant
       const stdRows = await tx.execute(
-        sql`SELECT s.id, s.organization_id, s.first_name, s.last_name, s.matricule, c.name as class_name FROM students s LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = ${invoice.student_id} AND s.organization_id = ${orgId} LIMIT 1`
+        sql`SELECT s.id, s.organization_id, s.first_name, s.last_name, s.matricule, c.name as class_name FROM students s LEFT JOIN classes c ON c.id = s.class_id AND c.organization_id = ${orgId} WHERE s.id = ${invoice.student_id} AND s.organization_id = ${orgId} LIMIT 1`
       );
       const studentsFound = stdRows.rows || stdRows;
       if (!studentsFound || studentsFound.length === 0) {
