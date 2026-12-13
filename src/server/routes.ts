@@ -5562,6 +5562,9 @@ apiRouter.post('/social/groups/:id/posts', requireAuth, async (req: Authenticate
       createdAt: new Date().toISOString(),
       likesCount: 0,
       hasLiked: false,
+      myReaction: null,
+      reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 },
+      commentsCount: 0,
     });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_CREATE');
