@@ -58,7 +58,7 @@ Le téléchargement déclenché par le lien passe par l'API authentifiée, puis 
 ## 4. Vérification avant mise en service
 
 - Vérifier que le bucket reste privé.
-- Vérifier que le backend démarre avec les cinq variables définies.
+- Vérifier que le backend démarre avec les quatre variables obligatoires définies (`S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`). `S3_REGION` est facultative pour Filebase (`auto` est détecté).
 - Effectuer un upload et une lecture vidéo authentifiés dans un environnement de préproduction.
 - Vérifier les requêtes HTTP Range/lecture vidéo sur navigateur mobile.
 - Contrôler les quotas Filebase (stockage et bande passante).
