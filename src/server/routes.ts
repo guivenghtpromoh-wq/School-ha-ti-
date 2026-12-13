@@ -4428,6 +4428,18 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
+    const feedMode = typeof req.query.feed === 'string' ? req.query.feed : 'recent';
+    if (!['recent', 'following'].includes(feedMode)) {
+      return res.status(400).json({ error: 'Type de fil invalide.' });
+    }
+    const postConditions: any[] = [eq(posts.status, 'ACTIVE')];
+    if (feedMode === 'following') {
+      const followed = await db.select({ userId: follows.followingId }).from(follows)
+        .where(eq(follows.followerId, req.user!.id));
+      const followedIds = followed.map(row => row.userId);
+      if (!followedIds.length) return res.json([]);
+      postConditions.push(inArray(posts.authorId, followedIds));
+    }
     const postList = await db
       .select({
         id: posts.id,
@@ -4445,7 +4457,7 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       .from(posts)
       .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.organizationId, posts.organizationId), eq(users.isActive, true)))
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(eq(posts.status, 'ACTIVE'))
+      .where(and(...postConditions))
       .orderBy(desc(posts.createdAt))
       .limit(100);
 
