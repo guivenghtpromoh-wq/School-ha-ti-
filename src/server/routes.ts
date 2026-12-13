@@ -4871,6 +4871,10 @@ apiRouter.get('/social/groups/:id/files', requireAuth, async (req: Authenticated
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access||!access.membership) return res.status(404).json({error:'Ressource introuvable.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let cursorCondition:any=undefined;
+    if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groupFiles.createdAt,date),and(eq(groupFiles.createdAt,date),lt(groupFiles.id,id)));}
+    const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
     const rows=await db.select({id:groupFiles.id,fileName:groupFiles.fileName,contentType:groupFiles.contentType,sizeBytes:groupFiles.sizeBytes,uploadedByUserId:groupFiles.uploadedByUserId,createdAt:groupFiles.createdAt,uploaderName:users.fullName})
       .from(groupFiles).innerJoin(users,and(eq(users.id,groupFiles.uploadedByUserId),eq(users.isActive,true)))
       .where(and(eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).orderBy(desc(groupFiles.createdAt)).limit(100);
