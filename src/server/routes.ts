@@ -5988,6 +5988,15 @@ apiRouter.post('/social/messages/conversations/:id/attachments', requireAuth, as
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_UPLOAD');}
 });
 
+apiRouter.delete('/social/messages/attachments/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    const [attachment]=await db.select().from(socialMessageAttachments).where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId))).limit(1);
+    if(!attachment)return res.status(404).json({error:'Pièce jointe temporaire introuvable.'});
+    await deleteFile(attachment.storageKey);
+    await db.update(socialMessageAttachments).set({status:'REMOVED'}).where(eq(socialMessageAttachments.id,attachment.id));
+    return res.json({removed:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_REMOVE');}
+});
 apiRouter.get('/social/messages/attachments/:id/download', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
