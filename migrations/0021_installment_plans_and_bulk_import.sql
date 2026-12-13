@@ -1,5 +1,7 @@
 -- School Haïti: installment schedules, per-student installment invoices, and bulk import audit.
 -- This migration is intentionally additive; it does not rewrite existing invoices or payments.
+-- Every DDL operation is safe to retry because the migration runner records versions
+-- only after the SQL file completes.
 
 ALTER TABLE invoices
   ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'HTG';
@@ -10,17 +12,40 @@ ALTER TABLE payments
 ALTER TABLE receipts
   ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'HTG';
 
-ALTER TABLE invoices
-  ADD CONSTRAINT invoices_currency_supported
-  CHECK (currency IN ('USD', 'HTG'));
+-- Guard named constraints as well as columns: the migration runner is not transactional,
+-- so a retry after a partial execution must not fail on an already-created constraint.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'invoices_currency_supported'
+      AND conrelid = 'invoices'::regclass
+  ) THEN
+    ALTER TABLE invoices
+      ADD CONSTRAINT invoices_currency_supported
+      CHECK (currency IN ('USD', 'HTG'));
+  END IF;
 
-ALTER TABLE payments
-  ADD CONSTRAINT payments_currency_supported
-  CHECK (currency IN ('USD', 'HTG'));
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'payments_currency_supported'
+      AND conrelid = 'payments'::regclass
+  ) THEN
+    ALTER TABLE payments
+      ADD CONSTRAINT payments_currency_supported
+      CHECK (currency IN ('USD', 'HTG'));
+  END IF;
 
-ALTER TABLE receipts
-  ADD CONSTRAINT receipts_currency_supported
-  CHECK (currency IN ('USD', 'HTG'));
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'receipts_currency_supported'
+      AND conrelid = 'receipts'::regclass
+  ) THEN
+    ALTER TABLE receipts
+      ADD CONSTRAINT receipts_currency_supported
+      CHECK (currency IN ('USD', 'HTG'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS fee_installments (
   id TEXT PRIMARY KEY,
