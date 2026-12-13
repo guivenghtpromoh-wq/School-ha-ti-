@@ -1308,17 +1308,27 @@ export const CampusLinkApp: React.FC = () => {
                 <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#202522]">{user?.name || 'Votre profil'}</p><p className="text-xs text-[#69766F]">{organization?.name || 'Établissement vérifié'}</p></div>
               </div>
               <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Écrivez une légende pour accompagner votre publication…" className="min-h-[130px] w-full resize-y border border-[#DDE2E8] bg-[#FCFDFC] p-4 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/>
-              <CampusLinkVideoEditor onVideoReady={selectVideoFile}/>
-              {videoFile && videoPreviewUrl && <div className="overflow-hidden border border-[#E1E8E2] bg-[#111111]">
-                <video src={videoPreviewUrl} controls playsInline preload="metadata" className="max-h-[420px] w-full bg-black"/>
-                <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#202522]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#69766F]">{formatVideoSize(videoFile.size)} · Vérifiez le résultat avant publication.</p></div>
+              <div className="flex flex-wrap gap-2">
+                {([['TEXT','Texte'],['PHOTO','Photo'],['VIDEO','Vidéo'],['POLL','Sondage']] as const).map(([kind,label])=><button key={kind} type="button" onClick={()=>setPostKind(kind)} aria-pressed={postKind===kind} className={`min-h-9 border px-3 text-xs font-semibold ${postKind===kind?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#E1E8E2] text-[#69766F]'}`}>{label}</button>)}
+              </div>
+              {postKind === 'PHOTO' && <div className="space-y-2">
+                <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 border border-[#E1E8E2] px-3 text-xs font-semibold text-[#087F5F]"><ImagePlus size={16}/>Choisir une photo<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" onChange={event=>{selectPhotoFile(event.target.files?.[0]||null);event.target.value='';}}/></label>
+                {photoFile&&<div className="flex items-center gap-3"><img src={photoPreviewUrl} alt="Aperçu de la photo" className="h-24 w-24 border border-[#E1E8E2] object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{photoFile.name}</p><p className="text-[11px] text-[#69766F]">{formatVideoSize(photoFile.size)} · 10 Mo maximum</p></div><button type="button" onClick={()=>selectPhotoFile(null)} className="text-xs text-[#9A3D48]">Retirer</button></div>}
+              </div>}
+              {postKind === 'VIDEO' && <>
+                <CampusLinkVideoEditor onVideoReady={selectVideoFile}/>
+                {videoFile&&videoPreviewUrl&&<div className="overflow-hidden border border-[#E1E8E2] bg-[#111111]"><video src={videoPreviewUrl} controls playsInline preload="metadata" className="max-h-[420px] w-full bg-black"/><div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#202522]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#69766F]">{formatVideoSize(videoFile.size)} · Vérifiez le résultat avant publication.</p></div></div>}
+              </>}
+              {postKind === 'POLL' && <div className="space-y-2 border border-[#E1E8E2] p-3">
+                <input value={pollQuestion} onChange={event=>setPollQuestion(event.target.value)} maxLength={240} placeholder="Question du sondage" className="min-h-10 w-full border border-[#E1E8E2] px-3 text-sm outline-none focus:border-[#087F5B]"/>
+                {pollOptions.map((option,index)=><div key={index} className="flex gap-2"><input value={option} onChange={event=>setPollOptions(previous=>previous.map((value,i)=>i===index?event.target.value:value))} maxLength={80} placeholder={`Choix ${index+1}`} className="min-h-10 min-w-0 flex-1 border border-[#E1E8E2] px-3 text-xs outline-none focus:border-[#087F5B]"/>{pollOptions.length>2&&<button type="button" onClick={()=>setPollOptions(previous=>previous.filter((_,i)=>i!==index))} className="px-2 text-xs text-[#9A3D48]">Retirer</button>}</div>)}
+                {pollOptions.length<6&&<button type="button" onClick={()=>setPollOptions(previous=>[...previous,''])} className="text-xs font-semibold text-[#087F5B]">+ Ajouter un choix</button>}
+                <label className="block text-xs text-[#69766F]">Date de clôture facultative<input type="datetime-local" value={pollEndsAt} onChange={event=>setPollEndsAt(event.target.value)} className="mt-1 block min-h-10 w-full border border-[#E1E8E2] px-3 text-xs text-[#202522]"/></label>
               </div>}
               <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#EEF0F3] pt-4">
-                <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#066B4D] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
-                  <Send size={14}/>{posting ? 'Envoi en cours…' : 'Publier'}
-                </button>
+                <button type="submit" disabled={posting||(postKind==='TEXT'&&!draft.trim())||(postKind==='PHOTO'&&!photoFile)||(postKind==='VIDEO'&&!videoFile)||(postKind==='POLL'&&(pollQuestion.trim().length<5||pollOptions.filter(value=>value.trim()).length<2))} className="inline-flex min-h-11 items-center gap-2 bg-[#066B4D] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting?'Envoi en cours…':'Publier'}</button>
               </div>
-              {videoFile && posting && <div className="h-1.5 overflow-hidden bg-[#E7F2EB]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#087F5B] transition-[width] duration-150" style={{width: `${uploadProgress}%`}}/></div>}
+              {postKind==='VIDEO'&&videoFile&&posting&&<div className="h-1.5 overflow-hidden bg-[#E7F2EB]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#087F5B] transition-[width] duration-150" style={{width:`${uploadProgress}%`}}/></div>}
             </form>
           </section> : section === 'EXPLORE' ? <section className="space-y-4">
             <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
