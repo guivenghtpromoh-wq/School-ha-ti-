@@ -1462,7 +1462,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
         db
           .select({ count: count() })
           .from(teachers)
-          .innerJoin(users, eq(users.id, teachers.userId))
+          .innerJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
           .where(and(...publicConditions)),
         db
           .select({
@@ -1473,7 +1473,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
             avatarUrl: users.avatarUrl,
           })
           .from(teachers)
-          .innerJoin(users, eq(users.id, teachers.userId))
+          .innerJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
           .where(and(...publicConditions))
           .orderBy(users.fullName)
           .limit(limit)
@@ -1537,7 +1537,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
           activationCode: activationCodes.codeMasked,
         })
         .from(teachers)
-        .innerJoin(users, eq(users.id, teachers.userId))
+        .innerJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
         .leftJoin(
           activationCodes,
           and(
@@ -1562,7 +1562,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
           avatarUrl: users.avatarUrl,
         })
         .from(teachers)
-        .innerJoin(users, eq(users.id, teachers.userId))
+        .innerJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
         .where(and(eq(teachers.id, teacherId), eq(teachers.organizationId, orgId), eq(users.isActive, true)))
         .limit(1);
 
@@ -1734,7 +1734,7 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
           activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
         })
         .from(students)
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
         .leftJoin(
           activationCodes,
           and(
@@ -1803,7 +1803,7 @@ apiRouter.get('/students/:id', requireAuth, requireStudentDirectoryPermission('s
         activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(students)
-      .leftJoin(classes, eq(classes.id, students.classId))
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
       .leftJoin(
         activationCodes,
         and(
@@ -6514,7 +6514,7 @@ const handleGetDirectionAuditLogs = async (req: AuthenticatedRequest, res: Respo
           userRole: users.role,
         })
         .from(auditLogs)
-        .innerJoin(users, eq(users.id, auditLogs.userId))
+        .innerJoin(users, and(eq(users.id, auditLogs.userId), eq(users.organizationId, orgId)))
         .where(and(...conditions))
         .orderBy(desc(auditLogs.createdAt))
         .limit(limit)
@@ -6654,7 +6654,7 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
       db
         .select({ count: count() })
         .from(documents)
-        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .innerJoin(users, and(eq(users.id, documents.uploadedByUserId), eq(users.organizationId, orgId)))
         .where(and(...baseDocConditions)),
       db
         .select({
@@ -6668,7 +6668,7 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
           uploaderRole: users.role,
         })
         .from(documents)
-        .innerJoin(users, eq(users.id, documents.uploadedByUserId))
+        .innerJoin(users, and(eq(users.id, documents.uploadedByUserId), eq(users.organizationId, orgId)))
         .where(and(...baseDocConditions))
         .orderBy(desc(documents.createdAt))
         .limit(limit)
