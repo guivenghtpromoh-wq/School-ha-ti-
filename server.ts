@@ -581,8 +581,13 @@ async function startServer() {
             await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ANSWER',callId:data.callId,conversationId:data.conversationId,sdp:data.sdp,fromUserId:currentUserId});return;
           }
           if (data.type === 'CAMPUS_CALL_ICE') {
-            if (data.targetUserId!==targetId || !data.candidate || typeof data.candidate!=='object') return;
-            await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ICE',callId:data.callId,conversationId:data.conversationId,candidate:data.candidate,fromUserId:currentUserId});return;
+            const candidate=data.candidate;
+            if (data.targetUserId!==targetId || !candidate || typeof candidate!=='object' || Array.isArray(candidate) ||
+                typeof candidate.candidate!=='string' || candidate.candidate.length>2048 ||
+                (candidate.sdpMid!==undefined && candidate.sdpMid!==null && (typeof candidate.sdpMid!=='string' || candidate.sdpMid.length>256)) ||
+                (candidate.sdpMLineIndex!==undefined && candidate.sdpMLineIndex!==null && (!Number.isInteger(candidate.sdpMLineIndex) || candidate.sdpMLineIndex<0 || candidate.sdpMLineIndex>32)) ||
+                (candidate.usernameFragment!==undefined && candidate.usernameFragment!==null && (typeof candidate.usernameFragment!=='string' || candidate.usernameFragment.length>256))) return;
+            await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ICE',callId:data.callId,conversationId:data.conversationId,candidate,fromUserId:currentUserId});return;
           }
           if (data.type === 'CAMPUS_CALL_HANGUP' || data.type === 'CAMPUS_CALL_REJECT') {
             await redisClient.del(callKey);
