@@ -6111,12 +6111,12 @@ apiRouter.get('/social/users/:id/:relation', requireAuth, async (req: Authentica
     const blockRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
     const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
-    const visible = rows.filter(x => x.id !== actor.id && !blocked.has(x.id));
-    const page = visible.slice(0, limit);
-    const last = page[page.length - 1];
+    const pageRows = rows.slice(0, limit);
+    const page = pageRows.filter(x => x.id !== actor.id && !blocked.has(x.id));
+    const last = pageRows[pageRows.length - 1];
     return res.json({
       items: page.map(({ createdAt, followId, ...person }) => person),
-      nextCursor: visible.length > limit && last ? `${new Date(last.createdAt).toISOString()}|${last.followId}` : null,
+      nextCursor: rows.length > limit && last ? `${new Date(last.createdAt).toISOString()}|${last.followId}` : null,
     });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_FOLLOW_LIST');
@@ -6219,10 +6219,10 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
     }).from(posts).innerJoin(users, eq(users.id, posts.authorId))
       .innerJoin(organizations, eq(organizations.id, users.organizationId))
       .where(and(...conditions)).orderBy(desc(posts.createdAt), desc(posts.id)).limit(limit + 1);
-    const visible = rows.filter(x => !blocked.has(x.authorId));
-    const items = visible.slice(0, limit);
-    const hasMore = visible.length > limit;
-    const last = items[items.length - 1];
+    const pageRows = rows.slice(0, limit);
+    const items = pageRows.filter(x => !blocked.has(x.authorId));
+    const hasMore = rows.length > limit;
+    const last = pageRows[pageRows.length - 1];
     const nextCursor = hasMore && last ? `${new Date(last.createdAt).toISOString()}|${last.id}` : null;
 
     let hashtags: { tag: string; count: number }[] = [];
