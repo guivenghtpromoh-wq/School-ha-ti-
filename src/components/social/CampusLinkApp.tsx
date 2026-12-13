@@ -203,7 +203,7 @@ export const CampusLinkApp: React.FC = () => {
 
   const uploadGroupFile = async (file?: File) => {
     if (!file || !selectedGroup?.id || groupFileUploading) return;
-    if (file.size > 20 * 1024 * 1024) { showToast('Le fichier ne peut pas dépasser 20 Mo.', 'error'); return; }
+    if (file.size > 15 * 1024 * 1024) { showToast('Le fichier ne peut pas dépasser 15 Mo.', 'error'); return; }
     setGroupFileUploading(true);
     try {
       const uploaded = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/files`, {
@@ -1099,7 +1099,7 @@ export const CampusLinkApp: React.FC = () => {
               </div>
               {selectedGroup.isMember && <section className="mt-6 border-t border-[#E7F2EB] pt-5 space-y-6">
                 <div>
-                  <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#202522]">Fichiers partagés</h3><span className="text-[10px] text-[#69766F]">20 Mo maximum par fichier</span></div>
+                  <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#202522]">Fichiers partagés</h3><span className="text-[10px] text-[#69766F]">15 Mo maximum par fichier</span></div>
                   <label className="mt-3 inline-flex min-h-10 cursor-pointer items-center border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">{groupFileUploading ? 'Envoi…' : 'Ajouter un fichier'}<input type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" disabled={groupFileUploading} onChange={event=>{uploadGroupFile(event.target.files?.[0]);event.currentTarget.value='';}}/></label>
                   {groupResourcesLoading ? <p className="mt-3 text-xs text-[#69766F]">Chargement des ressources…</p> : groupFiles.length ? <div className="mt-3 divide-y divide-[#E7F2EB]">{groupFiles.map(file=><div key={file.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{file.fileName}</p><p className="text-[10px] text-[#69766F]">{Math.ceil(file.sizeBytes/1024)} Ko · {file.uploaderName||'Membre'}</p></div><button type="button" onClick={async()=>{try{const result=await apiFetch<{url:string}>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/files/${encodeURIComponent(file.id)}/download`);window.open(result.url,'_blank','noopener');}catch(e:any){showToast(e?.message||'Téléchargement impossible.','error');}}} className="text-xs font-bold text-[#066B4D]">Télécharger</button>{(file.uploadedByUserId===user?.id||selectedGroup.myRole==='ADMIN')&&<button type="button" onClick={async()=>{try{await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/files/${encodeURIComponent(file.id)}`,{method:'DELETE'});setGroupFiles(p=>p.filter(x=>x.id!==file.id));}catch(e:any){showToast(e?.message||'Suppression impossible.','error');}}} className="text-xs font-semibold text-[#8A3030]">Retirer</button>}</div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun fichier partagé.</p>}
                 </div>
