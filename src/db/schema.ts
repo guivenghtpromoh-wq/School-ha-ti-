@@ -547,6 +547,7 @@ export const socialMessages = pgTable('social_messages', {
   iv: text('iv').notNull(),
   senderPublicKey: text('sender_public_key').notNull(),
   encryptedPayloads: text('encrypted_payloads').default('').notNull(),
+  encryptionVersion: text('encryption_version').default('E2EE_V1').notNull(),
   attachmentUrl: text('attachment_url').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
