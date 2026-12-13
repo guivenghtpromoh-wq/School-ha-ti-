@@ -101,6 +101,9 @@ export const CampusLinkApp: React.FC = () => {
   const [groupPostDraft, setGroupPostDraft] = useState('');
   const [groupPostSending, setGroupPostSending] = useState(false);
   const [groupDetailsLoading, setGroupDetailsLoading] = useState(false);
+  const [groupMembersCursor, setGroupMembersCursor] = useState<string | null>(null);
+  const [groupMembersHasMore, setGroupMembersHasMore] = useState(false);
+  const [groupMembersLoadingMore, setGroupMembersLoadingMore] = useState(false);
   const [conversations, setConversations] = useState<any[]>([]);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
@@ -245,10 +248,24 @@ export const CampusLinkApp: React.FC = () => {
       if (decision === 'APPROVED') {
         const details = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/details`);
         setSelectedGroup(details);
+        setGroupMembersCursor(details.membersNextCursor||null);
+        setGroupMembersHasMore(!!details.membersNextCursor);
         setGroupsList(previous => previous.map(item => item.id === selectedGroup.id ? {...item, memberCount:details.memberCount} : item));
       }
       showToast(decision === 'APPROVED' ? 'Demande acceptée.' : 'Demande refusée.', 'success');
     } catch (error: any) { showToast(error?.message || 'Impossible de traiter cette demande.', 'error'); }
+  };
+
+  const loadMoreGroupMembers = async () => {
+    if (!selectedGroup?.id || !groupMembersCursor || groupMembersLoadingMore) return;
+    setGroupMembersLoadingMore(true);
+    try {
+      const page = await apiFetch<{items:any[];nextCursor:string|null}>('/social/groups/'+encodeURIComponent(selectedGroup.id)+'/members?cursor='+encodeURIComponent(groupMembersCursor));
+      setSelectedGroup((current:any)=>current?.id!==selectedGroup.id?current:{...current,members:[...(current.members||[]),...(page.items||[])]});
+      setGroupMembersCursor(page.nextCursor||null);
+      setGroupMembersHasMore(!!page.nextCursor);
+    } catch(error:any){showToast(error?.message||'Impossible de charger les membres suivants.','error');}
+    finally{setGroupMembersLoadingMore(false);}
   };
 
   const loadGroupPosts = async (groupId: string) => {
@@ -321,6 +338,8 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const result = await apiFetch<any>(`/social/groups/${encodeURIComponent(group.id)}/details`);
       setSelectedGroup(result);
+      setGroupMembersCursor(result.membersNextCursor || null);
+      setGroupMembersHasMore(!!result.membersNextCursor);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger cette communauté.', 'error');
     } finally {
@@ -1057,7 +1076,7 @@ export const CampusLinkApp: React.FC = () => {
                 <button type="button" onClick={() => setSelectedGroup(null)} className="min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Fermer</button>
               </div>
               {selectedGroup.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{selectedGroup.description}</p>}<span className="mt-3 inline-flex border border-[#D7E6DB] px-2 py-1 text-[10px] font-bold text-[#066B4D]">{selectedGroup.visibility === 'PRIVATE' ? 'Communauté privée' : 'Communauté publique'}</span>
-              <div className="mt-4 flex items-center gap-4 border-y border-[#E7F2EB] py-3 text-xs"><span><strong>{selectedGroup.memberCount}</strong> membres</span><span>{selectedGroup.myRole === 'ADMIN' ? 'Vous administrez cette communauté' : selectedGroup.isMember ? 'Vous êtes membre' : 'Vous n’êtes pas membre'}</span></div>
+              <div className="mt-4 flex items-center gap-4 border-y border-[#E7F2EB] py-3 text-xs"><span><strong>{selectedGroup.memberCount ?? '—'}</strong> membres</span><span>{selectedGroup.myRole === 'ADMIN' ? 'Vous administrez cette communauté' : selectedGroup.isMember ? 'Vous êtes membre' : 'Vous n’êtes pas membre'}</span></div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {selectedGroup.isMember ? <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id || selectedGroup.myRole === 'ADMIN'} className="min-h-10 border border-[#D7E6DB] bg-white px-4 text-xs font-bold text-[#066B4D] disabled:opacity-50">{groupActionId === selectedGroup.id ? 'Traitement…' : 'Quitter la communauté'}</button> : selectedGroup.visibility === 'PRIVATE' ? <>{selectedGroup.requestStatus === 'PENDING' ? <><span className="px-3 text-xs font-semibold text-[#69766F]">Demande en attente</span><button type="button" onClick={async()=>{try{await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/requests/me`,{method:'DELETE'});setSelectedGroup((g:any)=>({...g,requestStatus:'CANCELLED'}));setGroupsList(p=>p.map(x=>x.id===selectedGroup.id?{...x,requestStatus:'CANCELLED'}:x));}catch(e:any){showToast(e?.message||'Impossible d’annuler la demande.','error');}}} className="min-h-10 border border-[#D7E6DB] px-4 text-xs font-bold text-[#066B4D]">Annuler la demande</button></> : <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupActionId === selectedGroup.id ? 'Traitement…' : 'Demander à rejoindre'}</button>}</> : <button type="button" onClick={() => changeMembership(selectedGroup)} disabled={groupActionId === selectedGroup.id} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupActionId === selectedGroup.id ? 'Traitement…' : 'Rejoindre la communauté'}</button>}
               </div>
@@ -1156,7 +1175,7 @@ export const CampusLinkApp: React.FC = () => {
                     } catch (error: any) { showToast(error?.message || 'Impossible de retirer ce membre.', 'error'); }
                   }} className="min-h-8 border border-[#E6D8D8] px-2 text-[10px] font-semibold text-[#8A3030]">Retirer</button>
                 </div>}
-              </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}
+              </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}{groupMembersHasMore&&<div className="mt-3 text-center"><button type="button" onClick={loadMoreGroupMembers} disabled={groupMembersLoadingMore} className="min-h-9 border border-[#D7E6DB] px-4 text-xs font-semibold text-[#066B4D]">{groupMembersLoadingMore?'Chargement…':'Afficher plus de membres'}</button></div>}
             </section>}
             <form onSubmit={createGroup} className="border border-[#E5E7EB] bg-white p-5">
               <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Choisissez une communauté publique ou privée. Les communautés privées ne sont pas visibles dans les résultats des non-membres.</p></div>
