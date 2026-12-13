@@ -60,3 +60,12 @@ Le schéma de finalisation vidéo impose content min(1), et le formulaire impose
 - Une rubrique Vidéos filtre les publications vidéo déjà retournées par l'API sociale. Elle ne prétend pas encore fournir un algorithme de recommandation ou un lecteur vertical à défilement automatique.
 - L'écran Créer réutilise le même parcours de publication et de téléversement que le fil; il n'introduit pas une seconde implémentation de publication.
 - Aucun endpoint ni schéma de données n'a été ajouté pendant cette étape. Aucun test automatisé, aucune migration et aucun déploiement n'ont été lancés.
+
+## Addendum — Campus Clips (2026-12-13)
+
+- Ajout d'un parcours vidéo vertical à défilement par cartes avec accrochage de défilement (scroll snap), sans lecture automatique imposée.
+- Le lecteur natif HTML5 conserve les commandes, prend en charge le plein écran sur mobile via `playsInline`, et charge les métadonnées avant lecture.
+- Chaque carte expose le créateur, l'établissement, les réactions, les commentaires, le signalement et le lien de téléchargement déjà prévu par l'API.
+- Les commentaires utilisent les routes sociales existantes; aucun faux compteur ni contenu de démonstration n'a été ajouté.
+- La rubrique dépend des publications renvoyées par l'API avec `mediaType === 'VIDEO'`; aucune recommandation algorithmique, conversion/transcodage ou lecture adaptative n'est revendiquée.
+- Aucun test navigateur ou appareil Android n'a été exécuté. Le lecteur et le téléchargement doivent encore être validés avec des médias réellement stockés et les autorisations du backend.
