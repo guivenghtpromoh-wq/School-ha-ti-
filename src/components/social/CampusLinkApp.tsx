@@ -95,6 +95,8 @@ export const CampusLinkApp: React.FC = () => {
   const [studioSavedDrafts, setStudioSavedDrafts] = useState<any[]>([]);
   const [studioSavedDraftsLoading, setStudioSavedDraftsLoading] = useState(false);
   const [studioDraftTitle, setStudioDraftTitle] = useState('');
+  const [renamingStudioDraftId, setRenamingStudioDraftId] = useState<string | null>(null);
+  const [renamingStudioDraftTitle, setRenamingStudioDraftTitle] = useState('');
   const [studioDraftSaving, setStudioDraftSaving] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -259,6 +261,31 @@ export const CampusLinkApp: React.FC = () => {
     showToast('Brouillon chargé dans le compositeur. Les fichiers sources doivent être sélectionnés à nouveau.', 'info');
   };
 
+  const beginRenameStudioDraft = (saved: any) => {
+    setRenamingStudioDraftId(saved.id);
+    setRenamingStudioDraftTitle(saved.title || '');
+  };
+
+  const saveStudioDraftRename = async (id: string) => {
+    const title = renamingStudioDraftTitle.trim();
+    if (!title || title.length > 80) {
+      showToast('Le titre doit contenir entre 1 et 80 caractères.', 'error');
+      return;
+    }
+    try {
+      const updated = await apiFetch<any>(`/social/studio/drafts/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title }),
+      });
+      setStudioSavedDrafts(previous => previous.map(item => item.id === id ? { ...item, ...updated } : item));
+      setRenamingStudioDraftId(null);
+      setRenamingStudioDraftTitle('');
+      showToast('Titre du brouillon mis à jour.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de renommer ce brouillon.', 'error');
+    }
+  };
+
   const deleteStudioSavedDraft = async (id: string) => {
     try {
       await apiFetch(`/social/studio/drafts/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({}) });
@@ -343,6 +370,9 @@ export const CampusLinkApp: React.FC = () => {
   const [notificationsCursor, setNotificationsCursor] = useState<string | null>(null);
   const [notificationsHasMore, setNotificationsHasMore] = useState(false);
   const [notificationsMoreLoading, setNotificationsMoreLoading] = useState(false);
+  const [mutedNotificationTypes, setMutedNotificationTypes] = useState<string[]>([]);
+  const [notificationPreferencesLoading, setNotificationPreferencesLoading] = useState(false);
+  const [notificationPreferenceSaving, setNotificationPreferenceSaving] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [followActionId, setFollowActionId] = useState<string | null>(null);
@@ -971,6 +1001,39 @@ export const CampusLinkApp: React.FC = () => {
     }
   };
 
+  const loadNotificationPreferences = async () => {
+    setNotificationPreferencesLoading(true);
+    try {
+      const result = await apiFetch<any>('/social/notifications/preferences');
+      setMutedNotificationTypes(Array.isArray(result?.mutedTypes) ? result.mutedTypes : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les préférences de notification.', 'error');
+    } finally {
+      setNotificationPreferencesLoading(false);
+    }
+  };
+
+  const toggleNotificationPreference = async (type: string) => {
+    if (notificationPreferenceSaving) return;
+    const previous = mutedNotificationTypes;
+    const next = previous.includes(type) ? previous.filter(item => item !== type) : [...previous, type];
+    setMutedNotificationTypes(next);
+    setNotificationPreferenceSaving(true);
+    try {
+      await apiFetch('/social/notifications/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ mutedTypes: next }),
+      });
+      await loadNotifications();
+      await loadUnreadNotificationCount();
+    } catch (error: any) {
+      setMutedNotificationTypes(previous);
+      showToast(error?.message || 'Impossible d’enregistrer cette préférence.', 'error');
+    } finally {
+      setNotificationPreferenceSaving(false);
+    }
+  };
+
   const loadNotifications = async () => {
     setNotificationsLoading(true);
     try {
@@ -1002,7 +1065,7 @@ export const CampusLinkApp: React.FC = () => {
     } finally { setNotificationsMoreLoading(false); }
   };
 
-  useEffect(() => { loadNotifications(); void loadUnreadNotificationCount(); }, [user?.id]);
+  useEffect(() => { loadNotifications(); void loadUnreadNotificationCount(); void loadNotificationPreferences(); }, [user?.id]);
   useEffect(() => { if (section === 'NOTIFICATIONS') loadNotifications(); }, [section]);
   useEffect(() => {
     const refreshWhenVisible = () => {
@@ -1943,10 +2006,17 @@ export const CampusLinkApp: React.FC = () => {
               </div>
               {studioSavedDraftsLoading ? <p className="mt-3 text-xs text-[#69766F]">Chargement de la bibliothèque…</p> :
                 studioSavedDrafts.length===0 ? <p className="mt-3 text-xs text-[#69766F]">Aucun brouillon enregistré.</p> :
-                <div className="mt-3 divide-y divide-[#E7F2EB]">{studioSavedDrafts.map(saved=><div key={saved.id} className="flex items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{saved.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{saved.mediaKind==='VIDEO'?'Vidéo':saved.mediaKind==='PHOTO'?'Photo':'Texte'} · Modifié le {new Date(saved.updatedAt).toLocaleDateString('fr-FR')}</p></div>
-                  <button type="button" onClick={()=>resumeStudioSavedDraft(saved)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#066B4D]">Reprendre</button>
-                  <button type="button" onClick={()=>deleteStudioSavedDraft(saved.id)} className="min-h-9 px-2 text-[10px] font-semibold text-[#9A3D48]">Supprimer</button>
+                <div className="mt-3 divide-y divide-[#E7F2EB]">{studioSavedDrafts.map(saved=><div key={saved.id} className="flex flex-wrap items-center gap-3 py-3">
+                  {renamingStudioDraftId === saved.id ? <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                    <input autoFocus value={renamingStudioDraftTitle} onChange={event=>setRenamingStudioDraftTitle(event.target.value)} maxLength={80} aria-label="Nouveau titre du brouillon" className="min-h-9 min-w-0 flex-1 border border-[#D7E6DB] px-2 text-xs"/>
+                    <button type="button" onClick={()=>saveStudioDraftRename(saved.id)} className="min-h-9 bg-[#087F5B] px-3 text-[10px] font-semibold text-white">Enregistrer</button>
+                    <button type="button" onClick={()=>setRenamingStudioDraftId(null)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#69766F]">Annuler</button>
+                  </div> : <>
+                    <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{saved.title}</p><p className="mt-1 text-[10px] text-[#69766F]">{saved.mediaKind==='VIDEO'?'Vidéo':saved.mediaKind==='PHOTO'?'Photo':'Texte'} · Modifié le {new Date(saved.updatedAt).toLocaleDateString('fr-FR')}</p></div>
+                    <button type="button" onClick={()=>resumeStudioSavedDraft(saved)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#066B4D]">Reprendre</button>
+                    <button type="button" onClick={()=>beginRenameStudioDraft(saved)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#066B4D]">Renommer</button>
+                    <button type="button" onClick={()=>deleteStudioSavedDraft(saved.id)} className="min-h-9 px-2 text-[10px] font-semibold text-[#9A3D48]">Supprimer</button>
+                  </>}
                 </div>)}</div>}
             </section>
             <form onSubmit={publish} className="space-y-4 border border-[#E4E7EC] bg-white p-4 sm:p-6">
@@ -2090,6 +2160,16 @@ export const CampusLinkApp: React.FC = () => {
             </> : <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white p-8 text-center text-sm text-[#777C87]">Profil indisponible.</div>}
           </section> : section === 'NOTIFICATIONS' ? <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-[#777C87]">Les alertes liées à votre activité sur CampusLink.</p><div className="flex items-center gap-3"><button type="button" onClick={markAllNotificationsRead} disabled={notificationsLoading || !socialNotifications.some(item => !item.isRead)} className="text-xs font-semibold text-[#066B4D] disabled:opacity-40">Tout marquer comme lu</button><button type="button" onClick={loadNotifications} disabled={notificationsLoading} className="text-xs font-semibold text-[#066B4D] disabled:opacity-50">Actualiser</button></div></div>
+            <div className="border border-[#E1E8E2] bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xs font-bold text-[#202522]">Préférences de notification</h2><span className="text-[10px] text-[#69766F]">Les catégories désactivées sont masquées du fil et du compteur.</span></div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                {([{type:'SOCIAL_FOLLOW',label:'Nouveaux abonnés'},{type:'SOCIAL_EVENT',label:'Événements'},{type:'SOCIAL_EVENT_RSVP',label:'Réponses aux événements'}] as const).map(item=><label key={item.type} className="flex min-h-10 items-center gap-2 text-xs text-[#303530]">
+                  <input type="checkbox" checked={!mutedNotificationTypes.includes(item.type)} disabled={notificationPreferencesLoading||notificationPreferenceSaving} onChange={()=>toggleNotificationPreference(item.type)} className="h-4 w-4 accent-[#087F5B]"/>
+                  <span>{item.label}</span>
+                </label>)}
+              </div>
+              {notificationPreferencesLoading&&<p className="mt-2 text-[10px] text-[#69766F]">Chargement des préférences…</p>}
+            </div>
             {notificationsLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#777C87]">Chargement des notifications…</div> :
               socialNotifications.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center"><Bell size={24} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucune notification</h2><p className="mt-2 text-xs text-[#777C87]">Les nouvelles interactions apparaîtront ici.</p></div> :
               socialNotifications.map(notification => <button key={notification.id} type="button" onClick={() => openNotification(notification)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${notification.isRead ? 'border-[#E4E7EC] bg-white' : 'border-[#CDE8D8] bg-[#FCFDFC]'}`}>
