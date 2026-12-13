@@ -414,6 +414,7 @@ export const posts = pgTable('posts', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
   groupFeedLookup: index('posts_group_created_idx').on(table.groupId, table.createdAt),
+  globalFeedLookup: index('posts_feed_created_idx').on(table.createdAt, table.id),
 }));
 
 export const socialPolls = pgTable('social_polls', {
@@ -450,7 +451,9 @@ export const comments = pgTable('comments', {
   authorId: text('author_id').references(() => users.id).notNull(),
   content: text('content').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  postCreatedLookup: index('comments_post_created_idx').on(table.postId, table.createdAt, table.id),
+}));
 
 export const reactions = pgTable('reactions', {
   id: text('id').primaryKey(),
