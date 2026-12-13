@@ -4496,7 +4496,8 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       const list = reactionsByPost.get(reaction.postId) || [];
       list.push(reaction); reactionsByPost.set(reaction.postId, list);
     }
-    const commentsByPostCount = new Map<string, number>((commentRows as any[]).map(row => [row.postId, Number(row.total)]));
+    const commentsByPostCount = new Map<string, number>();
+    for (const row of commentRows as any[]) commentsByPostCount.set(row.postId, Number(row.total));
     const pollByPost = new Map<string, any>((pollRows as any[]).map(poll => [poll.postId, poll]));
     const optionsByPoll = new Map<string, any[]>();
     for (const option of pollOptionRows as any[]) {
