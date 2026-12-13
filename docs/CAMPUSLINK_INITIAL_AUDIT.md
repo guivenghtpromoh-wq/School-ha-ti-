@@ -69,3 +69,12 @@ Le schéma de finalisation vidéo impose content min(1), et le formulaire impose
 - Les commentaires utilisent les routes sociales existantes; aucun faux compteur ni contenu de démonstration n'a été ajouté.
 - La rubrique dépend des publications renvoyées par l'API avec `mediaType === 'VIDEO'`; aucune recommandation algorithmique, conversion/transcodage ou lecture adaptative n'est revendiquée.
 - Aucun test navigateur ou appareil Android n'a été exécuté. Le lecteur et le téléchargement doivent encore être validés avec des médias réellement stockés et les autorisations du backend.
+
+
+## Addendum — Studio vidéo mobile (2026-12-13)
+
+- L'écran Créer est présenté comme un Studio CampusLink et permet de lancer la capture vidéo du navigateur/appareil mobile ou de choisir une vidéo existante via le sélecteur natif (`capture="environment"`). Le comportement exact du sélecteur dépend du navigateur et de l'appareil.
+- Une vidéo sélectionnée est prévisualisée localement avec le lecteur HTML5 avant l'envoi. Le nom, la taille et la durée disponible dans les métadonnées sont affichés; l'URL locale de prévisualisation est révoquée au changement de fichier ou au démontage du composant.
+- Le client valide le type MP4/WebM et la limite de 100 Mo avant le téléversement. La légende reste obligatoire, conformément au contrat backend actuel de `/social/posts/video`.
+- Cette étape ne fournit pas encore de montage multi-segments, de découpage, de texte incrusté, de couverture personnalisée ni de brouillons persistants. Ces fonctions nécessitent des capacités média et/ou des contrats backend supplémentaires.
+- Aucun test automatisé, test sur appareil Android, migration ou déploiement n'a été exécuté.
