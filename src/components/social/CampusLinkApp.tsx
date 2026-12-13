@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Bell, Compass, Home, ImagePlus, MessageCircle,
+  ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
   Heart, MessageSquare, X, GraduationCap, Building2, UserRound
 } from 'lucide-react';
@@ -681,6 +681,15 @@ export const CampusLinkApp: React.FC = () => {
                     >
                       Votre navigateur ne prend pas en charge la lecture vidéo.
                     </video>
+                    <div className="flex justify-end border-t border-white/10 px-4 py-2">
+                      <a
+                        href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`}
+                        className="inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white/90 hover:bg-white/10"
+                        aria-label="Télécharger cette vidéo"
+                      >
+                        <Download size={15}/> Télécharger
+                      </a>
+                    </div>
                   </div>}
                   <div className="flex items-center justify-between border-t border-[#F0EDF5] px-4 py-3 text-[11px] text-[#89849A] sm:px-5">
                     <span>{post.likesCount || 0} réactions</span><span>Publication institutionnelle</span>
