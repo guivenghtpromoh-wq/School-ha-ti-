@@ -884,12 +884,29 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // Query user
-    let userQuery = db.select().from(users).where(sql`lower(${users.email}) = ${cleanEmail}`);
-    const matchedUsers = await userQuery;
+    // Resolve one unambiguous account. A supplied school code is authoritative;
+    // without it, never guess when the same email exists in multiple institutions.
+    let user: typeof users.$inferSelect | undefined;
+    if (schoolCode?.trim()) {
+      const [school] = await db.select({ id: organizations.id }).from(organizations)
+        .where(and(
+          eq(organizations.code, schoolCode.trim().toUpperCase()),
+          eq(organizations.status, 'ACTIVE'),
+        )).limit(1);
+      if (school) {
+        const matchedUsers = await db.select().from(users).where(and(
+          eq(users.organizationId, school.id),
+          sql`lower(${users.email}) = ${cleanEmail}`,
+        )).limit(2);
+        if (matchedUsers.length === 1) user = matchedUsers[0];
+      }
+    } else {
+      const matchedUsers = await db.select().from(users)
+        .where(sql`lower(${users.email}) = ${cleanEmail}`).limit(2);
+      if (matchedUsers.length === 1) user = matchedUsers[0];
+    }
 
-    if (matchedUsers.length > 0) {
-      const user = matchedUsers[0];
+    if (user) {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const resetId = 'rst_' + crypto.randomUUID();
