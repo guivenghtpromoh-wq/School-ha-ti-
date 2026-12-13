@@ -328,6 +328,8 @@ Ce constat décrivait l'état du dépôt avant l'implémentation de la Phase 2. 
 - La recherche des participants, la création et l'ajout aux groupes sont limités aux comptes SCHOOL actifs et aux établissements actifs.
 - Les enveloppes E2EE acceptées par l'API doivent correspondre exactement aux membres actifs de la conversation; les destinataires externes ou enveloppes supplémentaires sont rejetés.
 - Le chargement des conversations évite qu'une réponse réseau tardive remplace le fil d'une autre conversation; le canal WebSocket se reconnecte automatiquement après une perte de connexion.
+- Les candidats ICE reçus avant l'acceptation d'un appel entrant sont mis en attente côté navigateur puis ajoutés après la description distante; les candidats reçus par le serveur sont bornés et validés avant retransmission.
+- Les compteurs de messages non lus des conversations de groupe ne comptent pas les messages antérieurs à la date d'adhésion du membre.
 - Revue statique uniquement : aucun build, typecheck, test automatisé, test sur Android ni déploiement n'a été exécuté.
 
 
