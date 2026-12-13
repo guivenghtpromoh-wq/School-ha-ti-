@@ -5998,6 +5998,53 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
 });
 
 
+apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    }
+    const targetId = req.params.id;
+    if (!await requireActiveCampusLinkMember(targetId) || await isCampusLinkBlocked(actor.id, targetId)) {
+      return res.status(404).json({ error: 'Profil introuvable.' });
+    }
+    const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de publications invalide.' });
+      }
+      cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
+    }
+    const conditions: any[] = [
+      eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId),
+      eq(users.isActive, true), eq(organizations.status, 'ACTIVE'),
+    ];
+    if (cursorCondition) conditions.push(cursorCondition);
+    const rows = await db.select({
+      id: posts.id, content: posts.content, mediaType: posts.mediaType,
+      createdAt: posts.createdAt, authorId: users.id, authorName: users.fullName,
+      authorRole: users.role, authorAvatar: users.avatarUrl, institution: organizations.name,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...conditions)).orderBy(desc(posts.createdAt), desc(posts.id)).limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return res.json({
+      items: page,
+      nextCursor: rows.length > limit && last ? `${new Date(last.createdAt).toISOString()}|${last.id}` : null,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PROFILE_POSTS');
+  }
+});
+
+
 apiRouter.patch('/social/users/me/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor=req.user!;
@@ -6012,23 +6059,45 @@ apiRouter.patch('/social/users/me/profile', requireAuth, async (req: Authenticat
 
 apiRouter.get('/social/users/:id/:relation', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const actor=req.user!; const relation=req.params.relation;
-    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs des établissements.'});
-    if(relation!=='followers'&&relation!=='following')return res.status(404).json({error:'Liste introuvable.'});
-    if(!await requireActiveCampusLinkMember(req.params.id))return res.status(404).json({error:'Profil introuvable.'});
-    const limit=Math.min(50,Math.max(1,Number(req.query.limit)||25)); const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
-    const edge=relation==='followers'?follows.followingId:follows.followerId;
-    const personId=relation==='followers'?follows.followerId:follows.followingId;
-    const rows=await db.select({id:users.id,name:users.fullName,role:users.role,avatarUrl:users.avatarUrl,bio:users.bio,institution:organizations.name,createdAt:follows.createdAt})
-      .from(follows).innerJoin(users,and(eq(users.id,personId),eq(users.isActive,true)))
-      .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
-      .where(and(eq(edge,req.params.id),cursor?lt(follows.createdAt,new Date(cursor)):sql`true`)).orderBy(desc(follows.createdAt),desc(follows.id)).limit(limit+1);
-    const blockRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));
-    const blocked=new Set(blockRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
-    const visible=rows.filter(x=>x.id!==actor.id&&!blocked.has(x.id));
-    const items=visible.slice(0,limit).map(({createdAt,...person})=>person);
-    return res.json({items,nextCursor:visible.length>limit?visible[limit-1].createdAt.toISOString():null});
-  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_FOLLOW_LIST');}
+    const actor = req.user!;
+    const relation = req.params.relation;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    if (relation !== 'followers' && relation !== 'following') return res.status(404).json({ error: 'Liste introuvable.' });
+    if (!await requireActiveCampusLinkMember(req.params.id) || await isCampusLinkBlocked(actor.id, req.params.id)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 25));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorDate: Date | null = null;
+    let cursorId = '';
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      cursorId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!cursorDate || !Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) return res.status(400).json({ error: 'Curseur de liste invalide.' });
+    }
+    const edge = relation === 'followers' ? follows.followingId : follows.followerId;
+    const personId = relation === 'followers' ? follows.followerId : follows.followingId;
+    const conditions: any[] = [eq(edge, req.params.id)];
+    if (cursorDate) conditions.push(or(lt(follows.createdAt, cursorDate), and(eq(follows.createdAt, cursorDate), lt(follows.id, cursorId))));
+    const rows = await db.select({
+      id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
+      bio: users.bio, institution: organizations.name, createdAt: follows.createdAt, followId: follows.id,
+    }).from(follows)
+      .innerJoin(users, and(eq(users.id, personId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...conditions)).orderBy(desc(follows.createdAt), desc(follows.id)).limit(limit + 1);
+    const blockRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
+    const visible = rows.filter(x => x.id !== actor.id && !blocked.has(x.id));
+    const page = visible.slice(0, limit);
+    const last = page[page.length - 1];
+    return res.json({
+      items: page.map(({ createdAt, followId, ...person }) => person),
+      nextCursor: visible.length > limit && last ? `${new Date(last.createdAt).toISOString()}|${last.followId}` : null,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_FOLLOW_LIST');
+  }
 });
 
 apiRouter.get('/social/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -6130,7 +6199,22 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
 
     let hashtags: { tag: string; count: number }[] = [];
     let recommended: typeof items = [];
+    let people: any[] = [];
     if (!cursor) {
+      const peopleConditions: any[] = [eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
+      if (q.length >= 2) peopleConditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
+      people = await db.select({
+        id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
+        bio: users.bio, institution: organizations.name,
+      }).from(users).innerJoin(organizations, eq(organizations.id, users.organizationId))
+        .where(and(...peopleConditions)).orderBy(users.fullName).limit(12);
+      people = people.filter(person => !blocked.has(person.id)).map(person => ({...person, isFollowing: false}));
+      if (people.length) {
+        const relationRows = await db.select({followingId:follows.followingId}).from(follows)
+          .where(and(eq(follows.followerId, actor.id), inArray(follows.followingId, people.map(person=>person.id))));
+        const followed = new Set(relationRows.map(row=>row.followingId));
+        people = people.map(person=>({...person,isFollowing:followed.has(person.id)}));
+      }
       const recent = await db.select({ content: posts.content }).from(posts)
         .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
@@ -6153,7 +6237,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
           || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
     }
-    return res.json({ items, hashtags, recommended, hasMore, nextCursor });
+    return res.json({ items, hashtags, recommended, people, hasMore, nextCursor });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_DISCOVER');
   }
