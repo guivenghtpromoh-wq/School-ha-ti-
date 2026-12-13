@@ -5408,6 +5408,12 @@ apiRouter.post('/social/messages/conversations/:id', requireAuth, async (req: Au
 // Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone, no sensitive ID)
 apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    // This directory is an institution-scoped feature. Platform identities have no
+    // school organization and must never fall through to a NULL-organization query.
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement.' });
+    }
+    const organizationId = req.user!.organizationId;
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const userList = await db
       .select({
@@ -5419,7 +5425,7 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
       })
       .from(users)
       .where(and(
-        eq(users.organizationId, req.user!.organizationId),
+        eq(users.organizationId, organizationId),
         eq(users.isActive, true),
         q ? sql`lower(${users.fullName}) LIKE ${'%' + q + '%'}` : sql`1=1`
       ))
