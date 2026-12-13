@@ -708,7 +708,7 @@ export const CampusLinkApp: React.FC = () => {
           method: 'POST', body: JSON.stringify({ content: text, mediaType: 'TEXT' }),
         });
       }
-      setPosts(previous => [post, ...previous]);
+      if (feedMode === 'recent') setPosts(previous => [post, ...previous]);
       setDraft('');
       setPhotoFile(null);
       setVideoFile(null);
