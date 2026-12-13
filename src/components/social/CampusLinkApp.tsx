@@ -1520,7 +1520,7 @@ export const CampusLinkApp: React.FC = () => {
                       }} className="font-semibold text-[#8A3030]">Supprimer</button>
                     </div>}
                     <div className="mt-3 flex items-center gap-4 border-t border-[#EEF3EF] pt-3">
-                      <button type="button" onClick={() => toggleReaction(post, 'LIKE') className={`inline-flex min-h-9 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#087F5B]' : 'text-[#69766F]'}`} aria-pressed={post.hasLiked}><Heart size={15} fill={post.hasLiked ? 'currentColor' : 'none'}/> {post.likesCount || 0} J’aime</button>
+                      <button type="button" onClick={() => toggleReaction(post, 'LIKE')} className={`inline-flex min-h-9 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#087F5B]' : 'text-[#69766F]'}`} aria-pressed={post.hasLiked}><Heart size={15} fill={post.hasLiked ? 'currentColor' : 'none'}/> {post.likesCount || 0} J’aime</button>
                       <button type="button" onClick={() => toggleComments(post.id)} className="inline-flex min-h-9 items-center gap-2 text-xs font-semibold text-[#69766F]"><MessageSquare size={15}/> Commenter</button>
                     </div>
                     {openCommentsPostId === post.id && <div className="mt-2 border-t border-[#EEF3EF] pt-3">
