@@ -5948,6 +5948,10 @@ apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, a
     if(!mine)return res.status(404).json({error:'Conversation introuvable.'});
     const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
     if(conv?.type!=='GROUP')return res.status(400).json({error:'Une conversation privée ne peut pas être quittée de cette manière.'});
+    if(mine.role==='OWNER'){
+      const [successor]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt),sql`${socialConversationMembers.userId} <> ${req.user!.id}`)).orderBy(asc(socialConversationMembers.joinedAt)).limit(1);
+      if(!successor)return res.status(409).json({error:'Ajoutez au moins un autre membre avant de quitter le groupe en tant que propriétaire.'});
+    }
     await db.transaction(async tx=>{
       await tx.update(socialConversationMembers).set({leftAt:new Date()}).where(eq(socialConversationMembers.id,mine.id));
       if(mine.role==='OWNER'){const [next]=await tx.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt),sql`${socialConversationMembers.userId} <> ${req.user!.id}`)).orderBy(asc(socialConversationMembers.joinedAt)).limit(1);if(next)await tx.update(socialConversationMembers).set({role:'OWNER'}).where(eq(socialConversationMembers.id,next.id));}
