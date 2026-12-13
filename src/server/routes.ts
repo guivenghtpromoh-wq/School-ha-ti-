@@ -5230,6 +5230,19 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_REMOVE');}
 });
 
+async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
+  const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
+    .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
+    .where(eq(groupMembers.groupId, groupId));
+  const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
+    await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
+  const values = recipients.filter((userId): userId is string => !!userId).map(userId => ({
+    id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'SOCIAL_EVENT', title, body,
+    link: '/campuslink?section=EVENTS',
+  }));
+  if (values.length) await db.insert(notifications).values(values);
+}
+
 // Global CampusLink calendar: public community events and private events for groups the actor has joined.
 apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -5339,6 +5352,7 @@ apiRouter.post('/social/groups/:id/events', requireAuth, async (req: Authenticat
     if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt||startsAt.getTime()<Date.now()-60000||!validTimezone) return res.status(400).json({error:'Informations d’événement invalides. Vérifiez le titre, les dates, le lieu et le fuseau horaire.'});
     const id='gev_'+crypto.randomUUID();
     await db.insert(groupEvents).values({id,groupId:req.params.id,organizationId:access.organizationId,createdByUserId:actor.id,title,description,location,timezone,startsAt,endsAt});
+    await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Nouvel événement',`${actor.fullName} a créé « ${title} » dans votre communauté.`);
     return res.status(201).json({id,title,description,location,timezone,startsAt,endsAt,createdByUserId:actor.id,creatorName:actor.fullName,myRsvp:null,rsvpCounts:{}});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_CREATE');}
 });
@@ -5358,6 +5372,7 @@ apiRouter.patch('/social/groups/:id/events/:eventId', requireAuth, async (req: A
     const endsAt=req.body?.endsAt?new Date(req.body.endsAt):event.endsAt;
     if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt) return res.status(400).json({error:'Informations d’événement invalides.'});
     await db.update(groupEvents).set({title,description,location,startsAt,endsAt,updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
+    await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Événement modifié',`${actor.fullName} a modifié « ${title} » dans votre communauté.`);
     return res.json({updated:true});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_UPDATE');}
 });
@@ -5371,6 +5386,7 @@ apiRouter.delete('/social/groups/:id/events/:eventId', requireAuth, async (req: 
     if(!event) return res.status(404).json({error:'Événement introuvable.'});
     if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Action réservée au créateur ou aux responsables.'});
     await db.update(groupEvents).set({status:'CANCELLED',updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
+    await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Événement annulé',`${actor.fullName} a annulé « ${event.title} » dans votre communauté.`);
     return res.json({cancelled:true});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_CANCEL');}
 });
@@ -5382,10 +5398,14 @@ apiRouter.put('/social/groups/:id/events/:eventId/rsvp', requireAuth, async (req
     if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
     const status=req.body?.status;
     if(!['GOING','INTERESTED','NOT_GOING'].includes(status)) return res.status(400).json({error:'Réponse invalide.'});
-    const [event]=await db.select({id:groupEvents.id}).from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    const [event]=await db.select({id:groupEvents.id,createdByUserId:groupEvents.createdByUserId,organizationId:groupEvents.organizationId,title:groupEvents.title}).from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
     if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    const [previousRsvp]=await db.select({status:groupEventRsvps.status}).from(groupEventRsvps).where(and(eq(groupEventRsvps.eventId,event.id),eq(groupEventRsvps.userId,actor.id))).limit(1);
     await db.insert(groupEventRsvps).values({id:'ger_'+crypto.randomUUID(),eventId:event.id,userId:actor.id,status,updatedAt:new Date()})
       .onConflictDoUpdate({target:[groupEventRsvps.eventId,groupEventRsvps.userId],set:{status,updatedAt:new Date()}});
+    if((!previousRsvp||previousRsvp.status!==status)&&event.createdByUserId!==actor.id&&!await isCampusLinkBlocked(actor.id,event.createdByUserId)) {
+      await db.insert(notifications).values({id:'ntf_'+crypto.randomUUID(),organizationId:event.organizationId,userId:event.createdByUserId,type:'SOCIAL_EVENT_RSVP',title:'Nouvelle réponse à un événement',body:`${actor.fullName} a répondu à « ${event.title} ».`,link:'/campuslink?section=EVENTS'});
+    }
     return res.json({updated:true,status});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_RSVP');}
 });
