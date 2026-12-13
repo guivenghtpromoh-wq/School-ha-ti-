@@ -490,6 +490,30 @@ export const socialBlocks = pgTable('social_blocks', {
   noSelfBlock: check('social_blocks_not_self', sql`${table.blockerId} <> ${table.blockedId}`),
 }));
 
+export const socialCollections = pgTable('social_collections', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  name: text('name').notNull(),
+  visibility: text('visibility').default('PRIVATE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  ownerLookup: index('social_collections_owner_idx').on(table.ownerId, table.updatedAt),
+  ownerNameUnique: uniqueIndex('social_collections_owner_name_unique').on(table.ownerId, table.name),
+  visibilityCheck: check('social_collections_visibility_check', sql`${table.visibility} in ('PRIVATE','PUBLIC')`),
+}));
+
+export const socialCollectionPosts = pgTable('social_collection_posts', {
+  id: text('id').primaryKey(),
+  collectionId: text('collection_id').references(() => socialCollections.id, { onDelete: 'cascade' }).notNull(),
+  postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }).notNull(),
+  addedAt: timestamp('added_at').defaultNow().notNull(),
+}, (table) => ({
+  collectionPostUnique: uniqueIndex('social_collection_posts_unique').on(table.collectionId, table.postId),
+  collectionOrder: index('social_collection_posts_order_idx').on(table.collectionId, table.addedAt),
+}));
+
 export const socialReports = pgTable('social_reports', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
