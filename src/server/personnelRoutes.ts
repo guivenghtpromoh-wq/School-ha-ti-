@@ -791,7 +791,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireSch
     });
 
     res.setHeader('Cache-Control', 'private, no-store');
-    const download = await getDocumentDownload(doc.fileUrl);
+    const download = await getDocumentDownload(doc.fileUrl, orgId);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
     if (download.type === 'FILE') return res.sendFile(download.target);
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
