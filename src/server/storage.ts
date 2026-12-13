@@ -194,12 +194,9 @@ export async function getDocumentDownload(
     throw new Error('Fichier introuvable sur le support de stockage.');
   }
 
-  if (!s3Client || !bucket || !endpoint) {
-    throw new Error('Stockage S3 indisponible.');
-  }
-
   let key = fileUrlOrKey;
   if (/^https?:\/\//i.test(fileUrlOrKey)) {
+    if (!endpoint) throw new Error('URL de stockage non autorisée.');
     const expectedUrlPrefix = `${endpoint.replace(/\/$/, '')}/${bucket}/`;
     if (!fileUrlOrKey.startsWith(expectedUrlPrefix)) {
       throw new Error('URL de stockage non autorisée.');
@@ -211,6 +208,9 @@ export async function getDocumentDownload(
 
   if (!key.startsWith(expectedPrefix) || key.split('/').some((part) => part === '..' || part === '.')) {
     throw new Error('Le fichier ne correspond pas au périmètre de cet établissement.');
+  }
+  if (!s3Client || !bucket || !endpoint) {
+    throw new Error('Stockage S3 indisponible.');
   }
 
   const command = new GetObjectCommand({ Bucket: bucket, Key: key });
