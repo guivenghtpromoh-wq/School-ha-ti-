@@ -168,48 +168,54 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  * Generate a secure download/view URL or file path for an existing document.
  * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
-export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
-  // If it's an S3 file or contains bucket/key
-  if (s3Client && bucket && !isLocalStorageReference(fileUrlOrKey)) {
-    let key = fileUrlOrKey;
-    if (fileUrlOrKey.startsWith('http')) {
-      try {
-        const parsed = new URL(fileUrlOrKey);
-        const pathParts = parsed.pathname.split('/').filter(Boolean);
-        // bucket/org/... or org/...
-        if (pathParts[0] === bucket) {
-          key = pathParts.slice(1).join('/');
-        } else {
-          key = pathParts.join('/');
-        }
-      } catch {}
+export async function getDocumentDownload(
+  fileUrlOrKey: string,
+  organizationId: string,
+  storageArea: 'files' | 'social/videos' = 'files',
+): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+  if (!/^[A-Za-z0-9_-]+$/.test(organizationId)) {
+    throw new Error('Établissement invalide pour le téléchargement.');
+  }
+  const expectedPrefix = `organizations/${organizationId}/${storageArea}/`;
+
+  if (isLocalStorageReference(fileUrlOrKey)) {
+    if (storageArea !== 'files') {
+      throw new Error('Référence locale non autorisée pour ce type de fichier.');
     }
-
-    try {
-      const command = new GetObjectCommand({
-        Bucket: bucket,
-        Key: key,
-      });
-      // Short-lived signed URL (300 seconds = 5 minutes)
-      const signedUrl = await getSignedUrl(s3Client, command, { expiresIn: 300 });
-      return { type: 'REDIRECT', target: signedUrl };
-    } catch (err) {
-      console.warn('Failed to sign S3 URL:', err);
+    const fileName = path.basename(fileUrlOrKey);
+    if (!fileName.startsWith(`${organizationId}_`) || fileName.includes('..')) {
+      throw new Error('Le fichier local ne correspond pas à cet établissement.');
     }
+    if (isProduction) {
+      throw new Error('Fichier introuvable sur le stockage S3.');
+    }
+    const localPath = getLocalFilePath(fileName);
+    if (localPath) return { type: 'FILE', target: localPath };
+    throw new Error('Fichier introuvable sur le support de stockage.');
   }
 
-  if (isProduction) {
-    throw new Error('Fichier introuvable sur le stockage S3.');
+  if (!s3Client || !bucket || !endpoint) {
+    throw new Error('Stockage S3 indisponible.');
   }
 
-  // Check local file (dev/test only)
-  const fileName = path.basename(fileUrlOrKey);
-  const localPath = getLocalFilePath(fileName);
-  if (localPath) {
-    return { type: 'FILE', target: localPath };
+  let key = fileUrlOrKey;
+  if (/^https?:\/\//i.test(fileUrlOrKey)) {
+    const expectedUrlPrefix = `${endpoint.replace(/\/$/, '')}/${bucket}/`;
+    if (!fileUrlOrKey.startsWith(expectedUrlPrefix)) {
+      throw new Error('URL de stockage non autorisée.');
+    }
+    key = fileUrlOrKey.slice(expectedUrlPrefix.length).split(/[?#]/, 1)[0];
+  } else if (key.startsWith(`${bucket}/`)) {
+    key = key.slice(bucket.length + 1);
   }
 
-  throw new Error('Fichier introuvable sur le support de stockage.');
+  if (!key.startsWith(expectedPrefix) || key.split('/').some((part) => part === '..' || part === '.')) {
+    throw new Error('Le fichier ne correspond pas au périmètre de cet établissement.');
+  }
+
+  const command = new GetObjectCommand({ Bucket: bucket, Key: key });
+  const signedUrl = await getSignedUrl(s3Client, command, { expiresIn: 300 });
+  return { type: 'REDIRECT', target: signedUrl };
 }
 
 /**
