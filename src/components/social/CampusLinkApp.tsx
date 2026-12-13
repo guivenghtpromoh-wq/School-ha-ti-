@@ -49,6 +49,7 @@ export const CampusLinkApp: React.FC = () => {
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  const [feedMode, setFeedMode] = useState<'recent' | 'following'>('recent');
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
@@ -104,10 +105,10 @@ export const CampusLinkApp: React.FC = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
 
 
-  const loadPosts = async () => {
+  const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
     setLoading(true);
     try {
-      const result = await apiFetch<SocialPost[]>('/social/posts');
+      const result = await apiFetch<SocialPost[]>(`/social/posts?feed=${mode}`);
       setPosts(Array.isArray(result) ? result : []);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger le fil CampusLink.', 'error');
@@ -116,7 +117,7 @@ export const CampusLinkApp: React.FC = () => {
     }
   };
 
-  useEffect(() => { loadPosts(); }, []);
+  useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); }, [section, feedMode]);
 
   useEffect(() => {
     if (!videoFile) {
@@ -648,7 +649,7 @@ export const CampusLinkApp: React.FC = () => {
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
               <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#171A18]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
             </div>
-            <button onClick={() => setSection('FOR_YOU')} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>
+            <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>
           </div>
 
           {isFeed ? <>
@@ -674,9 +675,9 @@ export const CampusLinkApp: React.FC = () => {
               </div>
             </form>}
 
-            {section === 'FOR_YOU' && <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
-              <button onClick={() => setSection('FOR_YOU')} className="rounded-full bg-[#171A18] px-4 py-2 text-xs font-bold text-white">Fil chronologique</button>
-              <button onClick={() => setSection('EXPLORE')} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#69766F]">Explorer</button>
+            {section === 'FOR_YOU' && <div className="mb-4 flex items-center gap-2 overflow-x-auto border-b border-[#E1E8E2] pb-2">
+              <button type="button" onClick={() => setFeedMode('recent')} aria-pressed={feedMode === 'recent'} className={`border-b-2 px-3 py-2 text-sm font-bold transition ${feedMode === 'recent' ? 'border-[#087F5B] text-[#087F5B]' : 'border-transparent text-[#69766F] hover:text-[#202522]'}`}>Récents</button>
+              <button type="button" onClick={() => setFeedMode('following')} aria-pressed={feedMode === 'following'} className={`border-b-2 px-3 py-2 text-sm font-bold transition ${feedMode === 'following' ? 'border-[#087F5B] text-[#087F5B]' : 'border-transparent text-[#69766F] hover:text-[#202522]'}`}>Abonnements</button>
             </div>}
 
             {section === 'VIDEOS' && !loading && visiblePosts.length > 0 ? <div className="mx-auto h-[min(76vh,820px)] max-w-[620px] snap-y snap-mandatory space-y-4 overflow-y-auto overscroll-contain rounded-2xl" aria-label="Fil de vidéos Campus Clips">
