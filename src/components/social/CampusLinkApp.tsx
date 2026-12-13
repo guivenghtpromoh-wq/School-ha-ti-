@@ -807,15 +807,7 @@ export const CampusLinkApp: React.FC = () => {
                 <video src={videoPreviewUrl} controls playsInline preload="metadata" className="max-h-[420px] w-full bg-black"/>
                 <div className="bg-white px-3 py-3"><p className="truncate text-xs font-semibold text-[#302B49]">Montage prêt : {videoFile.name}</p><p className="mt-1 text-[11px] text-[#777188]">{(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · Vérifiez le résultat avant publication.</p></div>
               </div>}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF0F3] pt-4">
-                <div className="flex min-w-0 flex-wrap items-center gap-3">
-                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 border border-[#E5E0F0] px-3 text-xs font-semibold text-[#5141B8] hover:bg-[#F8F6FF]">
-                    <Video size={16}/> Choisir une vidéo
-                    <input type="file" accept="video/mp4,video/webm,.mp4,.webm" className="sr-only" onChange={event => setVideoFile(event.target.files?.[0] || null)}/>
-                  </label>
-                  <span className="max-w-full truncate text-xs text-[#777188]">{videoFile ? videoFile.name + ' · ' + (videoFile.size / (1024 * 1024)).toFixed(1) + ' Mo' : 'MP4 ou WebM · 100 Mo maximum'}</span>
-                  {videoFile && <button type="button" onClick={() => setVideoFile(null)} className="text-xs font-semibold text-[#9A3D48]">Retirer</button>}
-                </div>
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#EEF0F3] pt-4">
                 <button type="submit" disabled={posting || (!draft.trim() && !videoFile)} className="inline-flex min-h-11 items-center gap-2 bg-[#5141B8] px-5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
                   <Send size={14}/>{posting ? 'Envoi en cours…' : 'Publier'}
                 </button>
