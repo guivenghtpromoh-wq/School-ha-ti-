@@ -6299,7 +6299,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       }
       hashtags = kind === 'ALL' || kind === 'HASHTAGS' ? [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
         .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count })) : [];
-      if ((kind === 'ALL' || kind === 'COMMUNITIES') && q.length >= 2) {
+      if (kind === 'COMMUNITIES' || (kind === 'ALL' && q.length >= 2)) {
         const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
         communities = await db.select({
           id: groups.id, name: groups.name, description: groups.description,
@@ -6308,18 +6308,18 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
         }).from(groups)
           .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
           .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
-          .where(and(visibilityCondition, sql`(${groups.name} ILIKE ${'%' + q + '%'} OR ${groups.description} ILIKE ${'%' + q + '%'})`))
+          .where(and(visibilityCondition, q.length >= 2 ? sql`(${groups.name} ILIKE ${'%' + q + '%'} OR ${groups.description} ILIKE ${'%' + q + '%'})` : sql`true`))
           .orderBy(groups.name).limit(12);
         communities = communities.filter(group => !blocked.has(group.creatorId));
       }
-      if ((kind === 'ALL' || kind === 'SCHOOLS') && q.length >= 2) {
+      if (kind === 'SCHOOLS' || (kind === 'ALL' && q.length >= 2)) {
         schools = await db.select({
           id: organizations.id, name: organizations.name, address: organizations.address,
         }).from(organizations)
-          .where(and(eq(organizations.status, 'ACTIVE'), sql`${organizations.name} ILIKE ${'%' + q + '%'}`, sql`EXISTS (SELECT 1 FROM users su WHERE su.organization_id = ${organizations.id} AND su.scope = 'SCHOOL' AND su.is_active = true)`))
+          .where(and(eq(organizations.status, 'ACTIVE'), q.length >= 2 ? sql`${organizations.name} ILIKE ${'%' + q + '%'}` : sql`true`, sql`EXISTS (SELECT 1 FROM users su WHERE su.organization_id = ${organizations.id} AND su.scope = 'SCHOOL' AND su.is_active = true)`))
           .orderBy(organizations.name).limit(12);
       }
-      if ((kind === 'ALL' || kind === 'EVENTS') && q.length >= 2) {
+      if (kind === 'EVENTS' || (kind === 'ALL' && q.length >= 2)) {
         const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
         events = await db.select({
           id: groupEvents.id, title: groupEvents.title, description: groupEvents.description,
@@ -6331,7 +6331,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
           .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), eq(users.scope, 'SCHOOL')))
           .where(and(eq(groupEvents.status, 'ACTIVE'), visibleGroups, sql`${groupEvents.endsAt} > ${new Date()}`,
-            sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})`))
+            q.length >= 2 ? sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})` : sql`true`))
           .orderBy(groupEvents.startsAt).limit(12);
         events = events.filter(event => !blocked.has(event.createdByUserId)).map(({createdByUserId, ...event}) => event);
       }
