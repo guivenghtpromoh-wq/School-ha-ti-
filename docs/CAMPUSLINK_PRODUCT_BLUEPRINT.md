@@ -189,3 +189,14 @@ Chaque phase doit se terminer par revue de code, typecheck/build, tests ciblés 
 - Les interfaces sont utilisables à 360 px de largeur et sur desktop.
 - Les thèmes clair/sombre respectent les contrastes.
 - Aucun déploiement production n'est réalisé sans validation explicite.
+
+
+## 11. Première tranche fonctionnelle commencée — fil Abonnements
+
+- L'API GET /social/posts accepte maintenant le paramètre feed=recent ou feed=following.
+- feed=recent conserve le fil chronologique global des publications actives autorisées.
+- feed=following récupère les identifiants suivis par le membre connecté et limite les publications à ces auteurs; si le membre ne suit personne, la réponse est une liste vide réelle.
+- Le frontend CampusLink relie les onglets Récents et Abonnements à ces requêtes serveur. Les onglets ne sont plus de simples changements visuels.
+- La vérification des blocages réciproques et des membres/établissements actifs demeure appliquée au chargement.
+- Limite connue: la route utilise encore un maximum fixe de 100 éléments et ne possède pas encore de pagination par curseur. La recommandation algorithmique n'est pas implémentée et n'est pas présentée comme telle.
+- Cette tranche n'a pas encore été validée par build ou test fonctionnel.
