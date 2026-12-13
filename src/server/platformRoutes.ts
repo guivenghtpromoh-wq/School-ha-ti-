@@ -1858,7 +1858,7 @@ platformRouter.get('/platform-admin/support/tickets', requireAuth, requirePlatfo
       resolvedAt: supportTickets.resolvedAt,
     }).from(supportTickets)
       .innerJoin(organizations, eq(organizations.id, supportTickets.organizationId))
-      .innerJoin(users, eq(users.id, supportTickets.requesterUserId))
+      .innerJoin(users, and(eq(users.id, supportTickets.requesterUserId), eq(users.organizationId, supportTickets.organizationId)))
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(supportTickets.updatedAt)).limit(limit).offset(offset);
     return res.json(rows);
@@ -1880,7 +1880,7 @@ platformRouter.get('/platform-admin/support/tickets/:id', requireAuth, requirePl
       createdAt: supportTickets.createdAt, updatedAt: supportTickets.updatedAt,
     }).from(supportTickets)
       .innerJoin(organizations, eq(organizations.id, supportTickets.organizationId))
-      .innerJoin(users, eq(users.id, supportTickets.requesterUserId))
+      .innerJoin(users, and(eq(users.id, supportTickets.requesterUserId), eq(users.organizationId, supportTickets.organizationId)))
       .where(eq(supportTickets.id, req.params.id)).limit(1);
     if (!ticket) return res.status(404).json({ error: 'Demande de support introuvable.' });
     const messages = await db.select({
