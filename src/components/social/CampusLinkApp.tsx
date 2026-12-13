@@ -641,7 +641,7 @@ export const CampusLinkApp: React.FC = () => {
   };
   const openPublicProfile = async (person:any) => {
     if(!person?.id)return;
-    setPublicProfileId(person.id);setPublicProfileData(null);setPublicProfilePosts([]);setPublicProfileCollections([]);
+    setPublicProfileId(person.id);setPublicProfileData(null);setPublicProfilePosts([]);setPublicProfileCollections([]);setSelectedPublicCollectionId(null);setPublicCollectionItems([]);
     setPublicProfileCursor(null);setPublicProfileHasMore(false);setSelectedRelation('');setRelationPeople([]);
     setPublicProfileLoading(true);
     try{
@@ -1621,7 +1621,7 @@ export const CampusLinkApp: React.FC = () => {
               </div>)}</div>
             </div>}
             {publicProfileId&&<div className="rounded-xl border border-[#D7E6DB] bg-white p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-3 border-b border-[#E7F2EB] pb-3"><h3 className="text-sm font-bold text-[#202522]">Profil du membre</h3><button type="button" onClick={()=>{setPublicProfileId(null);setPublicProfileData(null);setPublicProfilePosts([]);setPublicProfileCollections([]);setSelectedRelation('');}} className="text-xs font-semibold text-[#69766F]">Fermer</button></div>
+              <div className="flex items-center justify-between gap-3 border-b border-[#E7F2EB] pb-3"><h3 className="text-sm font-bold text-[#202522]">Profil du membre</h3><button type="button" onClick={()=>{setPublicProfileId(null);setPublicProfileData(null);setPublicProfilePosts([]);setPublicProfileCollections([]);setSelectedPublicCollectionId(null);setPublicCollectionItems([]);setSelectedRelation('');}} className="text-xs font-semibold text-[#69766F]">Fermer</button></div>
               {publicProfileLoading&&!publicProfileData?<p className="py-8 text-center text-xs text-[#69766F]">Chargement du profil…</p>:publicProfileData&&<>
                 <div className="flex items-center gap-3 pt-4"><span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xl font-bold text-[#066B4D]">{publicProfileData.avatarUrl?<img src={publicProfileData.avatarUrl} alt="" className="h-full w-full object-cover"/>:(publicProfileData.name||'M').slice(0,1).toUpperCase()}</span><div className="min-w-0 flex-1"><h4 className="truncate text-base font-bold text-[#202522]">{publicProfileData.name}</h4><p className="mt-1 text-[11px] text-[#69766F]">{publicProfileData.role||'Membre'} · {publicProfileData.institution}</p></div>{!publicProfileData.isOwnProfile&&<button type="button" onClick={()=>toggleFollow(publicProfileData)} disabled={followActionId===publicProfileData.id} className={publicProfileData.isFollowing?"min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]":"min-h-9 bg-[#066B4D] px-3 text-xs font-semibold text-white"}>{publicProfileData.isFollowing?'Abonné':'Suivre'}</button>}</div>
                 <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#535A68]">{publicProfileData.bio||'Aucune biographie renseignée.'}</p>
