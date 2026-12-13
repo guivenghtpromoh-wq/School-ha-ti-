@@ -458,7 +458,9 @@ export const reactions = pgTable('reactions', {
   userId: text('user_id').references(() => users.id).notNull(),
   reactionType: text('reaction_type').default('LIKE').notNull(), // 'LIKE' | 'LOVE' | 'APPLAUD'
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  postUserUnique: uniqueIndex('social_reactions_post_user_unique').on(table.postId, table.userId),
+}));
 
 export const follows = pgTable('follows', {
   id: text('id').primaryKey(),
