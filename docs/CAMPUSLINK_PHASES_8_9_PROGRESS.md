@@ -59,3 +59,30 @@ Branche : `feat/campuslink-social-rebuild`
 - Le compteur est affiché dans l'en-tête et dans la navigation latérale, actualisé au chargement et lors des rafraîchissements périodiques/retours au premier plan.
 - Les actions de lecture individuelle et globale mettent à jour le compteur local après succès de l'API.
 - Cette amélioration ne fournit pas encore un flux push temps réel; la synchronisation reste périodique.
+
+
+## Mise à jour — tranche de travail suivante (2026-12-13)
+
+### Phase 8 — corrections de cloisonnement
+- La lecture individuelle d'une notification vérifie maintenant le compte ET l'établissement propriétaire.
+- « Tout marquer comme lu » est maintenant limité au compte ET à l'établissement courant.
+- Le flux périodique reste la seule synchronisation confirmée; aucun WebSocket/SSE ni push n'est déclaré.
+
+### Phase 9 — bibliothèque de brouillons enregistrés
+- Ajout d'une table séparée `campuslink_studio_saved_drafts`; le brouillon automatique du compositeur existant est conservé pour compatibilité.
+- API privée de liste, création, modification du titre/contenu/type et suppression; toutes les opérations vérifient l'appartenance CampusLink et filtrent par propriétaire + établissement.
+- Limite applicative de 30 brouillons par membre; contenu limité à 100 000 caractères et titre à 80 caractères.
+- Interface Studio ajoutée pour enregistrer, reprendre et supprimer des brouillons.
+- Les fichiers sources photo/vidéo ne sont pas encore archivés dans cette bibliothèque. À la reprise, ils doivent être sélectionnés de nouveau; aucun stockage média persistant n'est revendiqué.
+- Migration `0031_campuslink_studio_saved_drafts.sql` créée mais NON exécutée.
+
+### Phases 10 et 11 — état réel
+- Un écran « Sécurité » est ajouté à CampusLink pour changer le mot de passe via l'API School Haïti existante. Le serveur vérifie le mot de passe actuel et révoque les sessions précédentes.
+- Cela ne constitue pas une page complète de paramètres : gestion des appareils/sessions, préférences de notification, réglages de confidentialité centralisés et MFA pour les comptes scolaires restent à examiner/implémenter selon les capacités réelles de l'authentification.
+- Aucune validation d'accessibilité, de performance ou de compatibilité multi-appareils n'a été exécutée. La phase 11 reste ouverte.
+
+### État de validation
+- Modifications poussées sur `feat/campuslink-social-rebuild`.
+- Revue statique des changements et lecture des fichiers GitHub uniquement.
+- Aucun test automatisé, typecheck, build, test Android, migration SQL, merge ou déploiement n'a été lancé.
+- Les phases 8, 9, 10 et 11 ne sont pas déclarées terminées.
