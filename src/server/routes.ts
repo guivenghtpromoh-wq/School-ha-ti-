@@ -6021,10 +6021,15 @@ apiRouter.delete('/social/messages/attachments/:id', requireAuth, async(req:Auth
 apiRouter.get('/social/messages/attachments/:id/download', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
-    const [attachment]=await db.select().from(socialMessageAttachments).where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.status,'ACTIVE'))).limit(1);
+    const [attachment]=await db.select({id:socialMessageAttachments.id,conversationId:socialMessageAttachments.conversationId,messageId:socialMessageAttachments.messageId,storageKey:socialMessageAttachments.storageKey,storageType:socialMessageAttachments.storageType,messageCreatedAt:socialMessages.createdAt,encryptedPayloads:socialMessages.encryptedPayloads,conversationType:socialConversations.conversationType})
+      .from(socialMessageAttachments).innerJoin(socialMessages,eq(socialMessages.id,socialMessageAttachments.messageId))
+      .innerJoin(socialConversations,eq(socialConversations.id,socialMessageAttachments.conversationId))
+      .where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.status,'ACTIVE'))).limit(1);
     if(!attachment||!attachment.messageId)return res.status(404).json({error:'Pièce jointe introuvable.'});
-    const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,attachment.conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [membership]=await db.select({id:socialConversationMembers.id,joinedAt:socialConversationMembers.joinedAt}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,attachment.conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
     if(!membership)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    if(attachment.conversationType==='GROUP'&&attachment.messageCreatedAt<membership.joinedAt)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    if(attachment.encryptedPayloads){let envelopes:any={};try{envelopes=JSON.parse(attachment.encryptedPayloads);}catch{}if(!envelopes[req.user!.id])return res.status(404).json({error:'Pièce jointe introuvable.'});}
     const bytes=await readStoredFile(attachment.storageKey,attachment.storageType as 'S3'|'LOCAL');
     res.setHeader('Content-Type','application/octet-stream');res.setHeader('Content-Length',String(bytes.length));res.setHeader('Cache-Control','private, no-store');
     return res.status(200).send(bytes);
