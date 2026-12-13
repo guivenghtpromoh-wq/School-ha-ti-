@@ -276,7 +276,7 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - Les membres peuvent publier dans le flux de leur communauté. Les publications de groupe restent exclues du fil global.
 - Les réactions et commentaires des publications de groupe utilisent les routes sociales existantes, avec vérification d'adhésion côté serveur; l'interface de la fiche permet maintenant d'aimer et commenter.
 - Correction d'intégrité multi-établissement : une publication de groupe est enregistrée sous l'établissement propriétaire du groupe, et non sous celui du membre qui publie.
-- Les demandes d'adhésion/communautés privées, fichiers partagés, événements, règles configurables, épinglage, édition/suppression et pagination ne sont pas livrés et ne doivent pas être présentés comme disponibles.
+- Les communautés privées, demandes d'adhésion, fichiers partagés et événements avec RSVP sont maintenant implémentés; le fil, l'annuaire des membres et la découverte des communautés sont paginés. Les règles configurables et l'épinglage ne sont pas implémentés.
 - Aucun test automatisé ou test sur appareil n'a été exécuté dans cette phase.
 
 
@@ -296,7 +296,7 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - Le curseur est validé côté serveur; le tri est déterministe par date décroissante puis identifiant décroissant afin d’éviter les doublons ou omissions lorsque plusieurs publications partagent le même horodatage.
 - Les règles d’accès membre actif, établissement actif et blocage réciproque restent appliquées. Le curseur avance sur les lignes lues en base avant filtrage des membres bloqués, pour ne pas répéter indéfiniment une page contenant des auteurs masqués.
 - L’interface charge la première page puis propose « Afficher les publications précédentes »; les pages suivantes sont ajoutées sans remplacer le contenu déjà affiché.
-- Cette tranche remplace la limite fixe de 100 publications du fil communautaire. Les autres limites de pagination (annuaire des membres et découverte des communautés) restent à traiter.
+- Cette tranche remplace la limite fixe de 100 publications du fil communautaire. L'annuaire des membres et la découverte des communautés disposent également d'une pagination par curseur, avec des pages de 50 éléments.
 - Aucun test automatisé n’a été lancé.
 
 
@@ -305,6 +305,6 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - Demandes d'adhésion privées : demande, annulation, liste des demandes en attente et décision APPROVED/REJECTED par un responsable. L'approbation ajoute le membre dans une transaction.
 - Fichiers partagés : upload authentifié (PDF, images et formats de documents pris en charge par le validateur commun), limite serveur de 15 Mo, métadonnées en base, téléchargement signé/autorisé côté serveur et retrait limité à l'auteur ou aux responsables. Le stockage dépend des variables S3/Filebase déjà exigées en production; aucun succès n'est simulé.
 - Événements : création, modification et annulation avec dates, fuseau horaire, lieu, description et RSVP GOING/INTERESTED/NOT_GOING. Les listes et compteurs proviennent de la base.
-- Les listes de membres et de fichiers sont limitées à 100 éléments par requête; une pagination de ces deux répertoires reste nécessaire pour les très grandes communautés. Le fil des publications est paginé par curseur.
+- La découverte des communautés, l'annuaire des membres et le fil sont paginés par curseur (50 éléments par page). Les fichiers, événements et demandes en attente sont limités à 100, 100 et 50 éléments respectivement; leur pagination reste à ajouter pour les très grandes communautés.
 - Les notifications automatiques d'invitation/demande/événement ne sont pas ajoutées, car aucun événementiel fiable dédié n'a été établi dans cette phase.
 - Validation limitée à une revue statique du code et des contrats; aucun test automatisé, build, test sur appareil ou déploiement n'a été exécuté.
