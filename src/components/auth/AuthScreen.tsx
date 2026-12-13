@@ -142,9 +142,7 @@ export const AuthScreen: React.FC = () => {
     <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
       <header className="max-w-5xl mx-auto w-full flex items-center justify-between pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-base shadow-sm">
-            SH
-          </div>
+          <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
           <div>
             <h1 className="text-sm font-bold text-[#0A0A0A]">SCHOOL HAÏT</h1>
             <p className="text-[11px] text-[#69736D]">Tout l’établissement. Un seul système.</p>
