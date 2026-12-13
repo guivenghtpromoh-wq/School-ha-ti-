@@ -6498,6 +6498,20 @@ apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedReq
   }
 });
 
+apiRouter.patch('/social/notifications/read-all', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const updated = await db.update(notifications).set({ isRead: true })
+      .where(and(eq(notifications.userId, req.user!.id), eq(notifications.isRead, false)))
+      .returning({ id: notifications.id });
+    return res.json({ updatedCount: updated.length });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS_READ_ALL');
+  }
+});
+
 apiRouter.patch('/social/notifications/:id/read', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
