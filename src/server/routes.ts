@@ -6012,7 +6012,6 @@ apiRouter.post('/social/messages/conversations/:id/attachments', requireAuth, as
     if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
     const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
     if(conversation?.type==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Conversation introuvable.'});}
-    const fileName=typeof req.body?.fileName==='string'?req.body.fileName.replace(/[\\/\\\\]/g,'_').slice(0,120):'piece-jointe.bin';
     const contentType=typeof req.body?.contentType==='string'?req.body.contentType:'application/octet-stream';
     const encoded=typeof req.body?.encryptedBase64==='string'?req.body.encryptedBase64:'';
     if(contentType!=='application/octet-stream'||!encoded||encoded.length>2_100_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return res.status(400).json({error:'Pièce jointe chiffrée invalide ou trop volumineuse (1,5 Mo maximum).'});
@@ -6077,6 +6076,16 @@ apiRouter.post('/social/messages/conversations/:id/calls', requireAuth, async(re
     const id=crypto.randomUUID();await db.insert(socialCalls).values({id,conversationId:req.params.id,callerId:req.user!.id,calleeId:peer.userId,callType,status:'INITIATED'});
     return res.status(201).json({id,callType,targetUserId:peer.userId});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_CREATE');}
+});
+
+apiRouter.patch('/social/messages/calls/:id/cancel', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [call]=await db.select({id:socialCalls.id,status:socialCalls.status}).from(socialCalls).where(and(eq(socialCalls.id,req.params.id),eq(socialCalls.callerId,req.user!.id))).limit(1);
+    if(!call)return res.status(404).json({error:'Appel introuvable.'});
+    if(call.status==='INITIATED')await db.update(socialCalls).set({status:'ENDED',endedAt:new Date()}).where(eq(socialCalls.id,call.id));
+    return res.json({cancelled:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_CANCEL');}
 });
 
 apiRouter.get('/social/messages/conversations/:id/calls', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
