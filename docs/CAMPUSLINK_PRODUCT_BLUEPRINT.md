@@ -298,3 +298,13 @@ Cette architecture est documentée, mais aucune discussion de groupe n'est activ
 - L’interface charge la première page puis propose « Afficher les publications précédentes »; les pages suivantes sont ajoutées sans remplacer le contenu déjà affiché.
 - Cette tranche remplace la limite fixe de 100 publications du fil communautaire. Les autres limites de pagination (annuaire des membres et découverte des communautés) restent à traiter.
 - Aucun test automatisé n’a été lancé.
+
+
+## Phase 1 — Communautés : fonctionnalités communautaires complétées (implémentation)
+- Visibilité PUBLIC/PRIVATE : les listes publiques ne révèlent pas les communautés privées; un non-membre d'une communauté privée ne reçoit qu'un aperçu minimal. Le fil, les membres, les fichiers et les événements restent réservés aux membres actifs.
+- Demandes d'adhésion privées : demande, annulation, liste des demandes en attente et décision APPROVED/REJECTED par un responsable. L'approbation ajoute le membre dans une transaction.
+- Fichiers partagés : upload authentifié (PDF, images et formats de documents pris en charge par le validateur commun), limite serveur de 20 Mo, métadonnées en base, téléchargement signé/autorisé côté serveur et retrait limité à l'auteur ou aux responsables. Le stockage dépend des variables S3/Filebase déjà exigées en production; aucun succès n'est simulé.
+- Événements : création, modification et annulation avec dates, fuseau horaire, lieu, description et RSVP GOING/INTERESTED/NOT_GOING. Les listes et compteurs proviennent de la base.
+- Les listes de membres et de fichiers sont limitées à 100 éléments par requête; une pagination de ces deux répertoires reste nécessaire pour les très grandes communautés. Le fil des publications est paginé par curseur.
+- Les notifications automatiques d'invitation/demande/événement ne sont pas ajoutées, car aucun événementiel fiable dédié n'a été établi dans cette phase.
+- Validation limitée à une revue statique du code et des contrats; aucun test automatisé, build, test sur appareil ou déploiement n'a été exécuté.
