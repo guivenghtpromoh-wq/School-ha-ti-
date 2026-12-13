@@ -6210,7 +6210,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`,
     ];
     if (kind === 'VIDEOS') conditions.push(eq(posts.mediaType, 'VIDEO'));
-    if (kind === 'POSTS') conditions.push(or(eq(posts.mediaType, 'TEXT'), eq(posts.mediaType, 'PHOTO'), isNull(posts.mediaType)));
+    if (kind === 'POSTS') conditions.push(or(eq(posts.mediaType, 'TEXT'), eq(posts.mediaType, 'PHOTO'), eq(posts.mediaType, 'POLL'), isNull(posts.mediaType)));
     if (kind === 'PEOPLE' || kind === 'COMMUNITIES' || kind === 'SCHOOLS' || kind === 'EVENTS' || kind === 'HASHTAGS') conditions.push(sql`false`);
     if (q.length >= 2) conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'})`);
     if (cursorDate) conditions.push(or(
