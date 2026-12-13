@@ -791,7 +791,7 @@ export const CampusLinkApp: React.FC = () => {
         if (previousType) counts[previousType] = Math.max(0, counts[previousType] - 1);
         if (nextType) counts[nextType] += 1;
         return { ...item, myReaction: nextType, hasLiked: !!nextType, reactionCounts: counts,
-          likesCount: Math.max(0, item.likesCount + (previousType ? 0 : nextType ? 1 : 0)) };
+          likesCount: Math.max(0, item.likesCount + (nextType ? 1 : 0) - (previousType ? 1 : 0)) };
       });
       setPosts(update); setGroupPosts(update);
     } catch (error: any) { showToast(error?.message || 'Réaction impossible.', 'error'); }
