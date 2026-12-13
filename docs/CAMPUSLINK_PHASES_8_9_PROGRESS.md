@@ -86,3 +86,18 @@ Branche : `feat/campuslink-social-rebuild`
 - Revue statique des changements et lecture des fichiers GitHub uniquement.
 - Aucun test automatisé, typecheck, build, test Android, migration SQL, merge ou déploiement n'a été lancé.
 - Les phases 8, 9, 10 et 11 ne sont pas déclarées terminées.
+
+
+## Mise à jour — gestion des sessions (2026-12-13)
+
+### Phase 10 — sécurité des sessions
+- Ajout de `GET /auth/sessions` : liste les sessions actives de l'utilisateur authentifié, limitées à son compte et à son périmètre (établissement pour SCHOOL, identité plateforme pour PLATFORM).
+- Les jetons et leurs empreintes ne sont jamais renvoyés au client; seul un indicateur `isCurrent` est calculé côté serveur.
+- Ajout de `DELETE /auth/sessions/:id` : révocation d'une autre session du même utilisateur; la session courante ne peut pas être supprimée par cette route.
+- Ajout dans l'écran Sécurité d'une liste des sessions, de l'identification de l'appareil courant et d'une action de révocation des autres sessions.
+- L'audit enregistre la révocation d'une session.
+- La gestion des préférences de confidentialité, des notifications par catégorie, des appareils de confiance et du MFA utilisateur reste à traiter; aucune couverture complète de ces sujets n'est revendiquée.
+
+### Validation de cette tranche
+- Lecture de la branche et des fonctions d'authentification serveur; vérification statique de la présence des nouvelles routes et de l'interface.
+- Aucun test automatisé, typecheck, build, test appareil, migration SQL, merge ou déploiement n'a été lancé.
