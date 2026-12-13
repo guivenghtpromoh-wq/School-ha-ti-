@@ -1207,6 +1207,62 @@ apiRouter.post('/auth/update-public-key', requireAuth, async (req: Authenticated
 });
 
 // Change Password
+// List active sessions for the signed-in user; token hashes and secrets are never exposed.
+apiRouter.get('/auth/sessions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const conditions: any[] = [eq(sessions.userId, actor.id), eq(sessions.isRevoked, false), gt(sessions.expiresAt, new Date())];
+    if (actor.scope === 'SCHOOL') {
+      if (!actor.organizationId) return res.status(403).json({ error: 'Établissement invalide.' });
+      conditions.push(eq(sessions.organizationId, actor.organizationId));
+    } else {
+      conditions.push(eq(sessions.scope, 'PLATFORM'));
+    }
+    const rows = await db.select({
+      id: sessions.id, userAgent: sessions.userAgent, createdAt: sessions.createdAt,
+      expiresAt: sessions.expiresAt, isCurrent: sessions.tokenHash,
+    }).from(sessions).where(and(...conditions)).orderBy(desc(sessions.createdAt)).limit(50);
+    return res.json({ items: rows.map(({ isCurrent, ...row }) => ({ ...row, isCurrent: Boolean(req.tokenHash && isCurrent === req.tokenHash) })) });
+  } catch (err: any) {
+    return sendError(res, err, req, 'AUTH_SESSIONS_LIST');
+  }
+});
+
+// Revoke one of the signed-in user's other sessions. The current session cannot be revoked here.
+apiRouter.delete('/auth/sessions/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!req.params.id || req.params.id.length > 128) return res.status(400).json({ error: 'Identifiant de session invalide.' });
+    const actor = req.user!;
+    const conditions: any[] = [
+      eq(sessions.id, req.params.id), eq(sessions.userId, actor.id),
+      eq(sessions.isRevoked, false), gt(sessions.expiresAt, new Date()),
+    ];
+    if (actor.scope === 'SCHOOL') {
+      if (!actor.organizationId) return res.status(403).json({ error: 'Établissement invalide.' });
+      conditions.push(eq(sessions.organizationId, actor.organizationId));
+    } else {
+      conditions.push(eq(sessions.scope, 'PLATFORM'));
+    }
+    const [target] = await db.select({ id: sessions.id, tokenHash: sessions.tokenHash })
+      .from(sessions).where(and(...conditions)).limit(1);
+    if (!target) return res.status(404).json({ error: 'Session introuvable ou déjà révoquée.' });
+    if (req.tokenHash && target.tokenHash === req.tokenHash) {
+      return res.status(400).json({ error: 'Utilisez la déconnexion pour fermer la session actuelle.' });
+    }
+    await db.update(sessions).set({ isRevoked: true }).where(and(
+      eq(sessions.id, target.id), eq(sessions.userId, actor.id),
+      actor.scope === 'SCHOOL' ? eq(sessions.organizationId, actor.organizationId!) : eq(sessions.scope, 'PLATFORM'),
+    ));
+    await logAudit({
+      organizationId: actor.organizationId, userId: actor.id, action: 'SESSION_REVOKED',
+      entity: 'SESSION', entityId: target.id, details: 'Révocation d’une autre session depuis les paramètres de sécurité.',
+    });
+    return res.json({ revoked: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'AUTH_SESSION_REVOKE');
+  }
+});
+
 apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
