@@ -5284,9 +5284,9 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
       .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId));
-    const visibleRows = rows.filter(event => !blockedIds.has(event.createdByUserId));
-    const hasMore = visibleRows.length > 100;
-    const page = visibleRows.slice(0, 100);
+    const hasMore = rows.length > 100;
+    const pageRows = rows.slice(0, 100);
+    const page = pageRows.filter(event => !blockedIds.has(event.createdByUserId));
     const items = await Promise.all(page.map(async event => {
       const [mine] = await db.select({ status: groupEventRsvps.status }).from(groupEventRsvps)
         .where(and(eq(groupEventRsvps.eventId, event.id), eq(groupEventRsvps.userId, actor.id))).limit(1);
@@ -5295,7 +5295,7 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
       const { createdByUserId, groupCreatorId, groupRole, ...safeEvent } = event;
       return { ...safeEvent, canManage: createdByUserId === actor.id || groupCreatorId === actor.id || groupRole === 'ADMIN', canRSVP: !!groupRole, myRsvp: mine?.status || null, rsvpCounts: Object.fromEntries(counts.map(row => [row.status, Number(row.total)])) };
     }));
-    const last = page[page.length - 1];
+    const last = pageRows[pageRows.length - 1];
     return res.json({ items, nextCursor: hasMore && last ? last.startsAt.toISOString() + '|' + last.id : null });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GLOBAL_EVENTS');
