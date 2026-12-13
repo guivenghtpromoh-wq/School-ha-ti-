@@ -27,7 +27,7 @@ import {
   supportTickets,
   supportTicketMessages,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, count, or, ilike, ne, gt } from 'drizzle-orm';
+import { eq, and, desc, sql, count, or, ilike, ne, gt, isNull } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
@@ -1888,7 +1888,13 @@ platformRouter.get('/platform-admin/support/tickets/:id', requireAuth, requirePl
       authorScope: supportTicketMessages.authorScope, createdAt: supportTicketMessages.createdAt,
       authorName: users.fullName, authorEmail: users.email,
     }).from(supportTicketMessages)
-      .innerJoin(users, eq(users.id, supportTicketMessages.authorUserId))
+      .innerJoin(users, and(
+        eq(users.id, supportTicketMessages.authorUserId),
+        or(
+          and(eq(supportTicketMessages.authorScope, 'SCHOOL'), eq(users.organizationId, supportTicketMessages.organizationId)),
+          and(eq(supportTicketMessages.authorScope, 'PLATFORM'), isNull(users.organizationId)),
+        ),
+      ))
       .where(and(eq(supportTicketMessages.ticketId, ticket.id), eq(supportTicketMessages.organizationId, ticket.organizationId)))
       .orderBy(supportTicketMessages.createdAt);
     return res.json({ ticket, messages });
