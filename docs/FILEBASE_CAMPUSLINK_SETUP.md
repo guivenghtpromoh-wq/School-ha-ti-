@@ -23,30 +23,37 @@ S3_ACCESS_KEY_ID=<clé créée dans Filebase>
 S3_SECRET_ACCESS_KEY=<secret créé dans Filebase>
 ```
 
-Le code détecte automatiquement la région `auto` de Filebase si elle n'est pas définie et que l'endpoint Filebase est utilisé.
+Le code détecte automatiquement la région `auto` de Filebase si elle n'est pas définie et que l'endpoint Filebase est utilisé. En production, le serveur exige maintenant les quatre variables S3 et ne doit pas démarrer avec un bucket de remplacement implicite.
 
 ## 3. CORS du bucket
 
-Dans la configuration CORS du bucket, autoriser uniquement les origines réellement utilisées par l'application. Pour l'origine de production actuellement connue et le développement local :
+Le navigateur envoie les vidéos directement vers Filebase avec une requête `PUT` et le type MIME `video/mp4` ou `video/webm`. Le bucket doit donc autoriser l'origine exacte de la page CampusLink utilisée sur le téléphone.
+
+Remplacer les deux valeurs d'exemple ci-dessous par :
+- le domaine exact de production de l'application ;
+- le domaine exact du déploiement Cloudflare Pages utilisé pour les essais. Les URL de prévisualisation Cloudflare peuvent contenir un identifiant de déploiement : chaque hôte réellement utilisé doit être autorisé explicitement.
 
 ```json
 {
   "CORSRules": [
     {
       "AllowedOrigins": [
-        "https://school-haiti-git.pages.dev",
+        "https://<domaine-production-exact>",
+        "https://<hote-preview-cloudflare-exact>",
         "http://localhost:3000"
       ],
       "AllowedMethods": ["GET", "PUT", "HEAD"],
-      "AllowedHeaders": ["*"],
-      "ExposeHeaders": ["ETag"],
+      "AllowedHeaders": ["Content-Type", "Range"],
+      "ExposeHeaders": ["ETag", "Content-Length", "Content-Range", "Accept-Ranges"],
       "MaxAgeSeconds": 3000
     }
   ]
 }
 ```
 
-Si une autre URL de production ou de prévisualisation est utilisée, l'ajouter explicitement. Ne pas utiliser `*` pour un bucket privé de l'application.
+Ne pas copier les chevrons : remplacer chaque valeur par une origine complète, sans chemin ni barre oblique finale. Ne pas ajouter `*` pour autoriser toutes les origines. Si l'application est testée depuis une autre URL, ajouter cette URL exacte.
+
+Le téléchargement déclenché par le lien passe par l'API authentifiée, puis par une URL S3 temporaire avec un nom de fichier en pièce jointe. La lecture vidéo utilise également une URL temporaire. Les requêtes `Range` doivent rester prises en charge par le stockage pour permettre la lecture et le déplacement dans la vidéo.
 
 ## 4. Vérification avant mise en service
 
