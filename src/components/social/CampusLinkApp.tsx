@@ -84,6 +84,8 @@ export const CampusLinkApp: React.FC = () => {
   const [groupDescription, setGroupDescription] = useState('');
   const [groupCreating, setGroupCreating] = useState(false);
   const [groupActionId, setGroupActionId] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<any>(null);
+  const [groupDetailsLoading, setGroupDetailsLoading] = useState(false);
   const [conversations, setConversations] = useState<any[]>([]);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
@@ -155,6 +157,19 @@ export const CampusLinkApp: React.FC = () => {
       showToast(error?.message || 'Impossible de charger les groupes.', 'error');
     } finally {
       setGroupsLoading(false);
+    }
+  };
+
+  const openGroupDetails = async (group: SocialGroup) => {
+    setGroupDetailsLoading(true);
+    setSelectedGroup(null);
+    try {
+      const result = await apiFetch<any>(`/social/groups/${encodeURIComponent(group.id)}/details`);
+      setSelectedGroup(result);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger cette communauté.', 'error');
+    } finally {
+      setGroupDetailsLoading(false);
     }
   };
 
@@ -860,6 +875,21 @@ export const CampusLinkApp: React.FC = () => {
                 {!notification.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#087F5B]"/>}
               </button>)}
           </section> : section === 'GROUPS' ? <div className="space-y-5">
+            {groupDetailsLoading && <div className="border border-[#E1E8E2] bg-white p-5 text-sm text-[#69766F]">Chargement de la communauté…</div>}
+            {selectedGroup && <section className="border border-[#E1E8E2] bg-white p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div><p className="text-[10px] font-bold uppercase tracking-wider text-[#087F5B]">Communauté CampusLink</p><h2 className="mt-1 text-xl font-bold text-[#111111]">{selectedGroup.name}</h2><p className="mt-1 text-xs text-[#69766F]">{selectedGroup.institutionName} · Créée par {selectedGroup.creatorName}</p></div>
+                <button type="button" onClick={() => setSelectedGroup(null)} className="min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Fermer</button>
+              </div>
+              {selectedGroup.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#303530]">{selectedGroup.description}</p>}
+              <div className="mt-4 flex items-center gap-4 border-y border-[#E7F2EB] py-3 text-xs"><span><strong>{selectedGroup.memberCount}</strong> membres</span><span>{selectedGroup.myRole === 'ADMIN' ? 'Vous administrez cette communauté' : selectedGroup.isMember ? 'Vous êtes membre' : 'Vous n’êtes pas membre'}</span></div>
+              <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
+              {selectedGroup.members?.length ? <div className="mt-2 divide-y divide-[#EEF0F3]">{selectedGroup.members.map((member: any) => <div key={member.id} className="flex items-center gap-3 py-3">
+                <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover"/> : (member.name || 'M').slice(0,1).toUpperCase()}</div>
+                <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{member.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{member.role}</p></div>
+                {member.memberRole === 'ADMIN' && <span className="text-[10px] font-bold text-[#087F5B]">Administrateur</span>}
+              </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}
+            </section>}
             <form onSubmit={createGroup} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
               <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Les membres vérifiés de tous les établissements actifs pourront découvrir ce groupe.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -873,6 +903,7 @@ export const CampusLinkApp: React.FC = () => {
               <div className="grid gap-3 md:grid-cols-2">{groupsList.map(group => <article key={group.id} className="rounded-2xl border border-[#E7F2EB] bg-white p-5">
                 <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><Users size={19}/></div><span className="rounded-full bg-[#F4F7F4] px-2.5 py-1 text-[10px] font-semibold text-[#69766F]">{group.memberCount} membre(s)</span></div>
                 <h3 className="mt-4 text-sm font-extrabold text-[#202522]">{group.name}</h3>
+                <button type="button" onClick={() => openGroupDetails(group)} className="mt-2 text-xs font-bold text-[#087F5B] underline-offset-4 hover:underline">Voir la communauté et ses membres</button>
                 <p className="mt-1 min-h-10 text-xs leading-5 text-[#69766F]">{group.description || 'Communauté CampusLink ouverte aux membres des établissements actifs.'}</p>
                 <p className="mt-3 text-[10px] text-[#69766F]">Créé par {group.creatorName || 'un membre'} · {group.institutionName || 'Établissement membre'}</p>
                 {group.creatorId === user?.id ? <div className="mt-4 flex min-h-10 items-center justify-center rounded-xl bg-[#F4F7F4] text-xs font-bold text-[#087F5B]">Administrateur du groupe</div> : <button onClick={() => changeMembership(group)} disabled={groupActionId === group.id} className={`mt-4 min-h-10 w-full rounded-xl text-xs font-bold ${group.isMember ? 'border border-[#E1E8E2] bg-white text-[#087F5B]' : 'bg-[#087F5B] text-white'} disabled:opacity-50`}>{groupActionId === group.id ? 'Patientez…' : group.isMember ? 'Quitter le groupe' : 'Rejoindre le groupe'}</button>}
