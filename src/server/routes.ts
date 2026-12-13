@@ -5939,20 +5939,6 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_ADD_MEMBERS');}
 });
 
-apiRouter.delete('/social/messages/conversations/:id/members/:userId', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
-  try{
-    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
-    const [actor]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
-    const [target]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.params.userId),isNull(socialConversationMembers.leftAt))).limit(1);
-    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
-    if(!conversation||conversation.type!=='GROUP'||!actor||!['OWNER','ADMIN'].includes(actor.role)||!target)return res.status(404).json({error:'Membre ou conversation introuvable.'});
-    if(target.role==='OWNER'||req.params.userId===req.user!.id)return res.status(403).json({error:'Le propriétaire ne peut pas être retiré; utilisez l’action Quitter pour transférer la propriété.'});
-    await db.update(socialConversationMembers).set({leftAt:new Date()}).where(eq(socialConversationMembers.id,target.id));
-    await db.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));
-    return res.json({removed:true});
-  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_REMOVE_MEMBER');}
-});
-
 apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
     if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
@@ -5967,6 +5953,21 @@ apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, a
     return res.json({left:true});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_LEAVE');}
 });
+
+apiRouter.delete('/social/messages/conversations/:id/members/:userId', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [actor]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [target]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.params.userId),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(!conversation||conversation.type!=='GROUP'||!actor||!['OWNER','ADMIN'].includes(actor.role)||!target)return res.status(404).json({error:'Membre ou conversation introuvable.'});
+    if(target.role==='OWNER'||req.params.userId===req.user!.id)return res.status(403).json({error:'Le propriétaire ne peut pas être retiré; utilisez l’action Quitter pour transférer la propriété.'});
+    await db.update(socialConversationMembers).set({leftAt:new Date()}).where(eq(socialConversationMembers.id,target.id));
+    await db.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));
+    return res.json({removed:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_REMOVE_MEMBER');}
+});
+
 
 apiRouter.get('/social/messages/conversations/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
   try{
