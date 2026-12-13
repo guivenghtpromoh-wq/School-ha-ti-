@@ -3537,6 +3537,7 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
       .innerJoin(classes, and(eq(classes.id, reportCards.classId), eq(classes.organizationId, orgId)))
       .innerJoin(terms, eq(terms.id, reportCards.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
       .where(and(...rpcConditions))
       .orderBy(desc(reportCards.generatedAt));
 
@@ -4334,7 +4335,7 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
         createdAt: receipts.createdAt,
       })
       .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
+      .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
       .where(and(...receiptConditions))
       .orderBy(desc(receipts.createdAt));
 
@@ -4371,7 +4372,7 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, requireFinanceSta
         createdAt: receipts.createdAt,
       })
       .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
+      .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
       .where(and(eq(receipts.receiptNumber, rcptNumber), eq(payments.organizationId, orgId)))
       .limit(1);
 
@@ -4776,7 +4777,7 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
       createdAt: groups.createdAt,
     }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
-      .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
+      .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.organizationId, groups.organizationId), eq(users.isActive, true)))
       .orderBy(desc(groups.createdAt))
       .limit(100);
     const result = await Promise.all(rows.map(async group => {
