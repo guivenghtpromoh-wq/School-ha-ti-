@@ -183,6 +183,9 @@ export const CampusLinkApp: React.FC = () => {
   const [profileLoading, setProfileLoading] = useState(false);
   const [socialNotifications, setSocialNotifications] = useState<any[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsCursor, setNotificationsCursor] = useState<string | null>(null);
+  const [notificationsHasMore, setNotificationsHasMore] = useState(false);
+  const [notificationsMoreLoading, setNotificationsMoreLoading] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [followActionId, setFollowActionId] = useState<string | null>(null);
@@ -805,11 +808,32 @@ export const CampusLinkApp: React.FC = () => {
   const loadNotifications = async () => {
     setNotificationsLoading(true);
     try {
-      const result = await apiFetch<any[]>('/social/notifications');
-      setSocialNotifications(Array.isArray(result) ? result : []);
+      const result = await apiFetch<any>('/social/notifications?limit=20');
+      const items = Array.isArray(result) ? result : (Array.isArray(result?.items) ? result.items : []);
+      setSocialNotifications(items);
+      setNotificationsCursor(result?.nextCursor || null);
+      setNotificationsHasMore(Boolean(result?.nextCursor));
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger les notifications.', 'error');
     } finally { setNotificationsLoading(false); }
+  };
+
+  const loadMoreNotifications = async () => {
+    if (!notificationsCursor || notificationsMoreLoading) return;
+    setNotificationsMoreLoading(true);
+    try {
+      const params = new URLSearchParams({ limit: '20', cursor: notificationsCursor });
+      const result = await apiFetch<any>(`/social/notifications?${params.toString()}`);
+      const items = Array.isArray(result?.items) ? result.items : [];
+      setSocialNotifications(previous => {
+        const existing = new Set(previous.map(item => item.id));
+        return [...previous, ...items.filter((item: any) => !existing.has(item.id))];
+      });
+      setNotificationsCursor(result?.nextCursor || null);
+      setNotificationsHasMore(Boolean(result?.nextCursor));
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les notifications suivantes.', 'error');
+    } finally { setNotificationsMoreLoading(false); }
   };
 
   useEffect(() => { loadNotifications(); }, []);
@@ -1851,6 +1875,7 @@ export const CampusLinkApp: React.FC = () => {
                 <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#202522]">{notification.title}</span><span className="mt-1 block text-xs leading-5 text-[#626879]">{notification.body}</span><span className="mt-2 block text-[10px] text-[#69766F]">{notification.createdAt ? new Date(notification.createdAt).toLocaleString('fr-FR') : ''}</span></span>
                 {!notification.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#087F5B]"/>}
               </button>)}
+            {notificationsHasMore && <div className="flex justify-center py-2"><button type="button" onClick={loadMoreNotifications} disabled={notificationsMoreLoading} className="min-h-10 rounded-lg border border-[#D8E1DA] px-4 text-xs font-semibold text-[#066B4D] disabled:opacity-50">{notificationsMoreLoading ? 'Chargement…' : 'Afficher les notifications précédentes'}</button></div>}
           </section> : section === 'GROUPS' ? <div className="space-y-5">
             {groupDetailsLoading && <div className="border border-[#E1E8E2] bg-white p-5 text-sm text-[#69766F]">Chargement de la communauté…</div>}
             {selectedGroup && <section className="border border-[#E1E8E2] bg-white p-5 sm:p-6">
