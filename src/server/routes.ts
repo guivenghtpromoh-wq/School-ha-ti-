@@ -6073,6 +6073,33 @@ apiRouter.get('/social/users/:id/collections', requireAuth, async (req: Authenti
   }
 });
 
+apiRouter.post('/social/users/me/avatar', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    }
+    const avatarData = typeof req.body?.avatarData === 'string' ? req.body.avatarData : '';
+    const match = avatarData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WebP.' });
+    const buffer = Buffer.from(match[2], 'base64');
+    if (!buffer.length || buffer.length > 1_500_000) return res.status(413).json({ error: 'La photo doit faire 1,5 Mo maximum.' });
+    const extension = match[1] === 'image/png' ? 'png' : match[1] === 'image/webp' ? 'webp' : 'jpg';
+    const checked = validateSchoolDocumentFile('campuslink-avatar.' + extension, buffer, match[1]);
+    if (!['image/png','image/jpeg','image/webp'].includes(checked.verifiedMime)) return res.status(400).json({ error: 'Le fichier ne contient pas une image autorisée.' });
+    const uploaded = await uploadFile({
+      fileName: checked.safeFileName, buffer, contentType: checked.verifiedMime,
+      organizationId: actor.organizationId, category: 'campuslink-profile-avatar',
+    });
+    const [updated] = await db.update(users).set({ avatarUrl: uploaded.fileUrl })
+      .where(and(eq(users.id, actor.id), eq(users.isActive, true))).returning({ avatarUrl: users.avatarUrl });
+    if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
+    return res.json({ avatarUrl: updated.avatarUrl });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_AVATAR_UPDATE');
+  }
+});
+
 apiRouter.patch('/social/users/me/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor=req.user!;
