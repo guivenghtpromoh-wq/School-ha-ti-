@@ -5,7 +5,7 @@ import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
 import {
-  organizations, users, groups, groupMembers, groupJoinRequests,
+  organizations, users, sessions, groups, groupMembers, groupJoinRequests,
   posts, socialPolls, socialPollOptions, socialPollVotes,
 } from '../../src/db/schema.ts';
 
@@ -158,6 +158,8 @@ describe('CampusLink groups and polls integration', () => {
     if (groupId) await db.delete(groupJoinRequests).where(eq(groupJoinRequests.groupId, groupId));
     if (groupId) await db.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
     if (groupId) await db.delete(groups).where(eq(groups.id, groupId));
+    await db.delete(sessions).where(eq(sessions.userId, adminId));
+    await db.delete(sessions).where(eq(sessions.userId, memberId));
     await db.delete(users).where(eq(users.id, adminId));
     await db.delete(users).where(eq(users.id, memberId));
     await db.delete(organizations).where(eq(organizations.id, organizationId));
