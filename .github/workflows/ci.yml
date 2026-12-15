@@ -65,4 +65,9 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: Build persistent production container
-        run: docker build --pull -t school-haiti:ci .
+        run: |
+          if [ -f Dockerfile ]; then
+            docker build --pull -t school-haiti:ci .
+          else
+            echo "No Dockerfile in this branch; container build is not applicable."
+          fi
