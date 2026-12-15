@@ -5,5 +5,6 @@ useDefault = true
 
 [allowlist]
 description = "Synthetic recovery-key fixture in one historical MFA unit test; not a credential"
+condition = "AND"
 commits = ["4daee04e685a6aa4db3ce6734bbdebaede5c5ce3"]
 paths = ["tests/security/platform_mfa_and_reauth.test.ts"]
