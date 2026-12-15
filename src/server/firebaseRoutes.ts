@@ -14,7 +14,7 @@ export const firebaseAuthRouter = Router();
 // Comptes déjà présents avant le 16 décembre 2026 : ils restent connectables
 // sans vérification email. Les comptes créés à partir de cette date restent soumis
 // à la vérification Firebase en production.
-const EMAIL_VERIFICATION_CUTOFF = new Date('2026-12-16T00:00:00.000Z');
+const EMAIL_VERIFICATION_CUTOFF = new Date('2026-12-15T22:09:23.000Z');
 
 const firebaseSessionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
