@@ -972,7 +972,7 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
       fullName: z.string().trim().min(2).max(120),
       phone: z.string().trim().max(30).optional().default(''),
       bio: z.string().trim().max(300).optional().default(''),
-      birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional(),
+      birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       gender: z.enum(['F', 'M', 'OTHER', 'PREFER_NOT_TO_SAY']).nullable().optional(),
       address: z.string().trim().max(240).optional().default(''),
       city: z.string().trim().max(120).optional().default(''),
@@ -987,7 +987,7 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     }).where(eq(users.id, req.user!.id)).returning({ id: users.id });
     if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
 
-    const [firstName, ...lastParts] = input.fullName.trim().split(/\\s+/);
+    const [firstName, ...lastParts] = input.fullName.trim().split(/\s+/);
     const lastName = lastParts.join(' ');
     if (req.user!.role === 'ELEVE') {
       await db.update(students).set({
