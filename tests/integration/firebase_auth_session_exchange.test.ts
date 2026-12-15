@@ -11,10 +11,10 @@ import {
   users,
 } from '../../src/db/schema.ts';
 
-const { verifyIdToken } = vi.hoisted(() => ({ verifyIdToken: vi.fn() }));
+const { verifyIdToken, revokeRefreshTokens } = vi.hoisted(() => ({ verifyIdToken: vi.fn(), revokeRefreshTokens: vi.fn() }));
 
 vi.mock('../../src/server/firebaseAdmin.ts', () => ({
-  getFirebaseAdminAuth: () => ({ verifyIdToken }),
+  getFirebaseAdminAuth: () => ({ verifyIdToken, revokeRefreshTokens }),
 }));
 
 describe('Firebase session exchange security', () => {
@@ -85,6 +85,7 @@ describe('Firebase session exchange security', () => {
 
   beforeEach(() => {
     verifyIdToken.mockReset();
+    revokeRefreshTokens.mockReset();
   });
 
   it('rejects a missing Firebase bearer token', async () => {
@@ -159,6 +160,35 @@ describe('Firebase session exchange security', () => {
     const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
     expect(cookies.some((cookie: string) => cookie.includes('sh_session=') && /HttpOnly/i.test(cookie))).toBe(true);
     expect(cookies.some((cookie: string) => cookie.includes('sh_csrf='))).toBe(true);
+  });
+
+  it('revokes Firebase refresh tokens and all existing server sessions after password reset', async () => {
+    await db.insert(sessions).values({
+      id: 'ses_firebase_reset_test',
+      organizationId,
+      userId: schoolUserId,
+      tokenHash: 'firebase-reset-session-token-hash',
+      scope: 'SCHOOL',
+      platformIdentityId: null,
+      userAgent: 'test-agent',
+      ipAddress: '127.0.0.1',
+      expiresAt: new Date(Date.now() + 60_000),
+      isRevoked: false,
+    });
+
+    verifyIdToken.mockResolvedValueOnce(decoded());
+    revokeRefreshTokens.mockResolvedValueOnce(undefined);
+    const response = await request(app)
+      .post('/api/auth/firebase/revoke-sessions')
+      .set('Authorization', 'Bearer fresh-reset-token')
+      .send({});
+
+    expect(response.status).toBe(200);
+    expect(response.body.sessionsRevoked).toBe(true);
+    expect(verifyIdToken).toHaveBeenCalledWith('fresh-reset-token', true);
+    expect(revokeRefreshTokens).toHaveBeenCalledWith(schoolUid);
+    const remainingSessions = await db.select().from(sessions).where(eq(sessions.userId, schoolUserId));
+    expect(remainingSessions).toHaveLength(0);
   });
 
   it('routes Platform Admin Firebase login to the mandatory MFA challenge instead of a school session', async () => {
