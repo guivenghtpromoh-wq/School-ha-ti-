@@ -11,6 +11,11 @@ import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
 export const firebaseAuthRouter = Router();
 
+// Comptes déjà présents avant le 16 décembre 2026 : ils restent connectables
+// sans vérification email. Les comptes créés à partir de cette date restent soumis
+// à la vérification Firebase en production.
+const EMAIL_VERIFICATION_CUTOFF = new Date('2026-12-16T00:00:00.000Z');
+
 const firebaseSessionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST) ? 1000 : 10,
@@ -221,7 +226,10 @@ firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async 
     if (!user || !user.isActive || user.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
       return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
     }
-    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && decoded.email_verified !== true) {
+    const isPreExistingAccount = user.createdAt < EMAIL_VERIFICATION_CUTOFF;
+    if (!isPreExistingAccount &&
+        (process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') &&
+        decoded.email_verified !== true) {
       return res.status(403).json({ error: 'Veuillez vérifier votre adresse e-mail avant de vous connecter.' });
     }
 
