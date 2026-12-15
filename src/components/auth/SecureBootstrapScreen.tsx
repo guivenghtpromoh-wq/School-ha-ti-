@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
+import { firebaseCreateOrSignIn } from '../../firebaseAuth';
 import { useToast } from '../../context/ToastContext';
 import { ShieldCheck, Key, Lock, CheckCircle2, Copy, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -79,16 +80,19 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
 
     setSubmitting(true);
     try {
+      const firebaseAccount = await firebaseCreateOrSignIn(adminEmail.trim(), password);
+      if (firebaseAccount.isNewUser) throw new Error('Un e-mail de vérification vient d’être envoyé. Vérifiez-le puis revenez sur ce lien pour terminer le bootstrap.');
       const result = await apiFetch<any>(`/platform-bootstrap/submit/${encodeURIComponent(token)}`, {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName: fullName.trim(),
-          email: adminEmail.trim(),
-          phone: phone.trim(),
-          password,
-          confirmPassword,
-          totpCode: totpCode.trim(),
-        }),
+          method: 'POST',
+          headers: { Authorization: `Bearer ${firebaseAccount.idToken}` },
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            email: adminEmail.trim(),
+            phone: phone.trim(),
+            password,
+            confirmPassword,
+            totpCode: totpCode.trim(),
+          }),
       });
       setRecoveryCodes(Array.isArray(result.recoveryCodes) ? result.recoveryCodes : []);
       setSavedCodes(false);
@@ -105,9 +109,7 @@ export const SecureBootstrapScreen: React.FC<SecureBootstrapScreenProps> = ({ to
     return (
       <div className="min-h-screen bg-[#F7F8F7] flex items-center justify-center p-4">
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-lg mx-auto animate-pulse">
-            SH
-          </div>
+          <img src="/school-haiti.svg" alt="School Haïti" className="mx-auto h-12 w-12 animate-pulse object-contain" />
           <p className="text-xs font-semibold text-[#69736D]">Vérification du lien d’initialisation...</p>
         </div>
       </div>

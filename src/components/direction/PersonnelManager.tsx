@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { Plus, KeyRound, UserX, UserCheck, ShieldCheck, Link2 } from 'lucide-react';
+import { BulkDirectoryImport } from './BulkDirectoryImport';
 
 type PersonnelRecord = {
   id: string;
@@ -115,7 +116,10 @@ export const PersonnelManager: React.FC = () => {
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
   const [permissionsSaving, setPermissionsSaving] = useState(false);
+  const [personnelSearch, setPersonnelSearch] = useState('');
+  const [personnelStatusFilter, setPersonnelStatusFilter] = useState('ALL');
 
+  const filteredPersonnel = useMemo(() => { const term=personnelSearch.trim().toLocaleLowerCase('fr'); return personnel.filter((person) => (personnelStatusFilter==='ALL'||person.status===personnelStatusFilter) && (!term || [person.firstName,person.lastName,person.matricule,person.email,person.phone,person.functionTitle].some(value=>String(value||'').toLocaleLowerCase('fr').includes(term)))); }, [personnel, personnelSearch, personnelStatusFilter]);
   const loadPersonnel = async () => {
     setLoading(true);
     try {
@@ -272,22 +276,31 @@ export const PersonnelManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Gestion du personnel</h2>
-          <p className="text-xs text-[#69736D]">Fiches administratives et profils enseignants de votre établissement.</p>
-        </div>
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Ressources humaines</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Gestion du personnel</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Gérez les fiches administratives, les accès et les profils professionnels de l’établissement.</p></div>
         <button
           onClick={() => {
             setCreatedInvite(null);
             setFormData(EMPTY_FORM);
             setModalOpen(true);
           }}
-          className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2 transition cursor-pointer shadow-xs self-start"
+          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1]"
         >
           <Plus className="w-4 h-4" />
           <span>Ajouter un membre</span>
         </button>
+      </header>
+      <BulkDirectoryImport kind="personnel" />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Membres enregistrés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{personnel.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Comptes actifs</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{personnel.filter(person=>person.status==='ACTIVE'&&person.userId).length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Fiches sans compte</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{personnel.filter(person=>person.status==='ACTIVE'&&!person.userId).length}</p></div>
+      </div>
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E3EAE5] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
+        <input type="search" value={personnelSearch} onChange={event=>setPersonnelSearch(event.target.value)} placeholder="Rechercher par nom, matricule, fonction…" className="min-h-11 min-w-0 rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
+        <select value={personnelStatusFilter} onChange={event=>setPersonnelStatusFilter(event.target.value)} className="min-h-11 rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Tous les statuts</option><option value="ACTIVE">Actifs</option><option value="SUSPENDED">Suspendus</option><option value="ARCHIVED">Archivés</option></select>
+        <button type="button" onClick={loadPersonnel} disabled={loading} className="min-h-11 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#0B3D2E] disabled:opacity-50">Actualiser</button>
+        <p className="text-[11px] text-[#69736D] sm:col-span-3">{filteredPersonnel.length} résultat(s) sur {personnel.length} fiche(s).</p>
       </div>
 
       {createdInvite && (
@@ -307,7 +320,7 @@ export const PersonnelManager: React.FC = () => {
       )}
 
       <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
               <tr>
@@ -321,14 +334,14 @@ export const PersonnelManager: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
-              {personnel.length === 0 ? (
+              {filteredPersonnel.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-[#69736D]">
-                    {loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}
+                    {loading ? 'Chargement...' : 'Aucun membre ne correspond à la recherche.'}
                   </td>
                 </tr>
               ) : (
-                personnel.map((person) => (
+                filteredPersonnel.map((person) => (
                   <tr key={person.id} className="hover:bg-[#F7F8F7]/50">
                     <td className="p-3.5">
                       <div className="font-bold text-[#0A0A0A]">{person.firstName} {person.lastName}</div>
@@ -375,9 +388,37 @@ export const PersonnelManager: React.FC = () => {
         </div>
       </div>
 
+      <div className="divide-y divide-[#E8ECEA] md:hidden">
+        {filteredPersonnel.length === 0 ? (
+          <p className="p-8 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}</p>
+        ) : filteredPersonnel.map((person) => (
+          <article key={person.id} className="space-y-3 border-b border-[#E8ECEA] bg-white p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold text-[#14231D]">{person.firstName} {person.lastName}</h3>
+                <p className="mt-1 break-all text-xs text-[#69736D]">{person.email || 'Aucun email renseigné'}</p>
+              </div>
+              <span className={person.status === 'ACTIVE' ? 'shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]' : 'shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-800'}>{person.status}</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+              <div><dt className="text-[#87928C]">Matricule</dt><dd className="mt-1 break-all font-mono text-[#26372E]">{person.matricule}</dd></div>
+              <div><dt className="text-[#87928C]">Fonction</dt><dd className="mt-1 text-[#26372E]">{person.functionTitle}</dd></div>
+              <div><dt className="text-[#87928C]">Téléphone</dt><dd className="mt-1 break-all text-[#26372E]">{person.phone || '—'}</dd></div>
+              <div><dt className="text-[#87928C]">Accès</dt><dd className="mt-1 text-[#26372E]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</dd></div>
+            </dl>
+            <div className="flex flex-wrap gap-2 border-t border-[#EDF0ED] pt-3">
+              {person.status === 'ACTIVE' && !person.userId && <button type="button" onClick={() => handleLinkAccount(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><Link2 className="h-4 w-4" />Lier un compte</button>}
+              {person.status === 'ACTIVE' && person.userId && <button type="button" onClick={() => openPermissions(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><ShieldCheck className="h-4 w-4" />Permissions</button>}
+              {person.status === 'ACTIVE' && <button type="button" onClick={() => handleSuspend(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700"><UserX className="h-4 w-4" />Suspendre</button>}
+              {person.status === 'SUSPENDED' && <button type="button" onClick={() => handleReactivate(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><UserCheck className="h-4 w-4" />Réactiver</button>}
+            </div>
+          </article>
+        ))}
+      </div>
+
       {permissionsTarget && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-2xl w-full p-4 sm:p-5 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div>
               <h3 className="text-base font-bold text-[#0A0A0A]">Permissions de {permissionsTarget.firstName} {permissionsTarget.lastName}</h3>
               <p className="text-xs text-[#69736D]">Attribuez uniquement les accès nécessaires à la fonction de cette personne. Les droits de paie, de santé et de discipline sont séparés.</p>
@@ -422,7 +463,7 @@ export const PersonnelManager: React.FC = () => {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <h3 className="text-base font-bold text-[#0A0A0A]">Créer une fiche de personnel</h3>
             <form onSubmit={handleCreate} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

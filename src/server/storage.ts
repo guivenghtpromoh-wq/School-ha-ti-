@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'fs';
 import path from 'path';
@@ -6,13 +6,13 @@ import crypto from 'crypto';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const endpoint = process.env.S3_ENDPOINT;
-const region = process.env.S3_REGION || 'us-west-2';
-const bucket = process.env.S3_BUCKET || 'school-haiti-bucket';
+const region = process.env.S3_REGION || (endpoint?.includes('s3.filebase.io') ? 'auto' : 'us-west-2');
+const bucket = process.env.S3_BUCKET || (isProduction ? '' : 'school-haiti-bucket');
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 
 if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
-  console.error('[STORAGE_ERROR] En production, les variables S3 (S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_SECRET_ACCESS_KEY) sont obligatoires.');
+  throw new Error('[STORAGE_ERROR] En production, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY sont obligatoires. Le serveur ne peut pas démarrer avec un stockage vidéo non configuré.');
 }
 
 let s3Client: S3Client | null = null;
@@ -59,7 +59,7 @@ export interface UploadResult {
 }
 
 /**
- * Upload a document or asset to S3 (Supabase Storage) with resilient local fallback for dev/test.
+ * Upload a document or asset to any configured S3-compatible provider with resilient local fallback for dev/test.
  * In production, S3 is mandatory: any missing configuration or S3 error fails explicitly.
  */
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
@@ -168,7 +168,7 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  * Generate a secure download/view URL or file path for an existing document.
  * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
-export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName?: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
   // If it's an S3 file or contains bucket/key
   if (s3Client && bucket && !isLocalStorageReference(fileUrlOrKey)) {
     let key = fileUrlOrKey;
@@ -189,6 +189,7 @@ export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type:
       const command = new GetObjectCommand({
         Bucket: bucket,
         Key: key,
+        ...(downloadFileName ? { ResponseContentDisposition: `attachment; filename=\"${downloadFileName.replace(/[^a-zA-Z0-9._-]/g, '_')}\"` } : {}),
       });
       // Short-lived signed URL (300 seconds = 5 minutes)
       const signedUrl = await getSignedUrl(s3Client, command, { expiresIn: 300 });
@@ -215,6 +216,24 @@ export async function getDocumentDownload(fileUrlOrKey: string): Promise<{ type:
 /**
  * Generate a download/view URL for an existing file
  */
+/** Read a private stored object for an authenticated, server-authorized download. */
+export async function readStoredFile(storageKey: string, storageType: 'S3' | 'LOCAL'): Promise<Buffer> {
+  if (storageType === 'LOCAL') {
+    if (isProduction) throw new Error('Le stockage local privé est désactivé en production.');
+    const filePath = getLocalFilePath(storageKey);
+    if (!filePath) throw new Error('Fichier introuvable.');
+    return await fs.promises.readFile(filePath);
+  }
+  if (!s3Client || !bucket) throw new Error('Stockage S3 non configuré.');
+  const result = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
+  const body: any = result.Body;
+  if (!body) throw new Error('Lecture du fichier impossible.');
+  if (typeof body.transformToByteArray === 'function') return Buffer.from(await body.transformToByteArray());
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
+}
+
 export async function getFileUrl(storageKey: string): Promise<string> {
   if (s3Client && bucket && storageKey.includes('/')) {
     try {
@@ -341,6 +360,99 @@ export function validateSchoolDocumentFile(
   }
 
   return { safeFileName, verifiedMime };
+}
+
+
+/**
+ * Create a short-lived direct-upload ticket for a CampusLink video.
+ * The object remains private; a post is created only after server-side HEAD verification.
+ */
+export async function createCampusLinkVideoUpload(options: {
+  organizationId: string;
+  fileName: string;
+  contentType: string;
+  contentLength: number;
+}): Promise<{ uploadUrl: string; storageKey: string; contentType: string; method: 'PUT' }> {
+  const allowed: Record<string, string> = {
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+  };
+  const extension = path.extname(options.fileName || '').toLowerCase();
+  if (!allowed[extension] || allowed[extension] !== options.contentType) {
+    throw new Error('Format vidéo non autorisé. Utilisez MP4 ou WebM.');
+  }
+  if (!Number.isInteger(options.contentLength) || options.contentLength < 1 || options.contentLength > 100 * 1024 * 1024) {
+    throw new Error('La vidéo doit peser au maximum 100 Mo.');
+  }
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) {
+    throw new Error('Identifiant d’établissement invalide.');
+  }
+  if (!s3Client || !bucket) {
+    throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
+  }
+  const storageKey = `organizations/${options.organizationId}/social/videos/${crypto.randomUUID()}${extension}`;
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: storageKey,
+    ContentType: options.contentType,
+    ContentLength: options.contentLength,
+  });
+  const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 600 });
+  return { uploadUrl, storageKey, contentType: options.contentType, method: 'PUT' };
+}
+
+/** Store a CampusLink video through the authenticated backend, avoiding browser-to-bucket CORS. */
+export async function uploadCampusLinkVideo(options: {
+  organizationId: string;
+  fileName: string;
+  contentType: string;
+  buffer: Buffer;
+}): Promise<{ storageKey: string; contentType: string; contentLength: number }> {
+  const allowed: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm' };
+  const extension = path.extname(options.fileName || '').toLowerCase();
+  if (!allowed[extension] || allowed[extension] !== options.contentType) throw new Error('Format vidéo non autorisé. Utilisez MP4 ou WebM.');
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide.');
+  if (!options.buffer?.length || options.buffer.length > 100 * 1024 * 1024) throw new Error('La vidéo doit peser entre 1 octet et 100 Mo.');
+  const isMp4 = options.contentType === 'video/mp4' && options.buffer.length >= 12 && options.buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+  const isWebm = options.contentType === 'video/webm' && options.buffer.length >= 4 && options.buffer[0] === 0x1a && options.buffer[1] === 0x45 && options.buffer[2] === 0xdf && options.buffer[3] === 0xa3;
+  if (!isMp4 && !isWebm) throw new Error('Le contenu du fichier ne correspond pas à une vidéo MP4 ou WebM valide.');
+  if (!s3Client || !bucket) throw new Error('Le stockage S3/Filebase n’est pas configuré sur le serveur.');
+  const storageKey = `organizations/${options.organizationId}/social/videos/${crypto.randomUUID()}${extension}`;
+  await s3Client.send(new PutObjectCommand({ Bucket: bucket, Key: storageKey, Body: options.buffer, ContentType: options.contentType, ContentLength: options.buffer.length }));
+  return { storageKey, contentType: options.contentType, contentLength: options.buffer.length };
+}
+
+/** Verify the uploaded object before allowing it to become a CampusLink post. */
+export async function verifyCampusLinkVideo(storageKey: string, organizationId: string): Promise<{ contentType: string; contentLength: number }> {
+  if (!s3Client || !bucket) throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
+  const prefix = `organizations/${organizationId}/social/videos/`;
+  if (!storageKey.startsWith(prefix) || storageKey.includes('..') || storageKey.length > 300) {
+    throw new Error('Référence de vidéo invalide.');
+  }
+  const result = await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: storageKey }));
+  const contentType = result.ContentType || '';
+  const contentLength = Number(result.ContentLength || 0);
+  if (!['video/mp4', 'video/webm'].includes(contentType) || contentLength < 12 || contentLength > 100 * 1024 * 1024) {
+    throw new Error('La vidéo téléversée ne respecte pas les formats ou la taille autorisés.');
+  }
+
+  // Do not trust the browser-provided MIME type or file extension alone.
+  const sample = await s3Client.send(new GetObjectCommand({
+    Bucket: bucket,
+    Key: storageKey,
+    Range: 'bytes=0-63',
+  }));
+  const bytes = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
+  const isMp4 = contentType === 'video/mp4'
+    && bytes.length >= 12
+    && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
+  const isWebm = contentType === 'video/webm'
+    && bytes.length >= 4
+    && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  if (!isMp4 && !isWebm) {
+    throw new Error('Le contenu réel du fichier ne correspond pas au format vidéo annoncé.');
+  }
+  return { contentType, contentLength };
 }
 
 /**

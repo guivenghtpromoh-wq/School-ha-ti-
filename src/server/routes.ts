@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import express, { Router, Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
@@ -39,8 +39,26 @@ import {
   reactions,
   follows,
   socialReports,
+  socialBlocks,
+  socialCollections,
+  socialCollectionPosts,
+  campusLinkStudioDrafts,
+  campusLinkStudioSavedDrafts,
+  campusLinkNotificationPreferences,
   groups,
   groupMembers,
+  groupJoinRequests,
+  groupFiles,
+  groupEvents,
+  groupEventRsvps,
+  socialConversations,
+  socialConversationMembers,
+  socialMessages,
+  socialMessageAttachments,
+  socialCalls,
+  socialPolls,
+  socialPollOptions,
+  socialPollVotes,
   conversations,
   conversationMembers,
   messages,
@@ -80,11 +98,12 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, desc, sql, count, inArray } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray, notInArray, isNull, lt, gt } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
 import {
   AuthenticatedRequest,
   requireAuth,
+  requirePlatformAdmin,
   requireRole,
   hashPassword,
   comparePassword,
@@ -112,9 +131,14 @@ import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
 import {
   uploadFile,
+  deleteFile,
   getLocalFilePath,
   getDocumentDownload,
   validateSchoolDocumentFile,
+  uploadCampusLinkVideo,
+  createCampusLinkVideoUpload,
+  verifyCampusLinkVideo,
+  readStoredFile,
 } from './storage.ts';
 import {
   loginSchema,
@@ -158,8 +182,11 @@ import {
   getStudentForUser,
   getTeacherAssignedClassIds,
   getGuardianChildrenIds,
+  requireActiveCampusLinkMember,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
+import { firebaseAuthRouter } from './firebaseRoutes.ts';
+import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -197,7 +224,39 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
   }
 }
 
+
 export const apiRouter = Router();
+
+// Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
+apiRouter.use(firebaseAuthRouter);
+
+// Apply dedicated throttling to credential and recovery endpoints.
+// The limiter is intentionally IP-based and in-memory; production deployments
+// with multiple instances should additionally configure a shared rate-limit store.
+const loginRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de connexion. Réessayez plus tard.' },
+});
+
+const passwordRecoveryRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes de récupération. Réessayez plus tard.' },
+});
+
+const passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
+});
+
 
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
@@ -221,7 +280,10 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
 });
 
 // Login endpoint with credentials verification and cookie session (Directives 6, 7, 8)
-apiRouter.post('/auth/login', async (req, res: Response) => {
+apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
+    return res.status(410).json({ error: 'La connexion par mot de passe local est désactivée. Utilisez Firebase Authentication.' });
+  }
   try {
     const { schoolCode, identifier, password, role, category } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
@@ -550,28 +612,25 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
 // Critical operations re-authentication endpoint
 apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { password } = z.object({
-      password: z.string().min(1, 'Mot de passe requis pour la réauthentification.'),
-    }).parse(req.body);
-
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
-    if (!user) {
-      return res.status(401).json({ error: 'Utilisateur introuvable.' });
-    }
+    if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
 
-    const match = await comparePassword(password, user.passwordHash);
-    if (!match) {
-      await logAudit({
-        organizationId: req.user!.organizationId,
-        userId: req.user!.id,
-        action: 'REAUTH_FAILED',
-        entity: 'USER',
-        entityId: req.user!.id,
-        details: 'Échec de réauthentification par mot de passe.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
-      });
-      return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
+      let firebaseIdentity;
+      try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+      catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+      if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase() ||
+          !Number.isFinite(firebaseIdentity.auth_time) || Date.now() / 1000 - firebaseIdentity.auth_time > 5 * 60) {
+        return res.status(401).json({ error: 'Veuillez vous reconnecter pour confirmer votre identité.' });
+      }
+    } else {
+      const { password } = z.object({ password: z.string().min(1) }).parse(req.body);
+      if (!await comparePassword(password, user.passwordHash)) {
+        return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+      }
     }
 
     const reauthToken = createReauthToken(req.user!.id);
@@ -628,6 +687,25 @@ apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, re
 apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
     const { code, identifier, password, email, phone } = activateSchema.parse(req.body);
+    let firebaseUid: string | null = null;
+    if (process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true') {
+      if (!email) return res.status(400).json({ error: 'Une adresse e-mail est requise pour Firebase.' });
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour activer ce compte.' });
+      let firebaseIdentity;
+      try {
+        firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true);
+      } catch {
+        return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' });
+      }
+      if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && firebaseIdentity.email_verified !== true) {
+        return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
+      }
+      if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+        return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
+      }
+      firebaseUid = firebaseIdentity.uid;
+    }
     const cleanCode = code.trim().toUpperCase();
     const enteredHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
@@ -717,6 +795,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           .update(users)
           .set({
             passwordHash: pwdHash,
+            firebaseUid,
             email: userEmail,
             phone: phone || existingUser.phone || '',
             isActive: true,
@@ -728,6 +807,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           organizationId: actCode.organization_id,
           institutionalId: actCode.target_identifier,
           email: userEmail,
+          firebaseUid,
           passwordHash: pwdHash,
           role: actCode.role,
           fullName: actCode.target_name,
@@ -868,7 +948,8 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
 });
 
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
-apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
+apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La récupération du mot de passe est gérée par Firebase.' });
   try {
     const { email, schoolCode } = z.object({
       email: z.string().email(),
@@ -877,11 +958,38 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // Query user
-    let userQuery = db.select().from(users).where(sql`lower(${users.email}) = ${cleanEmail}`);
-    const matchedUsers = await userQuery;
 
-    if (matchedUsers.length > 0) {
+    // Resolve the account inside the requested school. If the email exists in
+    // multiple schools and no school code is supplied, do not pick an arbitrary account.
+    const cleanSchoolCode = schoolCode?.trim().toUpperCase();
+    let matchedUsers: typeof users.$inferSelect[] = [];
+
+    if (cleanSchoolCode) {
+      const [organization] = await db
+        .select({ id: organizations.id })
+        .from(organizations)
+        .where(eq(organizations.code, cleanSchoolCode))
+        .limit(1);
+
+      if (organization) {
+        matchedUsers = await db
+          .select()
+          .from(users)
+          .where(and(
+            eq(users.organizationId, organization.id),
+            sql`lower(${users.email}) = ${cleanEmail}`
+          ))
+          .limit(1);
+      }
+    } else {
+      matchedUsers = await db
+        .select()
+        .from(users)
+        .where(sql`lower(${users.email}) = ${cleanEmail}`)
+        .limit(2);
+    }
+
+    if (matchedUsers.length === 1) {
       const user = matchedUsers[0];
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -908,12 +1016,25 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // In development / test mode, include resetToken for verification
-      const isDevOrTest = process.env.NODE_ENV !== 'production';
+      // Delivery failures are logged but do not reveal whether an account exists.
+      try {
+        const appBaseUrl = process.env.APP_BASE_URL?.trim();
+        if (!appBaseUrl) throw new Error('APP_BASE_URL is not configured.');
+        const resetUrl = new URL('/auth/personnel', appBaseUrl);
+        resetUrl.searchParams.set('resetToken', rawToken);
+        const { sendTransactionalEmail } = await import('./email.ts');
+        await sendTransactionalEmail({
+          to: user.email,
+          subject: 'Réinitialisation de votre mot de passe — SCHOOL HAÏTI',
+          html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#14213d"><h2>SCHOOL HAÏTI</h2><p>Une demande de réinitialisation du mot de passe de votre compte a été reçue.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#14213d;color:#fff;text-decoration:none">Réinitialiser mon mot de passe</a></p><p>Ce lien expire dans une heure et ne peut être utilisé qu'une seule fois.</p><p>Si vous n'avez pas demandé cette opération, ignorez cet email.</p></div>`,
+          text: `Une demande de réinitialisation a été reçue. Ouvrez ce lien dans l'heure : ${resetUrl.toString()}`,
+        });
+      } catch (emailError) {
+        console.error('[PASSWORD_RESET_EMAIL] Unable to send recovery email:', emailError);
+      }
       return res.json({
         success: true,
-        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
-        ...(isDevOrTest ? { resetToken: rawToken } : {}),
+        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été envoyées.',
       });
     }
 
@@ -928,7 +1049,8 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 });
 
 // Reset Password - Validates token hash, updates password, revokes sessions
-apiRouter.post('/auth/reset-password', async (req, res: Response) => {
+apiRouter.post('/auth/reset-password', passwordResetRateLimiter, async (req, res: Response) => {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La réinitialisation du mot de passe est gérée par Firebase.' });
   try {
     const body = z.object({
       token: z.string().min(10),
@@ -1093,16 +1215,38 @@ apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
       country: data.country, emergencyContact: data.emergencyContact, bio: data.bio,
     };
     if (avatarUrl) updateValues.avatarUrl = avatarUrl;
-    await db.update(users).set(updateValues).where(eq(users.id, req.user!.id));
-    if (req.user!.role === 'ELEVE' && req.user!.organizationId) {
+    await db.transaction(async (tx: any) => {
+      await tx.update(users).set(updateValues).where(eq(users.id, req.user!.id));
+
+      if (!req.user!.organizationId) return;
       const nameParts = data.fullName.trim().split(/\s+/);
       const firstName = nameParts.shift() || data.fullName;
-      const lastName = nameParts.join(' ');
-      await db.update(students).set({
-        firstName, lastName: lastName || firstName, birthDate: data.birthDate,
-        ...(data.gender === 'M' || data.gender === 'F' ? { gender: data.gender } : {}),
-      }).where(and(eq(students.userId, req.user!.id), eq(students.organizationId, req.user!.organizationId)));
-    }
+      const lastName = nameParts.join(' ') || firstName;
+
+      if (req.user!.role === 'ELEVE') {
+        await tx.update(students).set({
+          firstName, lastName, birthDate: data.birthDate,
+          ...(data.gender === 'M' || data.gender === 'F' ? { gender: data.gender } : {}),
+        }).where(and(
+          eq(students.userId, req.user!.id),
+          eq(students.organizationId, req.user!.organizationId),
+        ));
+      }
+
+      if (['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'].includes(req.user!.role || '')) {
+        await tx.update(personnel).set({
+          firstName,
+          lastName,
+          gender: data.gender === 'M' || data.gender === 'F' ? data.gender : sql`gender`,
+          phone: data.phone,
+          address: data.address,
+          updatedAt: new Date(),
+        }).where(and(
+          eq(personnel.userId, req.user!.id),
+          eq(personnel.organizationId, req.user!.organizationId),
+        ));
+      }
+    });
     await logAudit({
       organizationId: req.user!.organizationId,
       userId: req.user!.id,
@@ -1183,17 +1327,85 @@ apiRouter.post('/auth/update-public-key', requireAuth, async (req: Authenticated
 });
 
 // Change Password
+// List active sessions for the signed-in user; token hashes and secrets are never exposed.
+apiRouter.get('/auth/sessions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const conditions: any[] = [eq(sessions.userId, actor.id), eq(sessions.isRevoked, false), gt(sessions.expiresAt, new Date())];
+    if (actor.scope === 'SCHOOL') {
+      if (!actor.organizationId) return res.status(403).json({ error: 'Établissement invalide.' });
+      conditions.push(eq(sessions.organizationId, actor.organizationId));
+    } else {
+      conditions.push(eq(sessions.scope, 'PLATFORM'));
+    }
+    const rows = await db.select({
+      id: sessions.id, userAgent: sessions.userAgent, createdAt: sessions.createdAt,
+      expiresAt: sessions.expiresAt, isCurrent: sessions.tokenHash,
+    }).from(sessions).where(and(...conditions)).orderBy(desc(sessions.createdAt)).limit(50);
+    return res.json({ items: rows.map(({ isCurrent, ...row }) => ({ ...row, isCurrent: Boolean(req.tokenHash && isCurrent === req.tokenHash) })) });
+  } catch (err: any) {
+    return sendError(res, err, req, 'AUTH_SESSIONS_LIST');
+  }
+});
+
+// Revoke one of the signed-in user's other sessions. The current session cannot be revoked here.
+apiRouter.delete('/auth/sessions/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!req.params.id || req.params.id.length > 128) return res.status(400).json({ error: 'Identifiant de session invalide.' });
+    const actor = req.user!;
+    const conditions: any[] = [
+      eq(sessions.id, req.params.id), eq(sessions.userId, actor.id),
+      eq(sessions.isRevoked, false), gt(sessions.expiresAt, new Date()),
+    ];
+    if (actor.scope === 'SCHOOL') {
+      if (!actor.organizationId) return res.status(403).json({ error: 'Établissement invalide.' });
+      conditions.push(eq(sessions.organizationId, actor.organizationId));
+    } else {
+      conditions.push(eq(sessions.scope, 'PLATFORM'));
+    }
+    const [target] = await db.select({ id: sessions.id, tokenHash: sessions.tokenHash })
+      .from(sessions).where(and(...conditions)).limit(1);
+    if (!target) return res.status(404).json({ error: 'Session introuvable ou déjà révoquée.' });
+    if (req.tokenHash && target.tokenHash === req.tokenHash) {
+      return res.status(400).json({ error: 'Utilisez la déconnexion pour fermer la session actuelle.' });
+    }
+    await db.update(sessions).set({ isRevoked: true }).where(and(
+      eq(sessions.id, target.id), eq(sessions.userId, actor.id),
+      actor.scope === 'SCHOOL' ? eq(sessions.organizationId, actor.organizationId!) : eq(sessions.scope, 'PLATFORM'),
+    ));
+    await logAudit({
+      organizationId: actor.organizationId, userId: actor.id, action: 'SESSION_REVOKED',
+      entity: 'SESSION', entityId: target.id, details: 'Révocation d’une autre session depuis les paramètres de sécurité.',
+    });
+    return res.json({ revoked: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'AUTH_SESSION_REVOKE');
+  }
+});
+
 apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
-
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
     if (!user) return res.status(404).json({ error: 'Utilisateur introuvable.' });
 
-    const match = await comparePassword(currentPassword, user.passwordHash);
-    if (!match) {
-      return res.status(401).json({ error: 'Le mot de passe actuel est incorrect.' });
+    if (process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true') {
+      if (!user.firebaseUid) return res.status(404).json({ error: 'Compte Firebase associé introuvable.' });
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Une réauthentification Firebase récente est requise.' });
+      let firebaseIdentity;
+      try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+      catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+      if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase() ||
+          !Number.isFinite(firebaseIdentity.auth_time) || Date.now() / 1000 - firebaseIdentity.auth_time > 5 * 60) {
+        return res.status(401).json({ error: 'Veuillez vous reconnecter avant de modifier le mot de passe.' });
+      }
+      await getFirebaseAdminAuth().updateUser(user.firebaseUid, { password: newPassword });
+    } else {
+      if (!await comparePassword(currentPassword, user.passwordHash)) {
+        return res.status(401).json({ error: 'Le mot de passe actuel est incorrect.' });
+      }
     }
 
     const newHash = await hashPassword(newPassword);
@@ -1852,7 +2064,7 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     if (status) updateData.status = status;
     if (birthDate) updateData.birthDate = birthDate;
 
-    await db.update(students).set(updateData).where(eq(students.id, studentId));
+    await db.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
 
     await logAudit({
       organizationId: orgId,
@@ -1866,39 +2078,6 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     res.json({ success: true, message: 'Élève mis à jour avec succès.' });
   } catch (err: any) {
     return sendError(res, err, req, 'UPDATE_STUDENT');
-  }
-});
-
-// Delete Student (Direction only)
-apiRouter.delete('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const studentId = req.params.id;
-    const orgId = req.user!.organizationId;
-
-    const existing = await db
-      .select()
-      .from(students)
-      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId)))
-      .limit(1);
-
-    if (existing.length === 0) {
-      return res.status(404).json({ error: 'Élève introuvable dans votre établissement.' });
-    }
-
-    await db.delete(students).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
-
-    await logAudit({
-      organizationId: orgId,
-      userId: req.user!.id,
-      action: 'DELETE_STUDENT',
-      entity: 'STUDENT',
-      entityId: studentId,
-      details: `Suppression élève ${studentId}`,
-    });
-
-    res.json({ success: true, message: 'Élève supprimé avec succès.' });
-  } catch (err: any) {
-    return sendError(res, err, req, 'DELETE_STUDENT');
   }
 });
 
@@ -1975,6 +2154,24 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
         isRevoked: false,
         isUsed: false,
       });
+      const activePlansResult: any = await tx.execute(sql`
+        SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+        FROM fee_installments fi
+        INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+        WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+      `);
+      const activePlans = activePlansResult.rows || activePlansResult;
+      for (const plan of activePlans) {
+        const invoiceId = 'inv_' + crypto.randomUUID();
+        await tx.execute(sql`
+          INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+          VALUES (${invoiceId}, ${orgId}, ${studentId}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+        `);
+        await tx.execute(sql`
+          INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+          VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${studentId}, ${plan.id}, ${invoiceId})
+        `);
+      }
     });
 
     await logAudit({
@@ -1995,6 +2192,97 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
     });
   } catch (err: any) {
     return sendError(res, err, req, 'CREATE_STUDENT');
+  }
+
+});
+
+// Bulk student enrollment: validates the full batch, then creates student records and one-time activation codes.
+apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rowSchema = z.object({
+      firstName: z.string().trim().min(1).max(100),
+      lastName: z.string().trim().min(1).max(100),
+      gender: z.enum(['M', 'F']),
+      birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      classId: z.string().trim().min(1),
+      matricule: z.string().trim().max(80).optional(),
+    });
+    const input = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+
+    const classesInOrg = await db.select({ id: classes.id }).from(classes).where(eq(classes.organizationId, orgId));
+    const allowedClasses = new Set(classesInOrg.map((item) => item.id));
+    const seen = new Set<string>();
+    const prepared = input.rows.map((row, index) => {
+      const birth = new Date(row.birthDate + 'T00:00:00.000Z');
+      if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== row.birthDate) {
+        throw Object.assign(new Error('Date de naissance invalide à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      if (!allowedClasses.has(row.classId)) {
+        throw Object.assign(new Error('Classe inconnue ou hors établissement à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      const matricule = (row.matricule || ('ELV-' + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex'))).trim().toUpperCase();
+      if (seen.has(matricule)) throw Object.assign(new Error('Matricule en double dans le fichier : ' + matricule), { status: 400 });
+      seen.add(matricule);
+      return { ...row, matricule };
+    });
+
+    const existing = await db.select({ matricule: students.matricule }).from(students)
+      .where(and(eq(students.organizationId, orgId), inArray(students.matricule, prepared.map((row) => row.matricule))));
+    const existingSet = new Set(existing.map((item) => item.matricule));
+    if (existingSet.size) return res.status(409).json({ error: 'Matricules déjà utilisés : ' + [...existingSet].join(', ') });
+
+    const created: Array<{ id: string; matricule: string; activationCode: string; studentName: string }> = [];
+    await db.transaction(async (tx: any) => {
+      for (const row of prepared) {
+        const id = 'std_' + crypto.randomUUID();
+        const activation = generateActivationCode('ACT-ELV');
+        await tx.insert(students).values({
+          id, organizationId: orgId, matricule: row.matricule,
+          firstName: row.firstName, lastName: row.lastName, gender: row.gender,
+          birthDate: row.birthDate, classId: row.classId, status: 'ENROLLED',
+        });
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId: orgId,
+          codeHash: activation.codeHash, codeMasked: activation.codeMasked,
+          role: 'ELEVE', targetIdentifier: row.matricule,
+          targetName: row.firstName + ' ' + row.lastName,
+          expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
+        });
+        const activePlansResult: any = await tx.execute(sql`
+          SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+          FROM fee_installments fi
+          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+          WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+        `);
+        const activePlans = activePlansResult.rows || activePlansResult;
+        for (const plan of activePlans) {
+          const invoiceId = 'inv_' + crypto.randomUUID();
+          await tx.execute(sql`
+            INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+            VALUES (${invoiceId}, ${orgId}, ${id}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+          `);
+          await tx.execute(sql`
+            INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+            VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${id}, ${plan.id}, ${invoiceId})
+          `);
+        }
+        created.push({ id, matricule: row.matricule, activationCode: activation.rawCode, studentName: row.firstName + ' ' + row.lastName });
+      }
+    });
+    await logAudit({
+      organizationId: orgId, userId: req.user!.id, action: 'BULK_IMPORT_STUDENTS',
+      entity: 'STUDENT', entityId: orgId,
+      details: 'Importation en masse : ' + created.length + ' dossiers élèves créés.',
+    });
+    return res.status(201).json({
+      success: true, imported: created.length,
+      note: 'Codes d’activation affichés une seule fois. Remettez-les individuellement aux familles par un canal sécurisé.',
+      students: created,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'BULK_IMPORT_STUDENTS');
   }
 });
 
@@ -2047,7 +2335,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
         activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(guardians)
-      .innerJoin(users, eq(users.id, guardians.userId))
+      .innerJoin(users, and(eq(users.id, guardians.userId), eq(users.organizationId, orgId)))
       .leftJoin(
         activationCodes,
         and(
@@ -2090,8 +2378,8 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
         className: classes.name,
       })
       .from(studentGuardians)
-      .innerJoin(students, eq(students.id, studentGuardians.studentId))
-      .leftJoin(classes, eq(classes.id, students.classId))
+      .innerJoin(students, and(eq(students.id, studentGuardians.studentId), eq(students.organizationId, orgId)))
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
       .where(and(inArray(studentGuardians.guardianId, guardianIds), eq(studentGuardians.organizationId, orgId)));
 
     const linksByGuardianId = new Map<string, typeof allLinks>();
@@ -2241,6 +2529,67 @@ apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
   }
 });
 
+
+/**
+ * Bulk parent onboarding. Each row must identify existing students by matricule;
+ * links are validated against the current tenant before any record is created.
+ */
+apiRouter.post('/guardians/bulk-import', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rowSchema = z.object({
+      fullName: z.string().trim().min(2).max(180),
+      email: z.string().trim().email().max(254),
+      phone: z.string().trim().max(40).optional().default(''),
+      relationship: z.string().trim().max(40).optional().default('Parent'),
+      studentMatricules: z.array(z.string().trim().min(1)).min(1).max(20),
+      isPrimary: z.boolean().optional().default(false),
+      isFinancial: z.boolean().optional().default(true),
+      emergencyContact: z.boolean().optional().default(false),
+    });
+    const { rows } = z.object({ rows: z.array(rowSchema).min(1).max(500) }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+    const emails = rows.map(r => r.email.toLowerCase());
+    if (new Set(emails).size !== emails.length) return res.status(400).json({ error: 'Une adresse email apparaît plusieurs fois dans le fichier.' });
+    const existingUsers = await db.select({ email: users.email }).from(users).where(and(eq(users.organizationId, orgId), inArray(users.email, emails)));
+    if (existingUsers.length) return res.status(409).json({ error: 'Emails déjà utilisés : ' + existingUsers.map(u => u.email).join(', ') });
+    const allMatricules = [...new Set(rows.flatMap(r => r.studentMatricules.map(m => m.trim().toUpperCase())))];
+    const matchedStudents = await db.select({ id: students.id, matricule: students.matricule }).from(students)
+      .where(and(eq(students.organizationId, orgId), inArray(students.matricule, allMatricules)));
+    const byMatricule = new Map(matchedStudents.map(s => [s.matricule.toUpperCase(), s.id]));
+    const prepared = rows.map((row, index) => {
+      const studentIds = [...new Set(row.studentMatricules.map(m => byMatricule.get(m.trim().toUpperCase())).filter(Boolean) as string[])];
+      if (studentIds.length !== new Set(row.studentMatricules.map(m => m.trim().toUpperCase())).size) {
+        throw Object.assign(new Error('Matricule élève inconnu ou hors établissement à la ligne ' + (index + 2) + '.'), { status: 400 });
+      }
+      return { ...row, email: row.email.toLowerCase(), studentIds };
+    });
+    const created: Array<{ fullName: string; email: string; institutionalId: string; activationCode: string }> = [];
+    await db.transaction(async (tx: any) => {
+      for (const row of prepared) {
+        const guardianId = 'grd_' + crypto.randomUUID();
+        const userId = 'usr_' + crypto.randomUUID();
+        const institutionalId = 'PAR-' + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+        const activation = generateActivationCode('ACT-PAR');
+        const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
+        await tx.insert(users).values({ id: userId, organizationId: orgId, institutionalId, email: row.email, passwordHash, role: 'PARENT', fullName: row.fullName, phone: row.phone, isActive: true });
+        await tx.insert(guardians).values({ id: guardianId, organizationId: orgId, userId, relationship: row.relationship });
+        for (const studentId of row.studentIds) await tx.insert(studentGuardians).values({
+          id: 'sg_' + crypto.randomUUID(), organizationId: orgId, studentId, guardianId,
+          isPrimary: row.isPrimary, isFinancial: row.isFinancial, emergencyContact: row.emergencyContact,
+        });
+        await tx.insert(activationCodes).values({
+          id: 'act_' + crypto.randomUUID(), organizationId: orgId, codeHash: activation.codeHash, codeMasked: activation.codeMasked,
+          role: 'PARENT', targetIdentifier: guardianId, targetName: row.fullName, expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
+        });
+        created.push({ fullName: row.fullName, email: row.email, institutionalId, activationCode: activation.rawCode });
+      }
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'BULK_IMPORT_GUARDIANS', entity: 'GUARDIAN', entityId: orgId, details: 'Importation en masse : ' + created.length + ' comptes parents créés.' });
+    return res.status(201).json({ success: true, imported: created.length, guardians: created, note: 'Codes affichés une seule fois.' });
+  } catch (err: any) { return sendError(res, err, req, 'BULK_IMPORT_GUARDIANS'); }
+});
+
 // Reissue a parent activation code only if no prior code has been consumed.
 apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const orgId = req.user!.organizationId;
@@ -2325,6 +2674,8 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
+    
+
     const list = await db
       .select({
         id: attendanceSessions.id,
@@ -2338,8 +2689,8 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
         subjectName: subjects.name,
       })
       .from(attendanceSessions)
-      .innerJoin(classes, eq(classes.id, attendanceSessions.classId))
-      .leftJoin(subjects, eq(subjects.id, attendanceSessions.subjectId))
+      .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+      .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(...attendanceConditions))
       .orderBy(desc(attendanceSessions.date));
 
@@ -2569,9 +2920,9 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
         teacherName: users.fullName,
       })
       .from(timetables)
-      .innerJoin(classes, eq(classes.id, timetables.classId))
-      .innerJoin(subjects, eq(subjects.id, timetables.subjectId))
-      .leftJoin(teachers, eq(teachers.id, timetables.teacherId))
+      .innerJoin(classes, and(eq(classes.id, timetables.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, timetables.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(teachers, and(eq(teachers.id, timetables.teacherId), eq(teachers.organizationId, orgId)))
       .leftJoin(users, eq(users.id, teachers.userId))
       .where(and(...timetableConditions))
       .orderBy(timetables.dayOfWeek, timetables.startTime);
@@ -2775,8 +3126,8 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
         subjectName: subjects.name,
       })
       .from(assessments)
-      .innerJoin(classes, eq(classes.id, assessments.classId))
-      .innerJoin(subjects, eq(subjects.id, assessments.subjectId))
+      .innerJoin(classes, and(eq(classes.id, assessments.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(...assessmentConditions))
       .orderBy(desc(assessments.date));
 
@@ -3311,6 +3662,7 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
     const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : null;
     const termId = typeof req.query.termId === 'string' && req.query.termId.trim() ? req.query.termId.trim() : null;
 
+    let paymentGateStudentIds: string[] = [];
     let rpcConditions = [
       eq(reportCards.organizationId, orgId),
       classId ? eq(reportCards.classId, classId) : sql`1=1`,
@@ -3330,12 +3682,40 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       const student = await getStudentForUser(req.user!.id, orgId);
       if (!student) return res.json([]);
       rpcConditions.push(eq(reportCards.studentId, student.id));
+      paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
+      paymentGateStudentIds = childrenIds;
       rpcConditions.push(inArray(reportCards.studentId, childrenIds));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
+// Server-side payment gate: a required installment with any remaining balance blocks report-card delivery.
+    if (paymentGateStudentIds.length > 0) {
+      const blockedStudents: string[] = [];
+      for (const studentId of paymentGateStudentIds) {
+        const gateResult: any = await db.execute(sql`
+          SELECT COUNT(*)::int AS blocked_count
+          FROM student_fee_installments sfi
+          INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
+          INNER JOIN invoices inv ON inv.id = sfi.invoice_id
+          WHERE sfi.organization_id = ${orgId}
+            AND sfi.student_id = ${studentId}
+            AND fi.is_active = TRUE
+            AND fi.is_required_for_report_card = TRUE
+            AND (COALESCE(inv.balance, inv.amount)::numeric > 0 OR inv.status <> 'PAID')
+        `);
+        const gateRows = gateResult.rows || gateResult;
+        if (Number(gateRows?.[0]?.blocked_count || 0) > 0) blockedStudents.push(studentId);
+      }
+      if (blockedStudents.length > 0) {
+        return res.status(403).json({
+          error: 'Bulletin verrouillé : au moins un versement obligatoire n’est pas intégralement réglé.',
+          code: 'REPORT_CARD_PAYMENT_REQUIRED',
+        });
+      }
     }
 
     const list = await db
@@ -3373,6 +3753,84 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
 
 apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
 apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
+
+
+apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
+      .from(academicYears).where(eq(academicYears.organizationId, req.user!.organizationId));
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'GET_INSTALLMENT_CONTEXT'); }
+});
+
+ // Configure an installment and create one invoice for every enrolled student.
+apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const result: any = await db.execute(sql`
+      SELECT fi.id, fi.academic_year_id AS "academicYearId", fi.name,
+        fi.installment_number AS "installmentNumber", fi.amount, fi.currency,
+        fi.due_date AS "dueDate", fi.is_required_for_report_card AS "requiredForReportCard",
+        fi.is_active AS "isActive", COUNT(sfi.id)::int AS "assignedStudents"
+      FROM fee_installments fi
+      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id
+      WHERE fi.organization_id = ${orgId}
+      GROUP BY fi.id
+      ORDER BY fi.academic_year_id DESC, fi.installment_number ASC
+    `);
+    return res.json(result.rows || result);
+  } catch (err: any) { return sendError(res, err, req, 'GET_FEE_INSTALLMENTS'); }
+});
+
+apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const input = z.object({
+      academicYearId: z.string().min(1),
+      name: z.string().trim().min(1).max(120),
+      installmentNumber: z.number().int().positive().max(30),
+      amount: z.coerce.number().finite().positive().max(100000000),
+      currency: z.enum(['USD', 'HTG']).default('USD'),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      requiredForReportCard: z.boolean().default(true),
+    }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
+    const [year] = await db.select({ id: academicYears.id }).from(academicYears)
+      .where(and(eq(academicYears.id, input.academicYearId), eq(academicYears.organizationId, orgId))).limit(1);
+    if (!year) return res.status(400).json({ error: 'Année scolaire invalide pour cet établissement.' });
+    const amount = input.amount.toFixed(2);
+    const installmentId = 'fee_' + crypto.randomUUID();
+    const enrolled = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
+    let assigned = 0;
+    await db.transaction(async (tx: any) => {
+      await tx.execute(sql`
+        INSERT INTO fee_installments
+          (id, organization_id, academic_year_id, name, installment_number, amount, currency, due_date, is_required_for_report_card, is_active, created_by)
+        VALUES
+          (${installmentId}, ${orgId}, ${input.academicYearId}, ${input.name}, ${input.installmentNumber}, ${amount}, ${input.currency}, ${input.dueDate}, ${input.requiredForReportCard}, TRUE, ${req.user!.id})
+      `);
+      for (const student of enrolled) {
+        const invoiceId = 'inv_' + crypto.randomUUID();
+        await tx.execute(sql`
+          INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+          VALUES (${invoiceId}, ${orgId}, ${student.id}, ${input.name}, ${amount}, ${amount}, ${input.dueDate}, 'PENDING', ${input.currency})
+        `);
+        await tx.execute(sql`
+          INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+          VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${student.id}, ${installmentId}, ${invoiceId})
+        `);
+        assigned++;
+      }
+    });
+    await logAudit({
+      organizationId: orgId, userId: req.user!.id, action: 'CREATE_FEE_INSTALLMENT',
+      entity: 'FEE_INSTALLMENT', entityId: installmentId,
+      details: 'Versement ' + input.installmentNumber + ' configuré (' + amount + ' ' + input.currency + '), factures créées pour ' + assigned + ' élèves.',
+    });
+    return res.status(201).json({ success: true, installmentId, assignedStudents: assigned, amount, currency: input.currency });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_FEE_INSTALLMENT'); }
+});
 
 // ============================================================
 // 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
@@ -3474,7 +3932,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
         .from(cashSessions)
         .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
         .where(and(eq(cashSessions.id, sessionId), eq(cashRegisters.organizationId, orgId)))
-        .limit(1);
+        .for('update').limit(1);
 
       if (sessionList.length === 0) {
         throw { status: 404, message: 'Session de caisse introuvable ou non autorisée dans cet établissement.' };
@@ -3499,7 +3957,7 @@ apiRouter.post('/finance/sessions/:id/close', requireAuth, requireRole(['DIRECTI
           status: 'CLOSED',
           closedAt: new Date(),
         })
-        .where(eq(cashSessions.id, sessionId));
+        .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.status, 'OPEN')));
 
       await tx
         .update(cashRegisters)
@@ -3597,6 +4055,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
           title: invoices.title,
           amount: invoices.amount,
           balance: invoices.balance,
+          currency: invoices.currency,
           dueDate: invoices.dueDate,
           status: invoices.status,
           createdAt: invoices.createdAt,
@@ -3711,7 +4170,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 
       // 2. Lock invoice row FOR UPDATE
       const invRows = await tx.execute(
-        sql`SELECT id, organization_id, student_id, title, amount, balance, status FROM invoices WHERE id = ${invoiceId} AND organization_id = ${orgId} FOR UPDATE`
+        sql`SELECT id, organization_id, student_id, title, amount, balance, status, COALESCE(currency, 'HTG') AS currency FROM invoices WHERE id = ${invoiceId} AND organization_id = ${orgId} FOR UPDATE`
       );
       const invoicesFound = invRows.rows || invRows;
       if (!invoicesFound || invoicesFound.length === 0) {
@@ -3735,7 +4194,12 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       }
 
       const invoice = invoicesFound[0];
-      const currentBalance = parseFloat(invoice.balance);
+      const currentBalanceCents = Math.round(Number(invoice.balance) * 100);
+      const amountReceivedCents = Math.round(Number(amt) * 100);
+      if (!Number.isFinite(currentBalanceCents) || !Number.isFinite(amountReceivedCents) || amountReceivedCents <= 0) {
+        throw { status: 400, message: 'Montant reçu ou solde de facture invalide.' };
+      }
+      const currentBalance = currentBalanceCents / 100;
 
       // Verify student belongs to tenant
       const stdRows = await tx.execute(
@@ -3748,10 +4212,10 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       const student = studentsFound[0];
 
       // 3. Verify amount received
-      if (amt > currentBalance) {
+      if (amountReceivedCents > currentBalanceCents) {
         throw {
           status: 400,
-          message: `Le montant reçu (${amt.toFixed(2)} HTG) excède le solde restant de la facture (${currentBalance.toFixed(2)} HTG).`,
+          message: `Le montant reçu (${amt.toFixed(2)} ${invoice.currency || 'HTG'}) excède le solde restant de la facture (${currentBalance.toFixed(2)} ${invoice.currency || 'HTG'}).`,
         };
       }
 
@@ -3769,8 +4233,9 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         }
       }
 
-      const newBalance = currentBalance - amt;
-      const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
+      const newBalanceCents = currentBalanceCents - amountReceivedCents;
+      const newBalance = newBalanceCents / 100;
+      const newStatus = newBalanceCents === 0 ? 'PAID' : 'PARTIAL';
       const currentYear = new Date().getFullYear();
 
       const paymentId = 'pay_' + crypto.randomUUID();
@@ -3794,7 +4259,8 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentId: invoice.student_id,
         cashSessionId: cashSessionId || null,
         cashierId: req.user!.id,
-        amountReceived: amt.toFixed(2),
+        amountReceived: (amountReceivedCents / 100).toFixed(2),
+        currency: invoice.currency || 'HTG',
         paymentMethod: 'CASH',
         receiptNumber,
       });
@@ -3807,8 +4273,8 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentName: `${student.first_name} ${student.last_name}`,
         studentMatricule: student.matricule,
         className: student.class_name || 'Non assigné',
-        amount: amt.toFixed(2),
-        currency: 'HTG',
+        amount: (amountReceivedCents / 100).toFixed(2),
+        currency: invoice.currency || 'HTG',
         cashierName: req.user!.fullName,
         invoiceTitle: invoice.title,
         balanceRemaining: newBalance.toFixed(2),
@@ -3822,13 +4288,20 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 
       // 9. Update Cash Register & Session theoretical balance
       if (cashSessionId) {
-        const sess = await tx.select().from(cashSessions).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN'))).limit(1);
+        const sess = await tx.select({
+          id: cashSessions.id,
+          theoreticalBalance: cashSessions.theoreticalBalance,
+          cashRegisterId: cashSessions.cashRegisterId,
+        }).from(cashSessions)
+          .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
+          .where(and(eq(cashSessions.id, cashSessionId), eq(cashRegisters.organizationId, orgId), eq(cashSessions.status, 'OPEN')))
+          .limit(1);
         if (sess.length > 0) {
           const curTheor = parseFloat(sess[0].theoreticalBalance);
           await tx
             .update(cashSessions)
             .set({ theoreticalBalance: (curTheor + amt).toFixed(2) })
-            .where(eq(cashSessions.id, cashSessionId));
+            .where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.cashRegisterId, sess[0].cashRegisterId), eq(cashSessions.status, 'OPEN')));
 
           const reg = await tx.select().from(cashRegisters).where(and(eq(cashRegisters.id, sess[0].cashRegisterId), eq(cashRegisters.organizationId, orgId))).limit(1);
           if (reg.length > 0) {
@@ -3836,7 +4309,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
             await tx
               .update(cashRegisters)
               .set({ currentBalance: (curRegBal + amt).toFixed(2) })
-              .where(eq(cashRegisters.id, reg[0].id));
+              .where(and(eq(cashRegisters.id, reg[0].id), eq(cashRegisters.organizationId, orgId)));
           }
         }
       }
@@ -4151,57 +4624,338 @@ apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTA
 // 5. SOCIAL NETWORK & E2EE MESSAGING
 // ============================================================
 
-// Get Social Posts (with reaction counts and author info)
+// Get the chronological CampusLink feed with cursor pagination and real poll/reaction metadata.
 apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const postList = await db
-      .select({
-        id: posts.id,
-        organizationId: posts.organizationId,
-        authorId: posts.authorId,
-        authorName: users.fullName,
-        authorRole: users.role,
-        authorAvatar: users.avatarUrl,
-        content: posts.content,
-        mediaUrl: posts.mediaUrl,
-        mediaType: posts.mediaType,
-        createdAt: posts.createdAt,
-      })
-      .from(posts)
-      .innerJoin(users, eq(users.id, posts.authorId))
-      .where(and(eq(posts.organizationId, req.user!.organizationId), eq(posts.status, 'ACTIVE')))
-      .orderBy(desc(posts.createdAt));
-
-    // Attach real reaction counts and whether user liked
-    const enriched = await Promise.all(
-      postList.map(async (p: any) => {
-        const reactionsList = await db
-          .select({ userId: reactions.userId })
-          .from(reactions)
-          .where(eq(reactions.postId, p.id));
-
-        return {
-          ...p,
-          likesCount: reactionsList.length,
-          hasLiked: reactionsList.some((r: any) => r.userId === req.user!.id),
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Le réseau social est réservé aux membres actifs des établissements.' });
+    }
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
+    const feedMode = typeof req.query.feed === 'string' ? req.query.feed : 'recent';
+    if (!['recent', 'following'].includes(feedMode)) return res.status(400).json({ error: 'Type de fil invalide.' });
+    const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursorValue) {
+      const separator = cursorValue.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursorValue.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursorValue.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de fil invalide.' });
+      }
+      cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
+    }
+    const postConditions: any[] = [eq(posts.status, 'ACTIVE'), isNull(posts.groupId)];
+    const profileAuthorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
+    if (profileAuthorId) {
+      if (profileAuthorId !== req.user!.id) return res.status(403).json({ error: 'Vous ne pouvez consulter ici que vos propres publications.' });
+      postConditions.push(eq(posts.authorId, req.user!.id));
+    }
+    if (feedMode === 'following') {
+      const followed = await db.select({ userId: follows.followingId }).from(follows).where(eq(follows.followerId, req.user!.id));
+      const followedIds = followed.map(row => row.userId);
+      if (!followedIds.length) return res.json({ items: [], nextCursor: null });
+      postConditions.push(inArray(posts.authorId, followedIds));
+    }
+    if (cursorCondition) postConditions.push(cursorCondition);
+    const postList = await db.select({
+      id: posts.id, organizationId: posts.organizationId, institutionName: organizations.name,
+      authorId: posts.authorId, authorName: users.fullName, authorRole: users.role,
+      authorAvatar: users.avatarUrl, content: posts.content, mediaUrl: posts.mediaUrl,
+      mediaType: posts.mediaType, createdAt: posts.createdAt,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.organizationId, posts.organizationId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...postConditions))
+      .orderBy(desc(posts.createdAt), desc(posts.id))
+      .limit(26);
+    const hasMore = postList.length > 25;
+    const pageRows = postList.slice(0, 25);
+    const last = pageRows[pageRows.length - 1];
+    const visiblePostList = pageRows.filter((post: any) => !blockedIds.has(post.authorId));
+    const postIds = visiblePostList.map((post: any) => post.id);
+    let reactionRows: any[] = [];
+    let commentRows: any[] = [];
+    let pollRows: any[] = [];
+    if (postIds.length) {
+      [reactionRows, commentRows, pollRows] = await Promise.all([
+        db.select({ postId: reactions.postId, userId: reactions.userId, reactionType: reactions.reactionType })
+          .from(reactions).where(inArray(reactions.postId, postIds)),
+        db.select({ postId: comments.postId, total: count() }).from(comments)
+          .where(inArray(comments.postId, postIds)).groupBy(comments.postId),
+        db.select().from(socialPolls).where(inArray(socialPolls.postId, postIds)),
+      ]);
+    }
+    const pollIds = pollRows.map((poll: any) => poll.id);
+    let pollOptionRows: any[] = [];
+    let pollVoteRows: any[] = [];
+    if (pollIds.length) {
+      [pollOptionRows, pollVoteRows] = await Promise.all([
+        db.select({ id: socialPollOptions.id, pollId: socialPollOptions.pollId, label: socialPollOptions.label, position: socialPollOptions.position })
+          .from(socialPollOptions).where(inArray(socialPollOptions.pollId, pollIds)).orderBy(asc(socialPollOptions.position)),
+        db.select({ pollId: socialPollVotes.pollId, optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
+          .from(socialPollVotes).where(inArray(socialPollVotes.pollId, pollIds)),
+      ]);
+    }
+    const reactionsByPost = new Map<string, any[]>();
+    for (const reaction of reactionRows as any[]) {
+      const list = reactionsByPost.get(reaction.postId) || [];
+      list.push(reaction); reactionsByPost.set(reaction.postId, list);
+    }
+    const commentsByPostCount = new Map<string, number>();
+    for (const row of commentRows as any[]) commentsByPostCount.set(row.postId, Number(row.total));
+    const pollByPost = new Map<string, any>((pollRows as any[]).map(poll => [poll.postId, poll]));
+    const optionsByPoll = new Map<string, any[]>();
+    for (const option of pollOptionRows as any[]) {
+      const list = optionsByPoll.get(option.pollId) || [];
+      list.push(option); optionsByPoll.set(option.pollId, list);
+    }
+    const votesByPoll = new Map<string, any[]>();
+    for (const vote of pollVoteRows as any[]) {
+      const list = votesByPoll.get(vote.pollId) || [];
+      list.push(vote); votesByPoll.set(vote.pollId, list);
+    }
+    const enriched = visiblePostList.map((post: any) => {
+      const postReactions = reactionsByPost.get(post.id) || [];
+      const pollRecord = pollByPost.get(post.id);
+      let poll: any = null;
+      if (pollRecord) {
+        const options = optionsByPoll.get(pollRecord.id) || [];
+        const votes = votesByPoll.get(pollRecord.id) || [];
+        const totals = new Map<string, number>();
+        for (const vote of votes) totals.set(vote.optionId, (totals.get(vote.optionId) || 0) + 1);
+        poll = {
+          id: pollRecord.id, question: pollRecord.question, endsAt: pollRecord.endsAt,
+          totalVotes: votes.length,
+          myOptionId: votes.find((vote: any) => vote.userId === req.user!.id)?.optionId || null,
+          options: options.map((option: any) => ({ id: option.id, label: option.label, position: option.position, votesCount: totals.get(option.id) || 0 })),
         };
-      })
-    );
-
-    res.json(enriched);
+      }
+      return {
+        ...post,
+        likesCount: postReactions.length,
+        hasLiked: postReactions.some((reaction: any) => reaction.userId === req.user!.id),
+        myReaction: postReactions.find((reaction: any) => reaction.userId === req.user!.id)?.reactionType || null,
+        reactionCounts: {
+          LIKE: postReactions.filter((reaction: any) => reaction.reactionType === 'LIKE').length,
+          LOVE: postReactions.filter((reaction: any) => reaction.reactionType === 'LOVE').length,
+          APPLAUD: postReactions.filter((reaction: any) => reaction.reactionType === 'APPLAUD').length,
+        },
+        commentsCount: commentsByPostCount.get(post.id) || 0,
+        poll,
+      };
+    });
+    return res.json({ items: enriched, nextCursor: hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CAMPUSLINK_FEED');
+  }
+});
+
+// Issue a short-lived, size-bound S3 upload ticket. The post is still finalized only after HEAD + signature verification.
+apiRouter.post('/social/videos/upload-ticket', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const input = z.object({
+      fileName: z.string().trim().min(1).max(180),
+      contentType: z.enum(['video/mp4', 'video/webm']),
+      contentLength: z.number().int().min(1).max(100 * 1024 * 1024),
+    }).parse(req.body);
+    const ticket = await createCampusLinkVideoUpload({ organizationId: actor.organizationId, ...input });
+    return res.status(201).json(ticket);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_UPLOAD_TICKET');
+  }
+});
+
+// CampusLink video upload: authenticated backend proxy to private S3, so the browser never calls Filebase directly.
+apiRouter.post('/social/videos/upload', requireAuth, express.raw({ type: ['video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Fichier vidéo absent ou type de contenu invalide.' });
+    const encodedFileName = String(req.headers['x-file-name'] || 'campus-video.mp4').slice(0, 540);
+    let fileName = 'campus-video.mp4';
+    try { fileName = decodeURIComponent(encodedFileName).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
+    const contentType = req.headers['content-type'] || '';
+    const uploaded = await uploadCampusLinkVideo({
+      organizationId: req.user!.organizationId,
+      fileName,
+      contentType,
+      buffer: req.body,
+    });
+    return res.status(201).json(uploaded);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_UPLOAD');
+  }
+});
+
+// Finalize a video post only after the server confirms the object exists and matches policy.
+apiRouter.post('/social/posts/video', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
+    }
+    const input = z.object({
+      content: z.string().trim().max(5000).optional().default(''),
+      storageKey: z.string().min(1).max(300),
+    }).parse(req.body);
+    await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId);
+    const id = 'pst_' + crypto.randomUUID();
+    await db.insert(posts).values({
+      id,
+      organizationId: req.user!.organizationId,
+      authorId: req.user!.id,
+      content: input.content,
+      mediaUrl: input.storageKey,
+      mediaType: 'VIDEO',
+      status: 'ACTIVE',
+    });
+    return res.status(201).json({
+      id,
+      organizationId: req.user!.organizationId,
+      authorId: req.user!.id,
+      authorName: req.user!.fullName,
+      authorRole: req.user!.role,
+      authorAvatar: req.user!.avatarUrl || '',
+      content: input.content,
+      mediaUrl: input.storageKey,
+      mediaType: 'VIDEO',
+      createdAt: new Date().toISOString(),
+      likesCount: 0,
+      hasLiked: false,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_POST');
+  }
+});
+
+// Private video delivery: the API checks membership and post visibility before issuing a short-lived URL.
+apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
+      .from(posts)
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+       .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
+      .limit(1);
+    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) {
+      return res.status(404).json({ error: 'Vidéo introuvable.' });
+    }
+    const verified = await verifyCampusLinkVideo(post.mediaUrl || '', post.organizationId);
+    if (!verified.contentLength) return res.status(404).json({ error: 'Vidéo introuvable.' });
+    const wantsDownload = req.query.download === '1';
+    const extension = verified.contentType === 'video/webm' ? 'webm' : 'mp4';
+    const download = await getDocumentDownload(post.mediaUrl, wantsDownload ? `campuslink-${post.id}.${extension}` : undefined);
+    if (download.type !== 'REDIRECT') return res.status(404).json({ error: 'Vidéo indisponible.' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.redirect(302, download.target);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_VIDEO_DELIVERY');
+  }
+});
+
+// Publish one validated photo as a private CampusLink media object.
+apiRouter.post('/social/posts/photo', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '10mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  let uploadedKey: string | null = null;
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
+    }
+    if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Image absente ou type de contenu invalide.' });
+    const content = (() => { try { return decodeURIComponent(String(req.headers['x-post-content'] || '')); } catch { return ''; } })().trim();
+    if (content.length > 1000) return res.status(400).json({ error: 'La légende d’une photo ne peut pas dépasser 1 000 caractères.' });
+    const encodedName = String(req.headers['x-file-name'] || 'campus-photo.jpg').slice(0, 540);
+    let fileName = 'campus-photo.jpg';
+    try { fileName = decodeURIComponent(encodedName).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.body.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'La photo ne peut pas dépasser 10 Mo.' });
+    const extension = fileName.toLowerCase().split('.').pop();
+    const allowed = (extension === 'jpg' || extension === 'jpeg') && contentType === 'image/jpeg'
+      || extension === 'png' && contentType === 'image/png'
+      || extension === 'webp' && contentType === 'image/webp';
+    if (!allowed) return res.status(400).json({ error: 'Formats acceptés : JPG, PNG ou WebP.' });
+    const checked = validateSchoolDocumentFile(fileName, req.body, contentType);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(checked.verifiedMime)) {
+      return res.status(400).json({ error: 'Le fichier ne contient pas une image autorisée.' });
+    }
+    const upload = await uploadFile({
+      fileName: checked.safeFileName,
+      buffer: req.body,
+      contentType: checked.verifiedMime,
+      organizationId: actor.organizationId,
+      category: 'campuslink-post-photo',
+    });
+    uploadedKey = upload.storageKey;
+    const id = 'pst_' + crypto.randomUUID();
+    await db.insert(posts).values({
+      id, organizationId: actor.organizationId, authorId: actor.id,
+      content, mediaUrl: upload.storageKey, mediaType: 'PHOTO', status: 'ACTIVE',
+    });
+    return res.status(201).json({
+      id, organizationId: actor.organizationId, authorId: actor.id,
+      authorName: actor.fullName, authorRole: actor.role, authorAvatar: actor.avatarUrl || '',
+      content, mediaUrl: upload.storageKey, mediaType: 'PHOTO',
+      createdAt: new Date().toISOString(), likesCount: 0, hasLiked: false,
+      reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 }, commentsCount: 0, poll: null,
+    });
+  } catch (err: any) {
+    if (uploadedKey) { try { await deleteFile(uploadedKey); } catch {} }
+    return sendError(res, err, req, 'CAMPUSLINK_PHOTO_POST');
+  }
+});
+
+// Private photo delivery rechecks membership, post state, institution and reciprocal blocks.
+apiRouter.get('/social/photos/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [post] = await db.select({
+      id: posts.id, authorId: posts.authorId, mediaUrl: posts.mediaUrl,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'PHOTO'), isNull(posts.groupId)))
+      .limit(1);
+    if (!post || !post.mediaUrl || await isCampusLinkBlocked(actor.id, post.authorId)) {
+      return res.status(404).json({ error: 'Photo introuvable.' });
+    }
+    const download = await getDocumentDownload(post.mediaUrl);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const extension = post.mediaUrl.toLowerCase().split('.').pop();
+    res.setHeader('Content-Type', extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg');
+    if (download.type === 'REDIRECT') return res.redirect(302, download.target);
+    return res.sendFile(download.target);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PHOTO_DELIVERY');
   }
 });
 
 // Create Social Post
 apiRouter.post('/social/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { content, mediaUrl, mediaType } = req.body;
-    if (!content || !content.trim()) {
-      return res.status(400).json({ error: 'Le contenu de la publication est requis.' });
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
     }
-
+    const { content, mediaUrl, mediaType } = req.body;
+    if (typeof content !== 'string' || !content.trim() || content.trim().length > 5000) {
+      return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
+    }
+    if (mediaType !== undefined && !['TEXT', 'PHOTO', 'VIDEO'].includes(mediaType)) {
+      return res.status(400).json({ error: 'Type de média non autorisé.' });
+    }
     const id = 'pst_' + crypto.randomUUID();
     await db.insert(posts).values({
       id,
@@ -4237,11 +4991,26 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
   try {
     const postId = req.params.id;
     const { reactionType } = req.body;
+    if (reactionType !== undefined && !['LIKE', 'LOVE', 'APPLAUD'].includes(reactionType)) {
+      return res.status(400).json({ error: 'Type de réaction invalide.' });
+    }
 
     // Check post belongs to tenant
-    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
-    if (postCheck.length === 0) {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const activeMember = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
+      .limit(1);
+    if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (postCheck.length === 0 || await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) {
       return res.status(404).json({ error: 'Publication introuvable.' });
+    }
+
+    if (postCheck[0].groupId) {
+      const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, postCheck[0].groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour interagir.' });
     }
 
     const existing = await db
@@ -4250,51 +5019,225 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .where(and(eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)))
       .limit(1);
 
+    const selectedType = reactionType || 'LIKE';
     if (existing.length > 0) {
-      await db.delete(reactions).where(eq(reactions.id, existing[0].id));
-      return res.json({ liked: false });
-    } else {
-      await db.insert(reactions).values({
-        id: 'rct_' + crypto.randomUUID(),
-        postId,
-        userId: req.user!.id,
-        reactionType: reactionType || 'LIKE',
-      });
-      return res.json({ liked: true });
+      if (existing[0].reactionType === selectedType) {
+        await db.delete(reactions).where(and(eq(reactions.id, existing[0].id), eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)));
+        return res.json({ liked: false, reactionType: null });
+      }
+      await db.update(reactions).set({ reactionType: selectedType })
+        .where(and(eq(reactions.id, existing[0].id), eq(reactions.postId, postId), eq(reactions.userId, req.user!.id)));
+      return res.json({ liked: true, reactionType: selectedType });
     }
+    await db.insert(reactions).values({
+      id: 'rct_' + crypto.randomUUID(), postId, userId: req.user!.id, reactionType: selectedType,
+    }).onConflictDoNothing({ target: [reactions.postId, reactions.userId] });
+    return res.json({ liked: true, reactionType: selectedType });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // Get Comments for Post
+
+// Authors can edit the text of their own active, non-community publication.
+apiRouter.patch('/social/posts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (content.length > 5000) return res.status(400).json({ error: 'Le texte ne peut pas dépasser 5 000 caractères.' });
+    const [post] = await db.select({ id: posts.id, mediaType: posts.mediaType })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))).limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable ou modification non autorisée.' });
+    if (!content && post.mediaType === 'TEXT') return res.status(400).json({ error: 'Une publication textuelle ne peut pas être vide.' });
+    await db.update(posts).set({ content }).where(and(eq(posts.id, post.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE')));
+    return res.json({ updated: true, content });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_POST_EDIT'); }
+});
+
+// Authors may remove their own publication; the post is soft-deleted and its private media is removed.
+apiRouter.delete('/social/posts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [post] = await db.select({ id: posts.id, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))).limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable ou suppression non autorisée.' });
+    if (post.mediaUrl && ['PHOTO', 'VIDEO'].includes(post.mediaType)) await deleteFile(post.mediaUrl);
+    await db.update(posts).set({ status: 'REMOVED' }).where(and(eq(posts.id, post.id), eq(posts.authorId, actor.id), eq(posts.status, 'ACTIVE')));
+    return res.json({ removed: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_POST_REMOVE'); }
+});
+
+// Create a poll post and all of its options atomically.
+apiRouter.post('/social/posts/poll', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Seuls les membres actifs d’un établissement peuvent publier.' });
+    }
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    const options = rawOptions.map((value: unknown) => typeof value === 'string' ? value.trim() : '');
+    const endsAt = req.body?.endsAt ? new Date(req.body.endsAt) : null;
+    if (content.length > 5000 || question.length < 5 || question.length > 240 ||
+        options.length < 2 || options.length > 6 ||
+        options.some((option: string) => !option || option.length > 80) ||
+        new Set(options.map((option: string) => option.toLocaleLowerCase('fr'))).size !== options.length ||
+        (endsAt && (!Number.isFinite(endsAt.getTime()) || endsAt.getTime() <= Date.now()))) {
+      return res.status(400).json({ error: 'Sondage invalide : question de 5 à 240 caractères, 2 à 6 choix distincts et date de clôture future.' });
+    }
+    const postId = 'pst_' + crypto.randomUUID();
+    const pollId = 'spl_' + crypto.randomUUID();
+    const optionRows = options.map((label: string, position: number) => ({
+      id: 'spo_' + crypto.randomUUID(), pollId, label, position,
+    }));
+    await db.transaction(async tx => {
+      await tx.insert(posts).values({
+        id: postId, organizationId: actor.organizationId!, authorId: actor.id,
+        content, mediaType: 'POLL', status: 'ACTIVE',
+      });
+      await tx.insert(socialPolls).values({ id: pollId, postId, question, endsAt });
+      await tx.insert(socialPollOptions).values(optionRows);
+    });
+    return res.status(201).json({
+      id: postId, organizationId: actor.organizationId, authorId: actor.id,
+      authorName: actor.fullName, authorRole: actor.role, authorAvatar: actor.avatarUrl || '',
+      content, mediaType: 'POLL', mediaUrl: '', createdAt: new Date().toISOString(),
+      likesCount: 0, hasLiked: false, reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 },
+      commentsCount: 0,
+      poll: { id: pollId, question, endsAt, totalVotes: 0, myOptionId: null, options: optionRows.map(option => ({ ...option, votesCount: 0 })) },
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_POLL_CREATE');
+  }
+});
+
+// One vote per member; changing a choice replaces the previous vote atomically.
+apiRouter.post('/social/posts/:id/poll/vote', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, req.params.id), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'POLL'), isNull(posts.groupId))).limit(1);
+    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Sondage introuvable.' });
+    const [poll] = await db.select().from(socialPolls).where(eq(socialPolls.postId, post.id)).limit(1);
+    if (!poll) return res.status(404).json({ error: 'Sondage introuvable.' });
+    if (poll.endsAt && poll.endsAt.getTime() <= Date.now()) return res.status(409).json({ error: 'Ce sondage est terminé.' });
+    const optionId = typeof req.body?.optionId === 'string' ? req.body.optionId : '';
+    const [option] = await db.select({ id: socialPollOptions.id }).from(socialPollOptions)
+      .where(and(eq(socialPollOptions.id, optionId), eq(socialPollOptions.pollId, poll.id))).limit(1);
+    if (!option) return res.status(400).json({ error: 'Choix de sondage invalide.' });
+    await db.insert(socialPollVotes).values({
+      id: 'spv_' + crypto.randomUUID(), pollId: poll.id, optionId: option.id, userId: actor.id,
+    }).onConflictDoUpdate({
+      target: [socialPollVotes.pollId, socialPollVotes.userId],
+      set: { optionId: option.id, createdAt: new Date() },
+    });
+    const [options, votes] = await Promise.all([
+      db.select({ id: socialPollOptions.id, label: socialPollOptions.label, position: socialPollOptions.position })
+        .from(socialPollOptions).where(eq(socialPollOptions.pollId, poll.id)).orderBy(asc(socialPollOptions.position)),
+      db.select({ optionId: socialPollVotes.optionId, userId: socialPollVotes.userId })
+        .from(socialPollVotes).where(eq(socialPollVotes.pollId, poll.id)),
+    ]);
+    const totals = new Map<string, number>();
+    for (const vote of votes) totals.set(vote.optionId, (totals.get(vote.optionId) || 0) + 1);
+    return res.json({
+      pollId: poll.id, totalVotes: votes.length, myOptionId: option.id,
+      options: options.map(item => ({ ...item, votesCount: totals.get(item.id) || 0 })),
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_POLL_VOTE');
+  }
+});
+
+apiRouter.post('/social/posts/:id/report', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const postId = req.params.id;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length < 5 || reason.length > 500) {
+      return res.status(400).json({ error: 'Expliquez le signalement en 5 à 500 caractères.' });
+    }
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
+      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (post.authorId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
+    const existing = await db.select({ id: socialReports.id }).from(socialReports)
+      .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
+    if (existing.length) return res.status(409).json({ error: 'Vous avez déjà signalé cette publication.' });
+    await db.insert(socialReports).values({
+      id: 'srep_' + crypto.randomUUID(),
+      organizationId: actor.organizationId!,
+      reporterId: actor.id,
+      postId,
+      reason,
+      status: 'PENDING',
+    });
+    return res.status(201).json({ submitted: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_POST_REPORT');
+  }
+});
+
 apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postId = req.params.id;
-    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
-    if (postCheck.length === 0) {
-      return res.status(404).json({ error: 'Publication introuvable.' });
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const [postCheck] = await db.select({ id: posts.id, groupId: posts.groupId, authorId: posts.authorId }).from(posts)
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (!postCheck || await isCampusLinkBlocked(req.user!.id, postCheck.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (postCheck.groupId) {
+      const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, postCheck.groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour lire les commentaires.' });
     }
-
-    const commentList = await db
-      .select({
-        id: comments.id,
-        postId: comments.postId,
-        authorId: comments.authorId,
-        content: comments.content,
-        createdAt: comments.createdAt,
-        authorName: users.fullName,
-        authorRole: users.role,
-        authorAvatar: users.avatarUrl,
-      })
-      .from(comments)
-      .innerJoin(users, eq(users.id, comments.authorId))
-      .where(eq(comments.postId, postId))
-      .orderBy(comments.createdAt);
-
-    res.json(commentList);
+    const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursorValue) {
+      const separator = cursorValue.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursorValue.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursorValue.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) return res.status(400).json({ error: 'Curseur de commentaires invalide.' });
+      cursorCondition = or(lt(comments.createdAt, cursorDate), and(eq(comments.createdAt, cursorDate), lt(comments.id, cursorId)));
+    }
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
+      .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
+    const filters: any[] = [eq(comments.postId, postId)];
+    if (cursorCondition) filters.push(cursorCondition);
+    const rows = await db.select({
+      id: comments.id, postId: comments.postId, authorId: comments.authorId,
+      content: comments.content, createdAt: comments.createdAt,
+      authorName: users.fullName, authorRole: users.role, authorAvatar: users.avatarUrl,
+    }).from(comments)
+      .innerJoin(users, and(eq(users.id, comments.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...filters))
+      .orderBy(desc(comments.createdAt), desc(comments.id))
+      .limit(51);
+    const hasMore = rows.length > 50;
+    const pageRows = rows.slice(0, 50);
+    const last = pageRows[pageRows.length - 1];
+    const visible = pageRows.filter(comment => !blockedIds.has(comment.authorId)).reverse();
+    return res.json({
+      items: visible,
+      nextCursor: hasMore && last ? last.createdAt.toISOString() + '|' + last.id : null,
+    });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'CAMPUSLINK_COMMENTS_LIST');
   }
 });
 
@@ -4302,15 +5245,20 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
 apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const postId = req.params.id;
-    const { content } = req.body;
-    if (!content || !content.trim()) {
-      return res.status(400).json({ error: 'Le contenu du commentaire est requis.' });
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 2000) {
+      return res.status(400).json({ error: 'Le commentaire doit contenir entre 1 et 2 000 caractères.' });
     }
 
-    const postCheck = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId))).limit(1);
-    if (postCheck.length === 0) {
-      return res.status(404).json({ error: 'Publication introuvable.' });
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    if (!postCheck.length) return res.status(404).json({ error: 'Publication introuvable.' });
+    if (postCheck[0].groupId) {
+      const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, postCheck[0].groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (!membership.length) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour commenter.' });
     }
+    if (await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
 
     const commentId = 'cmt_' + crypto.randomUUID();
     await db.insert(comments).values({
@@ -4335,6 +5283,2132 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
   }
 });
 
+
+/* CampusLink community collaboration endpoints. Every resource is scoped to an
+   active CampusLink member and the target community's active institution. */
+async function getCampusLinkGroupAccess(groupId: string, userId: string) {
+  const [group] = await db.select({
+    id: groups.id, organizationId: groups.organizationId, visibility: groups.visibility,
+    creatorId: groups.creatorId, name: groups.name,
+  }).from(groups)
+    .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+    .where(eq(groups.id, groupId)).limit(1);
+  if (!group) return null;
+  const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+    .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId))).limit(1);
+  return { ...group, membership };
+}
+apiRouter.get('/social/groups/:id/requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access) return res.status(404).json({error:'Communauté introuvable.'});
+    if(!access.membership || (access.membership.role!=='ADMIN' && access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
+    const rows=await db.select({id:groupJoinRequests.id,userId:groupJoinRequests.userId,status:groupJoinRequests.status,createdAt:groupJoinRequests.createdAt,name:users.fullName,avatarUrl:users.avatarUrl,role:users.role})
+      .from(groupJoinRequests).innerJoin(users,and(eq(users.id,groupJoinRequests.userId),eq(users.isActive,true)))
+      .where(and(eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING')))
+      .orderBy(asc(groupJoinRequests.createdAt)).limit(50);
+    return res.json(rows);
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUESTS');}
+});
+apiRouter.post('/social/groups/:id/requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access) return res.status(404).json({error:'Communauté introuvable.'});
+    if(access.visibility!=='PRIVATE') return res.status(409).json({error:'Cette communauté est publique. Rejoignez-la directement.'});
+    if(access.membership) return res.status(409).json({error:'Vous êtes déjà membre.'});
+    await db.insert(groupJoinRequests).values({id:'gjr_'+crypto.randomUUID(),groupId:req.params.id,userId:actor.id,status:'PENDING'})
+      .onConflictDoUpdate({target:[groupJoinRequests.groupId,groupJoinRequests.userId],set:{status:'PENDING',reviewedByUserId:null,reviewedAt:null,createdAt:new Date()}});
+    return res.status(201).json({requested:true,status:'PENDING'});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUEST_CREATE');}
+});
+apiRouter.delete('/social/groups/:id/requests/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    await db.update(groupJoinRequests).set({status:'CANCELLED'}).where(and(eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.userId,actor.id),eq(groupJoinRequests.status,'PENDING')));
+    return res.json({cancelled:true});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUEST_CANCEL');}
+});
+apiRouter.patch('/social/groups/:id/requests/:requestId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const decision=req.body?.decision;
+    if(!['APPROVED','REJECTED'].includes(decision)) return res.status(400).json({error:'Décision invalide.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access) return res.status(404).json({error:'Communauté introuvable.'});
+    if(!access.membership||(access.membership.role!=='ADMIN'&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
+    const [request]=await db.select().from(groupJoinRequests).where(and(eq(groupJoinRequests.id,req.params.requestId),eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING'))).limit(1);
+    if(!request) return res.status(404).json({error:'Demande introuvable ou déjà traitée.'});
+    if(decision==='APPROVED'&&!await requireActiveCampusLinkMember(request.userId)) return res.status(409).json({error:'Ce compte n’est plus un membre actif de CampusLink.'});
+    await db.transaction(async tx=>{
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.params.id+':'+request.userId}))`);
+      if(decision==='APPROVED'){
+        const [existingMembership]=await tx.select({id:groupMembers.id}).from(groupMembers).where(and(eq(groupMembers.groupId,req.params.id),eq(groupMembers.userId,request.userId))).limit(1);
+        if(!existingMembership) await tx.insert(groupMembers).values({id:'gmb_'+crypto.randomUUID(),groupId:req.params.id,userId:request.userId,role:'MEMBER'});
+      }
+      await tx.update(groupJoinRequests).set({status:decision,reviewedByUserId:actor.id,reviewedAt:new Date()}).where(eq(groupJoinRequests.id,request.id));
+    });
+    return res.json({updated:true,status:decision,userId:request.userId});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_REQUEST_REVIEW');}
+});
+
+apiRouter.get('/social/groups/:id/files', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Ressource introuvable.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let cursorCondition:any=undefined;
+    if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groupFiles.createdAt,date),and(eq(groupFiles.createdAt,date),lt(groupFiles.id,id)));}
+    const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
+    const rows=await db.select({id:groupFiles.id,fileName:groupFiles.fileName,contentType:groupFiles.contentType,sizeBytes:groupFiles.sizeBytes,uploadedByUserId:groupFiles.uploadedByUserId,createdAt:groupFiles.createdAt,uploaderName:users.fullName})
+      .from(groupFiles).innerJoin(users,and(eq(users.id,groupFiles.uploadedByUserId),eq(users.isActive,true)))
+      .where(and(...filters)).orderBy(desc(groupFiles.createdAt),desc(groupFiles.id)).limit(51);
+    const hasMore=rows.length>50,items=rows.slice(0,50),last=items[items.length-1];
+    return res.json({items,nextCursor:hasMore&&last?last.createdAt.toISOString()+'|'+last.id:null});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILES_LIST');}
+});
+apiRouter.post('/social/groups/:id/files', requireAuth, express.raw({type:['application/pdf','image/jpeg','image/png','image/webp','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],limit:'15mb'}), async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!actor.organizationId||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(403).json({error:'Vous devez être membre pour partager un fichier.'});
+    if(!Buffer.isBuffer(req.body)) return res.status(400).json({error:'Fichier absent ou type non accepté.'});
+    const encoded=String(req.headers['x-file-name']||'document').slice(0,540);
+    let fileName='document'; try{fileName=decodeURIComponent(encoded).slice(0,180);}catch{return res.status(400).json({error:'Nom de fichier invalide.'});}
+    const checked=validateSchoolDocumentFile(fileName,req.body,String(req.headers['content-type']||''));
+    if(req.body.length>15*1024*1024) return res.status(413).json({error:'Taille maximale : 15 Mo.'});
+    const uploaded=await uploadFile({fileName:checked.safeFileName,buffer:req.body,contentType:checked.verifiedMime,organizationId:access.organizationId,category:'campuslink-community'});
+    const id='gfl_'+crypto.randomUUID();
+    await db.insert(groupFiles).values({id,groupId:req.params.id,organizationId:access.organizationId,uploadedByUserId:actor.id,fileName:checked.safeFileName,storageKey:uploaded.storageKey,storageType:uploaded.storageType,contentType:checked.verifiedMime,sizeBytes:req.body.length});
+    return res.status(201).json({id,fileName:checked.safeFileName,contentType:checked.verifiedMime,sizeBytes:req.body.length,uploadedByUserId:actor.id,uploaderName:actor.fullName,createdAt:new Date().toISOString()});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_UPLOAD');}
+});
+apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    if(!file) return res.status(404).json({error:'Fichier introuvable.'});
+    const target=await getDocumentDownload(file.storageKey,file.fileName);
+    const downloadUrl=target.type==='REDIRECT'?target.target:`/api/documents/local/${encodeURIComponent(file.storageKey)}`;
+    return res.json({url:downloadUrl,fileName:file.fileName});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_DOWNLOAD');}
+});
+apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    if(!file) return res.status(404).json({error:'Fichier introuvable.'});
+    if(file.uploadedByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul l’auteur ou un responsable peut retirer ce fichier.'});
+    await deleteFile(file.storageKey);
+    await db.update(groupFiles).set({status:'REMOVED'}).where(eq(groupFiles.id,file.id));
+    return res.json({removed:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_REMOVE');}
+});
+
+async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
+  try {
+    const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), ))
+      .where(eq(groupMembers.groupId, groupId));
+    const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
+      await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
+    const values = recipients.filter((userId): userId is string => !!userId).map(userId => ({
+      id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'SOCIAL_EVENT', title, body,
+      link: '/campuslink?section=EVENTS',
+    }));
+    if (values.length) await db.insert(notifications).values(values);
+  } catch (error) {
+    console.error('CampusLink event notification delivery failed:', error);
+  }
+}
+
+// Global CampusLink calendar: public community events and private events for groups the actor has joined.
+apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const start = typeof req.query.start === 'string' ? new Date(req.query.start) : new Date(Date.now() - 30 * 86400000);
+    const end = typeof req.query.end === 'string' ? new Date(req.query.end) : new Date(Date.now() + 90 * 86400000);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || end.getTime() - start.getTime() > 370 * 86400000) {
+      return res.status(400).json({ error: 'Période de calendrier invalide.' });
+    }
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const date = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const id = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(date.getTime()) || !id || id.length > 128) return res.status(400).json({ error: 'Curseur invalide.' });
+      cursorCondition = or(gt(groupEvents.startsAt, date), and(eq(groupEvents.startsAt, date), gt(groupEvents.id, id)));
+    }
+    const filters: any[] = [
+      eq(groupEvents.status, 'ACTIVE'),
+      gt(groupEvents.startsAt, new Date(start.getTime() - 1)),
+      lt(groupEvents.startsAt, end),
+      or(eq(groups.visibility, 'PUBLIC'), eq(groupMembers.userId, actor.id)),
+    ];
+    if (cursorCondition) filters.push(cursorCondition);
+    const rows = await db.select({
+      id: groupEvents.id,
+      groupId: groupEvents.groupId,
+      groupName: groups.name,
+      organizationName: organizations.name,
+      title: groupEvents.title,
+      description: groupEvents.description,
+      location: groupEvents.location,
+      timezone: groupEvents.timezone,
+      startsAt: groupEvents.startsAt,
+      endsAt: groupEvents.endsAt,
+      creatorName: users.fullName,
+      createdByUserId: groupEvents.createdByUserId,
+      groupCreatorId: groups.creatorId,
+      groupRole: groupMembers.role,
+    }).from(groupEvents)
+      .innerJoin(groups, eq(groups.id, groupEvents.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), ))
+      .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, actor.id)))
+      .where(and(...filters))
+      .orderBy(asc(groupEvents.startsAt), asc(groupEvents.id))
+      .limit(101);
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId));
+    const hasMore = rows.length > 100;
+    const pageRows = rows.slice(0, 100);
+    const page = pageRows.filter(event => !blockedIds.has(event.createdByUserId));
+    const items = await Promise.all(page.map(async event => {
+      const [mine] = await db.select({ status: groupEventRsvps.status }).from(groupEventRsvps)
+        .where(and(eq(groupEventRsvps.eventId, event.id), eq(groupEventRsvps.userId, actor.id))).limit(1);
+      const counts = await db.select({ status: groupEventRsvps.status, total: count() }).from(groupEventRsvps)
+        .where(eq(groupEventRsvps.eventId, event.id)).groupBy(groupEventRsvps.status);
+      const { createdByUserId, groupCreatorId, groupRole, ...safeEvent } = event;
+      return { ...safeEvent, canManage: createdByUserId === actor.id || groupCreatorId === actor.id || groupRole === 'ADMIN', canRSVP: !!groupRole, myRsvp: mine?.status || null, rsvpCounts: Object.fromEntries(counts.map(row => [row.status, Number(row.total)])) };
+    }));
+    const last = pageRows[pageRows.length - 1];
+    return res.json({ items, nextCursor: hasMore && last ? last.startsAt.toISOString() + '|' + last.id : null });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GLOBAL_EVENTS');
+  }
+});
+
+apiRouter.get('/social/groups/:id/events', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événements introuvables.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let cursorCondition:any=undefined;
+    if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(gt(groupEvents.startsAt,date),and(eq(groupEvents.startsAt,date),gt(groupEvents.id,id)));}
+    const eventFilters:any[]=[eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE')];if(cursorCondition)eventFilters.push(cursorCondition);
+    const rows=await db.select({id:groupEvents.id,title:groupEvents.title,description:groupEvents.description,location:groupEvents.location,timezone:groupEvents.timezone,startsAt:groupEvents.startsAt,endsAt:groupEvents.endsAt,createdByUserId:groupEvents.createdByUserId,creatorName:users.fullName,createdAt:groupEvents.createdAt})
+      .from(groupEvents).innerJoin(users,and(eq(users.id,groupEvents.createdByUserId),eq(users.isActive,true)))
+      .where(and(...eventFilters)).orderBy(asc(groupEvents.startsAt),asc(groupEvents.id)).limit(51);
+    const hasMore=rows.length>50,pageRows=rows.slice(0,50),last=pageRows[pageRows.length-1];
+    const enriched=await Promise.all(pageRows.map(async event=>{
+      const [mine]=await db.select({status:groupEventRsvps.status}).from(groupEventRsvps).where(and(eq(groupEventRsvps.eventId,event.id),eq(groupEventRsvps.userId,actor.id))).limit(1);
+      const counts=await db.select({status:groupEventRsvps.status,total:count()}).from(groupEventRsvps).where(eq(groupEventRsvps.eventId,event.id)).groupBy(groupEventRsvps.status);
+      return {...event,myRsvp:mine?.status||null,rsvpCounts:Object.fromEntries(counts.map(row=>[row.status,Number(row.total)]))};
+    }));
+    return res.json({items:enriched,nextCursor:hasMore&&last?last.startsAt.toISOString()+'|'+last.id:null});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENTS_LIST');}
+});
+apiRouter.post('/social/groups/:id/events', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(403).json({error:'Vous devez être membre pour créer un événement.'});
+    const title=typeof req.body?.title==='string'?req.body.title.trim():'';
+    const description=typeof req.body?.description==='string'?req.body.description.trim():'';
+    const location=typeof req.body?.location==='string'?req.body.location.trim():'';
+    const timezone=typeof req.body?.timezone==='string'?req.body.timezone:'America/Port-au-Prince';
+    const startsAt=new Date(req.body?.startsAt), endsAt=new Date(req.body?.endsAt);
+    let validTimezone=false; try { new Intl.DateTimeFormat('fr-FR',{timeZone:timezone}); validTimezone=true; } catch {}
+    if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt||startsAt.getTime()<Date.now()-60000||!validTimezone) return res.status(400).json({error:'Informations d’événement invalides. Vérifiez le titre, les dates, le lieu et le fuseau horaire.'});
+    const id='gev_'+crypto.randomUUID();
+    await db.insert(groupEvents).values({id,groupId:req.params.id,organizationId:access.organizationId,createdByUserId:actor.id,title,description,location,timezone,startsAt,endsAt});
+    await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Nouvel événement',`${actor.fullName} a créé « ${title} » dans votre communauté.`);
+    return res.status(201).json({id,title,description,location,timezone,startsAt,endsAt,createdByUserId:actor.id,creatorName:actor.fullName,myRsvp:null,rsvpCounts:{}});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_CREATE');}
+});
+apiRouter.patch('/social/groups/:id/events/:eventId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
+    const [event]=await db.select().from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul le créateur ou un responsable peut modifier cet événement.'});
+    const title=typeof req.body?.title==='string'?req.body.title.trim():event.title;
+    const description=typeof req.body?.description==='string'?req.body.description.trim():event.description;
+    const location=typeof req.body?.location==='string'?req.body.location.trim():event.location;
+    const startsAt=req.body?.startsAt?new Date(req.body.startsAt):event.startsAt;
+    const endsAt=req.body?.endsAt?new Date(req.body.endsAt):event.endsAt;
+    if(title.length<3||title.length>120||description.length>2000||location.length>240||!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt) return res.status(400).json({error:'Informations d’événement invalides.'});
+    await db.update(groupEvents).set({title,description,location,startsAt,endsAt,updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
+    await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Événement modifié',`${actor.fullName} a modifié « ${title} » dans votre communauté.`);
+    return res.json({updated:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_UPDATE');}
+});
+apiRouter.delete('/social/groups/:id/events/:eventId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
+    const [event]=await db.select().from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Action réservée au créateur ou aux responsables.'});
+    await db.update(groupEvents).set({status:'CANCELLED',updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
+    await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Événement annulé',`${actor.fullName} a annulé « ${event.title} » dans votre communauté.`);
+    return res.json({cancelled:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_CANCEL');}
+});
+apiRouter.put('/social/groups/:id/events/:eventId/rsvp', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
+    const status=req.body?.status;
+    if(!['GOING','INTERESTED','NOT_GOING'].includes(status)) return res.status(400).json({error:'Réponse invalide.'});
+    const [event]=await db.select({id:groupEvents.id,createdByUserId:groupEvents.createdByUserId,organizationId:groupEvents.organizationId,title:groupEvents.title}).from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
+    if(!event) return res.status(404).json({error:'Événement introuvable.'});
+    const [previousRsvp]=await db.select({status:groupEventRsvps.status}).from(groupEventRsvps).where(and(eq(groupEventRsvps.eventId,event.id),eq(groupEventRsvps.userId,actor.id))).limit(1);
+    await db.insert(groupEventRsvps).values({id:'ger_'+crypto.randomUUID(),eventId:event.id,userId:actor.id,status,updatedAt:new Date()})
+      .onConflictDoUpdate({target:[groupEventRsvps.eventId,groupEventRsvps.userId],set:{status,updatedAt:new Date()}});
+    if((!previousRsvp||previousRsvp.status!==status)&&event.createdByUserId!==actor.id&&!await isCampusLinkBlocked(actor.id,event.createdByUserId)) {
+      try {
+        await db.insert(notifications).values({id:'ntf_'+crypto.randomUUID(),organizationId:event.organizationId,userId:event.createdByUserId,type:'SOCIAL_EVENT_RSVP',title:'Nouvelle réponse à un événement',body:`${actor.fullName} a répondu à « ${event.title} ».`,link:'/campuslink?section=EVENTS'});
+      } catch (notificationError) { console.error('CampusLink RSVP notification delivery failed:', notificationError); }
+    }
+    return res.json({updated:true,status});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_EVENT_RSVP');}
+});
+
+
+// CampusLink groups: discoverable across active School Haïti institutions.
+apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    }
+    const activeMember = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
+      .limit(1);
+    if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
+    const cursorValue=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let cursorCondition:any=undefined;
+    if(cursorValue){const separator=cursorValue.indexOf('|');const date=separator>0?new Date(cursorValue.slice(0,separator)):new Date(NaN);const id=separator>0?cursorValue.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groups.createdAt,date),and(eq(groups.createdAt,date),lt(groups.id,id)));}
+    const visibilityCondition=or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`);
+    const rows = await db.select({
+      id: groups.id,
+      organizationId: groups.organizationId,
+      institutionName: organizations.name,
+      name: groups.name,
+      description: groups.description,
+      imageUrl: groups.imageUrl,
+      visibility: groups.visibility,
+      creatorId: groups.creatorId,
+      creatorName: users.fullName,
+      createdAt: groups.createdAt,
+    }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
+      .where(cursorCondition?and(visibilityCondition,cursorCondition):visibilityCondition)
+      .orderBy(desc(groups.createdAt),desc(groups.id))
+      .limit(51);
+    const hasMore=rows.length>50;
+    const pageRows=rows.slice(0,50);
+    const last=pageRows[pageRows.length-1];
+    const nextCursor=hasMore&&last?last.createdAt.toISOString()+'|'+last.id:null;
+    const result = await Promise.all(pageRows.map(async group => {
+      const [members, mine] = await Promise.all([
+        db.select({ total: count() }).from(groupMembers)
+          .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+          .where(eq(groupMembers.groupId, group.id)),
+        db.select({ id: groupMembers.id }).from(groupMembers).where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, req.user!.id))).limit(1),
+      ]);
+      const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,group.id),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
+      return { ...group, memberCount: Number(members[0]?.total || 0), isMember: mine.length > 0, requestStatus: request?.status || null };
+    }));
+    return res.json({items:result,nextCursor});
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_LIST');
+  }
+});
+
+apiRouter.post('/social/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Seuls les membres d’un établissement peuvent créer un groupe.' });
+    }
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    const visibility = req.body?.visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC';
+    if (name.length < 3 || name.length > 80 || description.length > 500) {
+      return res.status(400).json({ error: 'Le nom doit contenir 3 à 80 caractères et la description au maximum 500 caractères.' });
+    }
+    const groupId = 'grp_' + crypto.randomUUID();
+    await db.transaction(async tx => {
+      const org = await tx.select({ id: organizations.id }).from(organizations)
+        .innerJoin(users, and(eq(users.organizationId, organizations.id), eq(users.id, req.user!.id), eq(users.isActive, true)))
+        .where(and(eq(organizations.id, req.user!.organizationId!), eq(organizations.status, 'ACTIVE')))
+        .limit(1);
+      if (!org.length) throw Object.assign(new Error('Votre établissement ou votre compte n’est plus actif.'), { status: 403 });
+      await tx.insert(groups).values({
+        id: groupId,
+        organizationId: req.user!.organizationId!,
+        name,
+        description,
+        visibility,
+        creatorId: req.user!.id,
+      });
+      await tx.insert(groupMembers).values({
+        id: 'gmb_' + crypto.randomUUID(),
+        groupId,
+        userId: req.user!.id,
+        role: 'ADMIN',
+      });
+    });
+    return res.status(201).json({
+      id: groupId,
+      organizationId: req.user!.organizationId,
+      institutionName: '',
+      name,
+      description,
+      visibility,
+      creatorId: req.user!.id,
+      creatorName: req.user!.fullName,
+      createdAt: new Date().toISOString(),
+      memberCount: 1,
+      isMember: true,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_CREATE');
+  }
+});
+
+apiRouter.get('/social/groups/:id/details', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const rows = await db.select({
+      id: groups.id,
+      name: groups.name,
+      description: groups.description,
+      imageUrl: groups.imageUrl,
+      visibility: groups.visibility,
+      creatorId: groups.creatorId,
+      creatorName: users.fullName,
+      organizationId: groups.organizationId,
+      institutionName: organizations.name,
+      createdAt: groups.createdAt,
+    }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true)))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!rows.length) return res.status(404).json({ error: 'Communauté introuvable.' });
+    const group = rows[0];
+    const membership = await db.select({ id: groupMembers.id, role: groupMembers.role })
+      .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+    if (group.visibility === 'PRIVATE' && !membership.length) {
+      const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
+      return res.json({ ...group, isMember:false, myRole:null, memberCount:null, members:[], membersNextCursor:null, requestStatus:request?.status||null });
+    }
+    const [memberCountRow] = await db.select({ total: count() }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+      .where(eq(groupMembers.groupId, groupId));
+    const members = await db.select({
+      id: users.id,
+      name: users.fullName,
+      role: users.role,
+      avatarUrl: users.avatarUrl,
+      memberRole: groupMembers.role,
+      joinedAt: groupMembers.joinedAt,
+    }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+      .where(eq(groupMembers.groupId, groupId))
+      .orderBy(asc(groupMembers.joinedAt), asc(users.id))
+      .limit(51);
+    const membersHasMore=members.length>50;
+    const membersPage=members.slice(0,50);
+    const membersLast=membersPage[membersPage.length-1];
+    const membersNextCursor=membersHasMore&&membersLast?membersLast.joinedAt.toISOString()+'|'+membersLast.id:null;
+    const [joinRequest] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
+    return res.json({ ...group, isMember: membership.length > 0, myRole: membership[0]?.role || null, requestStatus:joinRequest?.status||null, memberCount: Number(memberCountRow?.total || 0), members:membersPage, membersNextCursor });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_DETAILS');
+  }
+});
+
+apiRouter.get('/social/groups/:id/members', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Communauté introuvable.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
+    let condition:any=undefined;
+    if(cursor){
+      const separator=cursor.indexOf('|');
+      const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);
+      const id=separator>0?cursor.slice(separator+1):'';
+      if(!Number.isFinite(date.getTime())||!id||id.length>128) return res.status(400).json({error:'Curseur invalide.'});
+      condition=or(gt(groupMembers.joinedAt,date),and(eq(groupMembers.joinedAt,date),gt(users.id,id)));
+    }
+    const filters:any[]=[eq(groupMembers.groupId,req.params.id),eq(users.isActive,true)];
+    if(condition) filters.push(condition);
+    const rows=await db.select({id:users.id,name:users.fullName,role:users.role,avatarUrl:users.avatarUrl,memberRole:groupMembers.role,joinedAt:groupMembers.joinedAt})
+      .from(groupMembers).innerJoin(users,eq(users.id,groupMembers.userId))
+      .where(and(...filters)).orderBy(asc(groupMembers.joinedAt),asc(users.id)).limit(51);
+    const hasMore=rows.length>50, items=rows.slice(0,50), last=items[items.length-1];
+    return res.json({items,nextCursor:hasMore&&last?last.joinedAt.toISOString()+'|'+last.id:null});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_MEMBERS_PAGE');}
+});
+apiRouter.get('/social/groups/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const groupAccess=await getCampusLinkGroupAccess(groupId,actor.id);
+    if(!groupAccess||groupAccess.visibility==='PRIVATE'&&!groupAccess.membership) return res.status(404).json({error:'Communauté introuvable.'});
+    const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
+      .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership.length) return res.status(403).json({ error: 'Rejoignez cette communauté pour consulter ses publications.' });
+
+    const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursorValue) {
+      const separator = cursorValue.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursorValue.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursorValue.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de pagination invalide.' });
+      }
+      cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
+    }
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId));
+    const baseConditions = [eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')];
+    if (cursorCondition) baseConditions.push(cursorCondition);
+    const rows = await db.select({
+      id: posts.id,
+      organizationId: posts.organizationId,
+      institutionName: organizations.name,
+      authorId: posts.authorId,
+      authorName: users.fullName,
+      authorRole: users.role,
+      authorAvatar: users.avatarUrl,
+      content: posts.content,
+      mediaUrl: posts.mediaUrl,
+      mediaType: posts.mediaType,
+      createdAt: posts.createdAt,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(groups, and(eq(groups.id, posts.groupId), eq(groups.id, groupId)))
+      .where(and(...baseConditions))
+      .orderBy(desc(posts.createdAt), desc(posts.id)).limit(51);
+    const hasMore = rows.length > 50;
+    const pageRows = rows.slice(0, 50);
+    const lastRow = pageRows[pageRows.length - 1];
+    const nextCursor = hasMore && lastRow ? `${lastRow.createdAt.toISOString()}|${lastRow.id}` : null;
+    const visible = pageRows.filter(post => !blockedIds.has(post.authorId));
+    const enriched = await Promise.all(visible.map(async post => {
+      const [postReactions, commentRows] = await Promise.all([
+        db.select({ userId: reactions.userId, reactionType: reactions.reactionType }).from(reactions).where(eq(reactions.postId, post.id)),
+        db.select({ total: count() }).from(comments).where(eq(comments.postId, post.id)),
+      ]);
+      return {
+        ...post,
+        likesCount: postReactions.length,
+        hasLiked: postReactions.some(row => row.userId === actor.id),
+        myReaction: postReactions.find(row => row.userId === actor.id)?.reactionType || null,
+        reactionCounts: {
+          LIKE: postReactions.filter(row => row.reactionType === 'LIKE').length,
+          LOVE: postReactions.filter(row => row.reactionType === 'LOVE').length,
+          APPLAUD: postReactions.filter(row => row.reactionType === 'APPLAUD').length,
+        },
+        commentsCount: Number(commentRows[0]?.total || 0),
+      };
+    }));
+    return res.json({ items: enriched, nextCursor });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POSTS_LIST');
+  }
+});
+
+apiRouter.post('/social/groups/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id) || !actor.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 5000) {
+      return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
+    }
+    const [membership] = await db.select({
+      organizationId: groups.organizationId,
+    }).from(groupMembers)
+      .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous devez être membre de cette communauté pour publier.' });
+
+    const id = 'pst_' + crypto.randomUUID();
+    await db.insert(posts).values({
+      id,
+      organizationId: membership.organizationId,
+      groupId,
+      authorId: actor.id,
+      content,
+      mediaUrl: '',
+      mediaType: 'TEXT',
+      status: 'ACTIVE',
+    });
+    return res.status(201).json({
+      id,
+      organizationId: actor.organizationId,
+      groupId,
+      authorId: actor.id,
+      authorName: actor.fullName,
+      authorRole: actor.role,
+      authorAvatar: actor.avatarUrl || '',
+      content,
+      mediaUrl: '',
+      mediaType: 'TEXT',
+      createdAt: new Date().toISOString(),
+      likesCount: 0,
+      hasLiked: false,
+      myReaction: null,
+      reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 },
+      commentsCount: 0,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_CREATE');
+  }
+});
+
+
+// Edit or remove a community post. The author or a community administrator may manage it.
+apiRouter.patch('/social/groups/:id/posts/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const postId = req.params.postId;
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 5000) {
+      return res.status(400).json({ error: 'Le texte doit contenir entre 1 et 5 000 caractères.' });
+    }
+    const [post] = await db.select({
+      id: posts.id, authorId: posts.authorId, groupId: posts.groupId,
+    }).from(posts)
+      .innerJoin(groups, eq(groups.id, posts.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable.' });
+    const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous ne faites plus partie de cette communauté.' });
+    if (post.authorId !== actor.id && membership.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Seul l’auteur ou un responsable peut modifier cette publication.' });
+    }
+    const [updated] = await db.update(posts).set({ content })
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .returning({ id: posts.id, content: posts.content, createdAt: posts.createdAt });
+    if (!updated) return res.status(404).json({ error: 'Publication introuvable.' });
+    return res.json({ ...updated, updated: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_EDIT');
+  }
+});
+
+apiRouter.delete('/social/groups/:id/posts/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const postId = req.params.postId;
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
+      .from(posts)
+      .innerJoin(groups, eq(groups.id, posts.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')))
+      .limit(1);
+    if (!post) return res.status(404).json({ error: 'Publication introuvable.' });
+    const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous ne faites plus partie de cette communauté.' });
+    if (post.authorId !== actor.id && membership.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Seul l’auteur ou un responsable peut retirer cette publication.' });
+    }
+    await db.update(posts).set({ status: 'REMOVED' })
+      .where(and(eq(posts.id, postId), eq(posts.groupId, groupId), eq(posts.status, 'ACTIVE')));
+    return res.json({ removed: true, postId });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_POST_REMOVE');
+  }
+});
+
+
+apiRouter.post('/social/groups/:id/join', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    }
+    const groupId = req.params.id;
+    await db.transaction(async tx => {
+      const activeMember = await tx.select({ id: users.id }).from(users)
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId!)))
+        .limit(1);
+      if (!activeMember.length) throw Object.assign(new Error('Votre accès institutionnel n’est plus actif.'), { status: 403 });
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${groupId + ':' + req.user!.id}))`);
+      const group = await tx.select({ id: groups.id, visibility:groups.visibility }).from(groups)
+        .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(eq(groups.id, groupId)).limit(1);
+      if (!group.length) throw Object.assign(new Error('Groupe introuvable ou établissement inactif.'), { status: 404 });
+      const member = await tx.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+      if (group[0].visibility === 'PRIVATE') throw Object.assign(new Error('Cette communauté est privée. Envoyez une demande d’adhésion.'), { status: 403 });
+      if (!member.length) {
+        await tx.insert(groupMembers).values({ id: 'gmb_' + crypto.randomUUID(), groupId, userId: req.user!.id, role: 'MEMBER' });
+      }
+    });
+    return res.json({ joined: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_JOIN');
+  }
+});
+
+
+apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const targetUserId = req.params.userId;
+    const nextRole = typeof req.body?.role === 'string' ? req.body.role : '';
+    if (!['ADMIN', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
+    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
+      return res.status(403).json({ error: 'Seuls les responsables de cette communauté peuvent gérer les rôles.' });
+    }
+    if (targetUserId === group.creatorId && nextRole !== 'ADMIN') {
+      return res.status(409).json({ error: 'Le créateur conserve le rôle de responsable principal.' });
+    }
+    const [target] = await db.select({ id: groupMembers.id }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
+    await db.update(groupMembers).set({ role: nextRole })
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)));
+    return res.json({ updated: true, userId: targetUserId, role: nextRole });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_MEMBER_ROLE');
+  }
+});
+
+apiRouter.delete('/social/groups/:id/members/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const groupId = req.params.id;
+    const targetUserId = req.params.userId;
+    if (targetUserId === actor.id) return res.status(409).json({ error: 'Utilisez la fonction Quitter la communauté pour votre propre compte.' });
+    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    if (targetUserId === group.creatorId) return res.status(409).json({ error: 'Le créateur principal ne peut pas être retiré.' });
+    const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
+    if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
+      return res.status(403).json({ error: 'Seuls les responsables de cette communauté peuvent retirer un membre.' });
+    }
+    const removed = await db.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).returning({ id: groupMembers.id });
+    if (!removed.length) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
+    return res.json({ removed: true, userId: targetUserId });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_MEMBER_REMOVE');
+  }
+});
+
+apiRouter.delete('/social/groups/:id/membership', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !req.user!.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
+    }
+    const groupId = req.params.id;
+    const activeMember = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
+      .limit(1);
+    if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
+    const group = await db.select({ creatorId: groups.creatorId }).from(groups)
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, groupId)).limit(1);
+    if (!group.length) return res.status(404).json({ error: 'Groupe introuvable.' });
+    if (group[0].creatorId === req.user!.id) {
+      return res.status(409).json({ error: 'Le créateur doit transférer la gestion du groupe avant de le quitter.' });
+    }
+    await db.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id)));
+    return res.json({ left: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_GROUP_LEAVE');
+  }
+});
+
+async function isCampusLinkBlocked(firstUserId: string, secondUserId: string, queryDb: any = db): Promise<boolean> {
+  if (!firstUserId || !secondUserId || firstUserId === secondUserId) return false;
+  const rows = await queryDb.select({ id: socialBlocks.id }).from(socialBlocks)
+    .where(or(
+      and(eq(socialBlocks.blockerId, firstUserId), eq(socialBlocks.blockedId, secondUserId)),
+      and(eq(socialBlocks.blockerId, secondUserId), eq(socialBlocks.blockedId, firstUserId)),
+    )).limit(1);
+  return rows.length > 0;
+}
+
+// Platform-wide CampusLink moderation: restricted to an active platform identity.
+apiRouter.get('/platform/campuslink/reports', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : 'PENDING';
+    if (!['PENDING', 'RESOLVED', 'DISMISSED'].includes(status)) {
+      return res.status(400).json({ error: 'Statut de signalement invalide.' });
+    }
+    const rows = await db.select({
+      id: socialReports.id,
+      reason: socialReports.reason,
+      status: socialReports.status,
+      createdAt: socialReports.createdAt,
+      postId: posts.id,
+      postContent: posts.content,
+      postStatus: posts.status,
+      authorId: users.id,
+      authorName: users.fullName,
+      reporterId: socialReports.reporterId,
+      reporterName: sql<string>`(SELECT full_name FROM users WHERE id = ${socialReports.reporterId})`,
+      institutionName: organizations.name,
+    }).from(socialReports)
+      .innerJoin(posts, eq(posts.id, socialReports.postId))
+      .innerJoin(users, eq(users.id, posts.authorId))
+      .innerJoin(organizations, eq(organizations.id, socialReports.organizationId))
+      .where(eq(socialReports.status, status))
+      .orderBy(desc(socialReports.createdAt)).limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MODERATION_LIST');
+  }
+});
+
+apiRouter.get('/platform/campuslink/moderation/history', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({
+      id: auditLogs.id,
+      action: auditLogs.action,
+      entityId: auditLogs.entityId,
+      details: auditLogs.details,
+      createdAt: auditLogs.createdAt,
+      moderatorName: users.fullName,
+      moderatorEmail: users.email,
+    }).from(auditLogs)
+      .innerJoin(users, eq(users.id, auditLogs.userId))
+      .where(eq(auditLogs.entity, 'CAMPUSLINK_REPORT'))
+      .orderBy(desc(auditLogs.createdAt)).limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MODERATION_HISTORY');
+  }
+});
+
+apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const action = typeof req.body?.action === 'string' ? req.body.action : '';
+    const decisionNote = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+    if (!['DISMISS', 'REMOVE_POST'].includes(action)) {
+      return res.status(400).json({ error: 'Décision de modération invalide.' });
+    }
+    if (decisionNote.length > 1000) {
+      return res.status(400).json({ error: 'La note ne peut pas dépasser 1 000 caractères.' });
+    }
+    const [report] = await db.select({
+      id: socialReports.id,
+      postId: socialReports.postId,
+      status: socialReports.status,
+    }).from(socialReports)
+      .where(eq(socialReports.id, req.params.id)).limit(1);
+    if (!report) return res.status(404).json({ error: 'Signalement introuvable.' });
+    if (report.status !== 'PENDING') return res.status(409).json({ error: 'Ce signalement a déjà été traité.' });
+
+    await db.transaction(async tx => {
+      await tx.update(socialReports).set({ status: action === 'DISMISS' ? 'DISMISSED' : 'RESOLVED' })
+        .where(and(eq(socialReports.id, report.id), eq(socialReports.status, 'PENDING')));
+      if (action === 'REMOVE_POST') {
+        await tx.update(posts).set({ status: 'REMOVED' }).where(eq(posts.id, report.postId));
+        await tx.update(socialReports).set({ status: 'RESOLVED' })
+          .where(and(eq(socialReports.postId, report.postId), eq(socialReports.status, 'PENDING')));
+      }
+      await tx.insert(auditLogs).values({
+        id: 'aud_' + crypto.randomUUID(),
+        organizationId: null,
+        userId: req.user!.id,
+        action: action === 'REMOVE_POST' ? 'CAMPUSLINK_POST_REMOVED' : 'CAMPUSLINK_REPORT_DISMISSED',
+        entity: 'CAMPUSLINK_REPORT',
+        entityId: report.id,
+        details: JSON.stringify({ postId: report.postId, note: decisionNote || null }),
+        ip: req.ip || '',
+      });
+    });
+    return res.json({ processed: true, decision: action, note: decisionNote || null });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_MODERATION_DECISION');
+  }
+});
+
+apiRouter.get('/social/blocks', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const rows = await db.select({
+      id: users.id, name: users.fullName, role: users.role,
+      avatarUrl: users.avatarUrl, institution: organizations.name,
+      blockedAt: socialBlocks.createdAt,
+    }).from(socialBlocks)
+      .innerJoin(users, eq(users.id, socialBlocks.blockedId))
+      .leftJoin(organizations, eq(organizations.id, users.organizationId))
+      .where(eq(socialBlocks.blockerId, req.user!.id))
+      .orderBy(desc(socialBlocks.createdAt)).limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_BLOCK_LIST');
+  }
+});
+
+apiRouter.post('/social/users/:id/block', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas bloquer ce profil.' });
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    await db.transaction(async tx => {
+      await tx.insert(socialBlocks).values({
+        id: 'sblk_' + crypto.randomUUID(), blockerId: actor.id, blockedId: targetId,
+      }).onConflictDoNothing();
+      await tx.delete(follows).where(or(
+        and(eq(follows.followerId, actor.id), eq(follows.followingId, targetId)),
+        and(eq(follows.followerId, targetId), eq(follows.followingId, actor.id)),
+      ));
+    });
+    return res.json({ blocked: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_BLOCK');
+  }
+});
+
+apiRouter.delete('/social/users/:id/block', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    await db.delete(socialBlocks).where(and(
+      eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, req.params.id),
+    ));
+    return res.json({ blocked: false });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_UNBLOCK');
+  }
+});
+
+apiRouter.get('/social/users/:id/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    if (!await requireActiveCampusLinkMember(targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
+    if (targetId !== req.user!.id && await isCampusLinkBlocked(req.user!.id, targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const [profile] = await db.select({
+      id: users.id, name: users.fullName, role: users.role,
+      avatarUrl: users.avatarUrl, bio: users.bio, institution: organizations.name,
+    }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, targetId), eq(users.isActive, true))).limit(1);
+    if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
+    const [followers, following, publicationCount, relationship] = await Promise.all([
+      db.select({ id: follows.id }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.isActive, true)))
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(eq(follows.followingId, targetId)),
+      db.select({ id: follows.id }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.isActive, true)))
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(eq(follows.followerId, targetId)),
+      db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))),
+      db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, targetId))).limit(1),
+    ]);
+    return res.json({
+      ...profile, followerCount: followers.length, followingCount: following.length,
+      postCount: publicationCount.length, isFollowing: relationship.length > 0,
+      isOwnProfile: req.user!.id === targetId,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PROFILE');
+  }
+});
+
+
+apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    }
+    const targetId = req.params.id;
+    if (!await requireActiveCampusLinkMember(targetId) || await isCampusLinkBlocked(actor.id, targetId)) {
+      return res.status(404).json({ error: 'Profil introuvable.' });
+    }
+    const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorCondition: any = undefined;
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de publications invalide.' });
+      }
+      cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
+    }
+    const conditions: any[] = [
+      eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId),
+      eq(users.isActive, true), eq(organizations.status, 'ACTIVE'),
+    ];
+    if (cursorCondition) conditions.push(cursorCondition);
+    const rows = await db.select({
+      id: posts.id, content: posts.content, mediaType: posts.mediaType,
+      createdAt: posts.createdAt, authorId: users.id, authorName: users.fullName,
+      authorRole: users.role, authorAvatar: users.avatarUrl, institution: organizations.name,
+    }).from(posts)
+      .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...conditions)).orderBy(desc(posts.createdAt), desc(posts.id)).limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return res.json({
+      items: page,
+      nextCursor: rows.length > limit && last ? `${new Date(last.createdAt).toISOString()}|${last.id}` : null,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PROFILE_POSTS');
+  }
+});
+
+
+apiRouter.get('/social/users/:id/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    if (!await requireActiveCampusLinkMember(req.params.id) || await isCampusLinkBlocked(actor.id, req.params.id)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const rows = await db.select({
+      id: socialCollections.id, name: socialCollections.name, visibility: socialCollections.visibility,
+      updatedAt: socialCollections.updatedAt,
+    }).from(socialCollections)
+      .where(and(eq(socialCollections.ownerId, req.params.id), eq(socialCollections.visibility, 'PUBLIC')))
+      .orderBy(desc(socialCollections.updatedAt)).limit(30);
+    const items = await Promise.all(rows.map(async row => ({
+      ...row,
+      postCount: (await db.select({ id: socialCollectionPosts.id }).from(socialCollectionPosts)
+        .where(eq(socialCollectionPosts.collectionId, row.id))).length,
+    })));
+    return res.json(items);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PUBLIC_COLLECTIONS');
+  }
+});
+
+apiRouter.post('/social/users/me/avatar', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    }
+    const avatarData = typeof req.body?.avatarData === 'string' ? req.body.avatarData : '';
+    const match = avatarData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WebP.' });
+    const buffer = Buffer.from(match[2], 'base64');
+    if (!buffer.length || buffer.length > 1_500_000) return res.status(413).json({ error: 'La photo doit faire 1,5 Mo maximum.' });
+    const extension = match[1] === 'image/png' ? 'png' : match[1] === 'image/webp' ? 'webp' : 'jpg';
+    const checked = validateSchoolDocumentFile('campuslink-avatar.' + extension, buffer, match[1]);
+    if (!['image/png','image/jpeg','image/webp'].includes(checked.verifiedMime)) return res.status(400).json({ error: 'Le fichier ne contient pas une image autorisée.' });
+    const uploaded = await uploadFile({
+      fileName: checked.safeFileName, buffer, contentType: checked.verifiedMime,
+      organizationId: actor.organizationId, category: 'campuslink-profile-avatar',
+    });
+    const [updated] = await db.update(users).set({ avatarUrl: uploaded.fileUrl })
+      .where(and(eq(users.id, actor.id), eq(users.isActive, true))).returning({ avatarUrl: users.avatarUrl });
+    if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
+    return res.json({ avatarUrl: updated.avatarUrl });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_AVATAR_UPDATE');
+  }
+});
+
+apiRouter.patch('/social/users/me/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs des établissements.'});
+    const bio=typeof req.body?.bio==='string'?req.body.bio.trim():'';
+    if(bio.length>300)return res.status(400).json({error:'La biographie ne peut pas dépasser 300 caractères.'});
+    const [updated]=await db.update(users).set({bio}).where(and(eq(users.id,actor.id),eq(users.isActive,true))).returning({bio:users.bio});
+    if(!updated)return res.status(404).json({error:'Profil introuvable.'});
+    return res.json({bio:updated.bio||''});
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_PROFILE_UPDATE');}
+});
+
+apiRouter.get('/social/users/:id/:relation', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const relation = req.params.relation;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    if (relation !== 'followers' && relation !== 'following') return res.status(404).json({ error: 'Liste introuvable.' });
+    if (!await requireActiveCampusLinkMember(req.params.id) || await isCampusLinkBlocked(actor.id, req.params.id)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 25));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorDate: Date | null = null;
+    let cursorId = '';
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      cursorId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!cursorDate || !Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) return res.status(400).json({ error: 'Curseur de liste invalide.' });
+    }
+    const edge = relation === 'followers' ? follows.followingId : follows.followerId;
+    const personId = relation === 'followers' ? follows.followerId : follows.followingId;
+    const conditions: any[] = [eq(edge, req.params.id)];
+    if (cursorDate) conditions.push(or(lt(follows.createdAt, cursorDate), and(eq(follows.createdAt, cursorDate), lt(follows.id, cursorId))));
+    const rows = await db.select({
+      id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
+      bio: users.bio, institution: organizations.name, createdAt: follows.createdAt, followId: follows.id,
+    }).from(follows)
+      .innerJoin(users, and(eq(users.id, personId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...conditions)).orderBy(desc(follows.createdAt), desc(follows.id)).limit(limit + 1);
+    const blockRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
+    const pageRows = rows.slice(0, limit);
+    const page = pageRows.filter(x => x.id !== actor.id && !blocked.has(x.id));
+    const last = pageRows[pageRows.length - 1];
+    return res.json({
+      items: page.map(({ createdAt, followId, ...person }) => person),
+      nextCursor: rows.length > limit && last ? `${new Date(last.createdAt).toISOString()}|${last.followId}` : null,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_FOLLOW_LIST');
+  }
+});
+
+apiRouter.get('/social/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const rows=await db.select().from(socialCollections).where(eq(socialCollections.ownerId,actor.id)).orderBy(desc(socialCollections.updatedAt));
+    const items=await Promise.all(rows.map(async row=>({...row,postCount:(await db.select({id:socialCollectionPosts.id}).from(socialCollectionPosts).where(eq(socialCollectionPosts.collectionId,row.id))).length})));return res.json(items);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTIONS');}
+});
+apiRouter.post('/social/collections', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const name=typeof req.body?.name==='string'?req.body.name.trim():'';const visibility=req.body?.visibility==='PUBLIC'?'PUBLIC':'PRIVATE';
+    if(!name||name.length>60)return res.status(400).json({error:'Le nom doit contenir entre 1 et 60 caractères.'});
+    const [row]=await db.insert(socialCollections).values({id:'scol_'+crypto.randomUUID(),organizationId:actor.organizationId!,ownerId:actor.id,name,visibility}).returning();return res.status(201).json({...row,postCount:0});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_CREATE');}
+});
+apiRouter.patch('/social/collections/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const patch:any={updatedAt:new Date()};if(typeof req.body?.name==='string'){const name=req.body.name.trim();if(!name||name.length>60)return res.status(400).json({error:'Nom invalide.'});patch.name=name;}if(['PUBLIC','PRIVATE'].includes(req.body?.visibility))patch.visibility=req.body.visibility;
+    if(Object.keys(patch).length===1)return res.status(400).json({error:'Aucune modification fournie.'});
+    const [row]=await db.update(socialCollections).set(patch).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).returning();if(!row)return res.status(404).json({error:'Collection introuvable.'});return res.json(row);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_UPDATE');}
+});
+apiRouter.delete('/social/collections/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const rows=await db.delete(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).returning({id:socialCollections.id});if(!rows.length)return res.status(404).json({error:'Collection introuvable.'});return res.json({deleted:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_DELETE');}
+});
+apiRouter.get('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [collection]=await db.select({id:socialCollections.id,name:socialCollections.name,visibility:socialCollections.visibility,ownerId:socialCollections.ownerId}).from(socialCollections)
+      .innerJoin(users, and(eq(users.id, socialCollections.ownerId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(socialCollections.id,req.params.id),or(eq(socialCollections.ownerId,actor.id),eq(socialCollections.visibility,'PUBLIC')))).limit(1);
+    if(!collection || (collection.ownerId !== actor.id && await isCampusLinkBlocked(actor.id, collection.ownerId)))return res.status(404).json({error:'Collection introuvable.'});
+    const rows=await db.select({id:posts.id,content:posts.content,mediaUrl:posts.mediaUrl,mediaType:posts.mediaType,createdAt:posts.createdAt,authorId:users.id,authorName:users.fullName,authorAvatar:users.avatarUrl}).from(socialCollectionPosts).innerJoin(posts,eq(posts.id,socialCollectionPosts.postId)).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).orderBy(desc(socialCollectionPosts.addedAt)).limit(50);
+    const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks).where(or(eq(socialBlocks.blockerId,actor.id),eq(socialBlocks.blockedId,actor.id)));const blocked=new Set(blockedRows.map(x=>x.blockerId===actor.id?x.blockedId:x.blockerId));
+    return res.json({collection:{id:collection.id,name:collection.name,visibility:collection.visibility},items:rows.filter(row=>!blocked.has(row.authorId))});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_POSTS');}
+});
+
+apiRouter.post('/social/collections/:id/posts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [collection]=await db.select().from(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).limit(1);if(!collection)return res.status(404).json({error:'Collection introuvable.'});
+    const postId=typeof req.body?.postId==='string'?req.body.postId:'';const [post]=await db.select({id:posts.id,authorId:posts.authorId}).from(posts).innerJoin(users,and(eq(users.id,posts.authorId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(posts.id,postId),eq(posts.status,'ACTIVE'),isNull(posts.groupId))).limit(1);
+    if(!post||await isCampusLinkBlocked(actor.id,post.authorId))return res.status(404).json({error:'Publication indisponible.'});
+    await db.insert(socialCollectionPosts).values({id:'scpost_'+crypto.randomUUID(),collectionId:collection.id,postId}).onConflictDoNothing();await db.update(socialCollections).set({updatedAt:new Date()}).where(eq(socialCollections.id,collection.id));return res.status(201).json({saved:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_SAVE');}
+});
+apiRouter.delete('/social/collections/:id/posts/:postId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {const actor=req.user!;if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [collection]=await db.select({id:socialCollections.id}).from(socialCollections).where(and(eq(socialCollections.id,req.params.id),eq(socialCollections.ownerId,actor.id))).limit(1);if(!collection)return res.status(404).json({error:'Collection introuvable.'});
+    await db.delete(socialCollectionPosts).where(and(eq(socialCollectionPosts.collectionId,collection.id),eq(socialCollectionPosts.postId,req.params.postId)));return res.json({saved:false});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_COLLECTION_REMOVE');}
+});
+
+apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
+    }
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    const kind = typeof req.query.kind === 'string' ? req.query.kind.toUpperCase() : 'ALL';
+    if (!['ALL','POSTS','VIDEOS','PEOPLE','COMMUNITIES','SCHOOLS','EVENTS','HASHTAGS'].includes(kind)) return res.status(400).json({error:'Filtre de découverte invalide.'});
+    if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères.' });
+    const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    let cursorDate: Date | null = null;
+    let cursorId = '';
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const parsedDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const parsedId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(parsedDate.getTime()) || !parsedId || parsedId.length > 200) {
+        return res.status(400).json({ error: 'Curseur de recherche invalide.' });
+      }
+      cursorDate = parsedDate;
+      cursorId = parsedId;
+    }
+    const blockRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blocked = new Set(blockRows.map(x => x.blockerId === actor.id ? x.blockedId : x.blockerId));
+    const conditions: any[] = [
+      eq(posts.status, 'ACTIVE'), isNull(posts.groupId), eq(users.isActive, true),
+      eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`,
+    ];
+    if (kind === 'VIDEOS') conditions.push(eq(posts.mediaType, 'VIDEO'));
+    if (kind === 'POSTS') conditions.push(or(eq(posts.mediaType, 'TEXT'), eq(posts.mediaType, 'PHOTO'), eq(posts.mediaType, 'POLL'), isNull(posts.mediaType)));
+    if (kind === 'PEOPLE' || kind === 'COMMUNITIES' || kind === 'SCHOOLS' || kind === 'EVENTS' || kind === 'HASHTAGS') conditions.push(sql`false`);
+    if (q.length >= 2) conditions.push(sql`(${posts.content} ILIKE ${'%' + q + '%'})`);
+    if (cursorDate) conditions.push(or(
+      lt(posts.createdAt, cursorDate),
+      and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)),
+    ));
+    const rows = await db.select({
+      id: posts.id, content: posts.content, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType,
+      createdAt: posts.createdAt, authorId: users.id, authorName: users.fullName,
+      authorAvatar: users.avatarUrl, institution: organizations.name,
+    }).from(posts).innerJoin(users, eq(users.id, posts.authorId))
+      .innerJoin(organizations, eq(organizations.id, users.organizationId))
+      .where(and(...conditions)).orderBy(desc(posts.createdAt), desc(posts.id)).limit(limit + 1);
+    const pageRows = rows.slice(0, limit);
+    const items = pageRows.filter(x => !blocked.has(x.authorId));
+    const hasMore = rows.length > limit;
+    const last = pageRows[pageRows.length - 1];
+    const nextCursor = hasMore && last ? `${new Date(last.createdAt).toISOString()}|${last.id}` : null;
+
+    let hashtags: { tag: string; count: number }[] = [];
+    let recommended: typeof items = [];
+    let people: any[] = [];
+    let communities: any[] = [];
+    let schools: any[] = [];
+    let events: any[] = [];
+    if (!cursor) {
+      const peopleConditions: any[] = [eq(users.isActive, true), eq(organizations.status, 'ACTIVE'), sql`${users.id} <> ${actor.id}`];
+      if (q.length >= 2) peopleConditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
+      people = kind === 'ALL' || kind === 'PEOPLE' ? await db.select({
+        id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
+        bio: users.bio, institution: organizations.name,
+      }).from(users).innerJoin(organizations, eq(organizations.id, users.organizationId))
+        .where(and(...peopleConditions)).orderBy(users.fullName).limit(12) : [];
+      people = people.filter(person => !blocked.has(person.id)).map(person => ({...person, isFollowing: false}));
+      if (people.length) {
+        const relationRows = await db.select({followingId:follows.followingId}).from(follows)
+          .where(and(eq(follows.followerId, actor.id), inArray(follows.followingId, people.map(person=>person.id))));
+        const followed = new Set(relationRows.map(row=>row.followingId));
+        people = people.map(person=>({...person,isFollowing:followed.has(person.id)}));
+      }
+      const recent = await db.select({ content: posts.content, authorId: users.id }).from(posts)
+        .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+        .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
+        .orderBy(desc(posts.createdAt), desc(posts.id)).limit(200);
+      const counts = new Map<string, number>();
+      for (const row of recent.filter(item => !blocked.has(item.authorId))) {
+        const tags = row.content.match(/#[\p{L}\p{N}_]{2,40}/gu) || [];
+        for (const tag of tags) {
+          const key = tag.toLocaleLowerCase();
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+      }
+      hashtags = kind === 'ALL' || kind === 'HASHTAGS' ? [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
+        .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count })) : [];
+      if (kind === 'COMMUNITIES' || (kind === 'ALL' && q.length >= 2)) {
+        const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        communities = await db.select({
+          id: groups.id, name: groups.name, description: groups.description,
+          imageUrl: groups.imageUrl, visibility: groups.visibility, creatorId: users.id,
+          institution: organizations.name, creatorName: users.fullName,
+        }).from(groups)
+          .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+          .innerJoin(users, and(eq(users.id, groups.creatorId), eq(users.isActive, true), ))
+          .where(and(visibilityCondition, q.length >= 2 ? sql`(${groups.name} ILIKE ${'%' + q + '%'} OR ${groups.description} ILIKE ${'%' + q + '%'})` : sql`true`))
+          .orderBy(groups.name).limit(12);
+        communities = communities.filter(group => !blocked.has(group.creatorId));
+      }
+      if (kind === 'SCHOOLS' || (kind === 'ALL' && q.length >= 2)) {
+        schools = await db.select({
+          id: organizations.id, name: organizations.name, address: organizations.address,
+        }).from(organizations)
+          .where(and(eq(organizations.status, 'ACTIVE'), q.length >= 2 ? sql`${organizations.name} ILIKE ${'%' + q + '%'}` : sql`true`, sql`EXISTS (SELECT 1 FROM users su WHERE su.organization_id = ${organizations.id} AND su.is_active = true)`))
+          .orderBy(organizations.name).limit(12);
+      }
+      if (kind === 'EVENTS' || (kind === 'ALL' && q.length >= 2)) {
+        const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        events = await db.select({
+          id: groupEvents.id, title: groupEvents.title, description: groupEvents.description,
+          location: groupEvents.location, startsAt: groupEvents.startsAt, endsAt: groupEvents.endsAt,
+          createdByUserId: groupEvents.createdByUserId,
+          groupId: groups.id, groupName: groups.name, institution: organizations.name,
+        }).from(groupEvents)
+          .innerJoin(groups, eq(groups.id, groupEvents.groupId))
+          .innerJoin(organizations, and(eq(organizations.id, groupEvents.organizationId), eq(organizations.status, 'ACTIVE')))
+          .innerJoin(users, and(eq(users.id, groupEvents.createdByUserId), eq(users.isActive, true), ))
+          .where(and(eq(groupEvents.status, 'ACTIVE'), visibleGroups, sql`${groupEvents.endsAt} > ${new Date()}`,
+            q.length >= 2 ? sql`(${groupEvents.title} ILIKE ${'%' + q + '%'} OR ${groupEvents.description} ILIKE ${'%' + q + '%'} OR ${groups.name} ILIKE ${'%' + q + '%'})` : sql`true`))
+          .orderBy(groupEvents.startsAt).limit(12);
+        events = events.filter(event => !blocked.has(event.createdByUserId)).map(({createdByUserId, ...event}) => event);
+      }
+      if (kind === 'ALL') {
+        const candidates = await db.select({
+          id: posts.id, content: posts.content, mediaType: posts.mediaType, createdAt: posts.createdAt,
+          authorId: users.id, authorName: users.fullName, institution: organizations.name,
+        }).from(posts)
+          .innerJoin(users, and(eq(users.id, posts.authorId), eq(users.isActive, true)))
+          .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+          .where(and(eq(posts.status, 'ACTIVE'), isNull(posts.groupId)))
+          .orderBy(desc(posts.createdAt), desc(posts.id)).limit(80);
+        const candidateIds = candidates.filter(item => !blocked.has(item.authorId)).map(item => item.id);
+        const engagement = candidateIds.length ? await db.select({ postId: reactions.postId, total: count() })
+          .from(reactions).where(inArray(reactions.postId, candidateIds)).groupBy(reactions.postId) : [];
+        const score = new Map<string, number>(engagement.map(x => [x.postId, Number(x.total) || 0] as [string, number]));
+        recommended = candidates.filter(item => !blocked.has(item.authorId))
+          .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0)
+            || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8);
+      }
+    }
+    return res.json({ items, hashtags, recommended, people, communities, schools, events, hasMore, nextCursor });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_DISCOVER');
+  }
+});
+
+apiRouter.get('/social/studio/draft', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [draft] = await db.select({
+      content: campusLinkStudioDrafts.content,
+      updatedAt: campusLinkStudioDrafts.updatedAt,
+    }).from(campusLinkStudioDrafts).where(and(
+      eq(campusLinkStudioDrafts.ownerId, actor.id),
+      eq(campusLinkStudioDrafts.organizationId, actor.organizationId),
+    )).limit(1);
+    return res.json(draft || { content: '', updatedAt: null });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_GET');
+  }
+});
+
+apiRouter.put('/social/studio/draft', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const content = typeof req.body?.content === 'string' ? req.body.content : null;
+    if (content === null || content.length > 100000) {
+      return res.status(400).json({ error: 'Le brouillon est invalide ou dépasse la limite autorisée.' });
+    }
+    if (!content.trim()) {
+      await db.delete(campusLinkStudioDrafts).where(and(
+        eq(campusLinkStudioDrafts.ownerId, actor.id),
+        eq(campusLinkStudioDrafts.organizationId, actor.organizationId),
+      ));
+      return res.json({ saved: true, deleted: true });
+    }
+    const now = new Date();
+    await db.insert(campusLinkStudioDrafts).values({
+      id: 'cldraft_' + crypto.randomUUID(),
+      organizationId: actor.organizationId,
+      ownerId: actor.id,
+      content,
+      createdAt: now,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: campusLinkStudioDrafts.ownerId,
+      set: { content, organizationId: actor.organizationId, updatedAt: now },
+    });
+    return res.json({ saved: true, updatedAt: now });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_SAVE');
+  }
+});
+
+apiRouter.delete('/social/studio/draft', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    await db.delete(campusLinkStudioDrafts).where(and(
+      eq(campusLinkStudioDrafts.ownerId, actor.id),
+      eq(campusLinkStudioDrafts.organizationId, actor.organizationId),
+    ));
+    return res.json({ deleted: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_DELETE');
+  }
+});
+
+// CampusLink Studio saved drafts: every operation is scoped to the authenticated member and school.
+apiRouter.get('/social/studio/drafts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const items = await db.select({
+      id: campusLinkStudioSavedDrafts.id,
+      title: campusLinkStudioSavedDrafts.title,
+      content: campusLinkStudioSavedDrafts.content,
+      mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+      createdAt: campusLinkStudioSavedDrafts.createdAt,
+      updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    }).from(campusLinkStudioSavedDrafts).where(and(
+      eq(campusLinkStudioSavedDrafts.ownerId, actor.id),
+      eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId),
+    )).orderBy(desc(campusLinkStudioSavedDrafts.updatedAt)).limit(30);
+    return res.json({ items, limit: 30 });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFTS_LIST');
+  }
+});
+
+apiRouter.post('/social/studio/drafts', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 80) : '';
+    const content = typeof req.body?.content === 'string' ? req.body.content : null;
+    const mediaKind = typeof req.body?.mediaKind === 'string' ? req.body.mediaKind : 'TEXT';
+    if (title.length < 1 || content === null || content.length > 100000 || !['TEXT', 'PHOTO', 'VIDEO'].includes(mediaKind)) {
+      return res.status(400).json({ error: 'Titre, contenu ou type de brouillon invalide.' });
+    }
+    const existing = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
+      .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
+    if (existing.length >= 30) return res.status(409).json({ error: 'La bibliothèque Studio est limitée à 30 brouillons.' });
+    const now = new Date();
+    const id = 'clsdraft_' + crypto.randomUUID();
+    const [created] = await db.insert(campusLinkStudioSavedDrafts).values({
+      id, organizationId: actor.organizationId, ownerId: actor.id, title, content, mediaKind,
+      createdAt: now, updatedAt: now,
+    }).returning({
+      id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
+      content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+      createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    });
+    return res.status(201).json(created);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_CREATE');
+  }
+});
+
+apiRouter.patch('/social/studio/drafts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const patch: Record<string, any> = { updatedAt: new Date() };
+    if (typeof req.body?.title === 'string') {
+      const title = req.body.title.trim().slice(0, 80);
+      if (!title) return res.status(400).json({ error: 'Le titre ne peut pas être vide.' });
+      patch.title = title;
+    }
+    if (typeof req.body?.content === 'string') {
+      if (req.body.content.length > 100000) return res.status(400).json({ error: 'Le contenu dépasse la limite autorisée.' });
+      patch.content = req.body.content;
+    }
+    if (typeof req.body?.mediaKind === 'string') {
+      if (!['TEXT', 'PHOTO', 'VIDEO'].includes(req.body.mediaKind)) return res.status(400).json({ error: 'Type de brouillon invalide.' });
+      patch.mediaKind = req.body.mediaKind;
+    }
+    if (Object.keys(patch).length === 1) return res.status(400).json({ error: 'Aucune modification valide fournie.' });
+    const [updated] = await db.update(campusLinkStudioSavedDrafts).set(patch).where(and(
+      eq(campusLinkStudioSavedDrafts.id, req.params.id),
+      eq(campusLinkStudioSavedDrafts.ownerId, actor.id),
+      eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId),
+    )).returning({
+      id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
+      content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+      createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    });
+    if (!updated) return res.status(404).json({ error: 'Brouillon introuvable.' });
+    return res.json(updated);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_UPDATE');
+  }
+});
+
+apiRouter.delete('/social/studio/drafts/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [deleted] = await db.delete(campusLinkStudioSavedDrafts).where(and(
+      eq(campusLinkStudioSavedDrafts.id, req.params.id),
+      eq(campusLinkStudioSavedDrafts.ownerId, actor.id),
+      eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId),
+    )).returning({ id: campusLinkStudioSavedDrafts.id });
+    if (!deleted) return res.status(404).json({ error: 'Brouillon introuvable.' });
+    return res.json({ deleted: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_DELETE_SAVED');
+  }
+});
+
+// CampusLink notification preferences are private to the authenticated member and institution.
+const CAMPUSLINK_NOTIFICATION_TYPES = ['SOCIAL_EVENT', 'SOCIAL_EVENT_RSVP', 'SOCIAL_FOLLOW'] as const;
+
+apiRouter.get('/social/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [preference] = await db.select({ mutedTypes: campusLinkNotificationPreferences.mutedTypes })
+      .from(campusLinkNotificationPreferences)
+      .where(and(
+        eq(campusLinkNotificationPreferences.userId, actor.id),
+        eq(campusLinkNotificationPreferences.organizationId, actor.organizationId),
+      )).limit(1);
+    let mutedTypes: string[] = [];
+    try {
+      const parsed = JSON.parse(preference?.mutedTypes || '[]');
+      if (Array.isArray(parsed)) mutedTypes = parsed.filter((type): type is string =>
+        typeof type === 'string' && (CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type));
+    } catch { /* Invalid legacy preference data falls back to all notifications enabled. */ }
+    return res.json({ mutedTypes });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATION_PREFERENCES_GET');
+  }
+});
+
+apiRouter.patch('/social/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const requested = req.body?.mutedTypes;
+    if (!Array.isArray(requested) || requested.length > CAMPUSLINK_NOTIFICATION_TYPES.length ||
+        requested.some((type: unknown) => typeof type !== 'string' ||
+          !(CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type))) {
+      return res.status(400).json({ error: 'Préférences de notification invalides.' });
+    }
+    const mutedTypes = [...new Set(requested as string[])];
+    const now = new Date();
+    await db.insert(campusLinkNotificationPreferences).values({
+      id: 'clnp_' + crypto.randomUUID(),
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      mutedTypes: JSON.stringify(mutedTypes),
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: [campusLinkNotificationPreferences.organizationId, campusLinkNotificationPreferences.userId],
+      set: { mutedTypes: JSON.stringify(mutedTypes), updatedAt: now },
+    });
+    return res.json({ mutedTypes });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATION_PREFERENCES_UPDATE');
+  }
+});
+
+apiRouter.get('/social/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+    const [preference] = await db.select({ mutedTypes: campusLinkNotificationPreferences.mutedTypes })
+      .from(campusLinkNotificationPreferences)
+      .where(and(
+        eq(campusLinkNotificationPreferences.userId, req.user!.id),
+        eq(campusLinkNotificationPreferences.organizationId, req.user!.organizationId!),
+      )).limit(1);
+    let mutedTypes: string[] = [];
+    try {
+      const parsed = JSON.parse(preference?.mutedTypes || '[]');
+      if (Array.isArray(parsed)) mutedTypes = parsed.filter((type): type is string =>
+        typeof type === 'string' && (CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type));
+    } catch { /* Keep notifications visible if preference data is malformed. */ }
+    const conditions: any[] = [eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!)];
+    if (mutedTypes.length) conditions.push(notInArray(notifications.type, mutedTypes));
+    if (cursor) {
+      const separator = cursor.indexOf('|');
+      const cursorDate = separator > 0 ? new Date(cursor.slice(0, separator)) : new Date(NaN);
+      const cursorId = separator > 0 ? cursor.slice(separator + 1) : '';
+      if (!Number.isFinite(cursorDate.getTime()) || !cursorId || cursorId.length > 128) {
+        return res.status(400).json({ error: 'Curseur de notifications invalide.' });
+      }
+      conditions.push(or(
+        lt(notifications.createdAt, cursorDate),
+        and(eq(notifications.createdAt, cursorDate), lt(notifications.id, cursorId)),
+      ));
+    }
+    const rows = await db.select({
+      id: notifications.id, type: notifications.type, title: notifications.title,
+      body: notifications.body, link: notifications.link, isRead: notifications.isRead,
+      createdAt: notifications.createdAt,
+    }).from(notifications)
+      .where(and(...conditions))
+      .orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return res.json({
+      items,
+      nextCursor: rows.length > limit && last
+        ? `${new Date(last.createdAt).toISOString()}|${last.id}`
+        : null,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS');
+  }
+});
+
+apiRouter.get('/social/notifications/unread-count', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    }
+    const [preference] = await db.select({ mutedTypes: campusLinkNotificationPreferences.mutedTypes })
+      .from(campusLinkNotificationPreferences)
+      .where(and(
+        eq(campusLinkNotificationPreferences.userId, actor.id),
+        eq(campusLinkNotificationPreferences.organizationId, actor.organizationId),
+      )).limit(1);
+    let mutedTypes: string[] = [];
+    try {
+      const parsed = JSON.parse(preference?.mutedTypes || '[]');
+      if (Array.isArray(parsed)) mutedTypes = parsed.filter((type): type is string =>
+        typeof type === 'string' && (CAMPUSLINK_NOTIFICATION_TYPES as readonly string[]).includes(type));
+    } catch { /* Count all notifications when preference data is malformed. */ }
+    const countConditions: any[] = [
+      eq(notifications.userId, actor.id),
+      eq(notifications.organizationId, actor.organizationId),
+      eq(notifications.isRead, false),
+    ];
+    if (mutedTypes.length) countConditions.push(notInArray(notifications.type, mutedTypes));
+    const [result] = await db.select({ value: count() }).from(notifications).where(and(...countConditions));
+    return res.json({ unreadCount: Number(result?.value || 0) });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS_UNREAD_COUNT');
+  }
+});
+
+apiRouter.patch('/social/notifications/read-all', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const updated = await db.update(notifications).set({ isRead: true })
+      .where(and(eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!), eq(notifications.isRead, false)))
+      .returning({ id: notifications.id });
+    return res.json({ updatedCount: updated.length });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATIONS_READ_ALL');
+  }
+});
+
+apiRouter.patch('/social/notifications/:id/read', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const updated = await db.update(notifications).set({ isRead: true })
+      .where(and(eq(notifications.id, req.params.id), eq(notifications.userId, req.user!.id), eq(notifications.organizationId, req.user!.organizationId!)))
+      .returning({ id: notifications.id });
+    if (!updated.length) return res.status(404).json({ error: 'Notification introuvable.' });
+    return res.json({ isRead: true });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_NOTIFICATION_READ');
+  }
+});
+
+ 
+// CampusLink people directory and social graph. Active school members only.
+apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères pour rechercher.' });
+    const conditions = [eq(users.isActive, true), sql`${users.id} <> ${req.user!.id}`];
+    if (q.length >= 2) conditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
+    const people = await db.select({
+      id: users.id, name: users.fullName, role: users.role,
+      avatarUrl: users.avatarUrl, bio: users.bio, institution: organizations.name,
+    }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(...conditions)).orderBy(users.fullName).limit(25);
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
+      .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
+    const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
+    const result = await Promise.all(people.filter(person => !blockedIds.has(person.id)).map(async person => {
+      const [following, followers, mine] = await Promise.all([
+        db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, person.id)),
+        db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, person.id)),
+        db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, person.id))).limit(1),
+      ]);
+      return { ...person, followingCount: following.length, followerCount: followers.length, isFollowing: mine.length > 0 };
+    }));
+    return res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_PEOPLE_DIRECTORY');
+  }
+});
+
+apiRouter.post('/social/users/:id/follow', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous suivre vous-même.' });
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target?.organizationId) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    if (await isCampusLinkBlocked(actor.id, targetId)) return res.status(403).json({ error: 'Cette interaction n’est pas disponible.' });
+    const created = await db.transaction(async tx => {
+      const inserted = await tx.insert(follows).values({
+        id: 'flw_' + crypto.randomUUID(), organizationId: actor.organizationId!,
+        followerId: actor.id, followingId: targetId,
+      }).onConflictDoNothing().returning({ id: follows.id });
+      if (inserted.length) {
+        await tx.insert(notifications).values({
+          id: 'ntf_' + crypto.randomUUID(), organizationId: target.organizationId!,
+          userId: targetId, type: 'SOCIAL_FOLLOW', title: 'Nouvel abonné',
+          body: actor.fullName + ' suit maintenant votre profil CampusLink.',
+          link: '/campuslink?section=PROFILE',
+        });
+      }
+      return inserted.length > 0;
+    });
+    return res.status(created ? 201 : 200).json({ following: true, created });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_FOLLOW');
+  }
+});
+
+apiRouter.delete('/social/users/:id/follow', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
+      return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
+    }
+    const targetId = req.params.id;
+    if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Action impossible sur ce profil.' });
+    await db.delete(follows).where(and(eq(follows.followerId, actor.id), eq(follows.followingId, targetId)));
+    return res.json({ following: false });
+  } catch (err: any) {
+    return sendError(res, err, req, 'CAMPUSLINK_UNFOLLOW');
+  }
+});
+
+
+apiRouter.get('/social/messages/members', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q.length < 2) return res.json([]);
+    const matches = await db.select({id:users.id,name:users.fullName,role:users.role,institution:organizations.name,publicKeyE2ee:users.publicKeyE2ee})
+      .from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+      .where(and(eq(users.isActive,true),sql`${users.id} <> ${req.user!.id}`,sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`))
+      .orderBy(users.fullName).limit(30);
+    const blockedRows=await db.select({blockerId:socialBlocks.blockerId,blockedId:socialBlocks.blockedId}).from(socialBlocks)
+      .where(or(eq(socialBlocks.blockerId,req.user!.id),eq(socialBlocks.blockedId,req.user!.id)));
+    const blockedIds=new Set(blockedRows.map(row=>row.blockerId===req.user!.id?row.blockedId:row.blockerId));
+    return res.json(matches.filter(member=>!blockedIds.has(member.id)));
+  } catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MEMBER_SEARCH');}
+});
+
+apiRouter.get('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const memberships=await db.select({conversationId:socialConversationMembers.conversationId,lastReadAt:socialConversationMembers.lastReadAt,joinedAt:socialConversationMembers.joinedAt})
+      .from(socialConversationMembers).innerJoin(socialConversations,eq(socialConversations.id,socialConversationMembers.conversationId))
+      .where(and(eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt)))
+      .orderBy(desc(socialConversations.updatedAt)).limit(100);
+    const result=await Promise.all(memberships.map(async membership=>{
+      const [conversation]=await db.select({type:socialConversations.conversationType,title:socialConversations.title})
+        .from(socialConversations).where(eq(socialConversations.id,membership.conversationId)).limit(1);
+      const people=await db.select({id:users.id,fullName:users.fullName,avatarUrl:users.avatarUrl,role:users.role,organizationName:organizations.name,publicKeyE2ee:users.publicKeyE2ee,memberRole:socialConversationMembers.role})
+        .from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true)))
+        .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+        .where(and(eq(socialConversationMembers.conversationId,membership.conversationId),isNull(socialConversationMembers.leftAt)));
+      const others=people.filter(person=>person.id!==req.user!.id);
+      const [lastMessage]=await db.select({createdAt:socialMessages.createdAt}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.createdAt} >= ${membership.joinedAt}`)).orderBy(desc(socialMessages.createdAt)).limit(1);
+      const [unread]=await db.select({count:count()}).from(socialMessages).where(and(eq(socialMessages.conversationId,membership.conversationId),sql`${socialMessages.senderId} <> ${req.user!.id}`,and(sql`${socialMessages.createdAt} >= ${membership.joinedAt}`,membership.lastReadAt?gt(socialMessages.createdAt,membership.lastReadAt):sql`TRUE`)));
+      const blocked=conversation?.type==='DIRECT'&&others.length===1?await isCampusLinkBlocked(req.user!.id,others[0].id):false;
+      if(blocked)return null;
+      return {id:membership.conversationId,type:conversation?.type||'DIRECT',title:conversation?.title||'',participant:others[0]||null,participants:people.map(p=>({id:p.id,fullName:p.fullName,role:p.role,organizationName:p.organizationName,memberRole:p.memberRole})),memberCount:people.length,lastMessageAt:lastMessage?.createdAt||null,unreadCount:Number(unread?.count||0)};
+    }));
+    return res.json(result.filter(Boolean));
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_LIST');}
+});
+
+apiRouter.post('/social/messages/conversations', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const type=req.body?.type==='GROUP'?'GROUP':'DIRECT';
+    if(type==='DIRECT'){
+      const targetId=typeof req.body?.userId==='string'?req.body.userId.trim():'';
+      if(!targetId||targetId===actor.id)return res.status(400).json({error:'Destinataire invalide.'});
+      const target=await requireActiveCampusLinkMember(targetId);
+      if(!target)return res.status(404).json({error:'Ce membre est introuvable ou inactif.'});
+      if(await isCampusLinkBlocked(actor.id,targetId))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
+      const [keys]=await db.select({own:users.publicKeyE2ee}).from(users).where(eq(users.id,actor.id)).limit(1);
+      const [peer]=await db.select({key:users.publicKeyE2ee}).from(users).where(eq(users.id,targetId)).limit(1);
+      if(!keys?.own||!peer?.key)return res.status(409).json({error:'Les deux membres doivent configurer leur chiffrement avant de démarrer une conversation.'});
+      const directKey=[actor.id,targetId].sort().join(':');
+      const newId='scv_'+crypto.randomUUID();
+      await db.transaction(async tx=>{
+        await tx.insert(socialConversations).values({id:newId,directKey,conversationType:'DIRECT',createdByUserId:actor.id}).onConflictDoNothing({target:socialConversations.directKey});
+        const [conv]=await tx.select({id:socialConversations.id}).from(socialConversations).where(eq(socialConversations.directKey,directKey)).limit(1);
+        if(!conv)throw new Error('Impossible de créer la conversation.');
+        for(const memberId of [actor.id,targetId])await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:conv.id,userId:memberId,role:memberId===actor.id?'OWNER':'MEMBER'}).onConflictDoNothing();
+      });
+      const [conv]=await db.select({id:socialConversations.id}).from(socialConversations).where(eq(socialConversations.directKey,directKey)).limit(1);
+      return res.status(201).json({id:conv.id,type:'DIRECT'});
+    }
+    const title=typeof req.body?.title==='string'?req.body.title.trim().slice(0,80):'';
+    const rawIds=Array.isArray(req.body?.memberIds)?req.body.memberIds:[];
+    const memberIds=[...new Set(rawIds.filter((id:any)=>typeof id==='string'&&id!==actor.id))] as string[];
+    if(title.length<3||title.length>80||memberIds.length<2||memberIds.length>19)return res.status(400).json({error:'Un groupe doit avoir un nom et au moins deux autres membres (20 participants maximum).'});
+    const allIds=[actor.id,...memberIds];
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.isActive,true)));
+    if(active.length!==allIds.length)return res.status(400).json({error:'Un ou plusieurs membres ne sont plus actifs.'});
+    if(active.some(member=>!member.publicKeyE2ee))return res.status(409).json({error:'Tous les membres doivent configurer leur clé de chiffrement avant leur ajout au groupe.'});
+    for(let i=0;i<allIds.length;i++)for(let j=i+1;j<allIds.length;j++)if(await isCampusLinkBlocked(allIds[i],allIds[j]))return res.status(403).json({error:'Ce groupe ne peut pas réunir des membres ayant bloqué la messagerie entre eux.'});
+    const id='scv_'+crypto.randomUUID(),directKey='group:'+crypto.randomUUID();
+    await db.transaction(async tx=>{
+      await tx.insert(socialConversations).values({id,directKey,conversationType:'GROUP',title,createdByUserId:actor.id});
+      for(const memberId of allIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:id,userId:memberId,role:memberId===actor.id?'OWNER':'MEMBER'});
+    });
+    return res.status(201).json({id,type:'GROUP'});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_CREATE');}
+});
+
+apiRouter.get('/social/messages/conversations/:id/members', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [mine]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!mine)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conversation?.type==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Conversation introuvable.'});}
+    const rows=await db.select({id:users.id,name:users.fullName,role:users.role,organization:organizations.name,publicKeyE2ee:users.publicKeyE2ee,memberRole:socialConversationMembers.role,joinedAt:socialConversationMembers.joinedAt})
+      .from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
+      .where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt))).orderBy(asc(socialConversationMembers.joinedAt));
+    return res.json(rows);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_MEMBERS');}
+});
+
+apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    const [mine]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!conv||conv.type!=='GROUP'||!mine||!['OWNER','ADMIN'].includes(mine.role))return res.status(403).json({error:'Seul un responsable du groupe peut ajouter des membres.'});
+    const ids=Array.isArray(req.body?.memberIds)?[...new Set(req.body.memberIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
+    if(!ids.length||ids.length>19)return res.status(400).json({error:'Sélection de membres invalide.'});
+    const existing=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
+    const existingIds=new Set<string>(existing.map(x=>x.userId));
+    const addIds=ids.filter(id=>!existingIds.has(id));
+    if(!addIds.length)return res.json({added:0});
+    if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
+    if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
+    const allMemberIds=[...existingIds,...addIds];for(let i=0;i<allMemberIds.length;i++)for(let j=i+1;j<allMemberIds.length;j++)if(await isCampusLinkBlocked(allMemberIds[i],allMemberIds[j]))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
+    await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
+    return res.status(201).json({added:addIds.length});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_ADD_MEMBERS');}
+});
+
+apiRouter.delete('/social/messages/conversations/:id/members/me', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [mine]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!mine)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conv]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conv?.type!=='GROUP')return res.status(400).json({error:'Une conversation privée ne peut pas être quittée de cette manière.'});
+    if(mine.role==='OWNER'){
+      const [successor]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt),sql`${socialConversationMembers.userId} <> ${req.user!.id}`)).orderBy(asc(socialConversationMembers.joinedAt)).limit(1);
+      if(!successor)return res.status(409).json({error:'Ajoutez au moins un autre membre avant de quitter le groupe en tant que propriétaire.'});
+    }
+    await db.transaction(async tx=>{
+      await tx.update(socialConversationMembers).set({leftAt:new Date()}).where(eq(socialConversationMembers.id,mine.id));
+      if(mine.role==='OWNER'){const [next]=await tx.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt),sql`${socialConversationMembers.userId} <> ${req.user!.id}`)).orderBy(asc(socialConversationMembers.joinedAt)).limit(1);if(next)await tx.update(socialConversationMembers).set({role:'OWNER'}).where(eq(socialConversationMembers.id,next.id));}
+    });
+    return res.json({left:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_LEAVE');}
+});
+
+apiRouter.patch('/social/messages/conversations/:id/members/:userId/role', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const role=req.body?.role;if(!['ADMIN','MEMBER'].includes(role))return res.status(400).json({error:'Rôle de conversation invalide.'});
+    const [actor]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [target]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.params.userId),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(!conversation||conversation.type!=='GROUP'||actor?.role!=='OWNER'||!target||target.role==='OWNER')return res.status(403).json({error:'Seul le propriétaire peut modifier les rôles des autres membres.'});
+    await db.update(socialConversationMembers).set({role}).where(eq(socialConversationMembers.id,target.id));
+    return res.json({userId:req.params.userId,role});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_MEMBER_ROLE');}
+});
+
+apiRouter.delete('/social/messages/conversations/:id/members/:userId', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [actor]=await db.select({role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [target]=await db.select({id:socialConversationMembers.id,role:socialConversationMembers.role}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.params.userId),isNull(socialConversationMembers.leftAt))).limit(1);
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(!conversation||conversation.type!=='GROUP'||!actor||!['OWNER','ADMIN'].includes(actor.role)||!target)return res.status(404).json({error:'Membre ou conversation introuvable.'});
+    if(target.role==='OWNER'||req.params.userId===req.user!.id)return res.status(403).json({error:'Le propriétaire ne peut pas être retiré; utilisez l’action Quitter pour transférer la propriété.'});
+    await db.update(socialConversationMembers).set({leftAt:new Date()}).where(eq(socialConversationMembers.id,target.id));
+    await db.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));
+    return res.json({removed:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CONVERSATION_REMOVE_MEMBER');}
+});
+
+
+apiRouter.get('/social/messages/conversations/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    const [mine]=await db.select({id:socialConversationMembers.id,joinedAt:socialConversationMembers.joinedAt}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!conversation||!mine)return res.status(404).json({error:'Conversation introuvable.'});
+    const people=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
+    if(conversation.type==='DIRECT'){const peer=people.find(x=>x.id!==req.user!.id);if(people.length!==2||!peer||await isCampusLinkBlocked(req.user!.id,peer.id))return res.status(404).json({error:'Conversation introuvable.'});}
+    if(people.length<2)return res.status(404).json({error:'Conversation introuvable.'});
+    const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';let cursorCondition:any=undefined;
+    if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(socialMessages.createdAt,date),and(eq(socialMessages.createdAt,date),lt(socialMessages.id,id)));}
+    const filters:any[]=[eq(socialMessages.conversationId,req.params.id),sql`${socialMessages.createdAt} >= ${mine.joinedAt}`];if(cursorCondition)filters.push(cursorCondition);
+    const rows=await db.select({id:socialMessages.id,senderId:socialMessages.senderId,ciphertext:socialMessages.ciphertext,iv:socialMessages.iv,senderPublicKey:socialMessages.senderPublicKey,encryptedPayloads:socialMessages.encryptedPayloads,encryptionVersion:socialMessages.encryptionVersion,createdAt:socialMessages.createdAt})
+      .from(socialMessages).where(and(...filters)).orderBy(desc(socialMessages.createdAt),desc(socialMessages.id)).limit(51);
+    const hasMore=rows.length>50,pageRows=rows.slice(0,50),last=pageRows[pageRows.length-1];
+    await db.update(socialConversationMembers).set({lastReadAt:new Date()}).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id)));
+    const visible=await Promise.all(pageRows.reverse().map(async row=>{let envelope:any=null;if(row.encryptedPayloads){let envelopes:any={};try{envelopes=JSON.parse(row.encryptedPayloads);}catch{}envelope=envelopes[req.user!.id]||null;if(!envelope)return null;}const attachments=await db.select({id:socialMessageAttachments.id,sizeBytes:socialMessageAttachments.sizeBytes}).from(socialMessageAttachments).where(and(eq(socialMessageAttachments.messageId,row.id),eq(socialMessageAttachments.status,'ACTIVE')));return {...row,ciphertext:envelope?.ciphertext||row.ciphertext,iv:envelope?.iv||row.iv,hasRecipientEnvelope:!!row.encryptedPayloads,encryptedPayloads:undefined,attachmentIds:attachments.map(x=>x.id)};}));
+    return res.json({items:visible.filter(Boolean),nextCursor:hasMore&&last?last.createdAt.toISOString()+'|'+last.id:null});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_HISTORY');}
+});
+
+apiRouter.post('/social/messages/conversations/:id/attachments', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conversation?.type==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Conversation introuvable.'});}
+    const contentType=typeof req.body?.contentType==='string'?req.body.contentType:'application/octet-stream';
+    const encoded=typeof req.body?.encryptedBase64==='string'?req.body.encryptedBase64:'';
+    if(contentType!=='application/octet-stream'||!encoded||encoded.length>2_100_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return res.status(400).json({error:'Pièce jointe chiffrée invalide ou trop volumineuse (1,5 Mo maximum).'});
+    const buffer=Buffer.from(encoded,'base64');if(!buffer.length||buffer.length>1_572_864)return res.status(400).json({error:'Taille de pièce jointe invalide.'});
+    const owner=await requireActiveCampusLinkMember(req.user!.id);if(!owner)return res.status(403).json({error:'Compte inactif.'});
+    const stored=await uploadFile({fileName:'encrypted-'+crypto.randomUUID()+'.bin',buffer,contentType:'application/octet-stream',organizationId:owner.organizationId,category:'campuslink-messages'});
+    const id='sma_'+crypto.randomUUID();
+    await db.insert(socialMessageAttachments).values({id,conversationId:req.params.id,uploadedByUserId:req.user!.id,storageKey:stored.storageKey,storageType:stored.storageType,contentType:'application/octet-stream',sizeBytes:buffer.length});
+    return res.status(201).json({id,sizeBytes:buffer.length});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_UPLOAD');}
+});
+
+apiRouter.delete('/social/messages/attachments/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [attachment]=await db.select().from(socialMessageAttachments).where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId))).limit(1);
+    if(!attachment)return res.status(404).json({error:'Pièce jointe temporaire introuvable.'});
+    await deleteFile(attachment.storageKey);
+    await db.update(socialMessageAttachments).set({status:'REMOVED'}).where(eq(socialMessageAttachments.id,attachment.id));
+    return res.json({removed:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_REMOVE');}
+});
+apiRouter.get('/social/messages/attachments/:id/download', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [attachment]=await db.select({id:socialMessageAttachments.id,conversationId:socialMessageAttachments.conversationId,messageId:socialMessageAttachments.messageId,storageKey:socialMessageAttachments.storageKey,storageType:socialMessageAttachments.storageType,messageCreatedAt:socialMessages.createdAt,encryptedPayloads:socialMessages.encryptedPayloads,conversationType:socialConversations.conversationType})
+      .from(socialMessageAttachments).innerJoin(socialMessages,eq(socialMessages.id,socialMessageAttachments.messageId))
+      .innerJoin(socialConversations,eq(socialConversations.id,socialMessageAttachments.conversationId))
+      .where(and(eq(socialMessageAttachments.id,req.params.id),eq(socialMessageAttachments.status,'ACTIVE'))).limit(1);
+    if(!attachment||!attachment.messageId)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    const [membership]=await db.select({id:socialConversationMembers.id,joinedAt:socialConversationMembers.joinedAt}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,attachment.conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!membership)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    if(attachment.conversationType==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,attachment.conversationId),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Pièce jointe introuvable.'});}
+    if(attachment.conversationType==='GROUP'&&attachment.messageCreatedAt<membership.joinedAt)return res.status(404).json({error:'Pièce jointe introuvable.'});
+    if(attachment.encryptedPayloads){let envelopes:any={};try{envelopes=JSON.parse(attachment.encryptedPayloads);}catch{}if(!envelopes[req.user!.id])return res.status(404).json({error:'Pièce jointe introuvable.'});}
+    const bytes=await readStoredFile(attachment.storageKey,attachment.storageType as 'S3'|'LOCAL');
+    res.setHeader('Content-Type','application/octet-stream');res.setHeader('Content-Length',String(bytes.length));res.setHeader('Cache-Control','private, no-store');
+    return res.status(200).send(bytes);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_ATTACHMENT_DOWNLOAD');}
+});
+
+apiRouter.get('/social/messages/ice-servers', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const iceServers:any[]=[{urls:'stun:stun.l.google.com:19302'}];
+    const urls=(process.env.TURN_SERVER_URI||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const secret=process.env.TURN_CREDENTIAL;
+    if(urls.length&&secret){const expiry=Math.floor(Date.now()/1000)+3600;const username=expiry+':'+req.user!.id;const credential=crypto.createHmac('sha1',secret).update(username).digest('base64');iceServers.push({urls,username,credential});}
+    return res.json({iceServers,turnConfigured:iceServers.length>1,expiresInSeconds:3600});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_ICE_SERVERS');}
+});
+
+apiRouter.post('/social/messages/conversations/:id/calls', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(!conversation||conversation.type!=='DIRECT')return res.status(400).json({error:'Les appels audio/vidéo nécessitent une conversation privée individuelle.'});
+    const people=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));
+    if(people.length!==2||!people.some(x=>x.userId===req.user!.id))return res.status(404).json({error:'Conversation introuvable.'});
+    const peer=people.find(x=>x.userId!==req.user!.id)!;if(await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(403).json({error:'Appel indisponible entre ces membres.'});
+    const callType=req.body?.callType==='VIDEO'?'VIDEO':'AUDIO';
+    const id=crypto.randomUUID();await db.insert(socialCalls).values({id,conversationId:req.params.id,callerId:req.user!.id,calleeId:peer.userId,callType,status:'INITIATED'});
+    return res.status(201).json({id,callType,targetUserId:peer.userId});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_CREATE');}
+});
+
+apiRouter.patch('/social/messages/calls/:id/cancel', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [call]=await db.select({id:socialCalls.id,status:socialCalls.status}).from(socialCalls).where(and(eq(socialCalls.id,req.params.id),eq(socialCalls.callerId,req.user!.id))).limit(1);
+    if(!call)return res.status(404).json({error:'Appel introuvable.'});
+    if(call.status==='INITIATED')await db.update(socialCalls).set({status:'ENDED',endedAt:new Date()}).where(eq(socialCalls.id,call.id));
+    return res.json({cancelled:true});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_CANCEL');}
+});
+
+apiRouter.get('/social/messages/conversations/:id/calls', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs.'});
+    const [membership]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!membership)return res.status(404).json({error:'Conversation introuvable.'});
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,req.params.id)).limit(1);
+    if(conversation?.type==='DIRECT'){const peers=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,req.params.id),isNull(socialConversationMembers.leftAt)));const peer=peers.find(x=>x.userId!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.userId))return res.status(404).json({error:'Conversation introuvable.'});}
+    const rows=await db.select().from(socialCalls).where(eq(socialCalls.conversationId,req.params.id)).orderBy(desc(socialCalls.startedAt)).limit(30);
+    return res.json(rows);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_CALL_HISTORY');}
+});
+
+apiRouter.post('/social/messages/conversations/:id', requireAuth, async(req:AuthenticatedRequest,res:Response)=>{
+  try{
+    if(req.user!.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(req.user!.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const conversationId=req.params.id;
+    const [conversation]=await db.select({type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,conversationId)).limit(1);
+    const [member]=await db.select({id:socialConversationMembers.id}).from(socialConversationMembers).where(and(eq(socialConversationMembers.conversationId,conversationId),eq(socialConversationMembers.userId,req.user!.id),isNull(socialConversationMembers.leftAt))).limit(1);
+    if(!conversation||!member)return res.status(404).json({error:'Conversation introuvable.'});
+    const participants=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(socialConversationMembers).innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true))).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(eq(socialConversationMembers.conversationId,conversationId),isNull(socialConversationMembers.leftAt)));
+    if(participants.length<2||participants.length>(conversation.type==='DIRECT'?2:20))return res.status(409).json({error:'La liste des participants de cette conversation est invalide.'});
+    const own=participants.find(x=>x.id===req.user!.id);if(!own?.publicKeyE2ee||req.body?.senderPublicKey!==own.publicKeyE2ee)return res.status(409).json({error:'La clé publique envoyée ne correspond pas à la clé enregistrée.'});
+    const encryptedPayloads=conversation.type==='GROUP'?req.body?.encryptedPayloads:null;
+    let ciphertext=typeof req.body?.ciphertext==='string'?req.body.ciphertext:'';
+    let iv=typeof req.body?.iv==='string'?req.body.iv:'';
+    if(conversation.type==='DIRECT'){
+      if(!ciphertext||ciphertext.length>30000||!iv||iv.length>256)return res.status(400).json({error:'Charge chiffrée ou vecteur IV invalide.'});
+      const peer=participants.find(x=>x.id!==req.user!.id);if(!peer||await isCampusLinkBlocked(req.user!.id,peer.id))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
+    }else{
+      if(!encryptedPayloads||typeof encryptedPayloads!=='object'||Array.isArray(encryptedPayloads))return res.status(400).json({error:'Enveloppes chiffrées du groupe manquantes.'});
+      const ids=participants.map(x=>x.id);if(Object.keys(encryptedPayloads).length!==ids.length||ids.some(id=>!encryptedPayloads[id]||typeof encryptedPayloads[id].ciphertext!=='string'||encryptedPayloads[id].ciphertext.length>30000||typeof encryptedPayloads[id].iv!=='string'||encryptedPayloads[id].iv.length>256))return res.status(400).json({error:'Chaque membre doit disposer de sa propre enveloppe chiffrée.'});
+      ciphertext='GROUP_ENCRYPTED';iv='GROUP_ENCRYPTED';
+    }
+    const envelopePayloads=conversation.type==='GROUP'?encryptedPayloads:req.body?.encryptedPayloads;
+    if(conversation.type==='DIRECT'&&envelopePayloads){const ids=participants.map(x=>x.id);if(Object.keys(envelopePayloads).length!==ids.length||ids.some(id=>!envelopePayloads[id]||typeof envelopePayloads[id].ciphertext!=='string'||envelopePayloads[id].ciphertext.length>30000||typeof envelopePayloads[id].iv!=='string'||envelopePayloads[id].iv.length>256))return res.status(400).json({error:'Enveloppes chiffrées individuelles invalides.'});}
+    const attachmentIds=Array.isArray(req.body?.attachmentIds)?[...new Set(req.body.attachmentIds.filter((x:any)=>typeof x==='string'))] as string[]:[];
+    if(attachmentIds.length>5)return res.status(400).json({error:'Cinq pièces jointes maximum par message.'});
+    if(attachmentIds.length){const rows=await db.select({id:socialMessageAttachments.id}).from(socialMessageAttachments).where(and(inArray(socialMessageAttachments.id,attachmentIds),eq(socialMessageAttachments.conversationId,conversationId),eq(socialMessageAttachments.uploadedByUserId,req.user!.id),eq(socialMessageAttachments.status,'ACTIVE'),isNull(socialMessageAttachments.messageId)));if(rows.length!==attachmentIds.length)return res.status(400).json({error:'Une pièce jointe est invalide ou déjà utilisée.'});}
+    const id='smsg_'+crypto.randomUUID(),now=new Date();
+    await db.transaction(async tx=>{
+      await tx.insert(socialMessages).values({id,conversationId,senderId:req.user!.id,ciphertext,iv,senderPublicKey:req.body.senderPublicKey,encryptedPayloads:envelopePayloads?JSON.stringify(envelopePayloads):''});
+      if(attachmentIds.length)await tx.update(socialMessageAttachments).set({messageId:id}).where(inArray(socialMessageAttachments.id,attachmentIds));
+      await tx.update(socialConversations).set({updatedAt:now}).where(eq(socialConversations.id,conversationId));
+    });
+    return res.status(201).json({id,conversationId,senderId:req.user!.id,ciphertext,iv,senderPublicKey:req.body.senderPublicKey,createdAt:now.toISOString(),attachmentIds});
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_MESSAGE_SEND');}
+});
 // User Search (within organization only - strict tenant isolation)
 // Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone, no sensitive ID)
 apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -5717,7 +8791,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     const orgId = user.organizationId;
     const filename = req.params.filename;
     if (!orgId || user.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    if (typeof filename !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,10}$/.test(filename) || filename.includes('..') || !filename.startsWith(orgId + '_')) {
+    if (typeof filename !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,10}$/.test(filename) || filename.includes('..')) {
       return res.status(404).json({ error: 'Fichier introuvable.' });
     }
     const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
@@ -5727,12 +8801,24 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
-      if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
-      const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
-        .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
-        .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
-      if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
-      await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
+      const [communityFile] = await db.select({id:groupFiles.id,groupId:groupFiles.groupId,organizationId:groupFiles.organizationId})
+        .from(groupFiles).innerJoin(groups,eq(groups.id,groupFiles.groupId))
+        .innerJoin(organizations,and(eq(organizations.id,groups.organizationId),eq(organizations.status,'ACTIVE')))
+        .where(and(eq(groupFiles.storageKey,filename),eq(groupFiles.status,'ACTIVE'))).limit(1);
+      if (communityFile) {
+        if (!await requireActiveCampusLinkMember(user.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+        const [membership] = await db.select({id:groupMembers.id}).from(groupMembers)
+          .where(and(eq(groupMembers.groupId,communityFile.groupId),eq(groupMembers.userId,user.id))).limit(1);
+        if (!membership) return res.status(403).json({error:'Vous devez être membre de cette communauté pour télécharger ce fichier.'});
+        await logAudit({organizationId:communityFile.organizationId,userId:user.id,action:'CAMPUSLINK_GROUP_FILE_DOWNLOADED',entity:'CAMPUSLINK_GROUP_FILE',entityId:communityFile.id,details:'Téléchargement d’un fichier partagé dans une communauté.'});
+      } else {
+        if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
+        const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
+          .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+          .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
+        if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
+        await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
+      }
     }
     res.setHeader('Cache-Control', 'private, no-store');
     const download = await getDocumentDownload(fileUrl);

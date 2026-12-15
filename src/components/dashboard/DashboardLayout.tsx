@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch } from '../../api/client';
@@ -23,6 +24,7 @@ import {
   X,
   Search,
   UserRound,
+  LockKeyhole,
 } from 'lucide-react';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
@@ -39,14 +41,15 @@ const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
-const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
+const AccountSecuritySettings = React.lazy(() => import('./AccountSecuritySettings'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
+  const navigate = useNavigate();
   const { language, setLanguage, t } = useLanguage();
 
   const role = user?.role || 'ELEVE';
@@ -69,11 +72,29 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
-          { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
-          { id: 'NEW_FEATURES', label: '15 nouveaux modules', icon: Layers },
+                    { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: Layers },
+          { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
+          { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Layers },
+          { id: 'FEATURE_student-portfolio', label: 'Portfolio académique', icon: Layers },
+          { id: 'FEATURE_school-events', label: 'Événements scolaires', icon: Layers },
+          { id: 'FEATURE_visitor-register', label: 'Registre des visiteurs', icon: Layers },
+          { id: 'FEATURE_student-clubs', label: 'Clubs et activités', icon: Layers },
+          { id: 'FEATURE_career-guidance', label: 'Orientation professionnelle', icon: Layers },
+          { id: 'FEATURE_scholarships', label: 'Bourses scolaires', icon: Layers },
+          { id: 'FEATURE_staff-development', label: 'Formation du personnel', icon: Layers },
+          { id: 'OPERATION_maintenance', label: 'Maintenance', icon: Layers },
+          { id: 'OPERATION_inventory', label: 'Stocks et fournitures', icon: Layers },
+          { id: 'OPERATION_transport', label: 'Transport scolaire', icon: Layers },
+          { id: 'OPERATION_canteen', label: 'Cantine scolaire', icon: Layers },
+          { id: 'OPERATION_admissions', label: 'Admissions', icon: Layers },
+          { id: 'OPERATION_library', label: 'Bibliothèque', icon: Layers },
+          { id: 'OPERATION_boardingRooms', label: 'Internat — chambres', icon: Layers },
+          { id: 'OPERATION_boardingAssignments', label: 'Internat — affectations', icon: Layers },
+          { id: 'OPERATION_notifications', label: 'Annonces et notifications', icon: Layers },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: GraduationCap },
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
@@ -92,37 +113,46 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Admisyon ak operasyon' : 'Admissions et opérations', icon: Building2 },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'COMPTABILITE':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Finans' : 'Espace Finances', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'FINANCE', label: language === 'ht' ? 'Kontablite ak kès' : 'Comptabilité et caisse', icon: Banknote },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'RH':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Resous Imèn' : 'Espace RH', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon RH' : 'Gestion RH', icon: Users },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'SERVICES_SCOLAIRES':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Sèvis lekòl' : 'Services scolaires', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon sèvis yo' : 'Gestion des services', icon: Building2 },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
         ];
       case 'PROFESSEUR':
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_entry'), icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
@@ -136,8 +166,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
-          { id: 'ATTENDANCE', label: language === 'ht' ? 'Swivi Prezans' : 'Suivi des Présences', icon: UserCheck },
-          { id: 'GRADES', label: t('my_grades'), icon: Award },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -149,12 +178,11 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
-          { id: 'GRADES', label: t('my_grades'), icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
-          { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: t('social_network'), icon: Globe },
         ];
@@ -163,51 +191,64 @@ export const DashboardLayout: React.FC = () => {
 
   const menuItems = getMenuItems();
 
+  const mobilePrimaryIds: Record<string, string[]> = {
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE', 'SOCIAL'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'SOCIAL'],
+    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'SOCIAL'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'SOCIAL'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'SOCIAL'],
+    PARENT: ['OVERVIEW', 'ASSIGNMENTS', 'FINANCE', 'SOCIAL'],
+  };
+  const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
+
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
-      { title: 'PILOTAGE', ids: ['OVERVIEW', 'NEW_FEATURES', 'AUDIT'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
-      { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS', 'OPERATIONS'] },
+      { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
+      { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
       { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
       { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SOCIAL', 'SUPPORT'] },
     ],
     PROFESSEUR: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'TIMETABLE'] },
       { title: 'SUIVI PÉDAGOGIQUE', ids: ['ATTENDANCE', 'GRADES', 'COURSES', 'ASSIGNMENTS', 'BULLETINS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES', 'SOCIAL'] },
     ],
     ELEVE: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'MON ESPACE', ids: ['OVERVIEW', 'TIMETABLE'] },
       { title: 'APPRENTISSAGE', ids: ['COURSES', 'ASSIGNMENTS', 'GRADES', 'BULLETINS'] },
       { title: 'VIE SCOLAIRE', ids: ['ATTENDANCE', 'MESSAGES', 'SOCIAL'] },
     ],
     PARENT: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ATTENDANCE', 'TIMETABLE'] },
       { title: 'SCOLARITÉ', ids: ['GRADES', 'ASSIGNMENTS', 'BULLETINS', 'FINANCE'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES', 'SOCIAL'] },
     ],
     ADMINISTRATION: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
       { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ESPACE FINANCIER', ids: ['OVERVIEW', 'FINANCE'] },
       { title: 'RELATIONS INTERNES', ids: ['MESSAGES'] },
     ],
     RH: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'RESSOURCES HUMAINES', ids: ['OVERVIEW', 'OPERATIONS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
     SERVICES_SCOLAIRES: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
@@ -221,16 +262,16 @@ export const DashboardLayout: React.FC = () => {
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
 
   return (
-    <div className="min-h-screen bg-[#F5F7F6] flex text-[#17211C]">
-      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
-      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[280px] lg:max-w-none lg:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+    <div className="min-h-screen bg-[#F4F7F4] flex text-[#17211C]">
+      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
+      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white text-[#075448] text-lg font-extrabold tracking-tight">SH</div>
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white p-1"><img src="/school-haiti.svg" alt="School Haïti" className="h-full w-full object-contain" /></div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold tracking-wide">{organization?.name || 'SCHOOL HAÏT'}</p>
             <p className="mt-0.5 text-xs text-white/60">{organization?.code || 'Établissement scolaire'}</p>
           </div>
-          <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
         <div className="border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -259,7 +300,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-white text-[#075448] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { if (item.id === 'SOCIAL') { navigate('/campuslink'); } else { setActiveTab(item.id); } setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -278,20 +319,20 @@ export const DashboardLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E5EAE7] bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] lg:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E3EAE5] p-2 text-[#31564A] hover:bg-[#F1F6F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-[#183B30]">{organization?.name || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ {role}</span></p>
               <p className="hidden text-xs text-[#87928C] sm:block">Espace de travail sécurisé</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-md border border-[#E5EAE7] bg-[#F5F7F6] p-1 text-xs font-semibold">
-            <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>FR</button>
+          <div className="flex items-center gap-2 rounded-xl border border-[#E3EAE5] bg-[#F1F6F2] p-1 text-xs font-semibold">
+            <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#087C4B] shadow-sm' : 'text-[#69736D]')}>FR</button>
             <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>HT</button>
           </div>
         </header>
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="min-w-0 flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-7 sm:pb-10 lg:px-9 lg:py-8">
           {activeTab === 'OVERVIEW' && (
             <RoleOverview
               role={role as 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
@@ -304,27 +345,51 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'PROFILE' && <ProfileSettings />}
+            {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
-            {activeTab === 'NEW_FEATURES' && <SchoolFeaturesHub onNavigate={setActiveTab} />}
+            {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
+            {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
             {activeTab === 'SUPPORT' && <SupportCenter />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}
-            {activeTab === 'ATTENDANCE' && <AttendanceManager />}
-            {activeTab === 'GRADES' && <GradesManager />}
+            {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'ATTENDANCE' && <AttendanceManager />}
+            {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'GRADES' && <GradesManager />}
+            {(role === 'ELEVE' || role === 'PARENT') && (activeTab === 'ATTENDANCE' || activeTab === 'GRADES') && (
+              <div role="status" className="rounded-xl border border-[#E8ECEA] bg-white p-5 text-sm text-[#69736D]">
+                Cette rubrique est réservée au personnel scolaire autorisé. Consultez vos bulletins pour voir les résultats publiés.
+              </div>
+            )}
             {activeTab === 'BULLETINS' && <ReportCardsManager />}
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
             {activeTab === 'MESSAGES' && <MessagingCenter />}
-            {activeTab === 'SOCIAL' && <SocialFeed />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
         </main>
       </div>
+      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+          {mobileNavItems.map((item) => {
+            if (!item) return null;
+            const Icon = item.icon;
+            const selected = activeTab === item.id;
+            return (
+              <button key={item.id} type="button" onClick={() => { if (item.id === 'SOCIAL') { navigate('/campuslink'); } else { setActiveTab(item.id); } setMobileMenuOpen(false); }}
+                aria-current={selected ? 'page' : undefined}
+                className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
+                <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
+                <span className="max-w-full truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 };

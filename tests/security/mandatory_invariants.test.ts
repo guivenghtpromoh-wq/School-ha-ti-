@@ -1108,13 +1108,12 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   });
 
 
-  it('28. Demo-data cleanup requires recent password reauthentication', async () => {
+  it('28. Demo-data cleanup endpoint is unavailable to school directors', async () => {
     const response = await request(app)
       .delete('/api/operations/demo-data')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({ confirmation: 'SUPPRIMER DONNEES TEST' });
-    expect(response.status).toBe(428);
-    expect(response.body.code).toBe('REAUTH_REQUIRED');
+    expect(response.status).toBe(404);
   });
 
 
@@ -1199,7 +1198,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     const activated = await request(app)
       .post('/api/auth/activate')
-      .send({ code: invitation.rawCode, identifier: guardianId, password: 'NewGuardianPassword2026!' });
+      .send({ code: invitation.rawCode, identifier: email, password: 'NewGuardianPassword2026!' });
 
     expect(activated.status).toBe(201);
     expect(activated.body.user.id).toBe(guardianUserId);

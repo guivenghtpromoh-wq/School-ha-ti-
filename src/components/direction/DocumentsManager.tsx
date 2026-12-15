@@ -181,11 +181,11 @@ export const DocumentsManager: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="space-y-1">
               <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Tit dokiman an' : 'Titre du document'}</span>
-              <input required maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 py-2 border border-[#E8ECEA] text-xs outline-none focus:border-[#18A66A]" placeholder={ht ? 'Egzanp: Règleman entèn' : 'Ex. Règlement intérieur'} />
+              <input required maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] outline-none focus:border-[#18A66A]" placeholder={ht ? 'Egzanp: Règleman entèn' : 'Ex. Règlement intérieur'} />
             </label>
             <label className="space-y-1">
               <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Kategori' : 'Catégorie'}</span>
-              <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs outline-none focus:border-[#18A66A]">
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white outline-none focus:border-[#18A66A]">
                 {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
             </label>
@@ -198,23 +198,23 @@ export const DocumentsManager: React.FC = () => {
             </label>
             <label className="space-y-1">
               <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Fichye' : 'Fichier'}</span>
-              <input id="school-document-file" required type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />
+              <input id="school-document-file" required type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white" />
             </label>
           </div>
           <div className="flex justify-end">
-            <button type="submit" disabled={uploading} className="px-4 py-2.5 bg-[#14231D] text-white text-xs font-semibold disabled:opacity-50">{uploading ? (ht ? 'Ap voye fichye a...' : 'Téléversement...') : (ht ? 'Voye dokiman an' : 'Téléverser le document')}</button>
+            <button type="submit" disabled={uploading} className="min-h-11 w-full px-4 py-2.5 bg-[#14231D] text-sm font-semibold text-white disabled:opacity-50 sm:w-auto">{uploading ? (ht ? 'Ap voye fichye a...' : 'Téléversement...') : (ht ? 'Voye dokiman an' : 'Téléverser le document')}</button>
           </div>
         </form>
       )}
 
       <section className="bg-white border border-[#E8ECEA] p-4 md:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ht ? 'Chèche yon dokiman...' : 'Rechercher un document...'} className="flex-1 px-3 py-2 border border-[#E8ECEA] text-xs outline-none focus:border-[#18A66A]" />
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="sm:w-56 px-3 py-2 border border-[#E8ECEA] bg-white text-xs">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ht ? 'Chèche yon dokiman...' : 'Rechercher un document...'} className="min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] outline-none focus:border-[#18A66A]" />
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white sm:w-56">
             <option value="">{ht ? 'Tout kategori yo' : 'Toutes les catégories'}</option>
             {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
-          <button type="button" onClick={loadDocuments} disabled={loading} className="px-4 py-2 border border-[#E8ECEA] text-xs font-semibold">{ht ? 'Mete ajou' : 'Actualiser'}</button>
+          <button type="button" onClick={loadDocuments} disabled={loading} className="min-h-11 px-4 py-2.5 border border-[#E8ECEA] text-sm font-semibold">{ht ? 'Mete ajou' : 'Actualiser'}</button>
         </div>
 
         <div className="divide-y divide-[#E8ECEA]">

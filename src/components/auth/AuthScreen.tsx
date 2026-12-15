@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
+import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseApplyEmailVerification, firebaseSignIn } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
 import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -35,6 +36,41 @@ export const AuthScreen: React.FC = () => {
   const [resetSchoolCode, setResetSchoolCode] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const actionCode = params.get('oobCode');
+    const resetTokenFromUrl = params.get('resetToken');
+    const mode = params.get('mode');
+
+    if (mode === 'verifyEmail' && actionCode) {
+      window.history.replaceState({}, '', window.location.pathname);
+      setLoading(true);
+      void firebaseApplyEmailVerification(actionCode)
+        .then(() => {
+          showToast('Adresse e-mail vérifiée. Vous pouvez maintenant vous connecter ou activer votre compte.', 'success');
+          setAuthMode('LOGIN');
+        })
+        .catch((error: any) => {
+          showToast(error.message || 'Le lien de vérification est invalide ou expiré.', 'error');
+        })
+        .finally(() => setLoading(false));
+      return;
+    }
+
+    if ((mode === 'resetPassword' && actionCode) || resetTokenFromUrl) {
+      setResetToken(actionCode || resetTokenFromUrl || '');
+      setAuthMode('FORGOT_PASSWORD');
+      setForgotStep('SUBMIT');
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    if (actionCode) {
+      window.history.replaceState({}, '', window.location.pathname);
+      showToast('Le type de lien Firebase n’est pas reconnu.', 'error');
+    }
+  }, [showToast]);
 
   // Modal
   const [requestModalOpen, setRequestModalOpen] = useState(false);
@@ -98,18 +134,9 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await apiFetch<any>('/auth/forgot-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: resetEmail.trim(),
-          schoolCode: resetSchoolCode.trim() || undefined,
-        }),
-      });
-      showToast(res.message || 'Jeton de réinitialisation généré.', 'success');
-      if (res.resetToken) {
-        setResetToken(res.resetToken);
-      }
-      setForgotStep('SUBMIT');
+      await firebaseSendPasswordReset(resetEmail.trim());
+      showToast('Si cette adresse est associée à un compte, un lien de réinitialisation Firebase sera envoyé.', 'success');
+      setForgotStep('REQUEST');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la demande de réinitialisation.', 'error');
     } finally {
@@ -120,19 +147,30 @@ export const AuthScreen: React.FC = () => {
   const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    let passwordWasReset = false;
     try {
-      await apiFetch('/auth/reset-password', {
+      const resetResult = await firebaseConfirmPasswordReset(resetToken.trim(), newPassword);
+      passwordWasReset = true;
+
+      // Sign in only to obtain a fresh Firebase ID token for revoking every prior server session.
+      // The token and refresh token are not persisted in the browser.
+      const firebaseSession = await firebaseSignIn(resetResult.email || resetEmail.trim(), newPassword);
+      await apiFetch('/auth/firebase/revoke-sessions', {
         method: 'POST',
-        body: JSON.stringify({
-          token: resetToken.trim(),
-          newPassword,
-        }),
+        headers: { Authorization: `Bearer ${firebaseSession.idToken}` },
+        body: JSON.stringify({ newPassword }),
       });
-      showToast('Mot de passe mis à jour avec succès ! Vous pouvez vous connecter.', 'success');
+
+      showToast('Mot de passe mis à jour. Les anciennes sessions ont été invalidées ; reconnectez-vous.', 'success');
+      setResetToken('');
+      setNewPassword('');
       setAuthMode('LOGIN');
       setForgotStep('REQUEST');
     } catch (err: any) {
-      showToast(err.message || 'Jeton de réinitialisation invalide ou expiré.', 'error');
+      const message = passwordWasReset
+        ? 'Mot de passe modifié, mais la révocation des anciennes sessions n’a pas pu être confirmée. Réessayez ou contactez l’administrateur.'
+        : (err.message || 'Jeton de réinitialisation invalide ou expiré.');
+      showToast(message, 'error');
     } finally {
       setLoading(false);
     }
@@ -142,9 +180,7 @@ export const AuthScreen: React.FC = () => {
     <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
       <header className="max-w-5xl mx-auto w-full flex items-center justify-between pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-base shadow-sm">
-            SH
-          </div>
+          <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
           <div>
             <h1 className="text-sm font-bold text-[#0A0A0A]">SCHOOL HAÏT</h1>
             <p className="text-[11px] text-[#69736D]">Tout l’établissement. Un seul système.</p>
@@ -411,7 +447,7 @@ export const AuthScreen: React.FC = () => {
                       onClick={() => setForgotStep('SUBMIT')}
                       className="text-[#18A66A] hover:underline cursor-pointer"
                     >
-                      J’ai déjà un jeton de réinitialisation
+                      J’ai déjà reçu un lien ou un jeton
                     </button>
                   </div>
                   <button
@@ -426,12 +462,12 @@ export const AuthScreen: React.FC = () => {
                 <form onSubmit={handleForgotSubmit} className="space-y-4">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-                      Jeton de réinitialisation *
+                      Jeton reçu par email *
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Collez le jeton reçu"
+                      placeholder="Le jeton est rempli depuis le lien reçu par email"
                       value={resetToken}
                       onChange={(e) => setResetToken(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-xs focus:border-[#18A66A] focus:outline-none"

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline",
     "start": "tsx server.ts",
-    "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts"
+    "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts",
+    "prebuild": "npm run typecheck"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1140.0",
@@ -41,7 +42,8 @@
     "vite": "^8.3.1",
     "vitest": "^5.0.1",
     "ws": "^8.21.3",
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "firebase-admin": "^13.5.0"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -58,5 +60,8 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^5.8.3",
     "drizzle-kit": "^0.31.8"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }

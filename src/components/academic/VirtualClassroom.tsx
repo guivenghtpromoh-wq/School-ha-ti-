@@ -322,9 +322,9 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
           : <div key={participant.id} className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822] text-sm text-[#D8E5DC]">{participant.name} · {t('vc_peer_connecting')}</div>)}
       </div>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
-        <button type="button" onClick={toggleMute} disabled={!localStream?.getAudioTracks().length} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold disabled:opacity-40">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? t('vc_unmute') : t('vc_mute')}</button>
+        <button type="button" onClick={toggleMute} disabled={!localStream?.getAudioTracks().length} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#40564A] px-3 py-2.5 text-sm font-semibold disabled:opacity-40">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? t('vc_unmute') : t('vc_mute')}</button>
         <button type="button" onClick={toggleVideo} disabled={!localStream?.getVideoTracks().length} className="inline-flex items-center gap-2 rounded-lg border border-[#40564A] px-3 py-2 text-xs font-semibold disabled:opacity-40">{videoOff ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}{videoOff ? t('vc_camera_on') : t('vc_camera_off')}</button>
-        <button type="button" onClick={() => { leaveRoom(true); onLeave(); }} className="inline-flex items-center gap-2 rounded-lg bg-[#A52A2A] px-3 py-2 text-xs font-bold"><PhoneOff className="h-4 w-4" />{t('vc_leave')}</button>
+        <button type="button" onClick={() => { leaveRoom(true); onLeave(); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#A52A2A] px-3 py-2.5 text-sm font-bold"><PhoneOff className="h-4 w-4" />{t('vc_leave')}</button>
       </div>
       <p className="mt-2 text-center text-[10px] text-[#9FB0A5]">{t('vc_direct_note')}</p>
     </section>

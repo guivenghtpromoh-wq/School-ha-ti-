@@ -37,8 +37,8 @@ const payrollRead = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePerso
 const payrollManage = [requireAuth, requireRole(['DIRECTION', 'RH']), requirePersonnelPermission('hr.payroll.manage')] as const;
 const boardingRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('boarding.read')] as const;
 const boardingManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('boarding.manage')] as const;
-const healthRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.read')] as const;
-const healthManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.health.manage')] as const;
+const healthRead = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.read')] as const;
+const healthManage = [requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('student.health.manage')] as const;
 const disciplineRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.read')] as const;
 const disciplineManage = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requirePersonnelPermission('student.discipline.manage')] as const;
 
@@ -142,8 +142,8 @@ schoolOperationsRouter.get('/operations/boarding/assignments', ...boardingRead, 
       studentFirstName: students.firstName, studentLastName: students.lastName,
       studentMatricule: students.matricule,
     }).from(boardingAssignments)
-      .innerJoin(boardingRooms, eq(boardingAssignments.roomId, boardingRooms.id))
-      .innerJoin(students, eq(boardingAssignments.studentId, students.id))
+      .innerJoin(boardingRooms, and(eq(boardingAssignments.roomId, boardingRooms.id), eq(boardingRooms.organizationId, org)))
+      .innerJoin(students, and(eq(boardingAssignments.studentId, students.id), eq(students.organizationId, org)))
       .where(eq(boardingAssignments.organizationId, org))
       .orderBy(desc(boardingAssignments.createdAt));
     return res.json(rows);
@@ -159,6 +159,8 @@ schoolOperationsRouter.post('/operations/boarding/assignments', ...boardingManag
     const startDate = validDate(b.startDate, 'Date de début');
     const bedLabel = typeof b.bedLabel === 'string' ? b.bedLabel.trim().slice(0, 40) : '';
     const result = await db.transaction(async (tx: any) => {
+      // Serialize concurrent assignments for the same student, even when they target different rooms.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [room] = await tx.select().from(boardingRooms)
         .where(and(eq(boardingRooms.id, roomId), eq(boardingRooms.organizationId, org), eq(boardingRooms.status, 'ACTIVE')))
         .for('update').limit(1);
@@ -249,7 +251,27 @@ schoolOperationsRouter.patch('/operations/admissions/:id/status', ...admissionsM
   try {
     const status = String(req.body?.status || '');
     if (!['PENDING', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'ENROLLED'].includes(status)) throw new Error('Statut d’admission invalide.');
-    const [row] = await db.update(admissions).set({ status }).where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org))).returning();
+    const row = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: admissions.id, status: admissions.status })
+        .from(admissions)
+        .where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return null;
+      const allowed: Record<string, string[]> = {
+        PENDING: ['UNDER_REVIEW', 'ACCEPTED', 'REJECTED'],
+        UNDER_REVIEW: ['ACCEPTED', 'REJECTED'],
+        ACCEPTED: ['ENROLLED'],
+        REJECTED: [],
+        ENROLLED: [],
+      };
+      if (current.status === status) throw new Error('Cette demande possède déjà ce statut.');
+      if (!(allowed[current.status] || []).includes(status)) {
+        throw new Error('Transition de statut non autorisée pour cette demande d’admission.');
+      }
+      const [updated] = await tx.update(admissions).set({ status })
+        .where(and(eq(admissions.id, current.id), eq(admissions.organizationId, org))).returning();
+      return updated;
+    });
     if (!row) return res.status(404).json({ error: 'Demande introuvable.' });
     await audit(req, org, 'ADMISSION_STATUS_CHANGED', 'ADMISSION', row.id, `Statut: ${status}`);
     return res.json(row);
@@ -296,13 +318,15 @@ schoolOperationsRouter.post('/operations/library/loans', ...libraryManage, async
   try {
     const b = req.body || {}; const bookId = requiredText(b.bookId, 'Livre', 100);
     const borrowerUserId = requiredText(b.borrowerUserId, 'Emprunteur', 100);
-    const dueDate = validDate(b.dueDate, 'Date de retour prévue'); const borrowDate = validDate(b.borrowDate || new Date().toISOString().slice(0, 10), 'Date d’emprunt');
+    const dueDate = validDate(b.dueDate, 'Date de retour prévue');
+    const borrowDate = validDate(b.borrowDate || new Date().toISOString().slice(0, 10), 'Date d’emprunt');
+    if (dueDate < borrowDate) throw new Error('La date de retour prévue ne peut pas précéder la date d’emprunt.');
     const row = await db.transaction(async (tx) => {
       const [book] = await tx.select().from(libraryBooks).where(and(eq(libraryBooks.id, bookId), eq(libraryBooks.organizationId, org))).for('update');
       if (!book || book.availableCopies < 1) throw new Error('Livre indisponible ou introuvable.');
       const [borrower] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, borrowerUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
       if (!borrower) throw new Error('Compte emprunteur introuvable dans cet établissement.');
-      await tx.update(libraryBooks).set({ availableCopies: book.availableCopies - 1 }).where(eq(libraryBooks.id, bookId));
+      await tx.update(libraryBooks).set({ availableCopies: book.availableCopies - 1 }).where(and(eq(libraryBooks.id, bookId), eq(libraryBooks.organizationId, org)));
       const [loan] = await tx.insert(libraryLoans).values({ id: 'loan_' + crypto.randomUUID(), organizationId: org, bookId, borrowerUserId, borrowDate, dueDate, status: 'BORROWED' }).returning();
       return loan;
     });
@@ -317,8 +341,10 @@ schoolOperationsRouter.post('/operations/library/loans/:id/return', ...libraryMa
       const [loan] = await tx.select().from(libraryLoans).where(and(eq(libraryLoans.id, req.params.id), eq(libraryLoans.organizationId, org))).for('update');
       if (!loan) throw new Error('Prêt introuvable.');
       if (loan.status === 'RETURNED') return loan;
+      const returnDate = validDate(req.body?.returnDate || new Date().toISOString().slice(0, 10), 'Date de retour');
+      if (returnDate < loan.borrowDate) throw new Error('La date de retour ne peut pas précéder la date d’emprunt.');
       await tx.update(libraryBooks).set({ availableCopies: sql`${libraryBooks.availableCopies} + 1` }).where(and(eq(libraryBooks.id, loan.bookId), eq(libraryBooks.organizationId, org)));
-      const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate: validDate(req.body?.returnDate || new Date().toISOString().slice(0, 10), 'Date de retour') }).where(eq(libraryLoans.id, loan.id)).returning();
+      const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate }).where(and(eq(libraryLoans.id, loan.id), eq(libraryLoans.organizationId, org))).returning();
       return updated;
     });
     await audit(req, org, 'LIBRARY_BOOK_RETURNED', 'LIBRARY_LOAN', row.id, 'Retour de livre enregistré.');
@@ -375,8 +401,8 @@ schoolOperationsRouter.get('/operations/transport/assignments', ...transportRead
       studentFirstName: students.firstName, studentLastName: students.lastName,
       studentMatricule: students.matricule, routeName: transportRoutes.name,
     }).from(transportAssignments)
-      .innerJoin(students, eq(transportAssignments.studentId, students.id))
-      .innerJoin(transportRoutes, eq(transportAssignments.routeId, transportRoutes.id))
+      .innerJoin(students, and(eq(transportAssignments.studentId, students.id), eq(students.organizationId, org)))
+      .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
       .where(eq(transportAssignments.organizationId, org));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les affectations de transport.' }); }
@@ -386,10 +412,21 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100); const routeId = requiredText(b.routeId, 'Itinéraire', 100);
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    const [route] = await db.select({ id: transportRoutes.id }).from(transportRoutes).where(and(eq(transportRoutes.id, routeId), eq(transportRoutes.organizationId, org))).limit(1);
-    if (!student || !route) throw new Error('Élève ou itinéraire introuvable dans cet établissement.');
-    const [row] = await db.insert(transportAssignments).values({ id: 'tassign_' + crypto.randomUUID(), organizationId: org, studentId, routeId, status: 'ACTIVE' }).returning();
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
+      const [student] = await tx.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+      const [route] = await tx.select({ id: transportRoutes.id }).from(transportRoutes)
+        .where(and(eq(transportRoutes.id, routeId), eq(transportRoutes.organizationId, org))).limit(1);
+      if (!student || !route) throw new Error('Élève inscrit ou itinéraire introuvable dans cet établissement.');
+      const [existing] = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+        .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.studentId, studentId), eq(transportAssignments.status, 'ACTIVE'))).limit(1);
+      if (existing) throw new Error('Cet élève possède déjà une affectation de transport active.');
+      const [created] = await tx.insert(transportAssignments).values({
+        id: 'tassign_' + crypto.randomUUID(), organizationId: org, studentId, routeId, status: 'ACTIVE',
+      }).returning();
+      return created;
+    });
     await audit(req, org, 'TRANSPORT_STUDENT_ASSIGNED', 'TRANSPORT_ASSIGNMENT', row.id, studentId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -430,8 +467,8 @@ schoolOperationsRouter.post('/operations/canteen/subscriptions', ...canteenManag
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100);
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    if (!student) throw new Error('Élève introuvable dans cet établissement.');
+    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+    if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
     const planType = String(b.planType || '');
     if (!['DAILY', 'MONTHLY', 'ANNUAL'].includes(planType)) throw new Error('Type d’abonnement invalide.');
     const id = 'canteen_' + crypto.randomUUID();
@@ -469,7 +506,7 @@ schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRea
       date: inventoryTransactions.date, notes: inventoryTransactions.notes,
       createdAt: inventoryTransactions.createdAt,
     }).from(inventoryTransactions)
-      .innerJoin(inventoryItems, eq(inventoryTransactions.itemId, inventoryItems.id))
+      .innerJoin(inventoryItems, and(eq(inventoryTransactions.itemId, inventoryItems.id), eq(inventoryItems.organizationId, org)))
       .where(eq(inventoryTransactions.organizationId, org))
       .orderBy(desc(inventoryTransactions.createdAt));
     return res.json(rows);
@@ -487,7 +524,7 @@ schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryMa
       if (!item) throw new Error('Article introuvable.');
       const next = type === 'ENTRY' ? item.quantity + qty : type === 'EXIT' ? item.quantity - qty : qty;
       if (next < 0) throw new Error('Stock insuffisant pour cette sortie.');
-      await tx.update(inventoryItems).set({ quantity: next }).where(eq(inventoryItems.id, itemId));
+      await tx.update(inventoryItems).set({ quantity: next }).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org)));
       const [movement] = await tx.insert(inventoryTransactions).values({ id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId, transactionType: type, quantity: qty, reference: typeof b.reference === 'string' ? b.reference.slice(0, 100) : '', performedByUserId: req.user!.id, date: validDate(b.date || new Date().toISOString().slice(0, 10), 'Date'), notes: typeof b.notes === 'string' ? b.notes.slice(0, 1000) : '' }).returning();
       return movement;
     });
@@ -518,7 +555,25 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanc
   try {
     const status = String(req.body?.status || '');
     if (!['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(status)) throw new Error('Statut invalide.');
-    const [row] = await db.update(maintenanceTickets).set({ status }).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org))).returning();
+    const row = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
+        .from(maintenanceTickets)
+        .where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return null;
+      const allowed: Record<string, string[]> = {
+        PENDING: ['IN_PROGRESS', 'COMPLETED'],
+        IN_PROGRESS: ['COMPLETED'],
+        COMPLETED: [],
+      };
+      if (current.status === status) throw new Error('Cette intervention possède déjà ce statut.');
+      if (!(allowed[current.status] || []).includes(status)) {
+        throw new Error('Transition de statut non autorisée pour cette intervention.');
+      }
+      const [updated] = await tx.update(maintenanceTickets).set({ status })
+        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+      return updated;
+    });
     if (!row) return res.status(404).json({ error: 'Intervention introuvable.' });
     await audit(req, org, 'MAINTENANCE_STATUS_CHANGED', 'MAINTENANCE_TICKET', row.id, status);
     return res.json(row);
@@ -565,8 +620,14 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
     if (!['CDI', 'CDD', 'VACATION'].includes(type)) throw new Error('Type de contrat invalide.');
     const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
     if (!employee) throw new Error('Employé introuvable.');
+    const startDate = validDate(b.startDate, 'Début du contrat');
+    const endDate = b.endDate ? validDate(b.endDate, 'Fin du contrat') : null;
+    if (endDate && endDate < startDate) throw new Error('La fin du contrat ne peut pas précéder son début.');
     const id = 'contract_' + crypto.randomUUID();
-    const [row] = await db.insert(hrContracts).values({ id, organizationId: org, employeeId, contractType: type, startDate: validDate(b.startDate, 'Début du contrat'), endDate: b.endDate ? validDate(b.endDate, 'Fin du contrat') : null, terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE' }).returning();
+    const [row] = await db.insert(hrContracts).values({
+      id, organizationId: org, employeeId, contractType: type, startDate, endDate,
+      terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE',
+    }).returning();
     await audit(req, org, 'HR_CONTRACT_CREATED', 'HR_CONTRACT', id, employeeId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -583,8 +644,11 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: Au
     if (!['ANNUAL', 'SICK', 'MATERNITY', 'SPECIAL'].includes(leaveType)) throw new Error('Type de congé invalide.');
     const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
     if (!employee) throw new Error('Employé introuvable.');
+    const startDate = validDate(b.startDate, 'Début');
+    const endDate = validDate(b.endDate, 'Fin');
+    if (endDate < startDate) throw new Error('La date de fin du congé doit être égale ou postérieure à la date de début.');
     const id = 'leave_' + crypto.randomUUID();
-    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate: validDate(b.startDate, 'Début'), endDate: validDate(b.endDate, 'Fin'), reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING' }).returning();
+    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate, endDate, reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING' }).returning();
     await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', id, employeeId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -594,8 +658,18 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
   try {
     const status = String(req.body?.status || '');
     if (!['APPROVED', 'REJECTED'].includes(status)) throw new Error('Décision invalide.');
-    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: req.user!.id }).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org))).returning();
-    if (!row) return res.status(404).json({ error: 'Demande de congé introuvable.' });
+    const [existing] = await db.select({ id: hrLeaves.id, status: hrLeaves.status })
+      .from(hrLeaves)
+      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
+      .limit(1);
+    if (!existing) return res.status(404).json({ error: 'Demande de congé introuvable.' });
+    if (existing.status !== 'PENDING') {
+      return res.status(409).json({ error: 'Cette demande a déjà été traitée et ne peut plus être décidée.' });
+    }
+    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: req.user!.id })
+      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING')))
+      .returning();
+    if (!row) return res.status(409).json({ error: 'Cette demande vient d’être traitée par un autre utilisateur.' });
     await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', row.id, status);
     return res.json(row);
   } catch (e) { return fail(res, e); }
@@ -612,13 +686,35 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
     const [employee] = await db.select().from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
     if (!employee) throw new Error('Employé introuvable.');
     const period = requiredText(b.period, 'Période', 7);
-    if (!/^\d{4}-\d{2}$/.test(period)) throw new Error('La période doit être au format AAAA-MM.');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('La période doit être un mois valide au format AAAA-MM.');
     const base = Number(b.baseSalary ?? employee.baseSalary), deductions = Number(b.deductions || 0), allowances = Number(b.allowances || 0);
     if (![base, deductions, allowances].every(n => Number.isFinite(n) && n >= 0) || deductions > base + allowances) throw new Error('Montants de paie invalides.');
-    const id = 'payroll_' + crypto.randomUUID();
-    const [row] = await db.insert(hrPayroll).values({ id, organizationId: org, employeeId, period, baseSalary: base.toFixed(2), deductions: deductions.toFixed(2), allowances: allowances.toFixed(2), netSalary: (base + allowances - deductions).toFixed(2), status: 'DRAFT' }).returning();
-    await audit(req, org, 'HR_PAYROLL_CREATED', 'HR_PAYROLL', id, period);
-    return res.status(201).json(row);
+    // Serialize payroll creation for this employee and period so concurrent requests
+    // cannot create duplicate salary lines.
+    const result = await db.transaction(async (tx: any) => {
+      const lockKey = `hr-payroll:${org}:${employeeId}:${period}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const existing = await tx.select({ id: hrPayroll.id }).from(hrPayroll)
+        .where(and(
+          eq(hrPayroll.organizationId, org),
+          eq(hrPayroll.employeeId, employeeId),
+          eq(hrPayroll.period, period),
+        )).limit(1);
+      if (existing.length) {
+        throw new Error('Une fiche de paie existe déjà pour cet employé et cette période.');
+      }
+      const id = 'payroll_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrPayroll).values({
+        id, organizationId: org, employeeId, period,
+        baseSalary: base.toFixed(2), deductions: deductions.toFixed(2),
+        allowances: allowances.toFixed(2),
+        netSalary: (base + allowances - deductions).toFixed(2),
+        status: 'DRAFT',
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_PAYROLL_CREATED', 'HR_PAYROLL', result.id, period);
+    return res.status(201).json(result);
   } catch (e) { return fail(res, e); }
 });
 
@@ -650,14 +746,33 @@ schoolOperationsRouter.put('/operations/health/:studentId', ...healthManage, asy
   const org = orgId(req, res); if (!org) return;
   try {
     const studentId = req.params.studentId;
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
     const b = req.body || {};
-    const existing = await db.select({ id: healthRecords.id }).from(healthRecords).where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org))).limit(1);
-    const values = { bloodGroup: typeof b.bloodGroup === 'string' ? b.bloodGroup.slice(0, 5) : '', allergies: typeof b.allergies === 'string' ? b.allergies.slice(0, 1000) : '', emergencyInstructions: typeof b.emergencyInstructions === 'string' ? b.emergencyInstructions.slice(0, 2000) : '', medicalNotes: typeof b.medicalNotes === 'string' ? b.medicalNotes.slice(0, 3000) : '', confidential: true, updatedAt: new Date() };
-    let row: any;
-    if (existing.length) [row] = await db.update(healthRecords).set(values).where(eq(healthRecords.id, existing[0].id)).returning();
-    else [row] = await db.insert(healthRecords).values({ id: 'health_' + crypto.randomUUID(), organizationId: org, studentId, ...values }).returning();
+    const values = {
+      bloodGroup: typeof b.bloodGroup === 'string' ? b.bloodGroup.trim().slice(0, 5) : '',
+      allergies: typeof b.allergies === 'string' ? b.allergies.trim().slice(0, 1000) : '',
+      emergencyInstructions: typeof b.emergencyInstructions === 'string' ? b.emergencyInstructions.trim().slice(0, 2000) : '',
+      medicalNotes: typeof b.medicalNotes === 'string' ? b.medicalNotes.trim().slice(0, 3000) : '',
+      confidential: true,
+      updatedAt: new Date(),
+    };
+    const row = await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
+      const [student] = await tx.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
+      if (!student) return null;
+      const [existing] = await tx.select({ id: healthRecords.id }).from(healthRecords)
+        .where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org))).limit(1);
+      if (existing) {
+        const [updated] = await tx.update(healthRecords).set(values)
+          .where(and(eq(healthRecords.id, existing.id), eq(healthRecords.organizationId, org))).returning();
+        return updated;
+      }
+      const [created] = await tx.insert(healthRecords).values({
+        id: 'health_' + crypto.randomUUID(), organizationId: org, studentId, ...values,
+      }).returning();
+      return created;
+    });
+    if (!row) return res.status(404).json({ error: 'Élève introuvable.' });
     await audit(req, org, 'STUDENT_HEALTH_RECORD_UPDATED', 'HEALTH_RECORD', row.id, 'Dossier médical modifié.');
     return res.json(row);
   } catch (e) { return fail(res, e); }
@@ -721,49 +836,4 @@ schoolOperationsRouter.post('/operations/notifications/:id/read', requireAuth, a
     const [row] = await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning();
     return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' });
   } catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
-});
-
-
-// Safe demo-data cleanup: only records explicitly registered as demo/test may be deleted.
-// Financial ledgers, users, students, grades, attendance and audit logs are deliberately excluded.
-const demoTables = ['admissions', 'library_books', 'transport_vehicles', 'transport_routes', 'canteen_menus', 'inventory_items', 'maintenance_tickets'] as const;
-schoolOperationsRouter.get('/operations/demo-data', ...directionOnly, async (req: AuthenticatedRequest, res) => {
-  const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(demoDataRegistry).where(eq(demoDataRegistry.organizationId, org)).orderBy(desc(demoDataRegistry.createdAt))); }
-  catch { return res.status(500).json({ error: 'Impossible de charger le registre des données de démonstration.' }); }
-});
-schoolOperationsRouter.post('/operations/demo-data/register', ...directionOnly, async (req: AuthenticatedRequest, res) => {
-  const org = orgId(req, res); if (!org) return;
-  try {
-    const tableName = String(req.body?.tableName || '');
-    if (!demoTables.includes(tableName as typeof demoTables[number])) throw new Error('Type de donnée non autorisé pour le nettoyage.');
-    const recordId = requiredText(req.body?.recordId, 'Identifiant de l’enregistrement', 180);
-    const label = requiredText(req.body?.label, 'Description', 180);
-    const id = 'demo_' + crypto.randomUUID();
-    const [row] = await db.insert(demoDataRegistry).values({ id, organizationId: org, tableName, recordId, label, registeredByUserId: req.user!.id }).returning();
-    await audit(req, org, 'DEMO_DATA_REGISTERED', 'DEMO_DATA', id, `${tableName}:${recordId}`);
-    return res.status(201).json(row);
-  } catch (e) { return fail(res, e); }
-});
-schoolOperationsRouter.delete('/operations/demo-data', ...directionOnly, requireReauth, async (req: AuthenticatedRequest, res) => {
-  const org = orgId(req, res); if (!org) return;
-  if (req.body?.confirmation !== 'SUPPRIMER DONNEES TEST') {
-    return res.status(400).json({ error: 'Confirmation requise: SUPPRIMER DONNEES TEST.' });
-  }
-  try {
-    const registered = await db.select().from(demoDataRegistry).where(eq(demoDataRegistry.organizationId, org));
-    if (!registered.length) return res.json({ deleted: 0, message: 'Aucune donnée de démonstration enregistrée.' });
-    await db.transaction(async (tx) => {
-      for (const item of registered) {
-        if (!demoTables.includes(item.tableName as typeof demoTables[number])) throw new Error('Une table du registre ne figure pas dans la liste autorisée.');
-        // Table identifiers come only from the strict allowlist; record/org values remain bound parameters.
-        await tx.execute(sql`DELETE FROM ${sql.raw(item.tableName)} WHERE id = ${item.recordId} AND organization_id = ${org}`);
-      }
-      await tx.delete(demoDataRegistry).where(eq(demoDataRegistry.organizationId, org));
-    });
-    await audit(req, org, 'DEMO_DATA_PURGED', 'DEMO_DATA', org, `${registered.length} enregistrement(s) marqué(s) comme données de démonstration supprimé(s).`);
-    return res.json({ deleted: registered.length, message: 'Nettoyage des données explicitement marquées comme démonstration terminé.' });
-  } catch (e) {
-    return res.status(409).json({ error: e instanceof Error ? e.message : 'Nettoyage impossible. Vérifiez les relations dépendantes avant de réessayer.' });
-  }
 });

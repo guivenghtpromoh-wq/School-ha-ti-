@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +19,26 @@ export const CashFinance: React.FC = () => {
   const [processing, setProcessing] = useState(false);
 
   const [lastReceipt, setLastReceipt] = useState<any | null>(null);
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [receiptSearch, setReceiptSearch] = useState('');
+  const [showInstallmentSetup, setShowInstallmentSetup] = useState(false);
+  const [academicYears, setAcademicYears] = useState<any[]>([]);
+  const [installments, setInstallments] = useState<any[]>([]);
+  const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', name: '', installmentNumber: '1', amount: '', currency: 'USD', dueDate: '', requiredForReportCard: true });
+  const [savingInstallment, setSavingInstallment] = useState(false);
+
+
+  const openInvoices = useMemo(() => invoices.filter((invoice) => invoice.status !== 'PAID'), [invoices]);
+  const filteredOpenInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return openInvoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [openInvoices, invoiceSearch]);
+  const filteredInvoices = useMemo(() => { const term=invoiceSearch.trim().toLocaleLowerCase('fr'); return invoices.filter((invoice) => !term || [invoice.title, invoice.studentFirstName, invoice.studentLastName, invoice.studentMatricule, invoice.status].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [invoices, invoiceSearch]);
+  const filteredReceipts = useMemo(() => { const term=receiptSearch.trim().toLocaleLowerCase('fr'); return receipts.filter((receipt) => !term || [receipt.receiptNumber, receipt.id, receipt.studentName, receipt.amount, receipt.currency, receipt.createdAt].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [receipts, receiptSearch]);
+  const openBalanceByCurrency = openInvoices.reduce((totals: Record<string, number>, invoice) => {
+    const currency = invoice.currency || 'HTG';
+    totals[currency] = (totals[currency] || 0) + (Number(invoice.balance ?? invoice.amount) || 0);
+    return totals;
+  }, {});
+  const selectedInvoice = invoices.find((invoice) => invoice.id === selectedInvoiceId);
+  const paymentCurrency = selectedInvoice?.currency || 'HTG';
 
   const loadData = async () => {
     setLoading(true);
@@ -29,6 +49,16 @@ export const CashFinance: React.FC = () => {
       ]);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
+      if (user?.role === 'DIRECTION') {
+        const [feeRows, yearRows] = await Promise.all([
+          apiFetch<any[]>('/finance/installments').catch(() => []),
+          apiFetch<any[]>('/finance/installment-context').catch(() => []),
+        ]);
+        setInstallments(feeRows || []);
+        setAcademicYears(yearRows || []);
+        const current = (yearRows || []).find((year: any) => year.isCurrent) || (yearRows || [])[0];
+        if (current) setInstallmentForm((previous) => ({ ...previous, academicYearId: previous.academicYearId || current.id }));
+      }
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données financières.', 'error');
     } finally {
@@ -73,35 +103,78 @@ export const CashFinance: React.FC = () => {
     }
   };
 
+  const createInstallment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!installmentForm.academicYearId || !installmentForm.name.trim() || !installmentForm.amount || !installmentForm.dueDate) {
+      showToast('Complétez tous les champs du versement.', 'error'); return;
+    }
+    setSavingInstallment(true);
+    try {
+      const result = await apiFetch<any>('/finance/installments', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...installmentForm,
+          installmentNumber: Number(installmentForm.installmentNumber),
+          amount: Number(installmentForm.amount),
+        }),
+      });
+      showToast('Versement créé et factures générées pour ' + result.assignedStudents + ' élèves.', 'success');
+      setInstallmentForm((previous) => ({ ...previous, name: '', amount: '', dueDate: '', installmentNumber: String(Number(previous.installmentNumber) + 1) }));
+      await loadData();
+    } catch (error: any) { showToast(error.message || 'Impossible de créer le versement.', 'error'); }
+    finally { setSavingInstallment(false); }
+  };
+
   const handlePrintReceipt = () => {
     window.print();
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">{canManageCash ? 'Caisse & Finances scolaires' : 'Mes frais de scolarité'}</h2>
-          <p className="text-xs text-[#69736D]">{canManageCash ? 'Encaissements en espèces, factures et quittances.' : 'Consultez vos factures et les reçus de paiement de votre famille.'}</p>
-        </div>
-        <div className="flex gap-2 text-xs font-semibold">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canManageCash?'Gestion financière':'Espace famille'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canManageCash ? 'Caisse & finances scolaires' : 'Mes frais de scolarité'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{canManageCash ? 'Encaissements en espèces, suivi des factures et consultation des quittances.' : 'Consultez les factures et les reçus de paiement de votre famille.'}</p></div>
+        <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <button type="button" onClick={loadData} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"><History className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser</button>
           <button
             onClick={() => setActiveTab('COUNTER')}
-            className={`px-4 py-2 rounded-xl transition cursor-pointer ${
+            className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'COUNTER' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
             {canManageCash ? 'Guichet Encaissement' : (user?.role === 'PARENT' ? 'Mes factures' : 'Factures')}
           </button>
+          {user?.role === 'DIRECTION' && <button type="button" onClick={() => setShowInstallmentSetup((value) => !value)} className="min-h-10 rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10">{showInstallmentSetup ? 'Fermer les versements' : 'Configurer les versements'}</button>}
           <button
             onClick={() => setActiveTab('HISTORY')}
-            className={`px-4 py-2 rounded-xl transition cursor-pointer ${
+            className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'HISTORY' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
             {user?.role === 'PARENT' ? 'Mes reçus' : `Historique des reçus (${receipts.length})`}
           </button>
         </div>
+      </header>
+
+      {showInstallmentSetup && user?.role === 'DIRECTION' && (
+        <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5 space-y-4">
+          <div><h3 className="text-sm font-bold text-[#14251C]">Planifier un versement</h3><p className="mt-1 text-xs text-[#69736D]">Le système crée une facture pour chaque élève inscrit. Tout solde restant bloque le bulletin si le versement est obligatoire.</p></div>
+          <form onSubmit={createInstallment} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="text-xs font-semibold text-[#46534B]">Année scolaire<select required value={installmentForm.academicYearId} onChange={(event) => setInstallmentForm({ ...installmentForm, academicYearId: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir une année</option>{academicYears.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isCurrent ? ' — en cours' : ''}</option>)}</select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Nom du versement<input required maxLength={120} value={installmentForm.name} onChange={(event) => setInstallmentForm({ ...installmentForm, name: event.target.value })} placeholder="Ex. Premier versement" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Numéro<input required type="number" min="1" max="30" value={installmentForm.installmentNumber} onChange={(event) => setInstallmentForm({ ...installmentForm, installmentNumber: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Montant<input required type="number" min="0.01" step="0.01" value={installmentForm.amount} onChange={(event) => setInstallmentForm({ ...installmentForm, amount: event.target.value })} placeholder="50.00" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Devise<select value={installmentForm.currency} onChange={(event) => setInstallmentForm({ ...installmentForm, currency: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"><option value="USD">Dollar américain (USD)</option><option value="HTG">Gourde (HTG)</option></select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Date limite<input required type="date" value={installmentForm.dueDate} onChange={(event) => setInstallmentForm({ ...installmentForm, dueDate: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#46534B] sm:col-span-2"><input type="checkbox" checked={installmentForm.requiredForReportCard} onChange={(event) => setInstallmentForm({ ...installmentForm, requiredForReportCard: event.target.checked })}/> Ce versement doit être intégralement payé pour débloquer le bulletin.</label>
+            <button type="submit" disabled={savingInstallment || !academicYears.length} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Création…' : 'Créer le versement et les factures'}</button>
+          </form>
+          <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.installmentNumber}. {item.name}</p><p className="text-[#69736D]">{item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
+        </section>
+      )}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{openInvoices.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{receipts.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Solde facturé restant</p><p className="mt-2 text-xl font-bold tabular-nums text-[#0B3D2E]">{Object.entries(openBalanceByCurrency).map(([currency, amount]) => `${Number(amount).toLocaleString('fr-FR')} ${currency}`).join(' · ') || '0.00'}</p></div>
       </div>
 
       {activeTab === 'COUNTER' ? (
@@ -124,18 +197,18 @@ export const CashFinance: React.FC = () => {
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
                   Facture scolaire / Frais d'inscription *
                 </label>
+                <input type="search" value={invoiceSearch} onChange={(e)=>setInvoiceSearch(e.target.value)} placeholder="Filtrer par élève ou facture…" className="mb-2 min-h-10 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
                 <select
                   required
                   value={selectedInvoiceId}
                   onChange={(e) => setSelectedInvoiceId(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs focus:border-[#18A66A] focus:outline-none"
+                  className="min-h-11 w-full px-3 py-2.5 border border-[#E8ECEA] rounded-xl text-sm focus:border-[#18A66A] focus:outline-none"
                 >
                   <option value="">Sélectionnez une facture en attente...</option>
-                  {invoices
-                    .filter((i) => i.status !== 'PAID')
+                  {filteredOpenInvoices
                     .map((inv) => (
                       <option key={inv.id} value={inv.id}>
-                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance || inv.amount} HTG)
+                        {inv.studentFirstName} {inv.studentLastName} — {inv.title} (Reste : {inv.balance ?? inv.amount} {inv.currency || 'HTG'})
                       </option>
                     ))}
                 </select>
@@ -143,23 +216,23 @@ export const CashFinance: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-                  Montant en espèces encaissé (Gourdes HTG) *
+                  Montant en espèces encaissé ({paymentCurrency}) *
                 </label>
                 <input
                   type="number"
                   min={1}
                   required
-                  placeholder="ex: 2500"
+                  placeholder="ex: 50.00"
                   value={cashAmount || ''}
                   onChange={(e) => setCashAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3.5 py-2.5 border border-[#E8ECEA] rounded-xl text-base font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
+                  className="min-h-12 w-full px-3.5 py-3 border border-[#E8ECEA] rounded-xl text-base font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={processing}
-                className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md flex items-center justify-center gap-2"
+                className="min-h-12 w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-sm font-bold transition disabled:opacity-50 cursor-pointer shadow-none flex items-center justify-center gap-2"
               >
                 <Banknote className="w-4 h-4" />
                 <span>{processing ? 'Validation du paiement...' : 'Encaisser et émettre le reçu'}</span>
@@ -221,24 +294,21 @@ export const CashFinance: React.FC = () => {
           </div>
         </div>
         ) : (
-        <div className="bg-white rounded-2xl border border-[#E8ECEA] p-4 space-y-3">
-          <h3 className="text-sm font-bold text-[#14231D]">Factures scolaires</h3>
-          {invoices.length ? invoices.map((invoice) => (
-            <div key={invoice.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E8ECEA] py-3 last:border-0">
-              <div>
-                <div className="text-xs font-semibold text-[#14231D]">{invoice.title}</div>
-                <div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-bold text-[#14231D]">{invoice.balance || invoice.amount} HTG</div>
-                <div className="text-[10px] text-[#69736D]">{invoice.status}</div>
-              </div>
+        <div className="space-y-4 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+          <div><h3 className="text-sm font-bold text-[#14231D]">Factures scolaires</h3><p className="mt-1 text-[11px] text-[#69736D]">Consultez les montants et le statut de chaque facture.</p></div>
+          <input type="search" value={invoiceSearch} onChange={event=>setInvoiceSearch(event.target.value)} placeholder="Rechercher une facture ou un élève…" className="min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
+          {filteredInvoices.length ? filteredInvoices.map((invoice) => (
+            <div key={invoice.id} className="flex flex-col gap-2 border-b border-[#E8ECEA] py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between">
+              <div><div className="text-xs font-semibold text-[#14231D]">{invoice.title}</div><div className="text-[11px] text-[#69736D]">{invoice.studentFirstName} {invoice.studentLastName} · {invoice.studentMatricule}</div></div>
+              <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><div className="text-xs font-bold text-[#14231D]">{invoice.balance ?? invoice.amount} {invoice.currency || 'HTG'}</div><div className="rounded-md bg-[#F4F7F4] px-2 py-1 text-[10px] font-semibold text-[#69736D]">{invoice.status}</div></div>
             </div>
-          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucune facture disponible.'}</p>}
+          )) : <p className="py-8 text-center text-xs text-[#69736D]">{loading?'Chargement…':invoices.length?'Aucune facture ne correspond à la recherche.':'Aucune facture disponible.'}</p>}
         </div>
       )) : (
-        <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="space-y-3">
+          <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#46534B]">Rechercher une quittance<input type="search" value={receiptSearch} onChange={event=>setReceiptSearch(event.target.value)} placeholder="Numéro, élève ou montant…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><p className="mt-2 text-[11px] text-[#69736D]">{filteredReceipts.length} résultat(s) sur {receipts.length} quittance(s).</p></div>
+        <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white shadow-xs">
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
                 <tr>
@@ -250,14 +320,14 @@ export const CashFinance: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8ECEA]">
-                {receipts.length === 0 ? (
+                {filteredReceipts.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="p-8 text-center text-[#69736D]">
                       {loading ? 'Chargement...' : 'Aucun paiement enregistré.'}
                     </td>
                   </tr>
                 ) : (
-                  receipts.map((rec) => (
+                  filteredReceipts.map((rec) => (
                     <tr key={rec.id} className="hover:bg-[#F7F8F7]/50 font-mono text-[11px]">
                       <td className="p-3.5 font-bold text-[#0B3D2E]">{rec.receiptNumber || rec.id}</td>
                       <td className="p-3.5 font-sans font-semibold text-[#0A0A0A]">{rec.studentName || '—'}</td>
@@ -276,6 +346,26 @@ export const CashFinance: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <div className="divide-y divide-[#E8ECEA] md:hidden">
+            {filteredReceipts.length === 0 ? (
+              <p className="p-8 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun paiement enregistré.'}</p>
+            ) : filteredReceipts.map((rec) => (
+              <article key={rec.id} className="space-y-2 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-all font-mono text-xs font-bold text-[#0B3D2E]">{rec.receiptNumber || rec.id}</p>
+                    <p className="mt-1 text-sm font-semibold text-[#14231D]">{rec.studentName || '—'}</p>
+                  </div>
+                  <strong className="shrink-0 text-sm tabular-nums text-[#0B3D2E]">{rec.amount} {rec.currency || 'HTG'}</strong>
+                </div>
+                <div className="flex items-center justify-between border-t border-[#EDF0ED] pt-2 text-xs text-[#69736D]">
+                  <span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">CASH</span>
+                  <time>{rec.createdAt ? new Date(rec.createdAt).toLocaleDateString('fr-FR') : '—'}</time>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
         </div>
       )}
     </div>

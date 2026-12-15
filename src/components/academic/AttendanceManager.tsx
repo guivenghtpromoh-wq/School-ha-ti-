@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -16,6 +16,7 @@ export const AttendanceManager: React.FC = () => {
   const [records, setRecords] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
 
   useEffect(() => {
     async function loadClasses() {
@@ -63,6 +64,9 @@ export const AttendanceManager: React.FC = () => {
     loadStudentsAndAttendance();
   }, [selectedClassId, attendanceDate]);
 
+  const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
+  const attendanceCounts = useMemo(() => ({ present:students.filter(student=>(records[student.id]||'PRESENT')==='PRESENT').length, absent:students.filter(student=>records[student.id]==='ABSENT').length, late:students.filter(student=>records[student.id]==='LATE').length, excused:students.filter(student=>records[student.id]==='EXCUSED').length }), [students, records]);
+
   const handleStatusChange = (studentId: string, status: string) => {
     setRecords((prev) => ({ ...prev, [studentId]: status }));
   };
@@ -107,27 +111,28 @@ export const AttendanceManager: React.FC = () => {
           </select>
         </div>
       )}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">Appel & Contrôle des Présences</h2>
-          <p className="text-xs text-[#69736D]">Registre journalier officiel</p>
-        </div>
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Suivi pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Appel et contrôle des présences</h2><p className="mt-2 text-sm leading-6 text-white/75">Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.</p></div>
         <button
           onClick={handleSave}
           disabled={saving || students.length === 0}
-          className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer shadow-xs self-start"
+          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1] disabled:opacity-50"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
         </button>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused}].map(item=><div key={item.label} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{item.value}</p></div>)}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs">
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-3">
         <div>
           <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
           <select
             value={selectedClassId}
             onChange={(e) => setSelectedClassId(e.target.value)}
-            className="px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+            className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 py-2 text-sm font-semibold focus:border-[#0B3D2E] focus:outline-none"
           >
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
@@ -143,14 +148,17 @@ export const AttendanceManager: React.FC = () => {
             type="date"
             value={attendanceDate}
             onChange={(e) => setAttendanceDate(e.target.value)}
-            className="px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
+            className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 py-2 text-sm font-semibold focus:border-[#0B3D2E] focus:outline-none"
           >
           </input>
         </div>
+        <label className="block text-xs font-semibold text-[#46534B] sm:col-span-1">Rechercher un élève
+          <input type="search" value={studentSearch} onChange={event=>setStudentSearch(event.target.value)} placeholder="Nom ou matricule…" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
+        </label>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E8ECEA] overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+      <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
               <tr>
@@ -159,14 +167,14 @@ export const AttendanceManager: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8ECEA]">
-              {students.length === 0 ? (
+              {filteredStudents.length === 0 ? (
                 <tr>
                   <td colSpan={2} className="p-8 text-center text-[#69736D]">
-                    {loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}
+                    {loading ? 'Chargement...' : 'Aucun élève ne correspond à la recherche.'}
                   </td>
                 </tr>
               ) : (
-                students.map((st) => {
+                filteredStudents.map((st) => {
                   const currentStatus = records[st.id] || 'PRESENT';
                   return (
                     <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
@@ -225,6 +233,24 @@ export const AttendanceManager: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="divide-y divide-[#E8EDE9] md:hidden">
+          {filteredStudents.length === 0 ? <p className="px-4 py-10 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}</p> : filteredStudents.map((st) => {
+            const currentStatus = records[st.id] || 'PRESENT';
+            const options = [
+              { value: 'PRESENT', label: 'Présent', active: 'bg-[#00A85F] text-[#062016]' },
+              { value: 'ABSENT', label: 'Absent', active: 'bg-[#B42318] text-white' },
+              { value: 'LATE', label: 'En retard', active: 'bg-[#B7791F] text-white' },
+              { value: 'EXCUSED', label: 'Justifié', active: 'bg-[#315C9B] text-white' },
+            ];
+            return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
+              <p className="text-sm font-semibold text-[#17251D]">{st.name}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>)}
+              </div>
+            </article>;
+          })}
         </div>
       </div>
     </div>

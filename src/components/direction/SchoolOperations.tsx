@@ -125,11 +125,11 @@ const workflows: Record<string, WorkflowConfig[]> = {
   ],
 };
 
-const SchoolOperations: React.FC = () => {
+const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModuleId }) => {
   const { showToast } = useToast();
   const { language } = useLanguage();
   const { user } = useAuth();
-  const [activeId, setActiveId] = useState('admissions');
+  const [activeId, setActiveId] = useState(initialModuleId || 'admissions');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [boardingStudents, setBoardingStudents] = useState<any[]>([]);
@@ -140,9 +140,6 @@ const SchoolOperations: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<Record<string, string>>({});
-  const [demoRecords, setDemoRecords] = useState<any[]>([]);
-  const [demoForm, setDemoForm] = useState({ tableName: 'admissions', recordId: '', label: '' });
-  const [demoLoading, setDemoLoading] = useState(false);
   const [workflowId, setWorkflowId] = useState('');
   const [workflowRows, setWorkflowRows] = useState<any[]>([]);
   const [workflowForm, setWorkflowForm] = useState<Record<string, string>>({});
@@ -187,10 +184,13 @@ const SchoolOperations: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (visibleModules.length > 0 && !visibleModules.some((module) => module.id === activeId)) {
+    if (initialModuleId && visibleModules.some((module) => module.id === initialModuleId)) setActiveId(initialModuleId);
+  }, [initialModuleId, visibleModules]);
+  useEffect(() => {
+    if (!initialModuleId && visibleModules.length > 0 && !visibleModules.some((module) => module.id === activeId)) {
       setActiveId(visibleModules[0].id);
     }
-  }, [activeId, visibleModules]);
+  }, [activeId, visibleModules, initialModuleId]);
   useEffect(() => {
     if (activeId !== 'boardingAssignments') return;
     let cancelled = false;
@@ -206,34 +206,6 @@ const SchoolOperations: React.FC = () => {
     });
     return () => { cancelled = true; };
   }, [activeId, showToast]);
-
-  const loadDemoRecords = useCallback(async () => {
-    setDemoLoading(true);
-    try { const data = await apiFetch<any[]>('/operations/demo-data'); setDemoRecords(Array.isArray(data) ? data : []); }
-    catch { setDemoRecords([]); }
-    finally { setDemoLoading(false); }
-  }, []);
-
-  const registerDemoRecord = async (event: React.FormEvent) => {
-    event.preventDefault();
-    try {
-      await apiFetch('/operations/demo-data/register', { method: 'POST', body: JSON.stringify(demoForm) });
-      setDemoForm({ tableName: 'admissions', recordId: '', label: '' });
-      showToast('Donnée enregistrée dans le registre de démonstration.', 'success');
-      await loadDemoRecords();
-    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer cette donnée.', 'error'); }
-  };
-
-  const purgeDemoRecords = async () => {
-    if (!demoRecords.length) return;
-    if (!window.confirm(`Supprimer ${demoRecords.length} enregistrement(s) explicitement marqué(s) comme données de démonstration ? Les données métier non marquées seront conservées.`)) return;
-    try {
-      const result = await apiFetch<{ deleted: number }>('/operations/demo-data', { method: 'DELETE', body: JSON.stringify({ confirmation: 'SUPPRIMER DONNEES TEST' }) });
-      showToast(`${result.deleted} donnée(s) de démonstration supprimée(s).`, 'success');
-      await loadDemoRecords();
-    } catch (error: any) { showToast(error?.message || 'Nettoyage impossible. Vérifiez les dépendances.', 'error'); }
-  };
-
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -344,7 +316,6 @@ const SchoolOperations: React.FC = () => {
     } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut.', 'error'); }
   };
 
-  useEffect(() => { if (user?.role === 'DIRECTION') loadDemoRecords(); }, [loadDemoRecords, user?.role]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -397,32 +368,35 @@ const SchoolOperations: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-[#0A0A0A]">{language === 'ht' ? 'Jesyon operasyon lekòl' : 'Opérations scolaires'}</h2>
-          <p className="text-xs text-[#69736D]">{language === 'ht' ? 'Modil ki disponib selon otorizasyon kont ou.' : 'Modules disponibles selon les autorisations de votre compte.'}</p>
-        </div>
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{language === 'ht' ? 'Administrasyon lekòl' : 'Administration de l’établissement'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{active.title}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{active.description}</p></div>
         <div className="flex gap-2">
-          <button onClick={load} disabled={loading} className="p-2.5 bg-white border border-[#E8ECEA] rounded-xl text-[#69736D] hover:bg-[#F7F8F7]" title="Actualiser"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
-          {canManage && <button onClick={() => setShowForm(v => !v)} className="px-4 py-2.5 bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold rounded-xl flex items-center gap-2"><Plus className="w-4 h-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
+          <button onClick={load} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/30 px-3 py-2.5 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-50" title="Actualiser"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Actualiser</button>
+          {canManage && <button onClick={() => setShowForm(v => !v)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] hover:bg-[#F0F5F1]"><Plus className="h-4 w-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
         </div>
-      </div>
+      </header>
+      {!initialModuleId && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Modules accessibles</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{visibleModules.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69736D]">Dossiers du module</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{rows.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#69736D]">Module sélectionné</p><p className="mt-2 truncate text-sm font-bold text-[#0B3D2E]">{active.title}</p></div>
+      </div>}
+      {!initialModuleId && <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div className="flex min-w-max gap-2">
+          {visibleModules.map(module => {
+            const Icon = module.icon;
+            const selectedModule = activeId === module.id;
+            return <button key={module.id} type="button" onClick={() => setActiveId(module.id)} aria-pressed={selectedModule} className={`flex min-h-[76px] w-[148px] flex-col items-start justify-between rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0B3D2E]/20 ${selectedModule ? 'border-[#0B3D2E] bg-[#0B3D2E] text-white shadow-sm' : 'border-[#E3EAE5] bg-white text-[#34423A] hover:border-[#9DB5A4]'}`}>
+              <Icon className={`h-5 w-5 ${selectedModule ? 'text-[#E5C77B]' : 'text-[#0B3D2E]'}`} />
+              <span className="text-xs font-bold leading-4">{module.title}</span>
+            </button>;
+          })}
+        </div>
+      </div>}
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        {visibleModules.map(module => {
-          const Icon = module.icon;
-          const active = activeId === module.id;
-          return <button key={module.id} onClick={() => setActiveId(module.id)} className={`text-left rounded-xl border p-3 transition ${active ? 'bg-[#0B3D2E] text-white border-[#0B3D2E] shadow-sm' : 'bg-white border-[#E8ECEA] text-[#34423A] hover:border-[#18A66A]'}`}>
-            <Icon className={`w-4 h-4 mb-2 ${active ? 'text-[#18A66A]' : 'text-[#0B3D2E]'}`} />
-            <div className="text-[11px] font-bold">{module.title}</div>
-          </button>;
-        })}
-      </div>
-
-      <div className="bg-white rounded-2xl border border-[#E8ECEA] p-4 md:p-5 space-y-4">
+      <div className="space-y-4 rounded-2xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div><h3 className="text-sm font-bold text-[#0A0A0A]">{active.title}</h3><p className="text-xs text-[#69736D] mt-1">{active.description}</p></div>
-          <div className="relative w-full sm:w-64"><Search className="w-4 h-4 absolute left-3 top-2.5 text-[#69736D]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher..." className="w-full pl-9 pr-3 py-2 bg-[#F7F8F7] border border-[#E8ECEA] rounded-lg text-xs outline-none focus:border-[#18A66A]" /></div>
+          <div className="relative w-full sm:w-72"><Search className="w-4 h-4 absolute left-3 top-2.5 text-[#69736D]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher..." className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-[#F7F8F7] py-2 pl-10 pr-3 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10" /></div>
         </div>
 
         {showForm && canManage && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
@@ -468,10 +442,16 @@ const SchoolOperations: React.FC = () => {
               </label>)}
               <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
             </form>}
-            <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="py-2 pr-3 font-semibold">{labels[key] || key}</th>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <th className="py-2">Action</th>}</tr></thead><tbody>
-              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0]">{activeWorkflow.summary.map(key => <td key={key} className="py-2 pr-3 text-[#34423A]">{formatValue(row[key])}</td>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <td className="py-2">{activeWorkflow.id === 'loans' ? (row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Enregistrer le retour</button> : '—') : (row.status === 'PENDING' && canManageWorkflow ? <div className="flex gap-1"><button type="button" onClick={() => decideLeave(row.id, 'APPROVED')} className="px-2 py-1 border border-[#DCE5DF] text-[#0B3D2E]">Approuver</button><button type="button" onClick={() => decideLeave(row.id, 'REJECTED')} className="px-2 py-1 border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div> : '—')}</td>}</tr>)}
-              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + ((activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') ? 1 : 0)} className="py-5 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
+            <div className="hidden overflow-x-auto rounded-lg border border-[#E8ECEA] md:block"><table className="w-full min-w-[560px] text-left text-xs"><thead className="bg-[#F4F7F4]"><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="px-3 py-3 font-semibold">{labels[key] || key}</th>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <th className="px-3 py-3">Action</th>}</tr></thead><tbody>
+              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0] last:border-0 hover:bg-[#F8FAF8]">{activeWorkflow.summary.map(key => <td key={key} className="px-3 py-3 text-[#34423A]">{formatValue(row[key])}</td>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <td className="px-3 py-3">{activeWorkflow.id === 'loans' ? (row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Enregistrer le retour</button> : '—') : (row.status === 'PENDING' && canManageWorkflow ? <div className="flex gap-1"><button type="button" onClick={() => decideLeave(row.id, 'APPROVED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px] text-[#0B3D2E]">Approuver</button><button type="button" onClick={() => decideLeave(row.id, 'REJECTED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2 text-[11px] text-[#9B2C2C]">Refuser</button></div> : '—')}</td>}</tr>)}
+              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + ((activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') ? 1 : 0)} className="px-3 py-8 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
             </tbody></table></div>
+            <div className="space-y-2 md:hidden">
+              {workflowRows.map((row,index)=><article key={row.id||index} className="rounded-lg border border-[#E3EAE5] bg-white p-3"><dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">{activeWorkflow.summary.map(key=><div key={key} className="min-w-0"><dt className="text-[10px] font-semibold uppercase tracking-wide text-[#87918A]">{labels[key]||key}</dt><dd className="mt-0.5 break-words text-xs font-medium text-[#34423A]">{formatValue(row[key])}</dd></div>)}</dl>
+                {(activeWorkflow.id==='loans'||activeWorkflow.id==='leaves')&&<div className="mt-3 border-t border-[#EDF1ED] pt-3">{activeWorkflow.id==='loans'?(row.status!=='RETURNED'&&canManageWorkflow?<button type="button" onClick={()=>returnLibraryLoan(row.id)} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] px-3 text-xs font-semibold text-[#0B3D2E]">Enregistrer le retour</button>:'—'):(row.status==='PENDING'&&canManageWorkflow?<div className="grid grid-cols-2 gap-2"><button type="button" onClick={()=>decideLeave(row.id,'APPROVED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs font-semibold text-[#0B3D2E]">Approuver</button><button type="button" onClick={()=>decideLeave(row.id,'REJECTED')} className="min-h-10 rounded-lg border border-[#E8D7D7] text-xs font-semibold text-[#9B2C2C]">Refuser</button></div>:'—')}</div>}
+              </article>)}
+              {!workflowRows.length&&<div className="rounded-lg border border-dashed border-[#C9D6CD] px-4 py-8 text-center text-xs text-[#69736D]">{workflowLoading?'Chargement…':'Aucun enregistrement dans ce sous-module.'}</div>}
+            </div>
           </>}
         </section>}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -488,30 +468,6 @@ const SchoolOperations: React.FC = () => {
         <div className="text-[10px] text-[#69736D] border-t border-[#E8ECEA] pt-3">{filtered.length} enregistrement(s) affiché(s). Les données sont isolées par établissement et les actions sont journalisées.</div>
       </div>
 
-      {user?.role === 'DIRECTION' && (
-      <section className="bg-white rounded-2xl border border-[#E8ECEA] p-4 md:p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-[#0B3D2E]">Nettoyage des données de démonstration</h3>
-          <p className="text-xs text-[#69736D] mt-1">Seuls les enregistrements explicitement identifiés comme données de test peuvent être supprimés. Les élèves, comptes, notes, présences, paiements et journaux d’audit ne sont jamais ciblés par cet outil.</p>
-        </div>
-        <form onSubmit={registerDemoRecord} className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <select value={demoForm.tableName} onChange={e => setDemoForm(v => ({ ...v, tableName: e.target.value }))} className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs bg-white">
-            {['admissions','library_books','transport_vehicles','transport_routes','canteen_menus','inventory_items','maintenance_tickets'].map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <input required value={demoForm.recordId} onChange={e => setDemoForm(v => ({ ...v, recordId: e.target.value }))} placeholder="Identifiant exact de l’enregistrement" className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
-          <input required value={demoForm.label} onChange={e => setDemoForm(v => ({ ...v, label: e.target.value }))} placeholder="Pourquoi est-ce une donnée de test ?" className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
-          <div className="md:col-span-3 flex justify-end"><button type="submit" className="px-4 py-2 bg-[#0B3D2E] text-white rounded-lg text-xs font-bold">Marquer comme donnée de test</button></div>
-        </form>
-        <div className="space-y-2">
-          {demoRecords.map(item => <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-[#F7F8F7] border border-[#E8ECEA] text-xs"><div><div className="font-bold text-[#0B3D2E]">{item.label}</div><div className="text-[#69736D] font-mono">{item.tableName} · {item.recordId}</div></div><span className="text-[10px] text-[#69736D]">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</span></div>)}
-          {!demoRecords.length && <p className="text-xs text-[#69736D]">{demoLoading ? 'Chargement du registre...' : 'Aucune donnée de démonstration marquée.'}</p>}
-        </div>
-        <div className="flex flex-col sm:flex-row justify-between gap-2">
-          <button onClick={loadDemoRecords} disabled={demoLoading} className="px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs text-[#46534B]">Actualiser le registre</button>
-          <button onClick={purgeDemoRecords} disabled={!demoRecords.length || demoLoading} className="px-4 py-2 rounded-lg text-xs font-bold bg-[#9B2C2C] text-white disabled:opacity-40">Supprimer les données marquées ({demoRecords.length})</button>
-        </div>
-      </section>
-      )}
     </div>
   );
 };

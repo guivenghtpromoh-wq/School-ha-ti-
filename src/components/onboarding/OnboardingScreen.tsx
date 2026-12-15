@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { School, ArrowRight, ShieldCheck, Users, BookOpen, Sparkles } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Users, BookOpen, Sparkles } from 'lucide-react';
 
 interface OnboardingScreenProps {
   onComplete: () => void;
@@ -25,9 +25,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
     <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between">
       <header className="p-6 flex items-center justify-between border-b border-[#E8ECEA] bg-white">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-base shadow-sm">
-            SH
-          </div>
+          <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
           <div>
             <h1 className="text-sm font-bold text-[#0A0A0A] tracking-tight">SCHOOL HAÏT</h1>
             <p className="text-[11px] text-[#69736D]">Tout l’établissement. Un seul système.</p>
@@ -50,9 +48,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
         <div className="max-w-xl w-full">
           {step === 1 ? (
             <div className="space-y-6 text-center animate-in fade-in duration-300">
-              <div className="w-20 h-20 rounded-3xl bg-[#0B3D2E] text-white flex items-center justify-center mx-auto shadow-xl ring-8 ring-[#18A66A]/10">
-                <School className="w-10 h-10 text-[#18A66A]" />
-              </div>
+              <img src="/school-haiti.svg" alt="School Haïti" className="mx-auto h-20 w-20 object-contain" />
               <div className="space-y-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#18A66A]/15 text-[#0B3D2E] text-xs font-bold uppercase tracking-wider">
                   <Sparkles className="w-3.5 h-3.5 text-[#18A66A]" /> Système Éducatif Unifié

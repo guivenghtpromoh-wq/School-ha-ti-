@@ -17,6 +17,24 @@ const formatDateOnly = (value: string) => { const [year, month, day] = String(va
 const EMPTY_FORM: StudentForm = { firstName: '', lastName: '', gender: 'F', birthDate: '', matricule: '', classId: '' };
 const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
 
+const parseCsvRows = (text: string): string[][] => {
+  const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false;
+  const firstLine = text.split(/\r?\n/, 1)[0] || '';
+  const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+    else if (ch === '"') quoted = !quoted;
+    else if (ch === delimiter && !quoted) { row.push(cell.trim()); cell = ''; }
+    else if ((ch === '\n' || ch === '\r') && !quoted) {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  row.push(cell.trim()); if (row.some(Boolean)) rows.push(row);
+  return rows;
+};
+
 export const StudentsManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -39,6 +57,40 @@ export const StudentsManager: React.FC = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [createdCode, setCreatedCode] = useState<{ code: string; name: string; matricule: string; expiresAt?: string } | null>(null);
+  const [bulkRows, setBulkRows] = useState<Array<{ firstName: string; lastName: string; gender: 'M' | 'F'; birthDate: string; classId: string; matricule?: string }>>([]);
+  const [bulkFileName, setBulkFileName] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkCodes, setBulkCodes] = useState<Array<{ studentName: string; matricule: string; activationCode: string }>>([]);
+  const readBulkFile = async (file?: File) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv')) { showToast('Importez un CSV UTF-8. Enregistrez votre fichier Excel au format CSV.', 'error'); return; }
+    const matrix = parseCsvRows(await file.text());
+    if (matrix.length < 2) { showToast('Le fichier ne contient aucune ligne.', 'error'); return; }
+    const headers = matrix[0].map((value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ''));
+    const index = (names: string[]) => headers.findIndex((header) => names.includes(header));
+    const first = index(['prenom','firstname']), last = index(['nom','lastname']), gender = index(['sexe','gender']);
+    const birth = index(['datenaissance','birthdate']), classIndex = index(['classe','classid']), matricule = index(['matricule','studentid']);
+    if ([first,last,gender,birth,classIndex].some((value) => value < 0)) { showToast('Colonnes requises : prenom, nom, sexe, date_naissance, classe. matricule est facultatif.', 'error'); return; }
+    const parsed = matrix.slice(1).map((cells) => ({
+      firstName: cells[first] || '', lastName: cells[last] || '',
+      gender: (cells[gender] || '').toUpperCase() as 'M' | 'F',
+      birthDate: cells[birth] || '', classId: cells[classIndex] || '',
+      ...(matricule >= 0 && cells[matricule] ? { matricule: cells[matricule] } : {}),
+    }));
+    setBulkRows(parsed); setBulkFileName(file.name); setBulkCodes([]);
+  };
+  const submitBulkImport = async () => {
+    if (!bulkRows.length || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const result = await apiFetch<{ imported: number; students: Array<{ studentName: string; matricule: string; activationCode: string }> }>('/students/bulk-import', { method: 'POST', body: JSON.stringify({ rows: bulkRows }) });
+      setBulkCodes(result.students || []); setBulkRows([]);
+      showToast(result.imported + ' élèves importés. Codes affichés une seule fois.', 'success');
+      await loadData(1, '');
+    } catch (error: any) { showToast(error.message || 'Importation impossible.', 'error'); }
+    finally { setBulkBusy(false); }
+  };
+
 
   const loadData = async (pageToLoad = page, searchValue = search) => {
     setLoading(true);
@@ -158,9 +210,24 @@ export const StudentsManager: React.FC = () => {
           <h2 className="text-base font-bold text-[#0A0A0A]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
           <p className="text-xs text-[#69736D]">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
         </div>
-        {canManageStudents && <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>}
+        {canManageStudents && <div className="flex flex-wrap gap-2">
+          <label className="cursor-pointer rounded-lg border border-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-[#0B3D2E] hover:bg-[#F2F6F3]">Importer CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void readBulkFile(event.target.files?.[0])} /></label>
+          <button type="button" onClick={openCreate} className="rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#092f24]">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>
+        </div>}
       </div>
 
+      {bulkRows.length > 0 && canManageStudents && (
+        <div className="rounded-xl border border-[#D8E1DA] bg-white p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-[#14251C]">Vérifier l’importation — {bulkFileName}</h3><p className="text-xs text-[#69736D]">{bulkRows.length} ligne(s), maximum 500 par importation.</p></div><button type="button" onClick={() => setBulkRows([])} className="text-xs font-semibold text-[#69736D]">Annuler</button></div>
+          <p className="text-xs text-[#69736D]">Colonnes : prenom, nom, sexe (M/F), date_naissance (AAAA-MM-JJ), classe (identifiant), matricule (facultatif).</p>
+          <div className="max-h-56 overflow-auto rounded-lg border border-[#E8ECEA]"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-[#F4F7F4]"><tr><th className="p-2">Élève</th><th className="p-2">Sexe</th><th className="p-2">Naissance</th><th className="p-2">Classe (ID)</th></tr></thead><tbody>{bulkRows.slice(0,50).map((row,index)=><tr key={index} className="border-t border-[#EDF1ED]"><td className="p-2">{row.firstName} {row.lastName}</td><td className="p-2">{row.gender}</td><td className="p-2">{row.birthDate}</td><td className="p-2">{row.classId}</td></tr>)}</tbody></table></div>
+          {bulkRows.length > 50 && <p className="text-xs text-[#69736D]">Aperçu des 50 premières lignes.</p>}
+          <button type="button" onClick={() => void submitBulkImport()} disabled={bulkBusy || bulkRows.length > 500} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{bulkBusy ? 'Importation…' : 'Valider et importer ' + bulkRows.length + ' élèves'}</button>
+        </div>
+      )}
+      {bulkCodes.length > 0 && (
+        <div className="rounded-xl border border-[#D8E1DA] bg-white p-4 space-y-2"><h3 className="text-sm font-bold text-[#14251C]">Codes d’activation — affichés une seule fois</h3><p className="text-xs text-[#69736D]">Conservez ces codes de manière sécurisée et remettez-les individuellement aux familles.</p><div className="max-h-64 overflow-auto"><table className="w-full text-left text-xs"><thead><tr><th className="p-2">Élève</th><th className="p-2">Matricule</th><th className="p-2">Code temporaire</th></tr></thead><tbody>{bulkCodes.map((item)=><tr key={item.matricule} className="border-t border-[#EDF1ED]"><td className="p-2">{item.studentName}</td><td className="p-2 font-mono">{item.matricule}</td><td className="p-2 font-mono font-bold">{item.activationCode}</td></tr>)}</tbody></table></div><button type="button" onClick={() => setBulkCodes([])} className="text-xs font-semibold text-[#69736D]">Masquer les codes</button></div>
+      )}
       {createdCode && (
         <div className="rounded-xl border border-[#18A66A]/40 bg-[#18A66A]/10 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -184,7 +251,7 @@ export const StudentsManager: React.FC = () => {
       </form>
 
       <div className="overflow-hidden rounded-xl border border-[#E8ECEA] bg-white">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="border-b border-[#E8ECEA] bg-[#F7F8F7] text-[10px] uppercase tracking-wide text-[#69736D]">
               <tr><th className="p-3">{ht ? 'Elèv' : 'Élève'}</th><th className="p-3">Matikil</th><th className="p-3">{ht ? 'Klas' : 'Classe'}</th><th className="p-3">{ht ? 'Dat nesans' : 'Naissance'}</th><th className="p-3">{ht ? 'Aksè' : 'Accès'}</th><th className="p-3">{ht ? 'Estati' : 'Statut'}</th><th className="p-3">{ht ? 'Aksyon' : 'Actions'}</th></tr>
@@ -209,6 +276,28 @@ export const StudentsManager: React.FC = () => {
               {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69736D]">{loading ? (ht ? 'Ap chaje…' : 'Chargement…') : (ht ? 'Pa gen elèv ki koresponn ak rechèch sa a.' : 'Aucun élève ne correspond à cette recherche.')}</td></tr>}
             </tbody>
           </table>
+        </div>
+        <div className="divide-y divide-[#E8EDE9] md:hidden">
+          {students.map((student) => (
+            <article key={student.id} className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
+                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{statusLabel[student.status] || student.status}</span>
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div><dt className="text-[#87928C]">Classe</dt><dd className="mt-1 font-medium text-[#26372E]">{student.className || 'Non affecté'}</dd></div>
+                <div><dt className="text-[#87928C]">Accès</dt><dd className="mt-1 font-medium text-[#26372E]">{student.userId ? 'Compte activé' : student.activationCode ? 'Activation en attente' : 'Code à générer'}</dd></div>
+              </dl>
+              {canManageStudents && <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => openEdit(student)} className="mobile-action flex-1 border border-[#D8DED9] text-xs text-[#26372E]">Modifier</button>
+                {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="mobile-action flex-1 border border-[#087C4B] text-xs text-[#087C4B]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
+              </div>}
+            </article>
+          ))}
+          {students.length === 0 && <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement…' : 'Aucun élève.'}</p>}
         </div>
         <div className="flex items-center justify-between border-t border-[#E8ECEA] px-4 py-3">
           <span className="text-[11px] text-[#69736D]">{ht ? 'Paj' : 'Page'} {page} {ht ? 'sou' : 'sur'} {totalPages}</span>

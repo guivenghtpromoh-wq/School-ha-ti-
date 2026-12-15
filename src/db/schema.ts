@@ -1,4 +1,5 @@
-import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
 export const organizations = pgTable('organizations', {
@@ -49,6 +50,7 @@ export const users = pgTable('users', {
   organizationId: text('organization_id').references(() => organizations.id), // Nullable for Platform Admin
   institutionalId: text('institutional_id'), // Nullable for Platform Admin; Mandatory & Unique per tenant for school users
   email: text('email').notNull(),
+  firebaseUid: text('firebase_uid').unique(), // Firebase Authentication UID; PostgreSQL remains authorization source
   passwordHash: text('password_hash').notNull(),
   role: text('role'), // Nullable for Platform Admin; 'DIRECTION' | 'PROFESSEUR' | 'ELEVE' | 'PARENT' for school users
   fullName: text('full_name').notNull(),
@@ -404,13 +406,45 @@ export const quizAttempts = pgTable('quiz_attempts', {
 export const posts = pgTable('posts', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  groupId: text('group_id').references(() => groups.id),
   authorId: text('author_id').references(() => users.id).notNull(),
   content: text('content').notNull(),
   mediaUrl: text('media_url').default(''),
-  mediaType: text('media_type').default('TEXT').notNull(), // 'TEXT' | 'PHOTO' | 'VIDEO'
+  mediaType: text('media_type').default('TEXT').notNull(), // 'TEXT' | 'PHOTO' | 'VIDEO' | 'POLL'
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'FLAGGED' | 'REMOVED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  groupFeedLookup: index('posts_group_created_idx').on(table.groupId, table.createdAt),
+  globalFeedLookup: index('posts_feed_created_idx').on(table.createdAt, table.id),
+}));
+
+export const socialPolls = pgTable('social_polls', {
+  id: text('id').primaryKey(),
+  postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }).notNull().unique(),
+  question: text('question').notNull(),
+  endsAt: timestamp('ends_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const socialPollOptions = pgTable('social_poll_options', {
+  id: text('id').primaryKey(),
+  pollId: text('poll_id').references(() => socialPolls.id, { onDelete: 'cascade' }).notNull(),
+  label: text('label').notNull(),
+  position: integer('position').default(0).notNull(),
+}, (table) => ({
+  pollPositionLookup: index('social_poll_options_position_idx').on(table.pollId, table.position),
+}));
+
+export const socialPollVotes = pgTable('social_poll_votes', {
+  id: text('id').primaryKey(),
+  pollId: text('poll_id').references(() => socialPolls.id, { onDelete: 'cascade' }).notNull(),
+  optionId: text('option_id').references(() => socialPollOptions.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  pollUserUnique: uniqueIndex('social_poll_votes_poll_user_unique').on(table.pollId, table.userId),
+  pollOptionLookup: index('social_poll_votes_option_idx').on(table.pollId, table.optionId),
+}));
 
 export const comments = pgTable('comments', {
   id: text('id').primaryKey(),
@@ -418,7 +452,9 @@ export const comments = pgTable('comments', {
   authorId: text('author_id').references(() => users.id).notNull(),
   content: text('content').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  postCreatedLookup: index('comments_post_created_idx').on(table.postId, table.createdAt, table.id),
+}));
 
 export const reactions = pgTable('reactions', {
   id: text('id').primaryKey(),
@@ -426,7 +462,9 @@ export const reactions = pgTable('reactions', {
   userId: text('user_id').references(() => users.id).notNull(),
   reactionType: text('reaction_type').default('LIKE').notNull(), // 'LIKE' | 'LOVE' | 'APPLAUD'
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  postUserUnique: uniqueIndex('social_reactions_post_user_unique').on(table.postId, table.userId),
+}));
 
 export const follows = pgTable('follows', {
   id: text('id').primaryKey(),
@@ -434,7 +472,48 @@ export const follows = pgTable('follows', {
   followerId: text('follower_id').references(() => users.id).notNull(),
   followingId: text('following_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  followerFollowingUnique: uniqueIndex('follows_follower_following_unique').on(table.followerId, table.followingId),
+  followerLookup: index('follows_follower_idx').on(table.followerId, table.createdAt),
+  followingLookup: index('follows_following_idx').on(table.followingId, table.createdAt),
+  noSelfFollow: check('follows_not_self', sql`${table.followerId} <> ${table.followingId}`),
+}));
+
+export const socialBlocks = pgTable('social_blocks', {
+  id: text('id').primaryKey(),
+  blockerId: text('blocker_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  blockedId: text('blocked_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  blockerBlockedUnique: uniqueIndex('social_blocks_blocker_blocked_unique').on(table.blockerId, table.blockedId),
+  blockerLookup: index('social_blocks_blocker_idx').on(table.blockerId, table.createdAt),
+  blockedLookup: index('social_blocks_blocked_idx').on(table.blockedId, table.createdAt),
+  noSelfBlock: check('social_blocks_not_self', sql`${table.blockerId} <> ${table.blockedId}`),
+}));
+
+export const socialCollections = pgTable('social_collections', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  name: text('name').notNull(),
+  visibility: text('visibility').default('PRIVATE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  ownerLookup: index('social_collections_owner_idx').on(table.ownerId, table.updatedAt),
+  ownerNameUnique: uniqueIndex('social_collections_owner_name_unique').on(table.ownerId, table.name),
+  visibilityCheck: check('social_collections_visibility_check', sql`${table.visibility} in ('PRIVATE','PUBLIC')`),
+}));
+
+export const socialCollectionPosts = pgTable('social_collection_posts', {
+  id: text('id').primaryKey(),
+  collectionId: text('collection_id').references(() => socialCollections.id, { onDelete: 'cascade' }).notNull(),
+  postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }).notNull(),
+  addedAt: timestamp('added_at').defaultNow().notNull(),
+}, (table) => ({
+  collectionPostUnique: uniqueIndex('social_collection_posts_unique').on(table.collectionId, table.postId),
+  collectionOrder: index('social_collection_posts_order_idx').on(table.collectionId, table.addedAt),
+}));
 
 export const socialReports = pgTable('social_reports', {
   id: text('id').primaryKey(),
@@ -453,6 +532,7 @@ export const groups = pgTable('groups', {
   name: text('name').notNull(),
   description: text('description').default(''),
   imageUrl: text('image_url').default(''),
+  visibility: text('visibility').default('PUBLIC').notNull(),
   creatorId: text('creator_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -494,6 +574,66 @@ export const messages = pgTable('messages', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+// 25B. CAMPUSLINK PRIVATE MESSAGING (isolated from school administrative conversations)
+export const socialConversations = pgTable('social_conversations', {
+  id: text('id').primaryKey(),
+  directKey: text('direct_key').notNull().unique(),
+  conversationType: text('conversation_type').default('DIRECT').notNull(),
+  title: text('title').default('').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const socialConversationMembers = pgTable('social_conversation_members', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  lastReadAt: timestamp('last_read_at'),
+  role: text('role').default('MEMBER').notNull(),
+  leftAt: timestamp('left_at'),
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+}, (table) => ({
+  conversationUserUnique: unique('social_conversation_members_conversation_user_unique').on(table.conversationId, table.userId),
+}));
+
+export const socialMessages = pgTable('social_messages', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  senderId: text('sender_id').references(() => users.id).notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  iv: text('iv').notNull(),
+  senderPublicKey: text('sender_public_key').notNull(),
+  encryptedPayloads: text('encrypted_payloads').default('').notNull(),
+  encryptionVersion: text('encryption_version').default('E2EE_V1').notNull(),
+  attachmentUrl: text('attachment_url').default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const socialMessageAttachments = pgTable('social_message_attachments', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  messageId: text('message_id').references(() => socialMessages.id),
+  uploadedByUserId: text('uploaded_by_user_id').references(() => users.id).notNull(),
+  storageKey: text('storage_key').notNull(),
+  storageType: text('storage_type').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const socialCalls = pgTable('social_calls', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => socialConversations.id).notNull(),
+  callerId: text('caller_id').references(() => users.id).notNull(),
+  calleeId: text('callee_id').references(() => users.id).notNull(),
+  callType: text('call_type').notNull(),
+  status: text('status').default('INITIATED').notNull(),
+  startedAt: timestamp('started_at').defaultNow().notNull(),
+  endedAt: timestamp('ended_at'),
+});
+
 // 26. CALLS (WebRTC Audio & Video)
 export const calls = pgTable('calls', {
   id: text('id').primaryKey(),
@@ -522,10 +662,40 @@ export const invoices = pgTable('invoices', {
   title: text('title').notNull(), // e.g. "Frais de scolarité"
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   balance: numeric('balance', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('HTG').notNull(),
   dueDate: text('due_date').notNull(),
   status: text('status').default('PENDING').notNull(), // 'PENDING' | 'PARTIAL' | 'PAID'
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const feeInstallments = pgTable('fee_installments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  name: text('name').notNull(),
+  installmentNumber: integer('installment_number').notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('USD').notNull(),
+  dueDate: text('due_date').notNull(),
+  isRequiredForReportCard: boolean('is_required_for_report_card').default(true).notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+  createdBy: text('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  organizationYearNumberUnique: unique('fee_installments_org_year_number_unique').on(table.organizationId, table.academicYearId, table.installmentNumber),
+}));
+
+export const studentFeeInstallments = pgTable('student_fee_installments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  feeInstallmentId: text('fee_installment_id').references(() => feeInstallments.id).notNull(),
+  invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  studentInstallmentUnique: unique('student_fee_installments_student_installment_unique').on(table.organizationId, table.studentId, table.feeInstallmentId),
+  invoiceUnique: unique('student_fee_installments_invoice_unique').on(table.invoiceId),
+}));
 
 export const cashRegisters = pgTable('cash_registers', {
   id: text('id').primaryKey(),
@@ -556,6 +726,7 @@ export const payments = pgTable('payments', {
   cashSessionId: text('cash_session_id').references(() => cashSessions.id),
   cashierId: text('cashier_id').references(() => users.id).notNull(),
   amountReceived: numeric('amount_received', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').default('HTG').notNull(),
   paymentMethod: text('payment_method').default('CASH').notNull(), // STRICTLY CASH ONLY
   receiptNumber: text('receipt_number').notNull().unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -1097,3 +1268,102 @@ export const supportTicketMessages = pgTable('support_ticket_messages', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 ;
+
+
+// CampusLink community collaboration: requests, shared files and events.
+export const groupJoinRequests = pgTable('group_join_requests', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  status: text('status').default('PENDING').notNull(),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  groupUserUnique: unique('group_join_requests_group_user_unique').on(table.groupId, table.userId),
+  groupStatusIndex: index('group_join_requests_group_status_idx').on(table.groupId, table.status, table.createdAt),
+}));
+
+export const groupFiles = pgTable('group_files', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  uploadedByUserId: text('uploaded_by_user_id').references(() => users.id).notNull(),
+  fileName: text('file_name').notNull(),
+  storageKey: text('storage_key').notNull(),
+  storageType: text('storage_type').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  groupCreatedIndex: index('group_files_group_created_idx').on(table.groupId, table.createdAt),
+}));
+
+export const groupEvents = pgTable('group_events', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default(''),
+  location: text('location').default(''),
+  timezone: text('timezone').default('America/Port-au-Prince').notNull(),
+  startsAt: timestamp('starts_at').notNull(),
+  endsAt: timestamp('ends_at').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  groupStartsIndex: index('group_events_group_starts_idx').on(table.groupId, table.startsAt),
+}));
+
+export const groupEventRsvps = pgTable('group_event_rsvps', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').references(() => groupEvents.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  status: text('status').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  eventUserUnique: unique('group_event_rsvps_event_user_unique').on(table.eventId, table.userId),
+}));
+
+
+// CampusLink Studio: one private, cross-device text composer draft per member.
+export const campusLinkStudioDrafts = pgTable('campuslink_studio_drafts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  content: text('content').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  ownerUnique: uniqueIndex('campuslink_studio_drafts_owner_unique').on(table.ownerId),
+  updatedLookup: index('campuslink_studio_drafts_updated_idx').on(table.updatedAt),
+}));
+
+// CampusLink Studio library: individually managed drafts, private to their author.
+export const campusLinkStudioSavedDrafts = pgTable('campuslink_studio_saved_drafts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  content: text('content').default('').notNull(),
+  mediaKind: text('media_kind').default('TEXT').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  ownerUpdated: index('campuslink_studio_saved_owner_updated_idx').on(table.ownerId, table.updatedAt),
+  organizationLookup: index('campuslink_studio_saved_org_idx').on(table.organizationId),
+}));
+ 
+// CampusLink notification preferences: muted social notification types per member and institution.
+export const campusLinkNotificationPreferences = pgTable('campuslink_notification_preferences', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  mutedTypes: text('muted_types').default('[]').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  memberUnique: uniqueIndex('campuslink_notification_preferences_member_unique').on(table.organizationId, table.userId),
+}));

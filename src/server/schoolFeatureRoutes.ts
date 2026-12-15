@@ -237,13 +237,25 @@ schoolFeatureRouter.delete('/operations/features/:featureKey/records/:id', ...di
   const featureKey = req.params.featureKey;
   if (!featureByKey.has(featureKey)) return res.status(404).json({ error: 'Module scolaire inconnu.' });
   try {
-    const [row] = await db.update(schoolFeatureRecords).set({ status: 'ARCHIVED', updatedAt: new Date() }).where(and(
-      eq(schoolFeatureRecords.id, req.params.id), eq(schoolFeatureRecords.organizationId, org),
-      eq(schoolFeatureRecords.featureKey, featureKey),
-    )).returning();
-    if (!row) return res.status(404).json({ error: 'Élément introuvable.' });
-    await audit(req, org, 'SCHOOL_FEATURE_RECORD_ARCHIVED', row.id, featureKey);
-    return res.json({ success: true, id: row.id, status: row.status });
+    const [current] = await db.select({ id: schoolFeatureRecords.id, status: schoolFeatureRecords.status })
+      .from(schoolFeatureRecords)
+      .where(and(
+        eq(schoolFeatureRecords.id, req.params.id),
+        eq(schoolFeatureRecords.organizationId, org),
+        eq(schoolFeatureRecords.featureKey, featureKey),
+      )).limit(1);
+    if (!current) return res.status(404).json({ error: 'Élément introuvable.' });
+    if (current.status === 'ARCHIVED') return res.json({ success: true, id: current.id, status: 'ARCHIVED' });
+    const [archived] = await db.update(schoolFeatureRecords)
+      .set({ status: 'ARCHIVED', updatedAt: new Date() })
+      .where(and(
+        eq(schoolFeatureRecords.id, current.id),
+        eq(schoolFeatureRecords.organizationId, org),
+        eq(schoolFeatureRecords.featureKey, featureKey),
+      )).returning({ id: schoolFeatureRecords.id, status: schoolFeatureRecords.status });
+    if (!archived) return res.status(404).json({ error: 'Élément introuvable.' });
+    await audit(req, org, 'SCHOOL_FEATURE_RECORD_ARCHIVED', archived.id, featureKey);
+    return res.json({ success: true, ...archived });
   } catch {
     return res.status(500).json({ error: 'Impossible d’archiver cet élément.' });
   }
