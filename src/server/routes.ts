@@ -947,78 +947,72 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
   }
 });
 
-// Self-service profile endpoints. Profile data is scoped strictly to the authenticated user.
+// Self-service profile endpoints. All reads and writes are scoped to the authenticated user.
+const profileFields = {
+  id: users.id, email: users.email, fullName: users.fullName, phone: users.phone,
+  bio: users.bio, birthDate: users.birthDate, gender: users.gender, address: users.address,
+  city: users.city, country: users.country, emergencyContact: users.emergencyContact,
+  avatarUrl: users.avatarUrl, institutionalId: users.institutionalId, role: users.role,
+};
+
 apiRouter.get('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const [profile] = await db.select({
-      id: users.id,
-      email: users.email,
-      fullName: users.fullName,
-      phone: users.phone,
-      bio: users.bio,
-      birthDate: users.birthDate,
-      gender: users.gender,
-      address: users.address,
-      avatarUrl: users.avatarUrl,
-      institutionalId: users.institutionalId,
-      role: users.role,
-    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const [profile] = await db.select(profileFields).from(users).where(eq(users.id, req.user!.id)).limit(1);
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ user: profile });
+    return res.json({ profile, user: profile });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_PROFILE');
   }
 });
 
-apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const profileSchema = z.object({
       fullName: z.string().trim().min(2).max(120),
       phone: z.string().trim().max(30).optional().default(''),
       bio: z.string().trim().max(300).optional().default(''),
-      birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional(),
       gender: z.enum(['F', 'M', 'OTHER', 'PREFER_NOT_TO_SAY']).nullable().optional(),
       address: z.string().trim().max(240).optional().default(''),
+      city: z.string().trim().max(120).optional().default(''),
+      country: z.string().trim().max(120).optional().default(''),
+      emergencyContact: z.string().trim().max(40).optional().default(''),
     });
     const input = profileSchema.parse(req.body);
-    await db.update(users).set({
-      fullName: input.fullName,
-      phone: input.phone,
-      bio: input.bio,
-      birthDate: input.birthDate || '',
-      gender: input.gender || '',
-      address: input.address,
-    }).where(eq(users.id, req.user!.id));
+    const [updated] = await db.update(users).set({
+      fullName: input.fullName, phone: input.phone, bio: input.bio,
+      birthDate: input.birthDate || '', gender: input.gender || '', address: input.address,
+      city: input.city, country: input.country, emergencyContact: input.emergencyContact,
+    }).where(eq(users.id, req.user!.id)).returning({ id: users.id });
+    if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
+
+    const [firstName, ...lastParts] = input.fullName.trim().split(/\\s+/);
+    const lastName = lastParts.join(' ');
+    if (req.user!.role === 'ELEVE') {
+      await db.update(students).set({
+        firstName, lastName, birthDate: input.birthDate || '', gender: input.gender || '',
+      }).where(eq(students.userId, req.user!.id));
+    }
+    await db.update(personnel).set({
+      firstName, lastName, phone: input.phone, address: input.address,
+    }).where(eq(personnel.userId, req.user!.id));
 
     await logAudit({
-      organizationId: req.user!.organizationId,
-      userId: req.user!.id,
-      action: 'PROFILE_UPDATED',
-      entity: 'USER',
-      entityId: req.user!.id,
+      organizationId: req.user!.organizationId, userId: req.user!.id,
+      action: 'PROFILE_UPDATED', entity: 'USER', entityId: req.user!.id,
       details: 'Informations personnelles du profil mises à jour.',
     });
-
-    const [profile] = await db.select({
-      id: users.id,
-      email: users.email,
-      fullName: users.fullName,
-      phone: users.phone,
-      bio: users.bio,
-      birthDate: users.birthDate,
-      gender: users.gender,
-      address: users.address,
-      avatarUrl: users.avatarUrl,
-      institutionalId: users.institutionalId,
-      role: users.role,
-    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const [profile] = await db.select(profileFields).from(users).where(eq(users.id, req.user!.id)).limit(1);
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ success: true, user: profile });
+    return res.json({ success: true, profile, user: profile });
   } catch (err: any) {
     return sendError(res, err, req, 'UPDATE_PROFILE');
   }
-});
+};
+
+apiRouter.patch('/auth/profile', requireAuth, updateOwnProfile);
+apiRouter.put('/auth/profile', requireAuth, updateOwnProfile);
 
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
 apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
