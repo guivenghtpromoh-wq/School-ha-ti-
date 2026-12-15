@@ -1122,7 +1122,7 @@ apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
       await tx.update(users).set(updateValues).where(eq(users.id, req.user!.id));
 
       if (!req.user!.organizationId) return;
-      const nameParts = data.fullName.trim().split(/\\s+/);
+      const nameParts = data.fullName.trim().split(/\s+/);
       const firstName = nameParts.shift() || data.fullName;
       const lastName = nameParts.join(' ') || firstName;
 
