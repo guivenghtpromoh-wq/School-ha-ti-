@@ -22,9 +22,14 @@ describe('CampusLink groups and polls integration', () => {
   let pollId = '';
 
   const cookie = (token: string) => `sh_session=${token}`;
-  const mutation = (token: string) => request(app)
-    .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
-    .set('x-csrf-token', csrf);
+  const mutation = (token: string) => ({
+    post: (path: string) => request(app).post(path)
+      .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf),
+    patch: (path: string) => request(app).patch(path)
+      .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf),
+  });
 
   beforeAll(async () => {
     await initDatabase();
