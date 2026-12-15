@@ -273,6 +273,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .post('/api/auth/activate')
       .send({
         code: generatedDirectionCode,
+        identifier: 'direction@sainterose.edu.ht',
         password: 'DirectionSecure2026!Pass',
         email: 'direction@sainterose.edu.ht',
         phone: '+50937001122',
@@ -292,6 +293,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .post('/api/auth/activate')
       .send({
         code: generatedDirectionCode,
+        identifier: 'direction@sainterose.edu.ht',
         password: 'AnotherPassword123!',
       });
 
@@ -611,7 +613,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(studentRecord.matricule).toBe(studentMatricule);
 
     const studentActivation = await request(app).post('/api/auth/activate').send({
-      code: studentRes.body.activationCode, password: 'StudentActivation2026!Pass',
+      code: studentRes.body.activationCode, identifier: studentMatricule, password: 'StudentActivation2026!Pass',
     });
     expect([200, 201]).toContain(studentActivation.status);
     const [activatedStudent] = await db.select().from(students).where(eq(students.id, studentRes.body.id)).limit(1);
@@ -665,7 +667,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       }
 
       const activated = await request(app).post('/api/auth/activate').send({
-        code: created.body.activationCode, password: 'PersonnelActivation2026!Pass',
+        code: created.body.activationCode, identifier: matricule, password: 'PersonnelActivation2026!Pass',
       });
       expect([200, 201]).toContain(activated.status);
       expect(activated.body.user.role).toBe(staffRole.role);
