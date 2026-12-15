@@ -8660,7 +8660,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     const orgId = user.organizationId;
     const filename = req.params.filename;
     if (!orgId || user.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    if (typeof filename !== 'string' || !/^[A-Za-z0-9_-]+\\.[A-Za-z0-9]{1,10}$/.test(filename) || filename.includes('..')) {
+    if (typeof filename !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,10}$/.test(filename) || filename.includes('..')) {
       return res.status(404).json({ error: 'Fichier introuvable.' });
     }
     const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);

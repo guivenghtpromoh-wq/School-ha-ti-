@@ -649,6 +649,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .post('/api/auth/activate')
       .send({
         code: expiredInvitation.rawCode,
+        identifier: 'EXP-001',
         password: 'Password2026!Valid',
       });
 
@@ -688,6 +689,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .post('/api/auth/activate')
       .send({
         code: invitation.rawCode,
+        identifier: 'ELV-SINGLE-01',
         password: 'Password2026!Single',
       });
     expect([200, 201]).toContain(firstRes.status);
@@ -697,6 +699,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .post('/api/auth/activate')
       .send({
         code: invitation.rawCode,
+        identifier: 'ELV-SINGLE-01',
         password: 'Password2026!SingleAgain',
       });
     expect(secondRes.status).toBe(400);
@@ -1195,7 +1198,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     const activated = await request(app)
       .post('/api/auth/activate')
-      .send({ code: invitation.rawCode, password: 'NewGuardianPassword2026!' });
+      .send({ code: invitation.rawCode, identifier: email, password: 'NewGuardianPassword2026!' });
 
     expect(activated.status).toBe(201);
     expect(activated.body.user.id).toBe(guardianUserId);
