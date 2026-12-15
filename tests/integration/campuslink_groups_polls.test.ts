@@ -145,12 +145,15 @@ describe('CampusLink groups and polls integration', () => {
       .send({ question: 'Q ?', options: ['Même', 'Même'] });
     expect(invalidPoll.status).toBe(400);
 
-    const unauthenticatedGroup = await request(app)
+    const withValidCsrf = (req: any) => req
+      .set('Cookie', 'sh_csrf=campuslink-anonymous-csrf')
+      .set('x-csrf-token', 'campuslink-anonymous-csrf');
+    const unauthenticatedGroup = await withValidCsrf(request(app)
       .post('/api/social/groups')
-      .send({ name: 'Groupe non autorisé', visibility: 'PUBLIC' });
-    const unauthenticatedPoll = await request(app)
+      .send({ name: 'Groupe non autorisé', visibility: 'PUBLIC' }));
+    const unauthenticatedPoll = await withValidCsrf(request(app)
       .post('/api/social/posts/poll')
-      .send({ question: 'Question non autorisée', options: ['A', 'B'] });
+      .send({ question: 'Question non autorisée', options: ['A', 'B'] }));
     expect(unauthenticatedGroup.status).toBe(401);
     expect(unauthenticatedPoll.status).toBe(401);
   });
