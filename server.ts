@@ -9,6 +9,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
+import { campusLinkMessagingRouter } from './src/server/campusLinkMessagingRoutes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
 import { users, organizations, sessions, conversations, conversationMembers, socialConversations, socialConversationMembers, socialCalls, socialBlocks, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or } from 'drizzle-orm';
@@ -142,6 +143,10 @@ export async function createExpressApp() {
 
   // CSRF Protection on state-changing requests
   app.use('/api', csrfProtection);
+
+  // CampusLink messaging routes are mounted first to enforce accepted-contact rules
+  // before the legacy conversation creation handler can match the same path.
+  app.use('/api', campusLinkMessagingRouter);
 
   // Mount school API Router
   app.use('/api', apiRouter);
