@@ -215,7 +215,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
           recoveryCode,
         });
 
-      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.status, JSON.stringify(verifyRes.body)).toBe(200);
       expect(verifyRes.body.user.email).toBe(platformAdminEmail);
     });
   });
