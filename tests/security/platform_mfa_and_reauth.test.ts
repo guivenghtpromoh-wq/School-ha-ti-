@@ -15,7 +15,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
   const platformPassword = 'PlatformSecretPassword2026!';
   const mfaSecretHex = 'JBSWY3DPEHPK3PXP';
   const recoveryCode = 'ABCD-1234-EF56';
-  const recoveryCodesHash = JSON.stringify([hashRecoveryCode(recoveryCode.replace(/[\\s-]/g, '').toUpperCase())]);
+  const recoveryCodesHash = JSON.stringify([hashRecoveryCode(recoveryCode.replace(/[\s-]/g, '').toUpperCase())]);
   let platformUserId: string;
 
   const testSchoolId = 'org_sec_test_' + crypto.randomUUID().slice(0, 8);
