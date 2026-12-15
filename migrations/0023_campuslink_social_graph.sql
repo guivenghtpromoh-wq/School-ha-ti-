@@ -1,9 +1,16 @@
--- Enforce one directed follow relationship per member pair.
-DELETE FROM follows older
-USING follows newer
-WHERE older.follower_id = newer.follower_id
-  AND older.following_id = newer.following_id
-  AND (older.created_at, older.id) < (newer.created_at, newer.id);
+-- Never discard existing social relationships during a migration.
+-- If historical duplicates exist, stop and require a reviewed, backed-up repair.
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM follows
+    GROUP BY follower_id, following_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Duplicate follow relationships detected. Back up and resolve them explicitly before applying migration 0023.';
+  END IF;
+END $;
 
 DO $$
 BEGIN
