@@ -2,7 +2,7 @@
 
 ## Décision de migration
 
-Aucun compte utilisateur n'a encore été créé dans l'application. Il n'y a donc pas de migration d'anciens comptes ou de mots de passe à exécuter.
+Cette branche ne migre pas automatiquement les comptes existants. L'état réel des profils Firebase et PostgreSQL doit être vérifié et un plan de liaison/backfill validé avant d'activer Firebase Auth en production.
 
 La nouvelle authentification utilise Firebase Authentication pour les identifiants, les e-mails de vérification et la récupération de mot de passe. PostgreSQL reste la source de vérité des profils, des rôles, des établissements, des relations métier, des permissions et des sessions SCHOOL HAÏTI.
 
@@ -57,14 +57,14 @@ Dans Firebase Console :
 - MFA TOTP conservé pour le Platform Admin.
 - Jetons de session SCHOOL HAÏTI conservés dans un cookie HttpOnly.
 - Limitation des tentatives sur l'échange de session.
-- Récupération de mot de passe par les liens d'action Firebase.
+- Récupération de mot de passe par les liens d'action Firebase ; après confirmation, les refresh tokens Firebase sont révoqués et toutes les sessions serveur SCHOOL HAÏTI de l'utilisateur sont supprimées.
 - Migration additive `0018_firebase_uid.sql`; elle ajoute une colonne nullable et un index unique, sans supprimer les profils ni les relations.
 
 ## À terminer et vérifier avant production
 
-- Adapter le changement de mot de passe dans les paramètres du compte pour mettre à jour Firebase Admin et révoquer toutes les sessions.
+- Ajouter le changement de mot de passe depuis les paramètres du compte, avec réauthentification Firebase, mise à jour Firebase et révocation de toutes les sessions.
 - Vérifier les parcours de vérification e-mail sur appareils mobiles et les liens de retour vers l'application.
-- Ajouter des tests d'intégration pour activation, premier bootstrap, e-mail non vérifié, UID non associé, compte suspendu, mauvais établissement, révocation Firebase et MFA.
+- Compléter les tests d'intégration du cycle d'activation et du premier bootstrap, du compte suspendu, du mauvais établissement et des liens d'e-mail sur appareils mobiles. Les tests couvrent déjà l'échange de session Firebase, l'e-mail non vérifié, l'UID non associé, la MFA Platform Admin et la révocation des sessions après réinitialisation.
 - Vérifier que les fournisseurs de connexion non utilisés sont désactivés dans Firebase.
 - Vérifier les variables d'environnement sur l'hébergement, sans exposer le JSON de service.
 - Exécuter la suite CI complète et tester sur un environnement de préproduction.
