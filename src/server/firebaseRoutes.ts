@@ -150,7 +150,10 @@ firebaseAuthRouter.post('/auth/firebase/migrate-legacy', firebaseSessionLimiter,
     const firebaseAdmin = getFirebaseAdminAuth();
     let firebaseUser;
     try {
-      firebaseUser = await firebaseAdmin.getUserByEmail(user.email.trim().toLowerCase());
+      // The Firebase sign-in attempt already failed on the client. An existing Firebase
+      // identity therefore cannot be safely claimed by matching email alone.
+      await firebaseAdmin.getUserByEmail(user.email.trim().toLowerCase());
+      return res.status(409).json({ error: 'Une identité Firebase existe déjà pour cette adresse. Utilisez la récupération du mot de passe ou contactez le support avant de relier ce compte.' });
     } catch (error: any) {
       if (error?.code !== 'auth/user-not-found') throw error;
       firebaseUser = await firebaseAdmin.createUser({ email: user.email.trim().toLowerCase(), password: body.password, emailVerified: false, displayName: user.fullName, disabled: false });
