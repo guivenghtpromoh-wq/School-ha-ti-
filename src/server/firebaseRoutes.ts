@@ -11,7 +11,7 @@ import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
 export const firebaseAuthRouter = Router();
 
-// Comptes déjà présents avant le 16 décembre 2026 : ils restent connectables
+// Comptes créés avant le 15 décembre 2026 à 22:09:23 UTC : connexion autorisée
 // sans vérification email. Les comptes créés à partir de cette date restent soumis
 // à la vérification Firebase en production.
 const EMAIL_VERIFICATION_CUTOFF = new Date('2026-12-15T22:09:23.000Z');
