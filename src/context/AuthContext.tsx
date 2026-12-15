@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
-import { firebaseSignIn, firebaseCreateOrSignIn } from '../firebaseAuth';
+import { firebaseSignIn, firebaseCreateOrSignIn, firebaseSendEmailVerification } from '../firebaseAuth';
 
 export interface User {
   id: string;
@@ -84,10 +84,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (credentials: any) => {
     const { email, identifier, password, schoolCode, category } = credentials || {};
-    const firebaseResult = await firebaseSignIn(String(identifier ?? email ?? '').trim(), String(password || ''));
+    const loginIdentifier = String(identifier ?? email ?? '').trim();
+    const migrateLegacyAccount = async () => {
+      const migration = await apiFetch<{ email: string; emailVerified: boolean; created: boolean }>('/auth/firebase/migrate-legacy', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: loginIdentifier, password: String(password || ''), schoolCode, category, role: credentials?.role }),
+      });
+      const result = await firebaseSignIn(migration.email, String(password || ''));
+      if (!migration.emailVerified) {
+        await firebaseSendEmailVerification(result.idToken);
+        throw new Error('Votre ancien compte a été relié à Firebase. Un e-mail de vérification vient d’être envoyé à ' + migration.email + '. Vérifiez votre boîte de réception, puis reconnectez-vous.');
+      }
+      return result;
+    };
+    let firebaseResult;
+    if (!loginIdentifier.includes('@')) {
+      // Institutional IDs are not Firebase email identifiers; resolve them through the verified legacy record.
+      firebaseResult = await migrateLegacyAccount();
+    } else {
+      try {
+        firebaseResult = await firebaseSignIn(loginIdentifier, String(password || ''));
+      } catch (firebaseError) {
+        if (!(firebaseError instanceof Error) || !['Adresse e-mail ou mot de passe incorrect.', 'Aucun compte Firebase ne correspond à cette adresse.'].includes(firebaseError.message)) throw firebaseError;
+        firebaseResult = await migrateLegacyAccount();
+      }
+    }
     const res = await apiFetch<any>('/auth/firebase/session', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+      headers: { Authorization: 'Bearer ' + firebaseResult.idToken },
       body: JSON.stringify({ schoolCode, category }),
     });
     if (res.mfaRequired && res.mfaChallengeToken) {

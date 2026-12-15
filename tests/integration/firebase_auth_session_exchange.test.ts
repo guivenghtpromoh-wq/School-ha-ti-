@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import request from 'supertest';
 import { eq, inArray } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
-import { comparePassword } from '../../src/server/auth.ts';
+import { comparePassword, hashPassword } from '../../src/server/auth.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
   activationCodes,
@@ -14,10 +14,10 @@ import {
   users,
 } from '../../src/db/schema.ts';
 
-const { verifyIdToken, revokeRefreshTokens, updateUser } = vi.hoisted(() => ({ verifyIdToken: vi.fn(), revokeRefreshTokens: vi.fn(), updateUser: vi.fn() }));
+const { verifyIdToken, revokeRefreshTokens, updateUser, getUserByEmail, createUser, deleteUser } = vi.hoisted(() => ({ verifyIdToken: vi.fn(), revokeRefreshTokens: vi.fn(), updateUser: vi.fn(), getUserByEmail: vi.fn(), createUser: vi.fn(), deleteUser: vi.fn() }));
 
 vi.mock('../../src/server/firebaseAdmin.ts', () => ({
-  getFirebaseAdminAuth: () => ({ verifyIdToken, revokeRefreshTokens, updateUser }),
+  getFirebaseAdminAuth: () => ({ verifyIdToken, revokeRefreshTokens, updateUser, getUserByEmail, createUser, deleteUser }),
 }));
 
 describe('Firebase session exchange security', () => {
@@ -27,6 +27,7 @@ describe('Firebase session exchange security', () => {
   const teacherUserId = 'usr_firebase_teacher_test';
   const directorUserId = 'usr_firebase_director_test';
   const platformUserId = 'usr_firebase_platform_test';
+  const legacyUserId = 'usr_firebase_legacy_test';
   const schoolUid = 'firebase-school-test-uid';
   const parentUid = 'firebase-parent-test-uid';
   const teacherUid = 'firebase-teacher-test-uid';
@@ -129,12 +130,74 @@ describe('Firebase session exchange security', () => {
       status: 'ACTIVE',
       mfaEnabled: true,
     }).onConflictDoNothing();
+
+    await db.insert(users).values({
+      id: legacyUserId,
+      organizationId,
+      institutionalId: 'FBAUTH-LEGACY',
+      email: 'legacy-firebase@test.invalid',
+      passwordHash: await hashPassword('LegacyPassword2026!'),
+      role: 'ELEVE',
+      fullName: 'Ancien compte Firebase Test',
+      isActive: true,
+    }).onConflictDoNothing();
   });
 
   beforeEach(() => {
     verifyIdToken.mockReset();
     revokeRefreshTokens.mockReset();
     updateUser.mockReset();
+    getUserByEmail.mockReset();
+    createUser.mockReset();
+    deleteUser.mockReset();
+  });
+
+  it('rejects an incorrect historical password without creating a Firebase identity', async () => {
+    const response = await request(app)
+      .post('/api/auth/firebase/migrate-legacy')
+      .set('Cookie', 'sh_csrf=test-csrf')
+      .set('X-CSRF-Token', 'test-csrf')
+      .send({ identifier: 'FBAUTH-LEGACY', password: 'WrongPassword2026!', schoolCode: 'FBAUTH', category: 'STUDENT_GUARDIAN' });
+    expect(response.status).toBe(401);
+    expect(createUser).not.toHaveBeenCalled();
+  });
+
+  it('does not claim an already-existing Firebase identity by email alone', async () => {
+    getUserByEmail.mockResolvedValueOnce({ uid: 'firebase-existing-unverified', email: 'legacy-firebase@test.invalid', emailVerified: false });
+    const response = await request(app)
+      .post('/api/auth/firebase/migrate-legacy')
+      .set('Cookie', 'sh_csrf=test-csrf')
+      .set('X-CSRF-Token', 'test-csrf')
+      .send({ identifier: 'FBAUTH-LEGACY', password: 'LegacyPassword2026!', schoolCode: 'FBAUTH', category: 'STUDENT_GUARDIAN' });
+
+    expect(response.status).toBe(409);
+    expect(createUser).not.toHaveBeenCalled();
+    const unchanged = await db.select().from(users).where(eq(users.id, legacyUserId)).limit(1);
+    expect(unchanged[0].firebaseUid).toBeNull();
+  });
+
+  it('links a legacy account only after bcrypt verification and requires email verification', async () => {
+    const firebaseUid = 'firebase-legacy-migrated-uid';
+    const notFound = Object.assign(new Error('not found'), { code: 'auth/user-not-found' });
+    getUserByEmail.mockRejectedValueOnce(notFound);
+    createUser.mockResolvedValueOnce({ uid: firebaseUid, email: 'legacy-firebase@test.invalid', emailVerified: false });
+
+    const response = await request(app)
+      .post('/api/auth/firebase/migrate-legacy')
+      .set('Cookie', 'sh_csrf=test-csrf')
+      .set('X-CSRF-Token', 'test-csrf')
+      .send({ identifier: 'FBAUTH-LEGACY', password: 'LegacyPassword2026!', schoolCode: 'FBAUTH', category: 'STUDENT_GUARDIAN' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.email).toBe('legacy-firebase@test.invalid');
+    expect(response.body.emailVerified).toBe(false);
+    expect(createUser).toHaveBeenCalledWith(expect.objectContaining({
+      email: 'legacy-firebase@test.invalid',
+      password: 'LegacyPassword2026!',
+      emailVerified: false,
+    }));
+    const linked = await db.select().from(users).where(eq(users.id, legacyUserId)).limit(1);
+    expect(linked[0].firebaseUid).toBe(firebaseUid);
   });
 
   it('rejects a missing Firebase bearer token', async () => {
@@ -387,7 +450,7 @@ describe('Firebase session exchange security', () => {
   });
 
   afterAll(async () => {
-    const testUserIds = [schoolUserId, parentUserId, teacherUserId, directorUserId, platformUserId, ...activatedUserIds];
+    const testUserIds = [schoolUserId, parentUserId, teacherUserId, directorUserId, platformUserId, legacyUserId, ...activatedUserIds];
     await db.delete(sessions).where(inArray(sessions.userId, testUserIds));
     await db.delete(auditLogs).where(inArray(auditLogs.userId, testUserIds));
     await db.delete(platformIdentities).where(eq(platformIdentities.userId, platformUserId));
