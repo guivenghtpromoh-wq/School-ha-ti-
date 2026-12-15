@@ -27,7 +27,7 @@ const firebaseSessionSchema = z.object({
 
 firebaseAuthRouter.post('/auth/firebase/revoke-sessions', firebaseSessionLimiter, async (req: Request, res: Response) => {
   try {
-    const match = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    const match = (req.headers.authorization || '').match(/^Bearer ([^\s]+)$/i);
     if (!match) return res.status(401).json({ error: 'Jeton Firebase manquant.' });
 
     let decoded;
