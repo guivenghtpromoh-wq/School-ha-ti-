@@ -65,6 +65,10 @@ export async function firebaseConfirmPasswordReset(oobCode: string, newPassword:
   return firebaseRequest<{ email?: string }>('accounts:resetPassword', { oobCode, newPassword });
 }
 
+export async function firebaseApplyEmailVerification(oobCode: string): Promise<{ email?: string; emailVerified?: boolean }> {
+  return firebaseRequest<{ email?: string; emailVerified?: boolean }>('accounts:update', { oobCode, returnSecureToken: true });
+}
+
 
 export async function firebaseCreateOrSignIn(email: string, password: string): Promise<FirebaseAuthResult & { isNewUser: boolean }> {
   try {
