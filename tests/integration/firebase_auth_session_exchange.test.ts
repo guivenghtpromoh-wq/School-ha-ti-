@@ -23,10 +23,19 @@ vi.mock('../../src/server/firebaseAdmin.ts', () => ({
 describe('Firebase session exchange security', () => {
   const organizationId = 'org_firebase_auth_test';
   const schoolUserId = 'usr_firebase_school_test';
+  const parentUserId = 'usr_firebase_parent_test';
+  const teacherUserId = 'usr_firebase_teacher_test';
+  const directorUserId = 'usr_firebase_director_test';
   const platformUserId = 'usr_firebase_platform_test';
   const schoolUid = 'firebase-school-test-uid';
+  const parentUid = 'firebase-parent-test-uid';
+  const teacherUid = 'firebase-teacher-test-uid';
+  const directorUid = 'firebase-director-test-uid';
   const platformUid = 'firebase-platform-test-uid';
   const schoolEmail = 'firebase-school@test.invalid';
+  const parentEmail = 'firebase-parent@test.invalid';
+  const teacherEmail = 'firebase-teacher@test.invalid';
+  const directorEmail = 'firebase-director@test.invalid';
   const platformEmail = 'firebase-platform@test.invalid';
   let app: any;
   const previousRequireVerified = process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL;
@@ -66,6 +75,39 @@ describe('Firebase session exchange security', () => {
         passwordHash: 'test-only-placeholder-hash',
         role: 'ELEVE',
         fullName: 'Élève Firebase Test',
+        isActive: true,
+      },
+      {
+        id: parentUserId,
+        organizationId,
+        institutionalId: 'FBAUTH-PARENT',
+        email: parentEmail,
+        firebaseUid: parentUid,
+        passwordHash: 'test-only-placeholder-hash',
+        role: 'PARENT',
+        fullName: 'Parent Firebase Test',
+        isActive: true,
+      },
+      {
+        id: teacherUserId,
+        organizationId,
+        institutionalId: 'FBAUTH-TEACHER',
+        email: teacherEmail,
+        firebaseUid: teacherUid,
+        passwordHash: 'test-only-placeholder-hash',
+        role: 'PROFESSEUR',
+        fullName: 'Professeur Firebase Test',
+        isActive: true,
+      },
+      {
+        id: directorUserId,
+        organizationId,
+        institutionalId: 'FBAUTH-DIRECTOR',
+        email: directorEmail,
+        firebaseUid: directorUid,
+        passwordHash: 'test-only-placeholder-hash',
+        role: 'DIRECTION',
+        fullName: 'Direction Firebase Test',
         isActive: true,
       },
       {
@@ -167,6 +209,56 @@ describe('Firebase session exchange security', () => {
     const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
     expect(cookies.some((cookie: string) => cookie.includes('sh_session=') && /HttpOnly/i.test(cookie))).toBe(true);
     expect(cookies.some((cookie: string) => cookie.includes('sh_csrf='))).toBe(true);
+  });
+
+  it('completes Firebase session, identity and profile journeys for student, parent, teacher and director', async () => {
+    const roles = [
+      { id: schoolUserId, uid: schoolUid, email: schoolEmail, role: 'ELEVE', category: 'STUDENT_GUARDIAN' },
+      { id: parentUserId, uid: parentUid, email: parentEmail, role: 'PARENT', category: 'STUDENT_GUARDIAN' },
+      { id: teacherUserId, uid: teacherUid, email: teacherEmail, role: 'PROFESSEUR', category: 'PERSONNEL' },
+      { id: directorUserId, uid: directorUid, email: directorEmail, role: 'DIRECTION', category: 'PERSONNEL' },
+    ] as const;
+
+    for (const role of roles) {
+      const firebaseToken = `valid-${role.role.toLowerCase()}-token`;
+      verifyIdToken.mockResolvedValueOnce(decoded({
+        uid: role.uid,
+        email: role.email,
+        email_verified: true,
+      }));
+
+      const exchanged = await request(app)
+        .post('/api/auth/firebase/session')
+        .set('Authorization', `Bearer ${firebaseToken}`)
+        .send({ category: role.category, schoolCode: 'FBAUTH' });
+
+      expect(exchanged.status).toBe(200);
+      expect(exchanged.body.user.id).toBe(role.id);
+      expect(exchanged.body.user.role).toBe(role.role);
+      expect(exchanged.body.user.organizationId).toBe(organizationId);
+      expect(verifyIdToken).toHaveBeenCalledWith(firebaseToken, true);
+
+      const rawCookies = exchanged.headers['set-cookie'];
+      const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
+      const sessionCookie = cookies.find((cookie: string) => cookie.startsWith('sh_session='));
+      expect(sessionCookie).toBeTruthy();
+      const cookieValue = sessionCookie!.split(';')[0];
+
+      const identity = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', cookieValue);
+      expect(identity.status).toBe(200);
+      expect(identity.body.user.id).toBe(role.id);
+      expect(identity.body.user.role).toBe(role.role);
+      expect(identity.body.organization.id).toBe(organizationId);
+
+      const profile = await request(app)
+        .get('/api/auth/profile')
+        .set('Cookie', cookieValue);
+      expect(profile.status).toBe(200);
+      expect(profile.body.profile.id).toBe(role.id);
+      expect(profile.body.profile.role).toBe(role.role);
+    }
   });
 
   it('revokes Firebase refresh tokens and all existing server sessions after password reset', async () => {
@@ -295,10 +387,11 @@ describe('Firebase session exchange security', () => {
   });
 
   afterAll(async () => {
-    await db.delete(sessions).where(inArray(sessions.userId, [schoolUserId, platformUserId, ...activatedUserIds]));
-    await db.delete(auditLogs).where(inArray(auditLogs.userId, [schoolUserId, platformUserId, ...activatedUserIds]));
+    const testUserIds = [schoolUserId, parentUserId, teacherUserId, directorUserId, platformUserId, ...activatedUserIds];
+    await db.delete(sessions).where(inArray(sessions.userId, testUserIds));
+    await db.delete(auditLogs).where(inArray(auditLogs.userId, testUserIds));
     await db.delete(platformIdentities).where(eq(platformIdentities.userId, platformUserId));
-    await db.delete(users).where(inArray(users.id, [schoolUserId, platformUserId, ...activatedUserIds]));
+    await db.delete(users).where(inArray(users.id, testUserIds));
     await db.delete(activationCodes).where(eq(activationCodes.organizationId, organizationId));
     await db.delete(organizations).where(eq(organizations.id, organizationId));
     if (previousRequireVerified === undefined) delete process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL;
