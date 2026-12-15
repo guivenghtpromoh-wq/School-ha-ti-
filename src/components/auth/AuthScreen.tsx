@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
-import { firebaseSendPasswordReset, firebaseConfirmPasswordReset } from '../../firebaseAuth';
+import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseSignIn } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
 import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -122,13 +122,30 @@ export const AuthScreen: React.FC = () => {
   const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    let passwordWasReset = false;
     try {
-      await firebaseConfirmPasswordReset(resetToken.trim(), newPassword);
-      showToast('Mot de passe mis à jour avec succès ! Vous pouvez vous connecter.', 'success');
+      const resetResult = await firebaseConfirmPasswordReset(resetToken.trim(), newPassword);
+      passwordWasReset = true;
+
+      // Sign in only to obtain a fresh Firebase ID token for revoking every prior server session.
+      // The token and refresh token are not persisted in the browser.
+      const firebaseSession = await firebaseSignIn(resetResult.email || resetEmail.trim(), newPassword);
+      await apiFetch('/auth/firebase/revoke-sessions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${firebaseSession.idToken}` },
+        body: JSON.stringify({}),
+      });
+
+      showToast('Mot de passe mis à jour. Les anciennes sessions ont été invalidées ; reconnectez-vous.', 'success');
+      setResetToken('');
+      setNewPassword('');
       setAuthMode('LOGIN');
       setForgotStep('REQUEST');
     } catch (err: any) {
-      showToast(err.message || 'Jeton de réinitialisation invalide ou expiré.', 'error');
+      const message = passwordWasReset
+        ? 'Mot de passe modifié, mais la révocation des anciennes sessions n’a pas pu être confirmée. Réessayez ou contactez l’administrateur.'
+        : (err.message || 'Jeton de réinitialisation invalide ou expiré.');
+      showToast(message, 'error');
     } finally {
       setLoading(false);
     }
