@@ -1,3 +1,5 @@
+> **Statut documentaire — historique du 13 décembre 2026.** Ce blueprint reste une source d'exigences et d'idées, mais il ne constitue plus la référence normative : la palette, les destinations mobiles et certaines règles de relations ont évolué. Consulter [l'audit Phase 1](CAMPUSLINK_PHASE_1_REPOSITORY_AUDIT_2026-12-15.md), [l'architecture cible Phase 2](CAMPUSLINK_PHASE_2_TARGET_ARCHITECTURE_2026-12-15.md) et la [synthèse de recherche](../research/CAMPUSLINK_RESEARCH_SYNTHESIS_2026-12-15.md).
+
 # CampusLink — produit, architecture et plan de construction
 
 Date: 2026-12-13
