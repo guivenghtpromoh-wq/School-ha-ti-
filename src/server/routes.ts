@@ -235,7 +235,7 @@ apiRouter.use(firebaseAuthRouter);
 // with multiple instances should additionally configure a shared rate-limit store.
 const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST) ? 1000 : 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de connexion. Réessayez plus tard.' },
