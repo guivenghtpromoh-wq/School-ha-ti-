@@ -1,0 +1,193 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import { eq, inArray } from 'drizzle-orm';
+import { createExpressApp } from '../../server.ts';
+import { db, initDatabase } from '../../src/db/index.ts';
+import {
+  auditLogs,
+  organizations,
+  platformIdentities,
+  sessions,
+  users,
+} from '../../src/db/schema.ts';
+
+const { verifyIdToken } = vi.hoisted(() => ({ verifyIdToken: vi.fn() }));
+
+vi.mock('../../src/server/firebaseAdmin.ts', () => ({
+  getFirebaseAdminAuth: () => ({ verifyIdToken }),
+}));
+
+describe('Firebase session exchange security', () => {
+  const organizationId = 'org_firebase_auth_test';
+  const schoolUserId = 'usr_firebase_school_test';
+  const platformUserId = 'usr_firebase_platform_test';
+  const schoolUid = 'firebase-school-test-uid';
+  const platformUid = 'firebase-platform-test-uid';
+  const schoolEmail = 'firebase-school@test.invalid';
+  const platformEmail = 'firebase-platform@test.invalid';
+  let app: any;
+  const previousRequireVerified = process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL;
+  const previousNodeEnv = process.env.NODE_ENV;
+
+  const decoded = (overrides: Record<string, unknown> = {}) => ({
+    uid: schoolUid,
+    email: schoolEmail,
+    email_verified: true,
+    auth_time: Math.floor(Date.now() / 1000),
+    ...overrides,
+  });
+
+  beforeAll(async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL = 'true';
+    await initDatabase();
+    app = await createExpressApp();
+
+    await db.insert(organizations).values({
+      id: organizationId,
+      name: 'Firebase Auth Integration Test',
+      code: 'FBAUTH',
+      status: 'ACTIVE',
+    }).onConflictDoNothing();
+
+    await db.insert(users).values([
+      {
+        id: schoolUserId,
+        organizationId,
+        institutionalId: 'FBAUTH-STUDENT',
+        email: schoolEmail,
+        firebaseUid: schoolUid,
+        passwordHash: 'test-only-placeholder-hash',
+        role: 'ELEVE',
+        fullName: 'Élève Firebase Test',
+        isActive: true,
+      },
+      {
+        id: platformUserId,
+        organizationId: null,
+        institutionalId: null,
+        email: platformEmail,
+        firebaseUid: platformUid,
+        passwordHash: 'test-only-placeholder-hash',
+        role: null,
+        fullName: 'Platform Firebase Test',
+        isActive: true,
+      },
+    ]).onConflictDoNothing();
+
+    await db.insert(platformIdentities).values({
+      id: 'pid_firebase_test',
+      userId: platformUserId,
+      status: 'ACTIVE',
+      mfaEnabled: true,
+    }).onConflictDoNothing();
+  });
+
+  beforeEach(() => {
+    verifyIdToken.mockReset();
+  });
+
+  it('rejects a missing Firebase bearer token', async () => {
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Cookie', 'sh_csrf=test-csrf')
+      .set('X-CSRF-Token', 'test-csrf')
+      .send({});
+    expect(response.status).toBe(401);
+    expect(verifyIdToken).not.toHaveBeenCalled();
+  });
+
+  it('checks Firebase token revocation and rejects invalid or revoked tokens', async () => {
+    verifyIdToken.mockRejectedValueOnce(new Error('Firebase ID token has been revoked'));
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer revoked-token')
+      .send({});
+    expect(response.status).toBe(401);
+    expect(verifyIdToken).toHaveBeenCalledWith('revoked-token', true);
+  });
+
+  it('rejects an old Firebase authentication time', async () => {
+    verifyIdToken.mockResolvedValueOnce(decoded({ auth_time: Math.floor(Date.now() / 1000) - 600 }));
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer stale-token')
+      .send({});
+    expect(response.status).toBe(401);
+    expect(response.body.error).toContain('reconnecter');
+  });
+
+  it('rejects an unverified Firebase email when verification is required', async () => {
+    verifyIdToken.mockResolvedValueOnce(decoded({ email_verified: false }));
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer unverified-token')
+      .send({});
+    expect(response.status).toBe(403);
+    expect(response.body.error).toContain('vérifier');
+  });
+
+  it('rejects a Firebase UID/email pair that does not match an active school profile', async () => {
+    verifyIdToken.mockResolvedValueOnce(decoded({ email: 'different@test.invalid' }));
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer mismatched-token')
+      .send({});
+    expect(response.status).toBe(403);
+  });
+
+  it('rejects a school-space category that does not match the PostgreSQL role', async () => {
+    verifyIdToken.mockResolvedValueOnce(decoded());
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer wrong-space-token')
+      .send({ category: 'PERSONNEL', schoolCode: 'FBAUTH' });
+    expect(response.status).toBe(403);
+  });
+
+  it('creates an HttpOnly server session only after Firebase and school checks pass', async () => {
+    verifyIdToken.mockResolvedValueOnce(decoded());
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer valid-school-token')
+      .send({ category: 'STUDENT_GUARDIAN', schoolCode: 'FBAUTH' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.id).toBe(schoolUserId);
+    expect(verifyIdToken).toHaveBeenCalledWith('valid-school-token', true);
+    const rawCookies = response.headers['set-cookie'];
+    const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
+    expect(cookies.some((cookie: string) => cookie.includes('sh_session=') && /HttpOnly/i.test(cookie))).toBe(true);
+    expect(cookies.some((cookie: string) => cookie.includes('sh_csrf='))).toBe(true);
+  });
+
+  it('routes Platform Admin Firebase login to the mandatory MFA challenge instead of a school session', async () => {
+    verifyIdToken.mockResolvedValueOnce(decoded({
+      uid: platformUid,
+      email: platformEmail,
+    }));
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Authorization', 'Bearer platform-token')
+      .send({ category: 'PERSONNEL' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.mfaRequired).toBe(true);
+    expect(response.body.mfaChallengeToken).toBeTruthy();
+    const rawCookies = response.headers['set-cookie'];
+    const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
+    expect(cookies.some((cookie: string) => cookie.includes('sh_session='))).toBe(false);
+  });
+
+  afterAll(async () => {
+    await db.delete(sessions).where(inArray(sessions.userId, [schoolUserId, platformUserId]));
+    await db.delete(auditLogs).where(inArray(auditLogs.userId, [schoolUserId, platformUserId]));
+    await db.delete(platformIdentities).where(eq(platformIdentities.userId, platformUserId));
+    await db.delete(users).where(inArray(users.id, [schoolUserId, platformUserId]));
+    await db.delete(organizations).where(eq(organizations.id, organizationId));
+    if (previousRequireVerified === undefined) delete process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL;
+    else process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL = previousRequireVerified;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  });
+});
