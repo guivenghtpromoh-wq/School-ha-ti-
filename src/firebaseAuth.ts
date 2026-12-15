@@ -61,8 +61,8 @@ export async function firebaseSendPasswordReset(email: string): Promise<void> {
   });
 }
 
-export async function firebaseConfirmPasswordReset(oobCode: string, newPassword: string): Promise<void> {
-  await firebaseRequest('accounts:resetPassword', { oobCode, newPassword });
+export async function firebaseConfirmPasswordReset(oobCode: string, newPassword: string): Promise<{ email?: string }> {
+  return firebaseRequest<{ email?: string }>('accounts:resetPassword', { oobCode, newPassword });
 }
 
 
