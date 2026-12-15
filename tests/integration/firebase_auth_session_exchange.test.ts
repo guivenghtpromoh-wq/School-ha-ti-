@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
@@ -27,6 +27,7 @@ describe('Firebase session exchange security', () => {
   const platformEmail = 'firebase-platform@test.invalid';
   let app: any;
   const previousRequireVerified = process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL;
+  const previousNodeEnv = process.env.NODE_ENV;
 
   const decoded = (overrides: Record<string, unknown> = {}) => ({
     uid: schoolUid,
@@ -179,5 +180,7 @@ describe('Firebase session exchange security', () => {
     await db.delete(organizations).where(eq(organizations.id, organizationId));
     if (previousRequireVerified === undefined) delete process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL;
     else process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL = previousRequireVerified;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
   });
 });
