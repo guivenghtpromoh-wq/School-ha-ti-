@@ -62,6 +62,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: rawCode,
+        identifier: 'ELV-CONC-001',
         password: 'Password123!',
         email: 'concurrent1@test.ht',
       });
@@ -70,6 +71,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: rawCode,
+        identifier: 'ELV-CONC-001',
         password: 'Password123!',
         email: 'concurrent2@test.ht',
       });
@@ -109,6 +111,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: validRaw,
+        identifier: 'ELV-VALID-001',
         password: 'SecurePassword123!',
         email: 'valide@test.ht',
       });
@@ -143,6 +146,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: usedRaw,
+        identifier: 'ELV-USED-002',
         password: 'Password123!',
         email: 'used@test.ht',
       });
@@ -172,6 +176,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: expRaw,
+        identifier: 'ELV-EXP-003',
         password: 'Password123!',
         email: 'expired@test.ht',
       });
@@ -201,6 +206,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: revRaw,
+        identifier: 'ELV-REV-004',
         password: 'Password123!',
         email: 'revoked@test.ht',
       });
@@ -214,6 +220,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
       .post('/api/auth/activate')
       .send({
         code: 'SCH-NON-EXISTENT-CODE-999',
+        identifier: 'ELV-NON-EXISTENT',
         password: 'Password123!',
         email: 'fake@test.ht',
       });
