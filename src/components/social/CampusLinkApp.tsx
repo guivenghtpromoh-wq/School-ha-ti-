@@ -930,7 +930,10 @@ export const CampusLinkApp: React.FC = () => {
     try {
       let targetId = selectedCollectionId;
       if (!targetId) {
-        let defaultCollection = collections.find((item:any) => item.name === 'Enregistrements' && item.visibility === 'PRIVATE');
+        const currentCollections = await apiFetch<any[]>('/social/collections');
+        const safeCollections = Array.isArray(currentCollections) ? currentCollections : [];
+        setCollections(safeCollections);
+        let defaultCollection = safeCollections.find((item:any) => item.name === 'Enregistrements' && item.visibility === 'PRIVATE');
         if (!defaultCollection) {
           defaultCollection = await apiFetch<any>('/social/collections', { method:'POST', body:JSON.stringify({ name:'Enregistrements', visibility:'PRIVATE' }) });
         }
