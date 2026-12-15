@@ -31,19 +31,8 @@ CREATE TABLE IF NOT EXISTS social_poll_votes (
 CREATE INDEX IF NOT EXISTS social_poll_votes_option_idx
   ON social_poll_votes (poll_id, option_id);
 
--- Never discard existing reactions during a migration.
--- If historical duplicates exist, stop and require a reviewed, backed-up repair.
-DO $
-BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM reactions
-    GROUP BY post_id, user_id
-    HAVING COUNT(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'Duplicate reactions detected. Back up and resolve them explicitly before applying migration 0028.';
-  END IF;
-END $;
+-- The unique index below is the non-destructive guard: if duplicates exist,
+-- PostgreSQL aborts the migration without deleting reaction records.
 
 CREATE UNIQUE INDEX IF NOT EXISTS social_reactions_post_user_unique
   ON reactions (post_id, user_id);
