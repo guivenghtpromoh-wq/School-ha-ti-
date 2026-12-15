@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
-import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseSignIn } from '../../firebaseAuth';
+import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseApplyEmailVerification, firebaseSignIn } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
 import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -38,14 +38,39 @@ export const AuthScreen: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
 
   useEffect(() => {
-    const tokenFromEmail = new URLSearchParams(window.location.search).get('oobCode') || new URLSearchParams(window.location.search).get('resetToken');
-    if (tokenFromEmail) {
-      setResetToken(tokenFromEmail);
+    const params = new URLSearchParams(window.location.search);
+    const actionCode = params.get('oobCode');
+    const resetTokenFromUrl = params.get('resetToken');
+    const mode = params.get('mode');
+
+    if (mode === 'verifyEmail' && actionCode) {
+      window.history.replaceState({}, '', window.location.pathname);
+      setLoading(true);
+      void firebaseApplyEmailVerification(actionCode)
+        .then(() => {
+          showToast('Adresse e-mail vérifiée. Vous pouvez maintenant vous connecter ou activer votre compte.', 'success');
+          setAuthMode('LOGIN');
+        })
+        .catch((error: any) => {
+          showToast(error.message || 'Le lien de vérification est invalide ou expiré.', 'error');
+        })
+        .finally(() => setLoading(false));
+      return;
+    }
+
+    if ((mode === 'resetPassword' && actionCode) || resetTokenFromUrl) {
+      setResetToken(actionCode || resetTokenFromUrl || '');
       setAuthMode('FORGOT_PASSWORD');
       setForgotStep('SUBMIT');
       window.history.replaceState({}, '', window.location.pathname);
+      return;
     }
-  }, []);
+
+    if (actionCode) {
+      window.history.replaceState({}, '', window.location.pathname);
+      showToast('Le type de lien Firebase n’est pas reconnu.', 'error');
+    }
+  }, [showToast]);
 
   // Modal
   const [requestModalOpen, setRequestModalOpen] = useState(false);
