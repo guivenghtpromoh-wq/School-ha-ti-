@@ -668,7 +668,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
       const activated = await request(app).post('/api/auth/activate').send({
         code: created.body.activationCode,
-        identifier: staffRole.role === 'DIRECTION' ? 'DIR-001' : matricule,
+        identifier: matricule,
         password: 'PersonnelActivation2026!Pass',
       });
       expect([200, 201]).toContain(activated.status);
