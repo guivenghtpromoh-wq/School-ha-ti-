@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import AccountSecuritySettings from './AccountSecuritySettings';
 import { apiFetch } from '../../api/client';
 import {
   LayoutDashboard,
@@ -16,6 +17,7 @@ import {
   MessageSquare,
   Globe,
   ShieldAlert,
+  LockKeyhole,
   LogOut,
   Building2,
   Menu,
@@ -62,6 +64,7 @@ export const DashboardLayout: React.FC = () => {
       case 'DIRECTION':
         return [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Lòt sèvis lekòl' : 'Services scolaires', icon: Building2 },
@@ -83,6 +86,7 @@ export const DashboardLayout: React.FC = () => {
       case 'PROFESSEUR':
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_entry'), icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
@@ -95,6 +99,7 @@ export const DashboardLayout: React.FC = () => {
       case 'PARENT':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: language === 'ht' ? 'Swivi Prezans' : 'Suivi des Présences', icon: UserCheck },
           { id: 'GRADES', label: t('my_grades'), icon: Award },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
@@ -107,6 +112,7 @@ export const DashboardLayout: React.FC = () => {
       default:
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'GRADES', label: t('my_grades'), icon: Award },
@@ -309,6 +315,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
