@@ -1,11 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ilike, isNull, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { organizations, platformIdentities, sessions, users } from '../db/schema.ts';
 import type { User } from '../types/index.ts';
-import { createMfaChallengeToken, createSession, hashPassword, setCsrfCookie } from './auth.ts';
+import { comparePassword, createMfaChallengeToken, createSession, hashPassword, setCsrfCookie } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
@@ -93,6 +93,100 @@ firebaseAuthRouter.post('/auth/firebase/revoke-sessions', firebaseSessionLimiter
     if (error?.name === 'ZodError') return res.status(400).json({ error: error.issues?.[0]?.message || 'Mot de passe invalide.' });
     console.error('[FIREBASE_SESSION_REVOCATION]', error);
     return res.status(500).json({ error: 'Impossible de révoquer les sessions précédentes.' });
+  }
+});
+
+const legacyMigrationSchema = z.object({
+  schoolCode: z.string().trim().max(80).optional(),
+  identifier: z.string().trim().min(1).max(254),
+  password: z.string().min(1).max(128),
+  role: z.enum(['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT']).optional(),
+  category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN']).optional(),
+});
+
+/** One-time bridge for accounts created before Firebase Authentication was enabled. */
+firebaseAuthRouter.post('/auth/firebase/migrate-legacy', firebaseSessionLimiter, async (req: Request, res: Response) => {
+  let createdFirebaseUid: string | null = null;
+  try {
+    const body = legacyMigrationSchema.parse(req.body ?? {});
+    const cleanId = body.identifier.trim().toLowerCase();
+    const escapedId = body.identifier.trim().replace(/[\\%_]/g, '\\$&');
+    const platformRows = await db.select({ user: users, identity: platformIdentities })
+      .from(platformIdentities).innerJoin(users, eq(platformIdentities.userId, users.id))
+      .where(and(eq(platformIdentities.status, 'ACTIVE'), or(
+        ilike(users.email, cleanId), ilike(users.institutionalId, escapedId),
+      ))).limit(1);
+
+    let user: typeof users.$inferSelect | undefined;
+    let isPlatformUser = false;
+    if (platformRows.length) {
+      user = platformRows[0].user;
+      isPlatformUser = true;
+      if (body.category && body.category !== 'PERSONNEL') return res.status(401).json({ error: 'Identifiants invalides.' });
+    } else {
+      let targetOrg: typeof organizations.$inferSelect | undefined;
+      if (body.schoolCode) {
+        const rows = await db.select().from(organizations).where(eq(organizations.code, body.schoolCode.toUpperCase())).limit(1);
+        targetOrg = rows[0];
+      } else {
+        const activeOrgs = await db.select().from(organizations).where(eq(organizations.status, 'ACTIVE')).limit(2);
+        if (activeOrgs.length === 1) targetOrg = activeOrgs[0];
+        else if (activeOrgs.length > 1) return res.status(400).json({ error: 'Veuillez renseigner le code de votre établissement.' });
+      }
+      if (!targetOrg || targetOrg.status !== 'ACTIVE') return res.status(401).json({ error: 'Identifiants invalides.' });
+      const rows = await db.select().from(users).where(and(eq(users.organizationId, targetOrg.id), or(
+        ilike(users.email, cleanId), ilike(users.institutionalId, escapedId),
+      ))).limit(1);
+      user = rows[0];
+      if (user && body.category === 'PERSONNEL' && !['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'].includes(user.role || '')) return res.status(401).json({ error: 'Identifiants invalides.' });
+      if (user && body.category === 'STUDENT_GUARDIAN' && !['ELEVE', 'PARENT'].includes(user.role || '')) return res.status(401).json({ error: 'Identifiants invalides.' });
+      if (user && body.role && user.role !== body.role && !body.category) return res.status(401).json({ error: 'Identifiants invalides.' });
+    }
+
+    if (!user || !user.isActive || (isPlatformUser && !platformRows[0].identity)) return res.status(401).json({ error: 'Identifiants invalides.' });
+    if (!await comparePassword(body.password, user.passwordHash)) return res.status(401).json({ error: 'Identifiants invalides.' });
+    if (!user.email || !z.string().email().safeParse(user.email).success) return res.status(409).json({ error: 'Ce compte doit avoir une adresse e-mail valide avant son activation.' });
+
+    const firebaseAdmin = getFirebaseAdminAuth();
+    let firebaseUser;
+    try {
+      firebaseUser = await firebaseAdmin.getUserByEmail(user.email.trim().toLowerCase());
+    } catch (error: any) {
+      if (error?.code !== 'auth/user-not-found') throw error;
+      firebaseUser = await firebaseAdmin.createUser({ email: user.email.trim().toLowerCase(), password: body.password, emailVerified: false, displayName: user.fullName, disabled: false });
+      createdFirebaseUid = firebaseUser.uid;
+    }
+
+    const uidOwner = await db.select({ id: users.id }).from(users).where(eq(users.firebaseUid, firebaseUser.uid)).limit(1);
+    if (uidOwner.length && uidOwner[0].id !== user.id) {
+      if (createdFirebaseUid) await firebaseAdmin.deleteUser(createdFirebaseUid);
+      return res.status(409).json({ error: 'Cette identité Firebase est déjà associée à un autre compte. Contactez le support.' });
+    }
+    if (!user.firebaseUid) {
+      const linked = await db.update(users).set({ firebaseUid: firebaseUser.uid })
+        .where(and(eq(users.id, user.id), isNull(users.firebaseUid))).returning({ id: users.id });
+      if (!linked.length) {
+        if (createdFirebaseUid) await firebaseAdmin.deleteUser(createdFirebaseUid);
+        return res.status(409).json({ error: 'La liaison de ce compte vient de changer. Réessayez de vous connecter.' });
+      }
+    } else if (user.firebaseUid !== firebaseUser.uid) {
+      if (createdFirebaseUid) await firebaseAdmin.deleteUser(createdFirebaseUid);
+      return res.status(409).json({ error: 'Ce compte est déjà associé à une autre identité sécurisée. Contactez le support.' });
+    }
+    const createdFirebaseIdentity = Boolean(createdFirebaseUid);
+    // From this point the UID is persisted: never delete the Firebase identity if audit logging fails.
+    createdFirebaseUid = null;
+    await logAudit({ organizationId: user.organizationId, userId: user.id, action: 'FIREBASE_LEGACY_ACCOUNT_LINKED', entity: 'USER', entityId: user.id, details: 'Identité Firebase associée après vérification du mot de passe historique.', ip: req.ip || req.socket.remoteAddress });
+    return res.json({ success: true, email: user.email.trim().toLowerCase(), emailVerified: firebaseUser.emailVerified, created: createdFirebaseIdentity, message: 'Compte historique vérifié et associé à Firebase.' });
+  } catch (error: any) {
+    if (createdFirebaseUid) { try { await getFirebaseAdminAuth().deleteUser(createdFirebaseUid); } catch { /* best-effort rollback */ } }
+    if (error?.name === 'ZodError') return res.status(400).json({ error: error.issues?.[0]?.message || 'Données invalides.' });
+    if (error?.message?.includes('FIREBASE_') || error?.message?.includes('compte de service')) {
+      console.error('[FIREBASE_LEGACY_MIGRATION_CONFIG]', error.message);
+      return res.status(503).json({ error: 'Authentification Firebase non configurée sur le serveur.' });
+    }
+    console.error('[FIREBASE_LEGACY_MIGRATION]', error);
+    return res.status(500).json({ error: 'Impossible de vérifier et migrer ce compte pour le moment.' });
   }
 });
 
