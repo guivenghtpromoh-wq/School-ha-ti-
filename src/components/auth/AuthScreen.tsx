@@ -133,7 +133,7 @@ export const AuthScreen: React.FC = () => {
       await apiFetch('/auth/firebase/revoke-sessions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${firebaseSession.idToken}` },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ newPassword }),
       });
 
       showToast('Mot de passe mis à jour. Les anciennes sessions ont été invalidées ; reconnectez-vous.', 'success');
