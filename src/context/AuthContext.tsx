@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
-import { firebaseSignIn, firebaseCreateOrSignIn, firebaseSendEmailVerification } from '../firebaseAuth';
+import { firebaseSignIn, firebaseCreateOrSignIn } from '../firebaseAuth';
 
 export interface User {
   id: string;
