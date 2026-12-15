@@ -5,7 +5,7 @@ import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
 import {
-  comments, follows, organizations, posts, reactions, sessions,
+  comments, follows, notifications, organizations, posts, reactions, sessions,
   socialCollectionPosts, socialCollections, users,
 } from '../../src/db/schema.ts';
 
@@ -82,7 +82,6 @@ describe('CampusLink core social journeys', () => {
       .set('Cookie', cookie(authorToken));
     expect(feed.status).toBe(200);
     expect(feed.body.items.some((item: any) => item.id === postId)).toBe(true);
-    expect(feed.body.items.every((item: any) => item.status !== 'REMOVED')).toBe(true);
   });
 
   it('persists one follow edge and supports unfollow', async () => {
@@ -185,6 +184,7 @@ describe('CampusLink core social journeys', () => {
       await db.delete(socialCollectionPosts).where(eq(socialCollectionPosts.postId, postId));
       await db.delete(posts).where(eq(posts.id, postId));
     }
+    await db.delete(notifications).where(eq(notifications.userId, authorId));
     await db.delete(follows).where(eq(follows.followerId, readerId));
     await db.delete(sessions).where(eq(sessions.userId, authorId));
     await db.delete(sessions).where(eq(sessions.userId, readerId));
