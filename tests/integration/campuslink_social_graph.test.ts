@@ -37,16 +37,17 @@ describe('CampusLink social graph security and persistence', () => {
   });
 
   it('rejects unauthenticated access to member discovery and follow actions', async () => {
+    const withValidCsrf = (req: any) => req.set('Cookie', 'sh_csrf=test-csrf').set('x-csrf-token', 'test-csrf');
     const responses = await Promise.all([
       request(app).get('/api/social/people'),
-      request(app).post('/api/social/users/' + followingId + '/follow').send({}),
-      request(app).delete('/api/social/users/' + followingId + '/follow'),
+      withValidCsrf(request(app).post('/api/social/users/' + followingId + '/follow').send({})),
+      withValidCsrf(request(app).delete('/api/social/users/' + followingId + '/follow')),
       request(app).get('/api/social/notifications'),
       request(app).get('/api/social/blocks'),
-      request(app).post('/api/social/users/' + followingId + '/block').send({}),
-      request(app).delete('/api/social/users/' + followingId + '/block'),
-      request(app).post('/api/social/posts/post_not_owned/report').send({ reason: 'Contenu à vérifier.' }),
-      request(app).patch('/api/social/notifications/not-owned/read').send({}),
+      withValidCsrf(request(app).post('/api/social/users/' + followingId + '/block').send({})),
+      withValidCsrf(request(app).delete('/api/social/users/' + followingId + '/block')),
+      withValidCsrf(request(app).post('/api/social/posts/post_not_owned/report').send({ reason: 'Contenu à vérifier.' })),
+      withValidCsrf(request(app).patch('/api/social/notifications/not-owned/read').send({})),
     ]);
     for (const response of responses) expect(response.status).toBe(401);
   });
