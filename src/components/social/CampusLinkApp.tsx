@@ -1859,7 +1859,7 @@ export const CampusLinkApp: React.FC = () => {
             {section === 'VIDEOS' && !loading && visiblePosts.length > 0 ? <div className="mx-auto h-[min(76vh,820px)] max-w-[620px] snap-y snap-mandatory space-y-4 overflow-y-auto overscroll-contain rounded-2xl" aria-label="Fil de vidéos Campus Clips">
               {visiblePosts.map(post => <article key={post.id} className="relative flex min-h-[min(76vh,820px)] snap-start flex-col overflow-hidden rounded-2xl bg-[#111111] text-white shadow-sm">
                 <div className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#066B4D] text-sm font-bold">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#066B4D] text-sm font-bold">{post.authorAvatar ? <img src={post.authorAvatar} alt="" loading="lazy" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{post.authorName || 'Membre CampusLink'}</p>
                     <p className="truncate text-[11px] text-white/60">{post.institutionName || 'Établissement membre'} · {post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</p>
@@ -1904,8 +1904,8 @@ export const CampusLinkApp: React.FC = () => {
                 </div> :
                 visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
                   <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D8DDE5] bg-white p-[2px]">
-                      <div className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold text-[#087F5B]">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D8DDE5] bg-white p-[2px]">
+                      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-white text-xs font-bold text-[#087F5B]">{post.authorAvatar ? <img src={post.authorAvatar} alt="" loading="lazy" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-bold text-[#202522]">{post.authorName || 'Membre CampusLink'}</p>
@@ -1973,7 +1973,7 @@ export const CampusLinkApp: React.FC = () => {
                   {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-4 sm:px-5">
                     {commentCursorsByPost[post.id] && <button type="button" onClick={() => loadMoreComments(post.id)} disabled={commentMoreLoadingPostId===post.id} className="text-[11px] font-semibold text-[#087F5B] disabled:opacity-50">{commentMoreLoadingPostId===post.id?'Chargement…':'Afficher les commentaires précédents'}</button>}
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#69766F]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-[10px] font-bold text-[#087F5B]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-[10px] font-bold text-[#087F5B]">{comment.authorAvatar ? <img src={comment.authorAvatar} alt="" loading="lazy" className="h-full w-full object-cover"/> : (comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
                       <div className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2">
                         <p className="text-[11px] font-bold text-[#303530]">{comment.authorName || 'Membre'}</p>
                         <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[#58645C]">{comment.content}</p>
