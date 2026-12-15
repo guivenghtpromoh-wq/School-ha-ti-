@@ -185,6 +185,8 @@ import {
   requireActiveCampusLinkMember,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
+import { firebaseAuthRouter } from './firebaseRoutes.ts';
+import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -222,7 +224,39 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
   }
 }
 
+
 export const apiRouter = Router();
+
+// Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
+apiRouter.use(firebaseAuthRouter);
+
+// Apply dedicated throttling to credential and recovery endpoints.
+// The limiter is intentionally IP-based and in-memory; production deployments
+// with multiple instances should additionally configure a shared rate-limit store.
+const loginRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de connexion. Réessayez plus tard.' },
+});
+
+const passwordRecoveryRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes de récupération. Réessayez plus tard.' },
+});
+
+const passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
+});
+
 
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
@@ -246,7 +280,10 @@ apiRouter.get('/auth/status', async (_req, res: Response) => {
 });
 
 // Login endpoint with credentials verification and cookie session (Directives 6, 7, 8)
-apiRouter.post('/auth/login', async (req, res: Response) => {
+apiRouter.post('/auth/login', loginRateLimiter, async (req, res: Response) => {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
+    return res.status(410).json({ error: 'La connexion par mot de passe local est désactivée. Utilisez Firebase Authentication.' });
+  }
   try {
     const { schoolCode, identifier, password, role, category } = loginSchema.parse(req.body);
     const cleanId = identifier.trim().toLowerCase();
@@ -575,28 +612,25 @@ apiRouter.post('/auth/mfa-verify', async (req, res: Response) => {
 // Critical operations re-authentication endpoint
 apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { password } = z.object({
-      password: z.string().min(1, 'Mot de passe requis pour la réauthentification.'),
-    }).parse(req.body);
-
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
-    if (!user) {
-      return res.status(401).json({ error: 'Utilisateur introuvable.' });
-    }
+    if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
 
-    const match = await comparePassword(password, user.passwordHash);
-    if (!match) {
-      await logAudit({
-        organizationId: req.user!.organizationId,
-        userId: req.user!.id,
-        action: 'REAUTH_FAILED',
-        entity: 'USER',
-        entityId: req.user!.id,
-        details: 'Échec de réauthentification par mot de passe.',
-        ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress,
-      });
-      return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) {
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Jeton Firebase requis pour la réauthentification.' });
+      let firebaseIdentity;
+      try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+      catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+      if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase() ||
+          !Number.isFinite(firebaseIdentity.auth_time) || Date.now() / 1000 - firebaseIdentity.auth_time > 5 * 60) {
+        return res.status(401).json({ error: 'Veuillez vous reconnecter pour confirmer votre identité.' });
+      }
+    } else {
+      const { password } = z.object({ password: z.string().min(1) }).parse(req.body);
+      if (!await comparePassword(password, user.passwordHash)) {
+        return res.status(401).json({ error: 'Mot de passe de réauthentification incorrect.' });
+      }
     }
 
     const reauthToken = createReauthToken(req.user!.id);
@@ -653,6 +687,25 @@ apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, re
 apiRouter.post('/auth/activate', async (req, res: Response) => {
   try {
     const { code, identifier, password, email, phone } = activateSchema.parse(req.body);
+    let firebaseUid: string | null = null;
+    if (process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true') {
+      if (!email) return res.status(400).json({ error: 'Une adresse e-mail est requise pour Firebase.' });
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Authentification Firebase requise pour activer ce compte.' });
+      let firebaseIdentity;
+      try {
+        firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true);
+      } catch {
+        return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' });
+      }
+      if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && firebaseIdentity.email_verified !== true) {
+        return res.status(403).json({ error: 'Vérifiez votre adresse e-mail avant d’activer ce compte.' });
+      }
+      if (!firebaseIdentity.uid || !firebaseIdentity.email || firebaseIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+        return res.status(403).json({ error: 'L’adresse e-mail du compte Firebase ne correspond pas à celle de l’activation.' });
+      }
+      firebaseUid = firebaseIdentity.uid;
+    }
     const cleanCode = code.trim().toUpperCase();
     const enteredHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
@@ -742,6 +795,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           .update(users)
           .set({
             passwordHash: pwdHash,
+            firebaseUid,
             email: userEmail,
             phone: phone || existingUser.phone || '',
             isActive: true,
@@ -753,6 +807,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           organizationId: actCode.organization_id,
           institutionalId: actCode.target_identifier,
           email: userEmail,
+          firebaseUid,
           passwordHash: pwdHash,
           role: actCode.role,
           fullName: actCode.target_name,
@@ -893,7 +948,8 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
 });
 
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
-apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
+apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La récupération du mot de passe est gérée par Firebase.' });
   try {
     const { email, schoolCode } = z.object({
       email: z.string().email(),
@@ -902,11 +958,38 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // Query user
-    let userQuery = db.select().from(users).where(sql`lower(${users.email}) = ${cleanEmail}`);
-    const matchedUsers = await userQuery;
 
-    if (matchedUsers.length > 0) {
+    // Resolve the account inside the requested school. If the email exists in
+    // multiple schools and no school code is supplied, do not pick an arbitrary account.
+    const cleanSchoolCode = schoolCode?.trim().toUpperCase();
+    let matchedUsers: typeof users.$inferSelect[] = [];
+
+    if (cleanSchoolCode) {
+      const [organization] = await db
+        .select({ id: organizations.id })
+        .from(organizations)
+        .where(eq(organizations.code, cleanSchoolCode))
+        .limit(1);
+
+      if (organization) {
+        matchedUsers = await db
+          .select()
+          .from(users)
+          .where(and(
+            eq(users.organizationId, organization.id),
+            sql`lower(${users.email}) = ${cleanEmail}`
+          ))
+          .limit(1);
+      }
+    } else {
+      matchedUsers = await db
+        .select()
+        .from(users)
+        .where(sql`lower(${users.email}) = ${cleanEmail}`)
+        .limit(2);
+    }
+
+    if (matchedUsers.length === 1) {
       const user = matchedUsers[0];
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -933,12 +1016,25 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
         ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '',
       });
 
-      // In development / test mode, include resetToken for verification
-      const isDevOrTest = process.env.NODE_ENV !== 'production';
+      // Delivery failures are logged but do not reveal whether an account exists.
+      try {
+        const appBaseUrl = process.env.APP_BASE_URL?.trim();
+        if (!appBaseUrl) throw new Error('APP_BASE_URL is not configured.');
+        const resetUrl = new URL('/auth/personnel', appBaseUrl);
+        resetUrl.searchParams.set('resetToken', rawToken);
+        const { sendTransactionalEmail } = await import('./email.ts');
+        await sendTransactionalEmail({
+          to: user.email,
+          subject: 'Réinitialisation de votre mot de passe — SCHOOL HAÏTI',
+          html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#14213d"><h2>SCHOOL HAÏTI</h2><p>Une demande de réinitialisation du mot de passe de votre compte a été reçue.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#14213d;color:#fff;text-decoration:none">Réinitialiser mon mot de passe</a></p><p>Ce lien expire dans une heure et ne peut être utilisé qu'une seule fois.</p><p>Si vous n'avez pas demandé cette opération, ignorez cet email.</p></div>`,
+          text: `Une demande de réinitialisation a été reçue. Ouvrez ce lien dans l'heure : ${resetUrl.toString()}`,
+        });
+      } catch (emailError) {
+        console.error('[PASSWORD_RESET_EMAIL] Unable to send recovery email:', emailError);
+      }
       return res.json({
         success: true,
-        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été générées.',
-        ...(isDevOrTest ? { resetToken: rawToken } : {}),
+        message: 'Si cette adresse email est enregistrée, les instructions de réinitialisation ont été envoyées.',
       });
     }
 
@@ -953,7 +1049,8 @@ apiRouter.post('/auth/forgot-password', async (req, res: Response) => {
 });
 
 // Reset Password - Validates token hash, updates password, revokes sessions
-apiRouter.post('/auth/reset-password', async (req, res: Response) => {
+apiRouter.post('/auth/reset-password', passwordResetRateLimiter, async (req, res: Response) => {
+  if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La réinitialisation du mot de passe est gérée par Firebase.' });
   try {
     const body = z.object({
       token: z.string().min(10),
@@ -1289,14 +1386,26 @@ apiRouter.delete('/auth/sessions/:id', requireAuth, async (req: AuthenticatedReq
 apiRouter.post('/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
-
     const userList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const user = userList[0];
     if (!user) return res.status(404).json({ error: 'Utilisateur introuvable.' });
 
-    const match = await comparePassword(currentPassword, user.passwordHash);
-    if (!match) {
-      return res.status(401).json({ error: 'Le mot de passe actuel est incorrect.' });
+    if (process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true') {
+      if (!user.firebaseUid) return res.status(404).json({ error: 'Compte Firebase associé introuvable.' });
+      const bearer = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+      if (!bearer) return res.status(401).json({ error: 'Une réauthentification Firebase récente est requise.' });
+      let firebaseIdentity;
+      try { firebaseIdentity = await getFirebaseAdminAuth().verifyIdToken(bearer[1], true); }
+      catch { return res.status(401).json({ error: 'Jeton Firebase invalide ou révoqué.' }); }
+      if (firebaseIdentity.uid !== user.firebaseUid || firebaseIdentity.email?.trim().toLowerCase() !== user.email.trim().toLowerCase() ||
+          !Number.isFinite(firebaseIdentity.auth_time) || Date.now() / 1000 - firebaseIdentity.auth_time > 5 * 60) {
+        return res.status(401).json({ error: 'Veuillez vous reconnecter avant de modifier le mot de passe.' });
+      }
+      await getFirebaseAdminAuth().updateUser(user.firebaseUid, { password: newPassword });
+    } else {
+      if (!await comparePassword(currentPassword, user.passwordHash)) {
+        return res.status(401).json({ error: 'Le mot de passe actuel est incorrect.' });
+      }
     }
 
     const newHash = await hashPassword(newPassword);

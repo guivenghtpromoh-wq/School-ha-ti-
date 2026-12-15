@@ -15,6 +15,7 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
 
   const [code, setCode] = useState('');
   const [identifier, setIdentifier] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [telephone, setTelephone] = useState('');
@@ -36,6 +37,7 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
       await activate({
         code: code.trim().toUpperCase(),
         identifier: identifier.trim(),
+        email: email.trim().toLowerCase(),
         password,
         phone: telephone.trim() || undefined,
       });
@@ -104,6 +106,22 @@ export const ActivateAccount: React.FC<ActivateAccountProps> = ({ onBackToLogin 
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
             />
             <p className="mt-1 text-[10px] text-[#69736D]">Utilisez le matricule fourni par l’établissement ou l’adresse e-mail déjà associée à votre compte.</p>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
+              Adresse e-mail personnelle *
+            </label>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="nom@exemple.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+            />
+            <p className="mt-1 text-[10px] text-[#69736D]">Cette adresse sera vérifiée avant l’activation du compte.</p>
           </div>
 
           <div>

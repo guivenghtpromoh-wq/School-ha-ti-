@@ -13,6 +13,8 @@ export interface ValidatedEnv {
   DATABASE_URL: string;
   SESSION_SECRET: string;
   PLATFORM_ADMIN_EMAIL: string;
+  FIREBASE_PROJECT_ID?: string;
+  FIREBASE_SERVICE_ACCOUNT_JSON?: string;
   APP_URL?: string;
   S3_ENDPOINT?: string;
   S3_REGION?: string;
@@ -88,6 +90,13 @@ export function validateEnvironment(): ValidatedEnv {
     errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
   }
 
+  // Firebase Authentication is the production identity provider.
+  if (isProduction && !isTest) {
+    if (!process.env.FIREBASE_PROJECT_ID?.trim()) errors.push('FIREBASE_PROJECT_ID est obligatoire en production.');
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) errors.push('FIREBASE_SERVICE_ACCOUNT_JSON est obligatoire en production.');
+    if (process.env.FIREBASE_AUTH_ONLY !== 'true') errors.push('FIREBASE_AUTH_ONLY doit être true en production.');
+  }
+
   // 4. Directive 11: Production Mandatory Variables (Startup Failure)
   if (isProduction && !isTest) {
     if (!process.env.APP_URL?.trim()) errors.push('APP_URL est obligatoire en production.');
@@ -140,6 +149,8 @@ export function validateEnvironment(): ValidatedEnv {
     DATABASE_URL: dbUrl,
     SESSION_SECRET: sessionSecret || (isTest ? 'test_session_secret_for_vitest_isolated_runs_32_chars' : ''),
     PLATFORM_ADMIN_EMAIL: platformAdminEmail,
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID?.trim(),
+    FIREBASE_SERVICE_ACCOUNT_JSON: process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
     APP_URL: process.env.APP_URL?.trim(),
     S3_ENDPOINT: process.env.S3_ENDPOINT?.trim(),
     S3_REGION: process.env.S3_REGION?.trim() || 'us-west-2',

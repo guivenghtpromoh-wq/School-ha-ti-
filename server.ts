@@ -143,7 +143,7 @@ export async function createExpressApp() {
   // CSRF Protection on state-changing requests
   app.use('/api', csrfProtection);
 
-  // Mount API Router
+  // Mount school API Router
   app.use('/api', apiRouter);
 
   return app;

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
+import { firebaseSignIn, firebaseCreateOrSignIn } from '../firebaseAuth';
 
 export interface User {
   id: string;
@@ -82,10 +83,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (credentials: any) => {
-    const { email, identifier, ...loginOptions } = credentials || {};
-    const res = await apiFetch<any>('/auth/login', {
+    const { email, identifier, password, schoolCode, category } = credentials || {};
+    const firebaseResult = await firebaseSignIn(String(identifier ?? email ?? '').trim(), String(password || ''));
+    const res = await apiFetch<any>('/auth/firebase/session', {
       method: 'POST',
-      body: JSON.stringify({ ...loginOptions, identifier: String(identifier ?? email ?? '').trim() }),
+      headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+      body: JSON.stringify({ schoolCode, category }),
     });
     if (res.mfaRequired && res.mfaChallengeToken) {
       return {
@@ -114,23 +117,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const reauthenticate = async (password: string): Promise<string> => {
+    if (!user?.email) throw new Error('Utilisateur non connecté.');
+    const firebaseResult = await firebaseSignIn(user.email, password);
     const res = await apiFetch<{ reauthToken: string }>('/auth/reauthenticate', {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+      body: JSON.stringify({}),
     });
     return res.reauthToken;
   };
 
   const activate = async (data: any) => {
+    const firebaseResult = await firebaseCreateOrSignIn(String(data.email || ''), String(data.password || ''));
+    if (firebaseResult.isNewUser) {
+      throw new Error('Un e-mail de vérification vient d’être envoyé. Vérifiez votre boîte de réception, cliquez sur le lien, puis revenez activer votre compte.');
+    }
     const res = await apiFetch<any>('/auth/activate', {
       method: 'POST',
-      body: JSON.stringify(data),
+      headers: { Authorization: `Bearer ${firebaseResult.idToken}` },
+      body: JSON.stringify({ ...data, phone: data.phone || data.telephone || '' }),
     });
     setUser({ ...res.user, name: res.user.name || (res.user as any).fullName || '' });
     setOrganization(res.organization || null);
-    if (res.user) {
-      await checkE2EEKeys(res.user);
-    }
+    if (res.user) await checkE2EEKeys(res.user);
   };
 
   const logout = async () => {

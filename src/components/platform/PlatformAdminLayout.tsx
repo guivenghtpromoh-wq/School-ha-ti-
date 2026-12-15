@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 const ProfileSettings = React.lazy(() => import('../dashboard/ProfileSettings'));
+const AccountSecuritySettings = React.lazy(() => import('../dashboard/AccountSecuritySettings'));
 
 const filterPlatformRows = (rows: any[], query: string, fields: string[]) => {
   const term = query.trim().toLocaleLowerCase('fr');
@@ -65,7 +66,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'CAMPUS_MODERATION' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT' | 'PROFILE'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SCHOOL_USERS' | 'SUPPORT' | 'REPORTS' | 'CAMPUS_MODERATION' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT' | 'PROFILE' | 'ACCOUNT'>('OVERVIEW');
   const [menuSearch, setMenuSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -452,7 +453,7 @@ export const PlatformAdminLayout: React.FC = () => {
   };
 
   const navigationGroups = [
-    { title: 'GÉNÉRAL', items: [{ id: 'OVERVIEW', label: 'Vue générale', icon: LayoutDashboard }, { id: 'PROFILE', label: 'Mon profil', icon: UserRound }] },
+    { title: 'GÉNÉRAL', items: [{ id: 'OVERVIEW', label: 'Vue générale', icon: LayoutDashboard }, { id: 'PROFILE', label: 'Mon profil', icon: UserRound }, { id: 'ACCOUNT', label: 'Sécurité du compte', icon: Lock }] },
     { title: 'ÉTABLISSEMENTS', items: [
       { id: 'INSTITUTIONS', label: 'Établissements', icon: GraduationCap, count: schools.length },
       { id: 'REQUESTS', label: 'Demandes d’adhésion', icon: Inbox, count: requests.filter((r) => r.status === 'PENDING').length },
@@ -551,6 +552,7 @@ export const PlatformAdminLayout: React.FC = () => {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
 
         {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
+        {activeTab === 'ACCOUNT' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement de la sécurité...</div>}><AccountSecuritySettings /></React.Suspense>}
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">

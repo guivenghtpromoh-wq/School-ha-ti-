@@ -24,6 +24,7 @@ import {
   X,
   Search,
   UserRound,
+  LockKeyhole,
 } from 'lucide-react';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
@@ -44,6 +45,7 @@ const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
+const AccountSecuritySettings = React.lazy(() => import('./AccountSecuritySettings'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
@@ -70,6 +72,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
@@ -110,6 +113,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
@@ -121,6 +125,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Finans' : 'Espace Finances', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'FINANCE', label: language === 'ht' ? 'Kontablite ak kès' : 'Comptabilité et caisse', icon: Banknote },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
@@ -129,6 +134,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Resous Imèn' : 'Espace RH', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon RH' : 'Gestion RH', icon: Users },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
@@ -137,6 +143,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Sèvis lekòl' : 'Services scolaires', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon sèvis yo' : 'Gestion des services', icon: Building2 },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: 'CampusLink', icon: Globe },
@@ -145,6 +152,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_entry'), icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
@@ -158,6 +166,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -169,6 +178,7 @@ export const DashboardLayout: React.FC = () => {
         return [
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
@@ -195,7 +205,7 @@ export const DashboardLayout: React.FC = () => {
 
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
@@ -204,41 +214,41 @@ export const DashboardLayout: React.FC = () => {
       { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SOCIAL', 'SUPPORT'] },
     ],
     PROFESSEUR: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'TIMETABLE'] },
       { title: 'SUIVI PÉDAGOGIQUE', ids: ['ATTENDANCE', 'GRADES', 'COURSES', 'ASSIGNMENTS', 'BULLETINS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES', 'SOCIAL'] },
     ],
     ELEVE: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'MON ESPACE', ids: ['OVERVIEW', 'TIMETABLE'] },
       { title: 'APPRENTISSAGE', ids: ['COURSES', 'ASSIGNMENTS', 'GRADES', 'BULLETINS'] },
       { title: 'VIE SCOLAIRE', ids: ['ATTENDANCE', 'MESSAGES', 'SOCIAL'] },
     ],
     PARENT: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ATTENDANCE', 'TIMETABLE'] },
       { title: 'SCOLARITÉ', ids: ['GRADES', 'ASSIGNMENTS', 'BULLETINS', 'FINANCE'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES', 'SOCIAL'] },
     ],
     ADMINISTRATION: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
       { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ESPACE FINANCIER', ids: ['OVERVIEW', 'FINANCE'] },
       { title: 'RELATIONS INTERNES', ids: ['MESSAGES'] },
     ],
     RH: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'RESSOURCES HUMAINES', ids: ['OVERVIEW', 'OPERATIONS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
     SERVICES_SCOLAIRES: [
-      { title: 'MON COMPTE', ids: ['PROFILE'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
@@ -336,6 +346,7 @@ export const DashboardLayout: React.FC = () => {
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
             {activeTab === 'PROFILE' && <ProfileSettings />}
+            {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}

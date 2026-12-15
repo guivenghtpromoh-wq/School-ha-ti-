@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 
+# Firebase credentials and local CLI state (never commit service-account keys)
+*serviceAccount*.json
+*firebase-adminsdk*.json
+.firebase/
+
 # Dependencies and build output
 node_modules/
 dist/
