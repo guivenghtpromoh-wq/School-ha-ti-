@@ -1,5 +1,23 @@
-ALTER TABLE groups ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'PUBLIC';
-ALTER TABLE groups ADD CONSTRAINT groups_visibility_check CHECK (visibility IN ('PUBLIC','PRIVATE'));
+-- Private communities, membership requests, shared files and group events.
+-- All schema operations are safe to retry after an interrupted migration.
+ALTER TABLE groups
+  ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'PUBLIC';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'groups_visibility_check'
+      AND conrelid = 'groups'::regclass
+  ) THEN
+    ALTER TABLE groups
+      ADD CONSTRAINT groups_visibility_check
+      CHECK (visibility IN ('PUBLIC','PRIVATE'));
+  END IF;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS group_join_requests (
   id text PRIMARY KEY,
   group_id text NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -11,6 +29,7 @@ CREATE TABLE IF NOT EXISTS group_join_requests (
   CONSTRAINT group_join_requests_group_user_unique UNIQUE(group_id,user_id)
 );
 CREATE INDEX IF NOT EXISTS group_join_requests_group_status_idx ON group_join_requests(group_id,status,created_at);
+
 CREATE TABLE IF NOT EXISTS group_files (
   id text PRIMARY KEY,
   group_id text NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -25,6 +44,7 @@ CREATE TABLE IF NOT EXISTS group_files (
   created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS group_files_group_created_idx ON group_files(group_id,created_at DESC);
+
 CREATE TABLE IF NOT EXISTS group_events (
   id text PRIMARY KEY,
   group_id text NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -42,6 +62,7 @@ CREATE TABLE IF NOT EXISTS group_events (
   CHECK(ends_at > starts_at)
 );
 CREATE INDEX IF NOT EXISTS group_events_group_starts_idx ON group_events(group_id,starts_at);
+
 CREATE TABLE IF NOT EXISTS group_event_rsvps (
   id text PRIMARY KEY,
   event_id text NOT NULL REFERENCES group_events(id) ON DELETE CASCADE,
