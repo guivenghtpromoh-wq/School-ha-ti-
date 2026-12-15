@@ -947,6 +947,79 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
   }
 });
 
+// Self-service profile endpoints. Profile data is scoped strictly to the authenticated user.
+apiRouter.get('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [profile] = await db.select({
+      id: users.id,
+      email: users.email,
+      fullName: users.fullName,
+      phone: users.phone,
+      bio: users.bio,
+      birthDate: users.birthDate,
+      gender: users.gender,
+      address: users.address,
+      avatarUrl: users.avatarUrl,
+      institutionalId: users.institutionalId,
+      role: users.role,
+    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ user: profile });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_PROFILE');
+  }
+});
+
+apiRouter.patch('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const profileSchema = z.object({
+      fullName: z.string().trim().min(2).max(120),
+      phone: z.string().trim().max(30).optional().default(''),
+      bio: z.string().trim().max(300).optional().default(''),
+      birthDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional(),
+      gender: z.enum(['F', 'M', 'OTHER', 'PREFER_NOT_TO_SAY']).nullable().optional(),
+      address: z.string().trim().max(240).optional().default(''),
+    });
+    const input = profileSchema.parse(req.body);
+    await db.update(users).set({
+      fullName: input.fullName,
+      phone: input.phone,
+      bio: input.bio,
+      birthDate: input.birthDate || '',
+      gender: input.gender || '',
+      address: input.address,
+    }).where(eq(users.id, req.user!.id));
+
+    await logAudit({
+      organizationId: req.user!.organizationId,
+      userId: req.user!.id,
+      action: 'PROFILE_UPDATED',
+      entity: 'USER',
+      entityId: req.user!.id,
+      details: 'Informations personnelles du profil mises à jour.',
+    });
+
+    const [profile] = await db.select({
+      id: users.id,
+      email: users.email,
+      fullName: users.fullName,
+      phone: users.phone,
+      bio: users.bio,
+      birthDate: users.birthDate,
+      gender: users.gender,
+      address: users.address,
+      avatarUrl: users.avatarUrl,
+      institutionalId: users.institutionalId,
+      role: users.role,
+    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ success: true, user: profile });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_PROFILE');
+  }
+});
+
 // Forgot Password - Generates single-use expiring token with SHA-256 hash storage
 apiRouter.post('/auth/forgot-password', passwordRecoveryRateLimiter, async (req, res: Response) => {
   if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_AUTH_ONLY === 'true')) return res.status(410).json({ error: 'La récupération du mot de passe est gérée par Firebase.' });
