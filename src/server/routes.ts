@@ -3655,7 +3655,7 @@ apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTI
 });
 
  // Configure an installment and create one invoice for every enrolled student.
-apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const result: any = await db.execute(sql`
