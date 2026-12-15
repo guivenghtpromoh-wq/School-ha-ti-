@@ -31,12 +31,19 @@ CREATE TABLE IF NOT EXISTS social_poll_votes (
 CREATE INDEX IF NOT EXISTS social_poll_votes_option_idx
   ON social_poll_votes (poll_id, option_id);
 
--- Normalize any legacy duplicate reactions before enforcing idempotency.
-DELETE FROM reactions older
-USING reactions newer
-WHERE older.post_id = newer.post_id
-  AND older.user_id = newer.user_id
-  AND older.id > newer.id;
+-- Never discard existing reactions during a migration.
+-- If historical duplicates exist, stop and require a reviewed, backed-up repair.
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM reactions
+    GROUP BY post_id, user_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Duplicate reactions detected. Back up and resolve them explicitly before applying migration 0028.';
+  END IF;
+END $;
 
 CREATE UNIQUE INDEX IF NOT EXISTS social_reactions_post_user_unique
   ON reactions (post_id, user_id);
