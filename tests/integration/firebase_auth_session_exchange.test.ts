@@ -88,7 +88,11 @@ describe('Firebase session exchange security', () => {
   });
 
   it('rejects a missing Firebase bearer token', async () => {
-    const response = await request(app).post('/api/auth/firebase/session').send({});
+    const response = await request(app)
+      .post('/api/auth/firebase/session')
+      .set('Cookie', 'sh_csrf=test-csrf')
+      .set('X-CSRF-Token', 'test-csrf')
+      .send({});
     expect(response.status).toBe(401);
     expect(verifyIdToken).not.toHaveBeenCalled();
   });
