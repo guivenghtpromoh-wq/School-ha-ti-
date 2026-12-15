@@ -162,6 +162,20 @@ describe('Firebase session exchange security', () => {
     expect(createUser).not.toHaveBeenCalled();
   });
 
+  it('does not claim an already-existing Firebase identity by email alone', async () => {
+    getUserByEmail.mockResolvedValueOnce({ uid: 'firebase-existing-unverified', email: 'legacy-firebase@test.invalid', emailVerified: false });
+    const response = await request(app)
+      .post('/api/auth/firebase/migrate-legacy')
+      .set('Cookie', 'sh_csrf=test-csrf')
+      .set('X-CSRF-Token', 'test-csrf')
+      .send({ identifier: 'FBAUTH-LEGACY', password: 'LegacyPassword2026!', schoolCode: 'FBAUTH', category: 'STUDENT_GUARDIAN' });
+
+    expect(response.status).toBe(409);
+    expect(createUser).not.toHaveBeenCalled();
+    const unchanged = await db.select().from(users).where(eq(users.id, legacyUserId)).limit(1);
+    expect(unchanged[0].firebaseUid).toBeNull();
+  });
+
   it('links a legacy account only after bcrypt verification and requires email verification', async () => {
     const firebaseUid = 'firebase-legacy-migrated-uid';
     const notFound = Object.assign(new Error('not found'), { code: 'auth/user-not-found' });
