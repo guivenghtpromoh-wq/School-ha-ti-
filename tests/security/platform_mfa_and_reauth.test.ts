@@ -13,7 +13,9 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
   let app: any;
   const platformAdminEmail = 'platform.admin@test.schoolhait.ht';
   const platformPassword = 'PlatformSecretPassword2026!';
-  const mfaSecretHex = '***REMOVED FROM GIT HISTORY***';
+  const mfaSecretHex = 'JBSWY3DPEHPK3PXP';
+  const recoveryCode = 'ABCD-1234-EF56';
+  const recoveryCodesHash = JSON.stringify([hashRecoveryCode(recoveryCode.replace(/[\s-]/g, '').toUpperCase())]);
   let platformUserId: string;
 
   const testSchoolId = 'org_sec_test_' + crypto.randomUUID().slice(0, 8);
@@ -81,7 +83,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       realPlatId = platIdentityDb[0].id;
       await db
         .update(platformIdentities)
-        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex, recoveryCodesHash: JSON.stringify([hashRecoveryCode('A1B2C3D4E5F6')]) })
+        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex, recoveryCodesHash })
         .where(eq(platformIdentities.id, realPlatId));
     } else {
       await db.insert(platformIdentities).values({
@@ -90,7 +92,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         status: 'ACTIVE',
         mfaEnabled: true,
         mfaSecret: mfaSecretHex,
-        recoveryCodesHash: JSON.stringify([hashRecoveryCode('A1B2C3D4E5F6')]),
+        recoveryCodesHash,
       });
     }
 
@@ -204,20 +206,24 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         });
 
       const newChallenge = loginRes.body.mfaChallengeToken;
-      const emergencyKey = 'A1B2-C3D4-E5F6';
+      // Recovery codes are independent of the TOTP secret and stored as SHA-256 hashes.
 
       const verifyRes = await request(app)
         .post('/api/auth/mfa-verify')
         .send({
           mfaChallengeToken: newChallenge,
-          recoveryCode: emergencyKey,
+          recoveryCode,
         });
 
-      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.status, JSON.stringify(verifyRes.body)).toBe(200);
       expect(verifyRes.body.user.email).toBe(platformAdminEmail);
 
-      const replayLogin = await request(app).post('/api/auth/login').send({ identifier: platformAdminEmail, password: platformPassword });
-      const replay = await request(app).post('/api/auth/mfa-verify').send({ mfaChallengeToken: replayLogin.body.mfaChallengeToken, recoveryCode: emergencyKey });
+      const replayLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ identifier: platformAdminEmail, password: platformPassword });
+      const replay = await request(app)
+        .post('/api/auth/mfa-verify')
+        .send({ mfaChallengeToken: replayLogin.body.mfaChallengeToken, recoveryCode });
       expect(replay.status).toBe(401);
     });
   });
