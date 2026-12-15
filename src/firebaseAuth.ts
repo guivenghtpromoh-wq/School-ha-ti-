@@ -55,6 +55,12 @@ export async function firebaseSendEmailVerification(idToken: string): Promise<vo
   await firebaseRequest('accounts:sendOobCode', { requestType: 'VERIFY_EMAIL', idToken });
 }
 
+
+export async function firebaseGetEmailVerificationStatus(idToken: string): Promise<boolean> {
+  const result = await firebaseRequest<{ users?: Array<{ emailVerified?: boolean }> }>('accounts:lookup', { idToken });
+  return result.users?.[0]?.emailVerified === true;
+}
+
 export async function firebaseSendPasswordReset(email: string): Promise<void> {
   await firebaseRequest('accounts:sendOobCode', {
     requestType: 'PASSWORD_RESET', email: email.trim().toLowerCase(),
