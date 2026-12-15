@@ -15,6 +15,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import AccountSecuritySettings from '../dashboard/AccountSecuritySettings';
 const platformPermissionOptions = [
   ['platform.schools.read', 'Lire les établissements'],
   ['platform.schools.create', 'Créer un établissement'],
@@ -42,7 +43,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'INSTITUTIONS' | 'REQUESTS' | 'USERS' | 'PERSONNEL' | 'SUPPORT' | 'REPORTS' | 'SECURITY' | 'ACCOUNT' | 'ACCESS' | 'SETTINGS' | 'AUDIT'>('OVERVIEW');
 
   const [stats, setStats] = useState<any>(null);
   const [securityData, setSecurityData] = useState<any>(null);
@@ -369,6 +370,7 @@ export const PlatformAdminLayout: React.FC = () => {
           <button onClick={() => setActiveTab('PERSONNEL')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'PERSONNEL' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Personnel ({globalPersonnel.length})</button>
           <button onClick={() => setActiveTab('SUPPORT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SUPPORT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Support</button>
           <button onClick={() => setActiveTab('SETTINGS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'SETTINGS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Paramètres</button>
+          <button onClick={() => setActiveTab('ACCOUNT')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'ACCOUNT' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Sécurité du compte</button>
           <button onClick={() => setActiveTab('ACCESS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'ACCESS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Permissions plateforme</button>
           <button onClick={() => setActiveTab('REPORTS')} className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeTab === 'REPORTS' ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'}`}>Rapports</button>
 
@@ -647,6 +649,8 @@ export const PlatformAdminLayout: React.FC = () => {
               </div>}
           </section>
         )}
+
+        {activeTab === 'ACCOUNT' && <AccountSecuritySettings />}
 
         {activeTab === 'SETTINGS' && (
           <section className="max-w-2xl space-y-5">
