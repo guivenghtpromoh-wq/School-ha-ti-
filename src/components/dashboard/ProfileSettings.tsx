@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 
 type Profile = {
   fullName: string;
@@ -17,6 +18,7 @@ const emptyProfile: Profile = {
 };
 
 export const ProfileSettings: React.FC = () => {
+  const { refreshUser } = useAuth();
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -55,6 +57,7 @@ export const ProfileSettings: React.FC = () => {
           birthDate: profile.birthDate || null, gender: profile.gender || null, address: profile.address,
         }),
       });
+      await refreshUser();
       setMessage('Votre profil a été mis à jour.');
     } catch (err: any) {
       setError(err.message || 'La mise à jour du profil a échoué.');
