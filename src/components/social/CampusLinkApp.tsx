@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight, Moon, Sun, Bookmark
 } from 'lucide-react';
+import './CampusLinkDesignSystem.css';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -44,19 +45,27 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SECURITY';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'SAVED' | 'PROFILE' | 'SETTINGS';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
-  { id: 'FOR_YOU', label: 'Fil', icon: Home },
-  { id: 'EXPLORE', label: 'Découvrir', icon: Compass },
-  { id: 'VIDEOS', label: 'Clips', icon: Video },
-  { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
-  { id: 'CREATE', label: 'Créer', icon: Plus },
+  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
+  { id: 'EXPLORE', label: 'Explorer', icon: Compass },
   { id: 'GROUPS', label: 'Communautés', icon: Users },
+  { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
-  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
-  { id: 'SECURITY', label: 'Sécurité', icon: ShieldCheck },
+  { id: 'SAVED', label: 'Enregistrements', icon: Bookmark },
+  { id: 'PROFILE', label: 'Profil', icon: UserRound },
+  { id: 'CREATE', label: 'Studio', icon: Plus },
+  { id: 'SETTINGS', label: 'Paramètres', icon: ShieldCheck },
+];
+
+const mobileNavigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
+  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
+  { id: 'EXPLORE', label: 'Explorer', icon: Compass },
+  { id: 'CREATE', label: 'Créer', icon: Plus },
+  { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
+  { id: 'PROFILE', label: 'Profil', icon: UserRound },
 ];
 
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -71,6 +80,13 @@ export const CampusLinkApp: React.FC = () => {
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try { return window.localStorage.getItem('campuslink:theme') === 'dark' ? 'dark' : 'light'; }
+    catch { return 'light'; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('campuslink:theme', theme); } catch { /* Storage may be unavailable. */ }
+  }, [theme]);
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get('section');
     if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
@@ -175,7 +191,7 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => {
-    if (section === 'SECURITY') void loadAccountSessions();
+    if (section === 'SETTINGS') void loadAccountSessions();
   }, [section, user?.id]);
 
   const revokeAccountSession = async (id: string) => {
@@ -911,9 +927,21 @@ export const CampusLinkApp: React.FC = () => {
     catch(error:any){showToast(error?.message||'Impossible de charger cette collection.','error');}
   };
   const savePostToCollection = async (postId:string) => {
-    if(!selectedCollectionId){showToast('Choisissez une collection dans votre profil.','error');return;}
-    try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts',{method:'POST',body:JSON.stringify({postId})});showToast('Publication enregistrée.','success');loadCollections();}
-    catch(error:any){showToast(error?.message||'Impossible d’enregistrer la publication.','error');}
+    try {
+      let targetId = selectedCollectionId;
+      if (!targetId) {
+        let defaultCollection = collections.find((item:any) => item.name === 'Enregistrements' && item.visibility === 'PRIVATE');
+        if (!defaultCollection) {
+          defaultCollection = await apiFetch<any>('/social/collections', { method:'POST', body:JSON.stringify({ name:'Enregistrements', visibility:'PRIVATE' }) });
+        }
+        targetId = defaultCollection.id;
+        setSelectedCollectionId(targetId);
+        setCollections(previous => previous.some((item:any)=>item.id===targetId) ? previous : [defaultCollection, ...previous]);
+      }
+      await apiFetch('/social/collections/'+encodeURIComponent(targetId)+'/posts',{method:'POST',body:JSON.stringify({postId})});
+      showToast('Publication enregistrée dans vos collections.','success');
+      await loadCollections();
+    } catch(error:any) { showToast(error?.message||'Impossible d’enregistrer cette publication.','error'); }
   };
   const loadRelationPeople = async (relation:'followers'|'following', append=false, targetIdOverride?:string) => {
     const targetId = append ? relationTargetId : (targetIdOverride || publicProfileId || user?.id);
@@ -989,6 +1017,7 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => { if (section === 'PROFILE') { loadProfile(); loadBlockedMembers(); loadCollections(); } }, [section, user?.id]);
+  useEffect(() => { if (section === 'SAVED') loadCollections(); }, [section, user?.id]);
 
 
   const loadUnreadNotificationCount = async () => {
@@ -1708,10 +1737,11 @@ export const CampusLinkApp: React.FC = () => {
     return map;
   },{} as Record<string,any[]>),[campusEvents]);
   const selectedDayEvents = eventsByDate[selectedEventDate] || [];
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
 
   return (
-    <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
+    <div className="campuslink min-h-screen bg-[#F5F3E9] text-[#080C0D]" data-theme={theme}>
       <style>{`
         .campuslink { background:#F5F6F8; color:#171923; }
         .campuslink header { border-color:#E4E7EC; box-shadow:0 1px 2px rgba(16,24,40,.035); }
@@ -1738,7 +1768,7 @@ export const CampusLinkApp: React.FC = () => {
               </svg>
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[18px] font-extrabold tracking-[-.04em] text-[#111111]">Campus<span className="bg-gradient-to-r from-[#E0B51B] to-[#087F5B] bg-clip-text text-transparent">Link</span></p>
+              <p className="campuslink-brand-word truncate text-[18px] font-extrabold tracking-[-.04em]">Campus<span className="campuslink-brand-accent">Link</span></p>
               <p className="hidden text-[10px] font-semibold uppercase tracking-[.16em] text-[#69766F] sm:block">Connecter. Partager. Grandir.</p>
             </div>
           </div>
@@ -1749,6 +1779,7 @@ export const CampusLinkApp: React.FC = () => {
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')} className="flex h-10 w-10 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]" aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'} title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}><ThemeIcon size={18}/></button>
             <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
             <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`} title="Notifications"><Bell size={19}/>{unreadNotificationCount > 0 && <span className="absolute right-1 top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#087F5B] px-1 text-[9px] font-bold leading-none text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
@@ -1890,7 +1921,7 @@ export const CampusLinkApp: React.FC = () => {
                     </div>
                     <button type="button" onClick={() => setPostActionPostId(postActionPostId===post.id?null:post.id)} className="rounded-lg p-2 text-[#69766F] hover:bg-[#F4F7F4]" aria-label="Options de publication" aria-expanded={postActionPostId===post.id}><MoreHorizontal size={19}/></button>
                   </div>
-                  {postActionPostId===post.id&&<div className="flex flex-wrap gap-2 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-2 sm:px-5"><button type="button" onClick={()=>savePostToCollection(post.id)} disabled={!selectedCollectionId} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F] disabled:opacity-50">Enregistrer dans ma collection</button>
+                  {postActionPostId===post.id&&<div className="flex flex-wrap gap-2 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-2 sm:px-5"><button type="button" onClick={()=>savePostToCollection(post.id)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F]">Enregistrer</button>
                     {post.authorId===user?.id&&<button type="button" onClick={()=>{setEditingPostId(post.id);setEditPostDraft(post.content);setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5B]">Modifier le texte</button>}
                     {post.authorId===user?.id&&<button type="button" onClick={()=>removePost(post)} className="min-h-9 rounded-md border border-[#E8D9DC] px-3 text-xs font-semibold text-[#9A3D48]">Supprimer</button>}
                     <button type="button" onClick={()=>{setReportingPostId(post.id);setReportReason('');setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#69766F]">Signaler</button>
@@ -2099,7 +2130,32 @@ export const CampusLinkApp: React.FC = () => {
                 {publicProfileHasMore&&<button type="button" onClick={loadMorePublicProfilePosts} disabled={publicProfileLoading} className="mt-3 min-h-10 w-full border border-[#D7E6DB] text-xs font-semibold text-[#066B4D]">{publicProfileLoading?'Chargement…':'Charger plus de publications'}</button>}
               </>}
             </div>}
-          </section> : section === 'SECURITY' ? <section className="mx-auto max-w-2xl space-y-4">
+          </section> : section === 'SAVED' ? <section className="space-y-4">
+            <div className="campuslink-panel p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><p className="campuslink-section-kicker">Votre bibliothèque</p><h2 className="mt-1 text-lg font-bold">Enregistrements</h2><p className="mt-1 max-w-xl text-sm campuslink-muted">Retrouvez les publications que vous avez conservées. Les nouvelles collections sont privées par défaut.</p></div>
+                <Bookmark size={22} className="text-[#078C69]" aria-hidden="true"/>
+              </div>
+              <div className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_160px_auto]">
+                <label className="sr-only" htmlFor="campuslink-saved-collection-name">Nom de la collection</label>
+                <input id="campuslink-saved-collection-name" value={collectionName} onChange={event=>setCollectionName(event.target.value)} maxLength={60} placeholder="Nom de la collection" className="min-h-11 min-w-0 rounded-lg border border-[#D7E6DB] px-3 text-xs"/>
+                <label className="sr-only" htmlFor="campuslink-saved-collection-visibility">Visibilité de la collection</label>
+                <select id="campuslink-saved-collection-visibility" value={collectionVisibility} onChange={event=>setCollectionVisibility(event.target.value as 'PRIVATE'|'PUBLIC')} className="min-h-11 rounded-lg border border-[#D7E6DB] bg-white px-3 text-xs"><option value="PRIVATE">Privée</option><option value="PUBLIC">Publique</option></select>
+                <button type="button" onClick={createCollection} disabled={collectionBusy||!collectionName.trim()} className="min-h-11 rounded-lg bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{collectionBusy?'Création…':'Créer une collection'}</button>
+              </div>
+            </div>
+            {selectedCollectionId && <div className="campuslink-panel p-4">
+              <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold">Publications enregistrées</h3><button type="button" onClick={()=>{setSelectedCollectionId('');setSelectedCollectionItems([]);}} className="text-xs font-semibold campuslink-muted">Fermer</button></div>
+              {selectedCollectionItems.length===0 ? <p className="mt-3 text-sm campuslink-muted">Cette collection est vide.</p> : selectedCollectionItems.map((item:any)=><article key={item.id} className="border-t border-[#E7F2EB] py-3"><p className="whitespace-pre-wrap text-sm">{item.content}</p><button type="button" onClick={async()=>{try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts/'+encodeURIComponent(item.id),{method:'DELETE'});setSelectedCollectionItems(previous=>previous.filter(x=>x.id!==item.id));await loadCollections();}catch(error:any){showToast(error?.message||'Impossible de retirer cette publication.','error');}}} className="mt-2 text-xs font-semibold text-[#A3333D]">Retirer de la collection</button></article>)}
+            </div>}
+            <div className="campuslink-panel divide-y divide-[#E2E4DA] px-4">
+              {collections.length===0 ? <div className="py-10 text-center"><Bookmark size={24} className="mx-auto campuslink-muted"/><p className="mt-3 text-sm font-semibold">Aucune collection enregistrée</p><p className="mt-1 text-xs campuslink-muted">Créez une collection ou enregistrez une publication depuis le fil.</p></div> : collections.map((collection:any)=><div key={collection.id} className="flex flex-wrap items-center gap-3 py-4">
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{collection.name}</p><p className="mt-1 text-xs campuslink-muted">{collection.postCount} publication(s) · {collection.visibility==='PRIVATE'?'Privée':'Publique'}</p></div>
+                <button type="button" onClick={()=>loadCollectionPosts(collection.id)} className="min-h-9 rounded-lg border border-[#D7E6DB] px-3 text-xs font-semibold text-[#078C69]">Ouvrir</button>
+                <button type="button" onClick={async()=>{const next=collection.visibility==='PRIVATE'?'PUBLIC':'PRIVATE';try{const updated=await apiFetch<any>('/social/collections/'+encodeURIComponent(collection.id),{method:'PATCH',body:JSON.stringify({visibility:next})});setCollections(previous=>previous.map(item=>item.id===collection.id?{...item,...updated}:item));}catch(error:any){showToast(error?.message||'Impossible de modifier la visibilité.','error');}}} className="min-h-9 rounded-lg border border-[#D7E6DB] px-3 text-xs font-semibold text-[#078C69]">{collection.visibility==='PRIVATE'?'Rendre publique':'Rendre privée'}</button>
+              </div>)}
+            </div>
+          </section> : section === 'SETTINGS' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">Compte CampusLink</p>
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Sécurité du compte</h2>
@@ -2360,11 +2416,12 @@ export const CampusLinkApp: React.FC = () => {
         </aside>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
-          {navigation.filter(item => ['FOR_YOU','EXPLORE','CREATE','GROUPS','MESSAGES'].includes(item.id)).map(item => {
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Navigation principale">
+        <div className="mx-auto grid max-w-xl grid-cols-5 items-end gap-1">
+          {mobileNavigation.map(item => {
             const Icon = item.icon; const active = section === item.id;
-            return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
+            const isCreate = item.id === 'CREATE';
+            return <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold ${isCreate ? 'campuslink-mobile-create' : active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={isCreate ? 21 : 18} strokeWidth={isCreate ? 2.5 : 2}/><span>{item.label}</span></button>;
           })}
         </div>
       </nav>
