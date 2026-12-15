@@ -162,12 +162,28 @@ export const DashboardLayout: React.FC = () => {
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'SOCIAL', label: t('social_network'), icon: Globe },
         ];
+      case 'ELEVE':
+        return [
+          { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
+          { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
+          { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
+          { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
+          { id: 'GRADES', label: t('grades_exams'), icon: Award },
+          { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
+          { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
+          { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
+          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
+          { id: 'SOCIAL', label: t('social_network'), icon: Globe },
+        ];
       case 'PARENT':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
+          { id: 'GRADES', label: t('grades_exams'), icon: Award },
+          { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'FINANCE', label: language === 'ht' ? 'Peman & Fakti' : 'Frais de Scolarité', icon: Banknote },
@@ -198,8 +214,8 @@ export const DashboardLayout: React.FC = () => {
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'SOCIAL'],
     PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'SOCIAL'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'SOCIAL'],
-    PARENT: ['OVERVIEW', 'ASSIGNMENTS', 'FINANCE', 'SOCIAL'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES'],
+    PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
