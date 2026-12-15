@@ -38,7 +38,8 @@ L'interface existante n'est pas remplacée par un faux fil ni par des données d
 - Navigation mobile alignée sur Accueil, Explorer, Créer, Messages et Profil.
 - Action centrale Créer distinguée visuellement.
 - Nouveau menu Enregistrements avec création, ouverture, visibilité et retrait des collections.
-- Une publication peut être enregistrée directement depuis son menu d'actions. Si aucune collection n'est choisie, CampusLink crée ou réutilise une collection privée nommée « Enregistrements ».
+- Les avatars fournis par l'API sont maintenant affichés dans les publications, les Clips et les commentaires ; l'initiale reste le repli lorsque le membre n'a pas de photo.
+- Une publication peut être enregistrée directement depuis son menu d'actions. Si aucune collection n'est choisie, CampusLink charge d'abord les collections existantes puis crée ou réutilise une collection privée nommée « Enregistrements ».
 - Les collections restent des données du membre connecté ; aucune collection fictive n'est injectée.
 - Les appels de sauvegarde continuent de passer par l'API existante, qui vérifie le propriétaire de la collection et l'accessibilité de la publication.
 
