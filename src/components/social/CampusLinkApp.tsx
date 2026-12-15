@@ -1741,17 +1741,8 @@ export const CampusLinkApp: React.FC = () => {
 
 
   return (
-    <div className="campuslink min-h-screen bg-[#F5F3E9] text-[#080C0D]" data-theme={theme}>
-      <style>{`
-        .campuslink { background:#F5F6F8; color:#171923; }
-        .campuslink header { border-color:#E4E7EC; box-shadow:0 1px 2px rgba(16,24,40,.035); }
-        .campuslink main h1 { color:#171923; letter-spacing:-.035em; }
-        .campuslink main article, .campuslink main form { box-shadow:none; }
-        .campuslink textarea, .campuslink input { border-color:#DDE2E8; }
-        .campuslink button { transition:background-color .16s ease,border-color .16s ease,color .16s ease; }
-        .campuslink nav.fixed { border-color:#E4E7EC; box-shadow:0 -4px 18px rgba(16,24,40,.05); }
-        .campuslink nav.fixed button { min-height:54px; font-size:10px; letter-spacing:.01em; }
-      `}</style>
+    <div className="campuslink min-h-screen" data-theme={theme}>
+
 
       <header className="sticky top-0 z-40 border-b border-[#E7F2EB] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[68px] max-w-[1280px] items-center gap-4 px-4 sm:px-6">
@@ -1801,7 +1792,7 @@ export const CampusLinkApp: React.FC = () => {
                 {navigation.map(item => {
                   const Icon = item.icon;
                   const active = section === item.id;
-                  return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#E7F2EB] text-[#087F5B]' : 'text-[#58645C] hover:bg-[#FCFDFC] hover:text-[#202522]'}`}>
+                  return <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={active ? "page" : undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#E7F2EB] text-[#087F5B]' : 'text-[#58645C] hover:bg-[#FCFDFC] hover:text-[#202522]'}`}>
                     <Icon size={18} strokeWidth={active ? 2.3 : 1.8}/>{item.label}
                     {item.id === 'NOTIFICATIONS' && unreadNotificationCount > 0 && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#087F5B] px-1 text-[10px] font-bold text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
                   </button>;
