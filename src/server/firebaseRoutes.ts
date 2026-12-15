@@ -33,7 +33,11 @@ firebaseAuthRouter.post('/auth/firebase/revoke-sessions', firebaseSessionLimiter
     let decoded;
     try {
       decoded = await getFirebaseAdminAuth().verifyIdToken(match[1], true);
-    } catch {
+    } catch (error: any) {
+      if (error?.message?.includes('FIREBASE_') || error?.message?.includes('compte de service')) {
+        console.error('[FIREBASE_AUTH_CONFIG]', error.message);
+        return res.status(503).json({ error: 'Authentification Firebase non configurée sur le serveur.' });
+      }
       return res.status(401).json({ error: 'Jeton Firebase invalide, expiré ou révoqué.' });
     }
 
