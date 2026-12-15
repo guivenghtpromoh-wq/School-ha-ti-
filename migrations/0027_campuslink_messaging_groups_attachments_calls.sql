@@ -1,4 +1,5 @@
-
+-- Group messaging, encrypted attachments and call records.
+-- The migration runner may retry a file after an interrupted startup.
 ALTER TABLE social_conversations
   ADD COLUMN IF NOT EXISTS conversation_type text NOT NULL DEFAULT 'DIRECT',
   ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT '',
@@ -12,7 +13,7 @@ ALTER TABLE social_messages
   ADD COLUMN IF NOT EXISTS encrypted_payloads text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS encryption_version text NOT NULL DEFAULT 'E2EE_V1';
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -23,9 +24,10 @@ BEGIN
       ADD CONSTRAINT social_conversations_type_check
       CHECK (conversation_type IN ('DIRECT','GROUP'));
   END IF;
-END $;
+END
+$$;
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -36,7 +38,8 @@ BEGIN
       ADD CONSTRAINT social_conversation_members_role_check
       CHECK (role IN ('OWNER','ADMIN','MEMBER'));
   END IF;
-END $;
+END
+$$;
 
 CREATE INDEX IF NOT EXISTS social_conversation_members_user_active_idx
   ON social_conversation_members(user_id, conversation_id) WHERE left_at IS NULL;
