@@ -151,7 +151,8 @@ describe('Firebase session exchange security', () => {
     expect(response.status).toBe(200);
     expect(response.body.user.id).toBe(schoolUserId);
     expect(verifyIdToken).toHaveBeenCalledWith('valid-school-token', true);
-    const cookies = response.headers['set-cookie'] || [];
+    const rawCookies = response.headers['set-cookie'];
+    const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
     expect(cookies.some((cookie: string) => cookie.includes('sh_session=') && /HttpOnly/i.test(cookie))).toBe(true);
     expect(cookies.some((cookie: string) => cookie.includes('sh_csrf='))).toBe(true);
   });
@@ -169,7 +170,9 @@ describe('Firebase session exchange security', () => {
     expect(response.status).toBe(200);
     expect(response.body.mfaRequired).toBe(true);
     expect(response.body.mfaChallengeToken).toBeTruthy();
-    expect((response.headers['set-cookie'] || []).some((cookie: string) => cookie.includes('sh_session='))).toBe(false);
+    const rawCookies = response.headers['set-cookie'];
+    const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
+    expect(cookies.some((cookie: string) => cookie.includes('sh_session='))).toBe(false);
   });
 
   afterAll(async () => {
