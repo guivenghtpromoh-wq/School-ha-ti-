@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import request from 'supertest';
 import { eq, inArray } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
+import { comparePassword } from '../../src/server/auth.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
   auditLogs,
@@ -11,10 +12,10 @@ import {
   users,
 } from '../../src/db/schema.ts';
 
-const { verifyIdToken, revokeRefreshTokens } = vi.hoisted(() => ({ verifyIdToken: vi.fn(), revokeRefreshTokens: vi.fn() }));
+const { verifyIdToken, revokeRefreshTokens, updateUser } = vi.hoisted(() => ({ verifyIdToken: vi.fn(), revokeRefreshTokens: vi.fn(), updateUser: vi.fn() }));
 
 vi.mock('../../src/server/firebaseAdmin.ts', () => ({
-  getFirebaseAdminAuth: () => ({ verifyIdToken, revokeRefreshTokens }),
+  getFirebaseAdminAuth: () => ({ verifyIdToken, revokeRefreshTokens, updateUser }),
 }));
 
 describe('Firebase session exchange security', () => {
@@ -86,6 +87,7 @@ describe('Firebase session exchange security', () => {
   beforeEach(() => {
     verifyIdToken.mockReset();
     revokeRefreshTokens.mockReset();
+    updateUser.mockReset();
   });
 
   it('rejects a missing Firebase bearer token', async () => {
@@ -178,15 +180,20 @@ describe('Firebase session exchange security', () => {
 
     verifyIdToken.mockResolvedValueOnce(decoded());
     revokeRefreshTokens.mockResolvedValueOnce(undefined);
+    updateUser.mockResolvedValueOnce({ uid: schoolUid });
     const response = await request(app)
       .post('/api/auth/firebase/revoke-sessions')
       .set('Authorization', 'Bearer fresh-reset-token')
-      .send({});
+      .send({ newPassword: 'NewFirebasePassword2026!' });
 
     expect(response.status).toBe(200);
     expect(response.body.sessionsRevoked).toBe(true);
+    expect(response.body.passwordHashSynchronized).toBe(true);
     expect(verifyIdToken).toHaveBeenCalledWith('fresh-reset-token', true);
+    expect(updateUser).toHaveBeenCalledWith(schoolUid, { password: 'NewFirebasePassword2026!' });
     expect(revokeRefreshTokens).toHaveBeenCalledWith(schoolUid);
+    const updatedUserRows = await db.select().from(users).where(eq(users.id, schoolUserId)).limit(1);
+    expect(await comparePassword('NewFirebasePassword2026!', updatedUserRows[0].passwordHash)).toBe(true);
     const remainingSessions = await db.select().from(sessions).where(eq(sessions.userId, schoolUserId));
     expect(remainingSessions).toHaveLength(0);
   });
