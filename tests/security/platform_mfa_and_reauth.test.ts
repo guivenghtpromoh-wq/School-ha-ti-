@@ -6,13 +6,16 @@ import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, users, sessions, platformPermissions, platformIdentities } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
 import { generateTotpForCounter, secretToBuffer } from '../../src/utils/totp.ts';
+import { hashRecoveryCode } from '../../src/utils/recoveryCodes.ts';
 import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
   let app: any;
   const platformAdminEmail = 'platform.admin@test.schoolhait.ht';
   const platformPassword = 'PlatformSecretPassword2026!';
-  const mfaSecretHex = '***REMOVED FROM GIT HISTORY***';
+  const mfaSecretHex = 'JBSWY3DPEHPK3PXP';
+  const recoveryCode = 'ABCD-1234-EF56';
+  const recoveryCodesHash = JSON.stringify([hashRecoveryCode(recoveryCode.replace(/[\\s-]/g, '').toUpperCase())]);
   let platformUserId: string;
 
   const testSchoolId = 'org_sec_test_' + crypto.randomUUID().slice(0, 8);
@@ -80,7 +83,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       realPlatId = platIdentityDb[0].id;
       await db
         .update(platformIdentities)
-        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex })
+        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex, recoveryCodesHash })
         .where(eq(platformIdentities.id, realPlatId));
     } else {
       await db.insert(platformIdentities).values({
@@ -89,6 +92,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         status: 'ACTIVE',
         mfaEnabled: true,
         mfaSecret: mfaSecretHex,
+        recoveryCodesHash,
       });
     }
 
@@ -202,16 +206,16 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
         });
 
       const newChallenge = loginRes.body.mfaChallengeToken;
-      const emergencyKey = mfaSecretHex.slice(0, 16).toUpperCase();
+      // Recovery codes are independent of the TOTP secret and stored as SHA-256 hashes.
 
       const verifyRes = await request(app)
         .post('/api/auth/mfa-verify')
         .send({
           mfaChallengeToken: newChallenge,
-          mfaCode: emergencyKey,
+          recoveryCode,
         });
 
-      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.status, JSON.stringify(verifyRes.body)).toBe(200);
       expect(verifyRes.body.user.email).toBe(platformAdminEmail);
     });
   });
