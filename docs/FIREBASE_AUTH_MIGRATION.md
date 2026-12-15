@@ -57,7 +57,7 @@ Dans Firebase Console :
 - MFA TOTP conservé pour le Platform Admin.
 - Jetons de session SCHOOL HAÏTI conservés dans un cookie HttpOnly.
 - Limitation des tentatives sur l'échange de session.
-- Récupération de mot de passe par les liens d'action Firebase ; après confirmation, les refresh tokens Firebase sont révoqués et toutes les sessions serveur SCHOOL HAÏTI de l'utilisateur sont supprimées.
+- Récupération de mot de passe par les liens d'action Firebase ; après confirmation, le serveur synchronise le hash bcrypt utilisé par la réauthentification transitoire, révoque les refresh tokens Firebase et supprime toutes les sessions serveur SCHOOL HAÏTI de l'utilisateur.
 - Migration additive `0018_firebase_uid.sql`; elle ajoute une colonne nullable et un index unique, sans supprimer les profils ni les relations.
 
 ## À terminer et vérifier avant production
