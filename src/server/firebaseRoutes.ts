@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { organizations, platformIdentities, sessions, users } from '../db/schema.ts';
 import type { User } from '../types/index.ts';
-import { createMfaChallengeToken, createSession, setCsrfCookie } from './auth.ts';
+import { createMfaChallengeToken, createSession, hashPassword, setCsrfCookie } from './auth.ts';
 import { logAudit } from './audit.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 
@@ -27,6 +27,7 @@ const firebaseSessionSchema = z.object({
 
 firebaseAuthRouter.post('/auth/firebase/revoke-sessions', firebaseSessionLimiter, async (req: Request, res: Response) => {
   try {
+    const body = z.object({ newPassword: z.string().min(8).max(128) }).parse(req.body ?? {});
     const match = (req.headers.authorization || '').match(/^Bearer ([^\s]+)$/i);
     if (!match) return res.status(401).json({ error: 'Jeton Firebase manquant.' });
 
@@ -57,32 +58,39 @@ firebaseAuthRouter.post('/auth/firebase/revoke-sessions', firebaseSessionLimiter
       return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
     }
 
-    // Password-reset tokens must not be able to recreate a session on another device.
-    // Firebase refresh tokens are revoked first; existing PostgreSQL sessions are then invalidated.
-    let firebaseRevocationFailed = false;
+    // Keep the legacy bcrypt reauthentication hash synchronized with the password
+    // just confirmed by Firebase; never log or persist the plaintext password.
+    const passwordHash = await hashPassword(body.newPassword);
+    let firebaseAdminOperationFailed = false;
     try {
-      await getFirebaseAdminAuth().revokeRefreshTokens(decoded.uid);
+      const firebaseAdmin = getFirebaseAdminAuth();
+      await firebaseAdmin.updateUser(decoded.uid, { password: body.newPassword });
+      await firebaseAdmin.revokeRefreshTokens(decoded.uid);
     } catch (error) {
-      firebaseRevocationFailed = true;
-      console.error('[FIREBASE_REFRESH_TOKEN_REVOCATION]', error);
+      firebaseAdminOperationFailed = true;
+      console.error('[FIREBASE_PASSWORD_RESET_ADMIN_SYNC]', error);
     }
 
-    await db.delete(sessions).where(eq(sessions.userId, user.id));
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+      await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    });
     await logAudit({
       organizationId: user.organizationId,
       userId: user.id,
       action: 'FIREBASE_PASSWORD_RESET_SESSIONS_REVOKED',
       entity: 'USER',
       entityId: user.id,
-      details: 'Sessions serveur invalidées après réinitialisation du mot de passe Firebase.',
+      details: 'Hash de réauthentification synchronisé et sessions serveur invalidées après réinitialisation Firebase.',
       ip: req.ip || req.socket.remoteAddress,
     });
 
-    if (firebaseRevocationFailed) {
-      return res.status(503).json({ error: 'Les sessions SCHOOL HAÏTI ont été fermées, mais Firebase n’a pas confirmé la révocation de tous les jetons. Réessayez ou contactez l’administrateur.' });
+    if (firebaseAdminOperationFailed) {
+      return res.status(503).json({ error: 'Le mot de passe a été confirmé et les sessions SCHOOL HAÏTI ont été fermées, mais Firebase n’a pas confirmé la synchronisation complète des jetons. Réessayez ou contactez l’administrateur.' });
     }
-    return res.json({ success: true, sessionsRevoked: true });
-  } catch (error) {
+    return res.json({ success: true, sessionsRevoked: true, passwordHashSynchronized: true });
+  } catch (error: any) {
+    if (error?.name === 'ZodError') return res.status(400).json({ error: error.issues?.[0]?.message || 'Mot de passe invalide.' });
     console.error('[FIREBASE_SESSION_REVOCATION]', error);
     return res.status(500).json({ error: 'Impossible de révoquer les sessions précédentes.' });
   }
