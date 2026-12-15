@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
-import { firebaseSignIn, firebaseCreateOrSignIn, firebaseSendEmailVerification, firebaseGetEmailVerificationStatus } from '../firebaseAuth';
+import { firebaseSignIn, firebaseCreateOrSignIn, firebaseSendEmailVerification } from '../firebaseAuth';
 
 export interface User {
   id: string;
@@ -104,13 +104,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!(firebaseError instanceof Error) || !['Adresse e-mail ou mot de passe incorrect.', 'Aucun compte Firebase ne correspond à cette adresse.'].includes(firebaseError.message)) throw firebaseError;
         firebaseResult = await migrateLegacyAccount();
       }
-    }
-    // Re-check Firebase itself on every login. If the address is still unverified,
-    // request a fresh verification email instead of letting the session endpoint fail silently.
-    const emailVerified = await firebaseGetEmailVerificationStatus(firebaseResult.idToken);
-    if (!emailVerified) {
-      await firebaseSendEmailVerification(firebaseResult.idToken);
-      throw new Error('Votre adresse e-mail n’est pas encore vérifiée. Un nouvel e-mail de vérification vient d’être envoyé. Consultez aussi vos courriers indésirables avant de réessayer.');
     }
     const res = await apiFetch<any>('/auth/firebase/session', {
       method: 'POST',
