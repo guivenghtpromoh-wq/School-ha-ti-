@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { organizations, platformIdentities, users } from '../db/schema.ts';
+import { organizations, platformIdentities, sessions, users } from '../db/schema.ts';
 import type { User } from '../types/index.ts';
 import { createMfaChallengeToken, createSession, setCsrfCookie } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -22,6 +22,66 @@ const firebaseSessionLimiter = rateLimit({
 const firebaseSessionSchema = z.object({
   schoolCode: z.string().trim().max(80).optional(),
   category: z.enum(['PERSONNEL', 'STUDENT_GUARDIAN']).optional(),
+});
+
+
+firebaseAuthRouter.post('/auth/firebase/revoke-sessions', firebaseSessionLimiter, async (req: Request, res: Response) => {
+  try {
+    const match = (req.headers.authorization || '').match(/^Bearer ([^\\s]+)$/i);
+    if (!match) return res.status(401).json({ error: 'Jeton Firebase manquant.' });
+
+    let decoded;
+    try {
+      decoded = await getFirebaseAdminAuth().verifyIdToken(match[1], true);
+    } catch {
+      return res.status(401).json({ error: 'Jeton Firebase invalide, expiré ou révoqué.' });
+    }
+
+    if (!decoded.uid || !decoded.email) {
+      return res.status(401).json({ error: 'Le compte Firebase doit posséder une adresse e-mail.' });
+    }
+    if (!Number.isFinite(decoded.auth_time) || Date.now() / 1000 - decoded.auth_time > 5 * 60) {
+      return res.status(401).json({ error: 'Authentification trop ancienne. Veuillez vous reconnecter à Firebase.' });
+    }
+    if ((process.env.NODE_ENV === 'production' || process.env.FIREBASE_REQUIRE_VERIFIED_EMAIL === 'true') && decoded.email_verified !== true) {
+      return res.status(403).json({ error: 'Veuillez vérifier votre adresse e-mail avant de continuer.' });
+    }
+
+    const userRows = await db.select().from(users).where(eq(users.firebaseUid, decoded.uid)).limit(1);
+    const user = userRows[0];
+    if (!user || !user.isActive || user.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
+      return res.status(403).json({ error: 'Ce compte Firebase n’est pas associé à un compte SCHOOL HAÏTI actif.' });
+    }
+
+    // Password-reset tokens must not be able to recreate a session on another device.
+    // Firebase refresh tokens are revoked first; existing PostgreSQL sessions are then invalidated.
+    let firebaseRevocationFailed = false;
+    try {
+      await getFirebaseAdminAuth().revokeRefreshTokens(decoded.uid);
+    } catch (error) {
+      firebaseRevocationFailed = true;
+      console.error('[FIREBASE_REFRESH_TOKEN_REVOCATION]', error);
+    }
+
+    await db.delete(sessions).where(eq(sessions.userId, user.id));
+    await logAudit({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'FIREBASE_PASSWORD_RESET_SESSIONS_REVOKED',
+      entity: 'USER',
+      entityId: user.id,
+      details: 'Sessions serveur invalidées après réinitialisation du mot de passe Firebase.',
+      ip: req.ip || req.socket.remoteAddress,
+    });
+
+    if (firebaseRevocationFailed) {
+      return res.status(503).json({ error: 'Les sessions SCHOOL HAÏTI ont été fermées, mais Firebase n’a pas confirmé la révocation de tous les jetons. Réessayez ou contactez l’administrateur.' });
+    }
+    return res.json({ success: true, sessionsRevoked: true });
+  } catch (error) {
+    console.error('[FIREBASE_SESSION_REVOCATION]', error);
+    return res.status(500).json({ error: 'Impossible de révoquer les sessions précédentes.' });
+  }
 });
 
 firebaseAuthRouter.post('/auth/firebase/session', firebaseSessionLimiter, async (req: Request, res: Response) => {
