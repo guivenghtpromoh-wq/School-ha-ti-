@@ -1728,6 +1728,7 @@ export const CampusLinkApp: React.FC = () => {
         onBack={() => navigate('/')}
         searchValue={search}
         onSearchChange={setSearch}
+        showFeedFilter={isFeed}
         theme={theme}
         onToggleTheme={() => setTheme(current => current === 'light' ? 'dark' : 'light')}
         section={section}
