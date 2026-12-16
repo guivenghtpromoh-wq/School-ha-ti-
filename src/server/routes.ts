@@ -345,6 +345,43 @@ apiRouter.post('/social/stories', requireAuth, async (req: AuthenticatedRequest,
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_CREATE'); }
 });
 
+apiRouter.post('/social/stories/photo', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '8mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' && actor.organizationId ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member || member.organizationId !== actor.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length || req.body.length > 8 * 1024 * 1024) return res.status(400).json({ error: 'Image absente ou supérieure à 8 Mo.' });
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const isJpeg = contentType === 'image/jpeg' && req.body.length >= 3 && req.body[0] === 0xff && req.body[1] === 0xd8 && req.body[2] === 0xff;
+    const isPng = contentType === 'image/png' && req.body.length >= 8 && req.body.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+    const isWebp = contentType === 'image/webp' && req.body.length >= 12 && req.body.subarray(0, 4).toString('ascii') === 'RIFF' && req.body.subarray(8, 12).toString('ascii') === 'WEBP';
+    if (!isJpeg && !isPng && !isWebp) return res.status(400).json({ error: 'Le contenu du fichier ne correspond pas au format image annoncé.' });
+    let caption = '';
+    try { caption = decodeURIComponent(String(req.headers['x-story-caption'] || '')).trim(); }
+    catch { return res.status(400).json({ error: 'Légende invalide.' }); }
+    if (caption.length > 500) return res.status(400).json({ error: 'La légende ne peut pas dépasser 500 caractères.' });
+    const audience = String(req.headers['x-story-audience'] || 'SCHOOL');
+    if (!['SCHOOL', 'PRIVATE'].includes(audience)) return res.status(400).json({ error: 'Audience invalide.' });
+    const uploaded = await uploadFile({
+      fileName: 'campus-story.' + (contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg'),
+      buffer: req.body, contentType, organizationId: member.organizationId, category: 'campuslink-story',
+    });
+    const id = 'story_' + crypto.randomUUID();
+    const createdAt = new Date();
+    const expiresAt = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000);
+    await db.insert(campusLinkStories).values({
+      id, organizationId: member.organizationId, authorId: actor.id, mediaType: 'PHOTO',
+      storageKey: uploaded.storageKey, storageType: uploaded.storageType, contentType,
+      caption, audience, status: 'ACTIVE', createdAt, expiresAt,
+    });
+    return res.status(201).json({
+      id, authorId: actor.id, authorName: actor.fullName, authorAvatar: actor.avatarUrl || '',
+      mediaType: 'PHOTO', caption, audience, createdAt, expiresAt, viewsCount: 0,
+      viewedByMe: false, isMine: true, reactionCounts: { LIKE: 0, LOVE: 0, APPLAUD: 0 }, myReaction: null, repliesCount: 0,
+    });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_PHOTO_UPLOAD'); }
+});
+
 apiRouter.post('/social/stories/:id/views', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
