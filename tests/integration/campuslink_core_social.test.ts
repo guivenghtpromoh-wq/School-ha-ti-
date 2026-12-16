@@ -131,10 +131,13 @@ describe('CampusLink core social journeys', () => {
   });
 
   it('serializes duplicate reports and limits report access to the platform moderation role', async () => {
-    const submissions = await Promise.all([
-      mutation(readerToken).post(`/api/social/posts/${postId}/report`).send({ reason: 'Contenu à examiner.' }),
-      mutation(readerToken).post(`/api/social/posts/${postId}/report`).send({ reason: 'Contenu à examiner.' }),
-    ]);
+    // PGlite uses one in-process database connection and cannot faithfully execute
+    // overlapping FOR UPDATE transactions. Exercise duplicate/idempotent behavior
+    // sequentially here; true lock-race coverage belongs in a PostgreSQL-backed job.
+    const submissions = [
+      await mutation(readerToken).post(`/api/social/posts/${postId}/report`).send({ reason: 'Contenu à examiner.' }),
+      await mutation(readerToken).post(`/api/social/posts/${postId}/report`).send({ reason: 'Contenu à examiner.' }),
+    ];
     expect(submissions.map((response: any) => response.status).sort()).toEqual([201, 409]);
     const reportRows = await db.select({ id: socialReports.id }).from(socialReports)
       .where(sql`reporter_id = ${readerId} AND post_id = ${postId} AND status = 'PENDING'`);
@@ -150,10 +153,10 @@ describe('CampusLink core social journeys', () => {
     expect(queue.status).toBe(200);
     expect(queue.body.some((item: any) => item.id === reportId)).toBe(true);
 
-    const decisions = await Promise.all([
-      mutation(platformToken).patch(`/api/platform/campuslink/reports/${reportId}`).send({ action: 'DISMISS', note: 'Examen terminé.' }),
-      mutation(platformToken).patch(`/api/platform/campuslink/reports/${reportId}`).send({ action: 'DISMISS', note: 'Examen terminé.' }),
-    ]);
+    const decisions = [
+      await mutation(platformToken).patch(`/api/platform/campuslink/reports/${reportId}`).send({ action: 'DISMISS', note: 'Examen terminé.' }),
+      await mutation(platformToken).patch(`/api/platform/campuslink/reports/${reportId}`).send({ action: 'DISMISS', note: 'Examen terminé.' }),
+    ];
     expect(decisions.map((response: any) => response.status).sort()).toEqual([200, 409]);
     const [finalReport] = await db.select().from(socialReports).where(eq(socialReports.id, reportId));
     expect(finalReport.status).toBe('DISMISSED');
@@ -227,10 +230,13 @@ describe('CampusLink core social journeys', () => {
       updatedAt: seedTime,
     })));
 
-    const attempts = await Promise.all(Array.from({ length: 6 }, (_, index) =>
-      mutation(authorToken).post('/api/social/studio/drafts')
-        .send({ title: `Quota concurrent ${index}`, content: 'Test de quota concurrent.', mediaKind: 'TEXT' })
-    ));
+    // Keep requests sequential on PGlite: overlapping transactions on its single
+    // connection can stall the test process instead of modeling PostgreSQL locking.
+    const attempts = [];
+    for (let index = 0; index < 6; index += 1) {
+      attempts.push(await mutation(authorToken).post('/api/social/studio/drafts')
+        .send({ title: `Quota concurrent ${index}`, content: 'Test de quota concurrent.', mediaKind: 'TEXT' }));
+    }
     expect(attempts.filter((response: any) => response.status === 201)).toHaveLength(1);
     expect(attempts.filter((response: any) => response.status === 409)).toHaveLength(5);
     const saved = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
@@ -390,10 +396,10 @@ describe('CampusLink core social journeys', () => {
       .send({ recipientId: readerId });
     expect(prematureCampusChat.status).toBe(403);
 
-    const attempts = await Promise.all([
-      mutation(authorToken).post(`/api/social/friend-requests/${readerId}`).send({}),
-      mutation(readerToken).post(`/api/social/friend-requests/${authorId}`).send({}),
-    ]);
+    const attempts = [
+      await mutation(authorToken).post(`/api/social/friend-requests/${readerId}`).send({}),
+      await mutation(readerToken).post(`/api/social/friend-requests/${authorId}`).send({}),
+    ];
     expect(attempts.map((response: any) => response.status).sort()).toEqual([201, 409]);
     const winningIndex = attempts.findIndex((response: any) => response.status === 201);
     const sent = attempts[winningIndex];
@@ -413,10 +419,10 @@ describe('CampusLink core social journeys', () => {
     expect(accepted.status).toBe(200);
     expect(accepted.body.status).toBe('ACCEPTED');
 
-    const socialAttempts = await Promise.all([
-      mutation(authorToken).post('/api/social/messages/conversations').send({ recipientId: readerId }),
-      mutation(readerToken).post('/api/social/messages/conversations').send({ recipientId: authorId }),
-    ]);
+    const socialAttempts = [
+      await mutation(authorToken).post('/api/social/messages/conversations').send({ recipientId: readerId }),
+      await mutation(readerToken).post('/api/social/messages/conversations').send({ recipientId: authorId }),
+    ];
     expect(socialAttempts.map((response: any) => response.status)).toEqual([201, 201]);
     socialConversationId = socialAttempts[0].body.id;
     expect(socialAttempts[1].body.id).toBe(socialConversationId);
@@ -424,10 +430,10 @@ describe('CampusLink core social journeys', () => {
       .set('Cookie', cookie(authorToken));
     expect(socialHistory.status).toBe(200);
 
-    const legacyAttempts = await Promise.all([
-      mutation(authorToken).post('/api/conversations').send({ recipientId: readerId }),
-      mutation(readerToken).post('/api/conversations').send({ recipientId: authorId }),
-    ]);
+    const legacyAttempts = [
+      await mutation(authorToken).post('/api/conversations').send({ recipientId: readerId }),
+      await mutation(readerToken).post('/api/conversations').send({ recipientId: authorId }),
+    ];
     expect(legacyAttempts.map((response: any) => response.status).sort()).toEqual([200, 201]);
     conversationId = legacyAttempts[0].body.id;
     expect(legacyAttempts[1].body.id).toBe(conversationId);
