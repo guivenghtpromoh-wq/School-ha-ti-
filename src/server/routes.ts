@@ -4831,7 +4831,7 @@ apiRouter.post('/social/videos/upload-ticket', requireAuth, async (req: Authenti
       contentType: z.enum(['video/mp4', 'video/webm']),
       contentLength: z.number().int().min(1).max(100 * 1024 * 1024),
     }).parse(req.body);
-    const ticket = await createCampusLinkVideoUpload({ organizationId: actor.organizationId, ...input });
+    const ticket = await createCampusLinkVideoUpload({ organizationId: actor.organizationId, ownerId: actor.id, ...input });
     return res.status(201).json(ticket);
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_VIDEO_UPLOAD_TICKET');
@@ -4851,6 +4851,7 @@ apiRouter.post('/social/videos/upload', requireAuth, express.raw({ type: ['video
     const contentType = req.headers['content-type'] || '';
     const uploaded = await uploadCampusLinkVideo({
       organizationId: req.user!.organizationId,
+      ownerId: req.user!.id,
       fileName,
       contentType,
       buffer: req.body,
@@ -4871,7 +4872,7 @@ apiRouter.post('/social/posts/video', requireAuth, async (req: AuthenticatedRequ
       content: z.string().trim().max(5000).optional().default(''),
       storageKey: z.string().min(1).max(300),
     }).parse(req.body);
-    await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId);
+    await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId, req.user!.id);
     const id = 'pst_' + crypto.randomUUID();
     await db.insert(posts).values({
       id,
