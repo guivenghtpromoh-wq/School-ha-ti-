@@ -1318,6 +1318,35 @@ export const groupEvents = pgTable('group_events', {
   groupStartsIndex: index('group_events_group_starts_idx').on(table.groupId, table.startsAt),
 }));
 
+// CampusLink Stories: short-lived media shared inside one active school community.
+export const campusLinkStories = pgTable('campuslink_stories', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id, { onDelete: 'cascade' }).notNull(),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  mediaType: text('media_type').notNull(), // 'PHOTO' | 'VIDEO'
+  storageKey: text('storage_key').notNull(),
+  storageType: text('storage_type').notNull(), // 'S3' | 'LOCAL'
+  contentType: text('content_type').notNull(),
+  caption: text('caption').default('').notNull(),
+  audience: text('audience').default('SCHOOL').notNull(), // 'SCHOOL' | 'PRIVATE'
+  status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'REMOVED'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+}, (table) => ({
+  organizationExpiryIndex: index('campuslink_stories_org_expiry_idx').on(table.organizationId, table.expiresAt, table.createdAt),
+  authorIndex: index('campuslink_stories_author_idx').on(table.authorId, table.createdAt),
+}));
+
+export const campusLinkStoryViews = pgTable('campuslink_story_views', {
+  id: text('id').primaryKey(),
+  storyId: text('story_id').references(() => campusLinkStories.id, { onDelete: 'cascade' }).notNull(),
+  viewerId: text('viewer_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  viewedAt: timestamp('viewed_at').defaultNow().notNull(),
+}, (table) => ({
+  storyViewerUnique: unique('campuslink_story_views_story_viewer_unique').on(table.storyId, table.viewerId),
+  storyViewedIndex: index('campuslink_story_views_story_viewed_idx').on(table.storyId, table.viewedAt),
+}));
+
 export const groupEventRsvps = pgTable('group_event_rsvps', {
   id: text('id').primaryKey(),
   eventId: text('event_id').references(() => groupEvents.id, { onDelete: 'cascade' }).notNull(),
