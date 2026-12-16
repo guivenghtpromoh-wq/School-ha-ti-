@@ -6055,7 +6055,6 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
           .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
         if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
         await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
-      }
     }
     res.setHeader('Cache-Control', 'private, no-store');
     const download = await getDocumentDownload(fileUrl);
