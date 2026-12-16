@@ -5787,7 +5787,7 @@ apiRouter.post('/social/groups/invitations/:invitationId/respond', requireAuth, 
     });
     if (!result) return res.status(404).json({ error: 'Invitation introuvable ou déjà traitée.' });
     await db.update(notifications).set({ isRead: true }).where(and(
-      eq(notifications.userId, actor.id), eq(notifications.organizationId, member.organizationId),
+      eq(notifications.userId, actor.id),
       eq(notifications.type, 'CAMPUSLINK_GROUP_INVITATION'),
       eq(notifications.link, `/campuslink?section=GROUPS&invitation=${req.params.invitationId}`),
     ));
