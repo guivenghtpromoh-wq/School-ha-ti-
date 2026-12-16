@@ -2087,6 +2087,10 @@ export const CampusLinkApp: React.FC = () => {
               {postKind==='VIDEO'&&videoFile&&posting&&<div className="h-1.5 overflow-hidden bg-[#E7F2EB]" role="progressbar" aria-label="Progression du téléversement vidéo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-[#087F5B] transition-[width] duration-150" style={{width:`${uploadProgress}%`}}/></div>}
             </form>
           </section> : section === 'EXPLORE' ? <section className="space-y-4">
+            <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+              <button type="button" onClick={() => setSection('VIDEOS')} className="flex min-h-11 items-center justify-center gap-2 border border-[#E1E9E2] bg-white px-3 text-xs font-semibold text-[#075E45]"><Video size={16}/>Campus Clips</button>
+              <button type="button" onClick={() => setSection('EVENTS')} className="flex min-h-11 items-center justify-center gap-2 border border-[#E1E9E2] bg-white px-3 text-xs font-semibold text-[#075E45]"><CalendarDays size={16}/>Événements</button>
+            </div>
             <div className="border border-[#E1E8E2] bg-white p-4 sm:p-5">
               <label htmlFor="campuslink-discover-search" className="block text-xs font-semibold text-[#303530]">Rechercher des personnes, publications, vidéos, communautés et hashtags</label>
               <div className="mt-2 flex gap-2">
