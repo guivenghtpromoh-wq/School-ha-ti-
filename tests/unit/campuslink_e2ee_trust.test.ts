@@ -6,6 +6,8 @@ import {
   generateE2EEKeyPair,
   storePrivateKey,
   getPrivateKey,
+  encryptE2EEMessage,
+  decryptE2EEMessage,
 } from '../../src/api/client.ts';
 
 describe('CampusLink E2EE peer-key trust', () => {
@@ -27,6 +29,19 @@ describe('CampusLink E2EE peer-key trust', () => {
     const rotationCheck = await checkPeerKeyFingerprint(peerId, rotatedKey.publicKeyJwk);
     expect(rotationCheck.changed).toBe(true);
     expect(rotationCheck.previousFingerprint).toBe(firstFingerprint);
+  });
+
+  it('round-trips the actual CampusLink message cipher and rejects tampering', async () => {
+    const alice = await generateE2EEKeyPair();
+    const bob = await generateE2EEKeyPair();
+    const plaintext = 'Message CampusLink confidentiel.';
+    const envelope = await encryptE2EEMessage(plaintext, alice.privateKey, bob.publicKeyJwk);
+    expect(envelope.ciphertext).not.toContain(plaintext);
+    await expect(decryptE2EEMessage(envelope.ciphertext, envelope.iv, bob.privateKey, alice.publicKeyJwk))
+      .resolves.toBe(plaintext);
+    const tampered = envelope.ciphertext.slice(0, -4) + 'AAAA';
+    await expect(decryptE2EEMessage(tampered, envelope.iv, bob.privateKey, alice.publicKeyJwk))
+      .resolves.toBe('[Message chiffré illisible]');
   });
 
   it('fails closed when the browser cannot persist the private key', async () => {
