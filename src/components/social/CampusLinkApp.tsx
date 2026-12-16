@@ -370,6 +370,7 @@ export const CampusLinkApp: React.FC = () => {
   const [groupsCursor, setGroupsCursor] = useState<string | null>(null);
   const [groupsHasMore, setGroupsHasMore] = useState(false);
   const [groupsMoreLoading, setGroupsMoreLoading] = useState(false);
+  const [groupCreateOpen, setGroupCreateOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
   const [groupVisibility, setGroupVisibility] = useState<'PUBLIC'|'PRIVATE'>('PUBLIC');
@@ -1180,6 +1181,7 @@ export const CampusLinkApp: React.FC = () => {
       setGroupName('');
       setGroupDescription('');
       setGroupVisibility('PUBLIC');
+      setGroupCreateOpen(false);
       showToast('Communauté créée.', 'success');
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer le groupe.', 'error');
@@ -2286,7 +2288,10 @@ export const CampusLinkApp: React.FC = () => {
                 </div>}
               </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}{groupMembersHasMore&&<div className="mt-3 text-center"><button type="button" onClick={loadMoreGroupMembers} disabled={groupMembersLoadingMore} className="min-h-9 border border-[#D7E6DB] px-4 text-xs font-semibold text-[#066B4D]">{groupMembersLoadingMore?'Chargement…':'Afficher plus de membres'}</button></div>}
             </section>}
-            <form onSubmit={createGroup} className="border border-[#E5E7EB] bg-white p-5">
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setGroupCreateOpen(open => !open)} aria-expanded={groupCreateOpen} aria-controls="campuslink-create-group-form" className="inline-flex min-h-11 items-center gap-2 bg-[#087F5B] px-4 text-xs font-bold text-white">{groupCreateOpen ? 'Fermer le formulaire' : 'Créer une communauté'}</button>
+            </div>
+            {groupCreateOpen && <form id="campuslink-create-group-form" onSubmit={createGroup} className="border border-[#E5E7EB] bg-white p-5">
               <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Choisissez une communauté publique ou privée. Les communautés privées ne sont pas visibles dans les résultats des non-membres.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" aria-label="Nom de la communauté" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FFFFFF] px-3 text-xs outline-none focus:border-[#087F5B]"/>
@@ -2294,7 +2299,7 @@ export const CampusLinkApp: React.FC = () => {
                 <select value={groupVisibility} onChange={event=>setGroupVisibility(event.target.value as 'PUBLIC'|'PRIVATE')} className="min-h-11 border border-[#E7F2EB] bg-[#FFFFFF] px-3 text-xs"><option value="PUBLIC">Publique — adhésion directe</option><option value="PRIVATE">Privée — demande à approuver</option></select>
               </div>
               <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
-            </form>
+            </form>}
             <CampusLinkGroupFilters
               query={groupSearchQuery}
               visibilityFilter={groupVisibilityFilter}
