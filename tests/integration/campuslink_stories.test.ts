@@ -48,7 +48,7 @@ describe('CampusLink Stories lifecycle and access boundaries', () => {
     await db.insert(campusLinkStories).values({
       id: storyId, organizationId, authorId, mediaType: 'PHOTO',
       storageKey: 'test-story-object', storageType: 'LOCAL', contentType: 'image/jpeg',
-      caption: 'Lifecycle test', audience: 'SCHOOL', status: 'ACTIVE', createdAt, expiresAt,
+      caption: 'Lifecycle test', audience: 'CAMPUSLINK', status: 'ACTIVE', createdAt, expiresAt,
     });
 
     await db.insert(campusLinkStoryViews).values({
