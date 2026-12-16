@@ -94,7 +94,7 @@ Les réponses de découverte et d'annuaire ont des interfaces alignées sur les 
 - La modération centrale CampusLink est déjà présente dans `PlatformAdminLayout.tsx` sous l'onglet `CAMPUS_MODERATION`. Elle affiche les signalements en attente, permet de classer ou retirer une publication et présente l'historique des décisions.
 - Les routes de modération vérifient l'identité plateforme côté serveur. La visibilité de l'onglet dans l'interface ne remplace pas cette vérification.
 
-## 6. Découpage frontend et dette connue
+## 7. Découpage frontend et dette connue
 
 - `CampusLinkApp.tsx` demeure le contrôleur d'écran principal et contient encore une grande partie des états et interactions. Le découpage en composants doit se faire par parcours, sans remplacer les fonctionnalités existantes par des écrans factices.
 - `SocialFeed.tsx` est un composant historique distinct. L'audit initial indique que la route `/campuslink/*` monte `CampusLinkApp.tsx`; ne pas supprimer `SocialFeed.tsx` sans rechercher et vérifier tous ses usages.
