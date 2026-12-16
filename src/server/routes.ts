@@ -236,6 +236,14 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const now = new Date();
+    const expired = await db.select({ id: campusLinkStories.id, storageKey: campusLinkStories.storageKey })
+      .from(campusLinkStories)
+      .where(and(eq(campusLinkStories.organizationId, member.organizationId), eq(campusLinkStories.status, 'ACTIVE'), lt(campusLinkStories.expiresAt, now)))
+      .limit(100);
+    if (expired.length) {
+      await Promise.all(expired.map(item => deleteFile(item.storageKey).catch((error: any) => console.warn('[CAMPUSLINK_STORY_EXPIRY] Storage cleanup deferred:', error?.message || error))));
+      await db.delete(campusLinkStories).where(inArray(campusLinkStories.id, expired.map(item => item.id)));
+    }
     const rows = await db.select({
       id: campusLinkStories.id, authorId: campusLinkStories.authorId,
       authorName: users.fullName, authorAvatar: users.avatarUrl, authorRole: users.role,
