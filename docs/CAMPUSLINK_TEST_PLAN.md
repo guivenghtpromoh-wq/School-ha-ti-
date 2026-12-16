@@ -1,3 +1,5 @@
+> **Référence actuelle :** les règles d'accès et de messagerie de ce plan sont définies dans [l'architecture cible Phase 2](CAMPUSLINK_PHASE_2_TARGET_ARCHITECTURE_2026-12-15.md). Les tests ci-dessous sont des scénarios à exécuter ; leur présence dans ce document ne signifie pas qu'ils ont déjà réussi.
+
 # CampusLink — Plan de validation
 
 ## Périmètre
@@ -13,12 +15,18 @@ La commande de build Cloudflare Pages est configurée pour exécuter d'abord le 
 6. Sécurité : requêtes sans session, comptes inactifs, établissement suspendu, identifiants d'objets d'un autre utilisateur, double soumission, accès inter-établissements non autorisé.
 
 ## Scénarios CampusLink
-- Un membre actif peut rechercher d'autres membres actifs de tous les établissements actifs.
+- Un élève ne peut rechercher dans l'annuaire de messagerie que les membres actifs de son propre établissement.
+- Un élève ne reçoit aucun résultat de recherche provenant d'un autre établissement, même si cet établissement est actif.
+- Une tentative d'envoyer une demande de contact à un identifiant d'un autre établissement est refusée côté serveur.
 - Un compte désactivé ou rattaché à un établissement suspendu ne peut ni rechercher, ni publier, ni suivre, ni lire les notifications.
 - Un membre ne peut pas se suivre lui-même.
 - Un blocage est unique, interdit l'auto-blocage et masque les contenus dans les deux sens.
 - Un membre bloqué n'apparaît pas dans l'annuaire ni la recherche de messagerie.
-- Les deux membres ne peuvent plus ouvrir ou envoyer de messages dans une conversation directe existante.
+- Suivre un membre ne donne pas le droit de lui envoyer un message privé.
+- Une conversation directe ne peut être créée que si une demande de contact entre les deux membres a été acceptée par le destinataire.
+- Seul le destinataire peut accepter ou refuser une demande reçue ; l'initiateur peut annuler une demande encore en attente.
+- Une demande refusée ou en attente ne permet pas d'ouvrir une conversation directe.
+- Les deux membres ne peuvent plus ouvrir ou envoyer de messages dans une conversation directe existante après blocage.
 - Le déblocage retire uniquement la restriction ; les abonnements précédents ne sont pas restaurés.
 - Une paire d'abonnements identique ne peut pas être créée deux fois.
 - Un abonnement et sa notification sont validés dans une même transaction.
@@ -52,3 +60,14 @@ La commande de build Cloudflare Pages est configurée pour exécuter d'abord le 
 
 ## Statut d'exécution
 Ces scénarios sont ajoutés au plan, mais ne sont pas déclarés exécutés. Les tests restent à lancer avec autorisation explicite.
+
+
+## Scénarios de sécurité — demandes de contact et périmètre établissement
+- Recherche élève : deux membres du même établissement actif sont visibles selon les règles de profil ; un membre d'un autre établissement n'est jamais retourné par l'annuaire de messagerie.
+- API directe : fournir l'ID d'un utilisateur d'un autre établissement ne contourne pas la restriction d'annuaire.
+- Demande : création, déduplication, refus, annulation, acceptation par le seul destinataire et protection contre les transitions invalides.
+- Messagerie : aucune nouvelle conversation directe avant acceptation ; après acceptation, les deux membres autorisés peuvent accéder à l'historique.
+- Conversations : un ID de conversation ne donne jamais accès à un non-membre ; un utilisateur sorti du groupe ne peut plus lire les messages postérieurs à son départ.
+- Groupe de messagerie : les participants sont contrôlés par organisation et rôle ; les ajouts interétablissements sont refusés selon la règle élève.
+- Cloisonnement scolaire : un élève ne peut ni rechercher ni lire le bulletin, les notes, le classement ou le dossier d'un autre élève en changeant un identifiant d'URL ou de requête.
+- Ces scénarios doivent être implémentés et exécutés dans un environnement de test isolé avant toute mise en production.

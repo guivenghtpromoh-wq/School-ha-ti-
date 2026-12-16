@@ -1,3 +1,5 @@
+> **Statut documentaire — historique.** Cette spécification conserve des idées fonctionnelles utiles, mais sa palette violette et certaines destinations de navigation sont obsolètes. La référence actuelle est [l'architecture cible Phase 2](CAMPUSLINK_PHASE_2_TARGET_ARCHITECTURE_2026-12-15.md) et la [synthèse de recherche UX](../research/CAMPUSLINK_RESEARCH_SYNTHESIS_2026-12-15.md). Les règles actuelles de messagerie, de confidentialité et de navigation sont celles de l'architecture cible.
+
 # CampusLink — cahier des charges de reconstruction sociale
 
 Version: 1.0
