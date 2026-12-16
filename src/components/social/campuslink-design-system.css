@@ -382,3 +382,23 @@
 .campuslink[data-theme="dark"] main [class*="border-dashed"] {
   border-color: var(--cl-border) !important;
 }
+
+.campuslink[data-theme="dark"] header label {
+  background-color: var(--cl-surface-muted);
+  color: var(--cl-muted);
+}
+.campuslink[data-theme="dark"] header input {
+  color: var(--cl-ink) !important;
+  background: transparent !important;
+}
+.campuslink[data-theme="dark"] header input::placeholder {
+  color: var(--cl-muted) !important;
+  opacity: 1;
+}
+.campuslink[data-theme="dark"] header button[class*="text-[#087F5B]"] {
+  color: var(--cl-green) !important;
+}
+.campuslink[data-theme="dark"] header button[class*="bg-[#E7F2EB]"] {
+  background-color: var(--cl-green-soft) !important;
+  color: var(--cl-green) !important;
+}
