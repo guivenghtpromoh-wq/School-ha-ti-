@@ -23,6 +23,7 @@ describe('CampusLink groups and polls integration', () => {
   let outsiderToken: string;
   let groupId = '';
   let groupFileId = '';
+  let privateVideoPostId = '';
   let postId = '';
   let pollId = '';
 
@@ -139,6 +140,22 @@ describe('CampusLink groups and polls integration', () => {
       .set('Cookie', cookie(memberToken));
     expect(memberDownload.status).toBe(200);
     expect(memberDownload.body.url).toBeTruthy();
+    if (typeof memberDownload.body.url === 'string' && memberDownload.body.url.startsWith('/api/documents/local/')) {
+      const memberLocalDownload = await request(app).get(memberDownload.body.url).set('Cookie', cookie(memberToken));
+      const outsiderLocalDownload = await request(app).get(memberDownload.body.url).set('Cookie', cookie(outsiderToken));
+      expect(memberLocalDownload.status).toBe(200);
+      expect([403, 404]).toContain(outsiderLocalDownload.status);
+    }
+
+    privateVideoPostId = 'pst_campuslink_private_group_video_test';
+    await db.insert(posts).values({
+      id: privateVideoPostId, organizationId, authorId: adminId, groupId,
+      content: 'Vidéo privée de test', mediaUrl: `organizations/${organizationId}/social/videos/private-test.mp4`,
+      mediaType: 'VIDEO', status: 'ACTIVE',
+    }).onConflictDoNothing();
+    const outsiderVideo = await request(app).get(`/api/social/videos/${privateVideoPostId}`)
+      .set('Cookie', cookie(outsiderToken));
+    expect(outsiderVideo.status).toBe(404);
 
     const outsiderList = await request(app).get(`/api/social/groups/${groupId}/files`)
       .set('Cookie', cookie(outsiderToken));
@@ -223,6 +240,7 @@ describe('CampusLink groups and polls integration', () => {
     if (pollId) await db.delete(socialPollOptions).where(eq(socialPollOptions.pollId, pollId));
     if (pollId) await db.delete(socialPolls).where(eq(socialPolls.id, pollId));
     if (postId) await db.delete(posts).where(eq(posts.id, postId));
+    if (privateVideoPostId) await db.delete(posts).where(eq(posts.id, privateVideoPostId));
     if (groupFileId) {
       const [file] = await db.select().from(groupFiles).where(eq(groupFiles.id, groupFileId));
       if (file) await deleteFile(file.storageKey);
