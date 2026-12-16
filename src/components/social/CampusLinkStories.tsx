@@ -128,8 +128,13 @@ export default function CampusLinkStories() {
     try {
       if (selected.myReaction === reactionType) await apiFetch('/social/stories/' + encodeURIComponent(selected.id) + '/reactions/me', { method: 'DELETE', body: JSON.stringify({}) });
       else await apiFetch('/social/stories/' + encodeURIComponent(selected.id) + '/reactions', { method: 'POST', body: JSON.stringify({ reactionType }) });
-      await loadStories();
-      setSelected(current => current ? { ...current, myReaction: current.myReaction === reactionType ? null : reactionType } : current);
+      const nextReaction = selected.myReaction === reactionType ? null : reactionType;
+      const counts = { LIKE: selected.reactionCounts?.LIKE || 0, LOVE: selected.reactionCounts?.LOVE || 0, APPLAUD: selected.reactionCounts?.APPLAUD || 0 };
+      if (selected.myReaction && selected.myReaction in counts) counts[selected.myReaction as keyof typeof counts] = Math.max(0, counts[selected.myReaction as keyof typeof counts] - 1);
+      if (nextReaction) counts[nextReaction] += 1;
+      const updated = { ...selected, myReaction: nextReaction, reactionCounts: counts };
+      setSelected(updated);
+      setStories(previous => previous.map(item => item.id === selected.id ? updated : item));
     } catch (error: any) { showToast(error?.message || 'Réaction impossible.', 'error'); }
   };
 
@@ -197,7 +202,7 @@ export default function CampusLinkStories() {
           <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-white">
             {selected.isMine ? <button type="button" onClick={() => setShowViewers(value => !value)}>{selected.viewsCount} vue(s) · {selected.repliesCount || 0} réponse(s)</button> : <span>{selected.viewsCount} vue(s)</span>}
             <div className="flex gap-3">
-              {(['LIKE','LOVE','APPLAUD'] as const).map(type => <button key={type} type="button" onClick={() => void reactToStory(type)} aria-pressed={selected.myReaction === type} className={selected.myReaction === type ? 'font-bold text-[#F4C430]' : 'text-white'}>{type === 'LIKE' ? 'J’aime' : type === 'LOVE' ? 'J’adore' : 'Bravo'}</button>)}
+              {(['LIKE','LOVE','APPLAUD'] as const).map(type => <button key={type} type="button" onClick={() => void reactToStory(type)} aria-pressed={selected.myReaction === type} className={selected.myReaction === type ? 'font-bold text-[#F4C430]' : 'text-white'}>{type === 'LIKE' ? 'J’aime' : type === 'LOVE' ? 'J’adore' : 'Bravo'} · {selected.reactionCounts?.[type] || 0}</button>)}
               {selected.isMine && <button type="button" onClick={() => void deleteStory(selected)} className="text-[#F4C430]">Supprimer</button>}
             </div>
           </div>
