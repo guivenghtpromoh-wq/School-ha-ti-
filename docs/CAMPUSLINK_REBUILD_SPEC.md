@@ -169,9 +169,18 @@ P3 — Différenciation:
 - Campus Challenge, Spotlight, Collab, Questions et Memories.
 
 P4 — Temps réel et événements:
-- Live, audio, stories et recommandations avancées après validation des fondations.
+- Live, audio et recommandations avancées après validation des fondations.
 
-## 8. Définition de terminé
+## 8. Alignement sur les GO de livraison
+
+- GO 1 : Phase 1, refonte complète du design et de l'UX; Phase 2, audit et fondations techniques intégrées à School Haïti.
+- GO 2 : Phase 3, publications, stories et interactions; Phase 4, groupes, adhésions, fichiers et événements.
+- GO 3 : Phase 5, messagerie et collaboration; Phase 6, profils, paramètres, confidentialité et sécurité.
+- GO 4 : Phase 7, administration, super-administration et modération; Phase 8, validation, corrections et documentation finale.
+
+Les stories sont donc un objectif de GO 2, phase 3. Elles ne doivent pas être présentées comme opérationnelles avant la mise en place de leur persistance, de leurs règles de visibilité et de leur modération.
+
+## 9. Définition de terminé
 Une fonctionnalité n'est terminée que si:
 - son parcours UI est complet sur mobile;
 - son API valide identité, droits et données;
