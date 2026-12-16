@@ -1698,6 +1698,18 @@ export const CampusLinkApp: React.FC = () => {
   const campusRoleContext = getCampusLinkRoleContext(user?.role);
   const campusRoleLabel = campusRoleContext.label;
   const campusRoleMessage = campusRoleContext.homeMessage;
+  const campusSectionDescriptions: Record<SocialSection, string> = {
+    FOR_YOU: campusRoleMessage,
+    EXPLORE: 'Recherchez des membres, des publications, des groupes et des activités scolaires.',
+    VIDEOS: 'Découvrez les vidéos publiées par les membres actifs de la communauté.',
+    EVENTS: 'Consultez les activités et rendez-vous organisés par les groupes.',
+    CREATE: 'Préparez une publication, choisissez son format et gérez vos brouillons.',
+    GROUPS: 'Rejoignez les groupes de votre établissement et les communautés qui vous intéressent.',
+    MESSAGES: 'Retrouvez vos conversations privées et vos échanges de groupe.',
+    NOTIFICATIONS: 'Suivez les réactions, réponses, invitations et autres activités qui vous concernent.',
+    PROFILE: 'Gérez votre identité sociale et retrouvez vos publications et relations.',
+    SECURITY: 'Consultez vos sessions et protégez votre compte School Haïti.',
+  };
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
   const calendarDays = useMemo(() => {
     const first = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
