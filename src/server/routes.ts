@@ -5700,10 +5700,11 @@ apiRouter.post('/social/groups/:id/invitations', requireAuth, async (req: Authen
     if (access.visibility === 'PRIVATE' && !['ADMIN', 'MODERATOR'].includes(access.membership.role) && access.creatorId !== actor.id) {
       return res.status(403).json({ error: 'Seuls les responsables peuvent inviter dans une communauté privée.' });
     }
-    const [invitee] = await db.select({ id: users.id }).from(users)
+    const [invitee] = await db.select({ id: users.id, organizationId: users.organizationId }).from(users)
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(users.id, input.inviteeId), eq(users.isActive, true))).limit(1);
     if (!invitee || await isCampusLinkBlocked(actor.id, input.inviteeId)) return res.status(404).json({ error: 'Membre introuvable ou indisponible.' });
+    const [groupInfo] = await db.select({ name: groups.name }).from(groups).where(eq(groups.id, req.params.id)).limit(1);
     const [existingMember] = await db.select({ id: groupMembers.id }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, req.params.id), eq(groupMembers.userId, input.inviteeId))).limit(1);
     if (existingMember) return res.status(409).json({ error: 'Ce membre fait déjà partie de la communauté.' });
@@ -5713,10 +5714,22 @@ apiRouter.post('/social/groups/:id/invitations', requireAuth, async (req: Authen
     if (existingInvite) {
       await db.update(groupInvitations).set({ status: 'PENDING', invitedByUserId: actor.id, createdAt: new Date(), respondedAt: null })
         .where(eq(groupInvitations.id, existingInvite.id));
+      await db.insert(notifications).values({
+        id: 'notif_' + crypto.randomUUID(), organizationId: invitee.organizationId!, userId: invitee.id,
+        type: 'CAMPUSLINK_GROUP_INVITATION', title: 'Invitation à rejoindre une communauté',
+        body: `${actor.fullName} vous invite à rejoindre ${groupInfo?.name || 'une communauté CampusLink'}.`,
+        link: `/campuslink?section=GROUPS&invitation=${existingInvite.id}`, isRead: false,
+      });
       return res.status(200).json({ id: existingInvite.id, invited: true, status: 'PENDING' });
     }
     const id = 'ginv_' + crypto.randomUUID();
     await db.insert(groupInvitations).values({ id, groupId: req.params.id, inviteeId: input.inviteeId, invitedByUserId: actor.id, status: 'PENDING' });
+    await db.insert(notifications).values({
+      id: 'notif_' + crypto.randomUUID(), organizationId: invitee.organizationId!, userId: invitee.id,
+      type: 'CAMPUSLINK_GROUP_INVITATION', title: 'Invitation à rejoindre une communauté',
+      body: `${actor.fullName} vous invite à rejoindre ${groupInfo?.name || 'une communauté CampusLink'}.`,
+      link: `/campuslink?section=GROUPS&invitation=${id}`, isRead: false,
+    });
     return res.status(201).json({ id, invited: true, status: 'PENDING' });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_INVITE'); }
 });
@@ -5767,6 +5780,11 @@ apiRouter.post('/social/groups/invitations/:invitationId/respond', requireAuth, 
       return { success: true, decision: input.decision };
     });
     if (!result) return res.status(404).json({ error: 'Invitation introuvable ou déjà traitée.' });
+    await db.update(notifications).set({ isRead: true }).where(and(
+      eq(notifications.userId, actor.id), eq(notifications.organizationId, member.organizationId),
+      eq(notifications.type, 'CAMPUSLINK_GROUP_INVITATION'),
+      eq(notifications.link, `/campuslink?section=GROUPS&invitation=${req.params.invitationId}`),
+    ));
     return res.json(result);
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_INVITATION_RESPONSE'); }
 });
@@ -7355,7 +7373,7 @@ apiRouter.delete('/social/studio/drafts/:id', requireAuth, async (req: Authentic
 });
 
 // CampusLink notification preferences are private to the authenticated member and institution.
-const CAMPUSLINK_NOTIFICATION_TYPES = ['SOCIAL_EVENT', 'SOCIAL_EVENT_RSVP', 'SOCIAL_FOLLOW'] as const;
+const CAMPUSLINK_NOTIFICATION_TYPES = ['SOCIAL_EVENT', 'SOCIAL_EVENT_RSVP', 'SOCIAL_FOLLOW', 'CAMPUSLINK_GROUP_INVITATION'] as const;
 
 apiRouter.get('/social/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
