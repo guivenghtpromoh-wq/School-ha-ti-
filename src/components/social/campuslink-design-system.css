@@ -289,3 +289,19 @@
     background: var(--cl-surface-muted);
   }
 }
+
+.campuslink nav.fixed button:nth-child(3) svg {
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--cl-yellow);
+  color: #171b16;
+  stroke-width: 2.5;
+}
+.campuslink nav.fixed button:nth-child(3)[aria-current="page"] {
+  background: var(--cl-green-soft);
+}
+.campuslink nav.fixed button:nth-child(3)[aria-current="page"] svg {
+  background: var(--cl-yellow);
+  color: #171b16;
+}
