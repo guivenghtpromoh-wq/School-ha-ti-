@@ -502,6 +502,10 @@ export const CampusLinkApp: React.FC = () => {
     if (globalEventCreating || !globalEventGroupId) return;
     const title = globalEventDraft.title.trim();
     if (title.length < 3 || !globalEventDraft.startsAt || !globalEventDraft.endsAt) return;
+    if (new Date(globalEventDraft.endsAt).getTime() <= new Date(globalEventDraft.startsAt).getTime()) {
+      showToast('La fin de l’événement doit être postérieure à son début.', 'error');
+      return;
+    }
     setGlobalEventCreating(true);
     try {
       const created = await apiFetch<any>(`/social/groups/${encodeURIComponent(globalEventGroupId)}/events`, {
@@ -665,6 +669,10 @@ export const CampusLinkApp: React.FC = () => {
   const createGroupEvent = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedGroup?.id || eventCreating) return;
+    if (!eventDraft.startsAt || !eventDraft.endsAt || new Date(eventDraft.endsAt).getTime() <= new Date(eventDraft.startsAt).getTime()) {
+      showToast('La fin de l’événement doit être postérieure à son début.', 'error');
+      return;
+    }
     setEventCreating(true);
     try {
       const created = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/events`, {
