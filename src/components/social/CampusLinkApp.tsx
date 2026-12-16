@@ -13,7 +13,7 @@ import CampusLinkHeader from './CampusLinkHeader';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkDesktopNavigation';
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
-import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
+import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, type CampusLinkDiscoverCommunity, type CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
 
@@ -318,10 +318,10 @@ export const CampusLinkApp: React.FC = () => {
   const [publicProfileLoading, setPublicProfileLoading] = useState(false);
   const [publicProfileCursor, setPublicProfileCursor] = useState<string | null>(null);
   const [publicProfileHasMore, setPublicProfileHasMore] = useState(false);
-  const [discoverPeople, setDiscoverPeople] = useState<any[]>([]);
-  const [discoverCommunities, setDiscoverCommunities] = useState<any[]>([]);
-  const [discoverSchools, setDiscoverSchools] = useState<any[]>([]);
-  const [discoverEvents, setDiscoverEvents] = useState<any[]>([]);
+  const [discoverPeople, setDiscoverPeople] = useState<CampusLinkDiscoverPerson[]>([]);
+  const [discoverCommunities, setDiscoverCommunities] = useState<CampusLinkDiscoverCommunity[]>([]);
+  const [discoverSchools, setDiscoverSchools] = useState<CampusLinkDiscoverSchool[]>([]);
+  const [discoverEvents, setDiscoverEvents] = useState<CampusLinkDiscoverEvent[]>([]);
   const [discoverKind, setDiscoverKind] = useState<CampusLinkDiscoverKind>('ALL');
   const [relationCursor, setRelationCursor] = useState<string | null>(null);
   const [relationTargetId, setRelationTargetId] = useState<string | null>(null);
@@ -335,8 +335,8 @@ export const CampusLinkApp: React.FC = () => {
   const [collectionName, setCollectionName] = useState('');
   const [collectionVisibility, setCollectionVisibility] = useState<'PRIVATE'|'PUBLIC'>('PRIVATE');
   const [collectionBusy, setCollectionBusy] = useState(false);
-  const [discoverResults, setDiscoverResults] = useState<any[]>([]);
-  const [discoverRecommended, setDiscoverRecommended] = useState<any[]>([]);
+  const [discoverResults, setDiscoverResults] = useState<CampusLinkDiscoverPost[]>([]);
+  const [discoverRecommended, setDiscoverRecommended] = useState<CampusLinkDiscoverPost[]>([]);
   const [discoverHashtags, setDiscoverHashtags] = useState<any[]>([]);
   const [discoverQuery, setDiscoverQuery] = useState('');
   const [discoverLoading, setDiscoverLoading] = useState(false);
