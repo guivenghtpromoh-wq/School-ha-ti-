@@ -14,7 +14,7 @@ CampusLink est le réseau social institutionnel de School Haïti. Il n'est pas p
 
 ## Navigation cible
 Bureau : Accueil, Découvrir, Clips, Événements, Créer, Groupes, Messages, Notifications, Mon profil et Sécurité dans la navigation latérale.
-Mobile : cinq destinations fixes en bas — Accueil, Groupes, Créer, Messages et Profil. Découvrir, Clips, Événements et Notifications restent accessibles depuis l’en-tête ou les parcours internes.
+Mobile : cinq destinations fixes en bas — Accueil, Groupes, Créer, Messages et Profil. Découvrir, Clips, Événements et Notifications restent accessibles depuis l’en-tête ou les parcours internes; Sécurité et préférences de thème sont accessibles depuis Profil.
 
 ## Modules fonctionnels
 1. Identité et profils : avatar, nom, rôle, établissement, biographie, abonnés et abonnements.
@@ -37,9 +37,18 @@ CampusLink réutilise l'architecture School Haïti :
 - PostgreSQL/Drizzle conserve les données sociales; les migrations CampusLink existantes sont répertoriées dans `docs/CAMPUSLINK_FOUNDATIONS_AUDIT.md`.
 - Les routes `/social/*` sont protégées par la session backend et leurs handlers appliquent les contrôles de membre actif, d'appartenance, de visibilité et de blocage.
 - Le client typed `campuslink-api.ts` réutilise les routes du fil, des groupes, des événements et de la découverte; il ne prend aucune décision d'autorisation.
+- La façade typée expose également l'annuaire des membres; le fil vidéo utilise un filtre `mediaType=VIDEO` appliqué côté serveur et une pagination dédiée.
 - Le stockage média reste privé et servi via les contrôles backend et les liens temporaires du fournisseur configuré.
 
 La cartographie des routes, tables, migrations, identités et risques non vérifiés est tenue dans `docs/CAMPUSLINK_FOUNDATIONS_AUDIT.md`. L'existence d'un handler, d'une table ou d'une migration ne prouve pas à elle seule que le parcours est validé ou que la migration est appliquée à une base.
+
+## Composants de présentation et identité visuelle
+
+- Le shell est réparti entre `CampusLinkHeader`, `CampusLinkDesktopNavigation`, `CampusLinkMobileNavigation` et `CampusLinkScreenHeading`.
+- Le compositeur du fil est isolé dans `CampusLinkComposer`; les filtres de communauté sont dans `CampusLinkGroupFilters`.
+- Les libellés et messages de contexte proviennent de `campuslink-role-context.ts`, sans modifier les droits backend.
+- `campuslink-design-system.css` contient les tokens clair/sombre et les adaptations responsives; les titres utilisent Poppins et le corps Inter.
+- Quatre planches SVG de référence sont conservées dans `docs/campuslink-reference/`; elles sont des références de conception, pas des captures de l'application.
 
 ## Règles de visibilité
 - Seuls les comptes actifs de membres scolaires peuvent accéder à l'application.
