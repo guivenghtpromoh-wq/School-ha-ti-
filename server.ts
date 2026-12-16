@@ -129,6 +129,49 @@ export async function createExpressApp() {
   app.use('/api/auth/forgot-password', authLimiter);
   app.use('/api/auth/verify', authLimiter);
 
+  // CampusLink abuse controls. The global API limiter remains a backstop;
+  // these limits protect the high-cost and abuse-prone social actions separately.
+  const campusLinkReadWriteLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: isTest ? 10000 : 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
+    message: { error: 'Trop d’actions CampusLink. Réessayez dans une minute.' },
+  });
+  const campusLinkContactLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: isTest ? 10000 : 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
+    message: { error: 'Trop de demandes de contact. Réessayez plus tard.' },
+  });
+  const campusLinkReportLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: isTest ? 10000 : 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
+    message: { error: 'Trop de signalements. Réessayez plus tard.' },
+  });
+  const campusLinkMediaLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: isTest ? 10000 : 8,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
+    message: { error: 'Limite de téléversement atteinte. Réessayez plus tard.' },
+  });
+  app.use('/api/social', campusLinkReadWriteLimiter);
+  app.use('/api/social/friend-requests', campusLinkContactLimiter);
+  app.use('/api/social/posts/:id/report', campusLinkReportLimiter);
+  app.use('/api/social/videos/upload', campusLinkMediaLimiter);
+  app.use('/api/social/videos/upload-ticket', campusLinkMediaLimiter);
+  app.use('/api/social/posts/photo', campusLinkMediaLimiter);
+  app.use('/api/social/groups/:id/files', campusLinkMediaLimiter);
+  app.use('/api/social/messages/conversations/:id/attachments', campusLinkMediaLimiter);
+
   // Security response headers
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

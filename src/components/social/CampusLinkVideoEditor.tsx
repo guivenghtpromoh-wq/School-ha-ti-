@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Scissors, Trash2, Film } from 'lucide-react';
+import { Plus, Scissors, Trash2, Film } from '../../assets/icons/campuslink-icons';
 
 type Clip = {
   id: string;
@@ -129,6 +129,7 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
     setMessage('Préparation du montage…');
     let audioContext: AudioContext | null = null;
     let recorder: MediaRecorder | null = null;
+    let outputStream: MediaStream | null = null;
     const videos: HTMLVideoElement[] = [];
     try {
       const first = document.createElement('video');
@@ -151,7 +152,7 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
       await audioContext.resume();
       const audioOutput = audioContext.createMediaStreamDestination();
       const canvasStream = canvas.captureStream(30);
-      const outputStream = new MediaStream([
+      outputStream = new MediaStream([
         ...canvasStream.getVideoTracks(),
         ...audioOutput.stream.getAudioTracks(),
       ]);
@@ -215,6 +216,7 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
       setMessage(error?.message || 'Impossible de créer le montage sur cet appareil.');
     } finally {
       videos.forEach(video => { video.pause(); video.removeAttribute('src'); video.load(); });
+      outputStream?.getTracks().forEach(track => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       setExporting(false);
     }

@@ -16,7 +16,7 @@
   --cl-surface-raised: #FBFAF5;
   --cl-border: #E2E4DA;
   --cl-danger: #A3333D;
-  --cl-focus: #D5A600;
+  --cl-focus: #066B52;
   color-scheme: light;
   background: var(--cl-paper);
   color: var(--cl-ink);
@@ -84,13 +84,28 @@
 }
 .campuslink .campuslink-mobile-create:active { transform: translateY(1px); box-shadow: 0 2px 0 rgb(8 12 13 / 9%); }
 .campuslink .campuslink-brand-word { color: var(--cl-ink); }
-.campuslink .campuslink-brand-accent { color: var(--cl-green); }
+.campuslink .campuslink-brand-accent { color: var(--cl-green-strong); }
 .campuslink .campuslink-panel {
   background: var(--cl-surface);
   border: 1px solid var(--cl-border);
   color: var(--cl-ink);
 }
 .campuslink .campuslink-muted { color: var(--cl-muted); }
+/* Keep secondary text and brand labels readable on the warm light surface. */
+.campuslink [class*="text-[#777C87]"],
+.campuslink [class*="text-[#6F7583]"] { color: var(--cl-muted) !important; }
+.campuslink [class*="text-[#078C69]"],
+.campuslink [class*="text-[#087F5F]"] { color: var(--cl-green-strong) !important; }
+.campuslink [class*="text-[#A16A24]"] { color: #795B25 !important; }
+.campuslink button { min-block-size: 2rem; }
+.campuslink button:focus-visible,
+.campuslink a:focus-visible,
+.campuslink summary:focus-visible {
+  outline: 3px solid var(--cl-focus);
+  outline-offset: 3px;
+}
+.campuslink :disabled { cursor: not-allowed; }
+
 .campuslink .campuslink-section-kicker {
   color: var(--cl-green-strong);
   font-size: 10px;
@@ -130,7 +145,82 @@
 }
 .campuslink[data-theme="dark"] input::placeholder,
 .campuslink[data-theme="dark"] textarea::placeholder { color: var(--cl-muted); opacity: 1; }
+
+/* Complete the dark palette for legacy utility classes used by existing screens. */
+.campuslink[data-theme="dark"] [class*="bg-[#F4F7F4]"],
+.campuslink[data-theme="dark"] [class*="bg-[#F6FAF7]"],
+.campuslink[data-theme="dark"] [class*="bg-[#F3F7F3]"],
+.campuslink[data-theme="dark"] [class*="bg-[#F8FAF8]"],
+.campuslink[data-theme="dark"] [class*="bg-[#F8F9FB]"],
+.campuslink[data-theme="dark"] [class*="bg-[#FCFDFC]"],
+.campuslink[data-theme="dark"] [class*="bg-[#FCFCFC]"],
+.campuslink[data-theme="dark"] [class*="bg-[#FFFCFC]"] {
+  background-color: var(--cl-surface-raised) !important;
+}
+.campuslink[data-theme="dark"] [class*="bg-[#E7F2EB]"],
+.campuslink[data-theme="dark"] [class*="bg-[#E8F4EE]"] {
+  background-color: var(--cl-green-soft) !important;
+}
+.campuslink[data-theme="dark"] [class*="text-[#303530]"],
+.campuslink[data-theme="dark"] [class*="text-[#171A18]"],
+.campuslink[data-theme="dark"] [class*="text-[#535A68]"],
+.campuslink[data-theme="dark"] [class*="text-[#514C61]"],
+.campuslink[data-theme="dark"] [class*="text-[#626879]"],
+.campuslink[data-theme="dark"] [class*="text-[#5E6370]"],
+.campuslink[data-theme="dark"] [class*="text-[#414656]"],
+.campuslink[data-theme="dark"] [class*="text-[#4B554E]"] {
+  color: var(--cl-ink) !important;
+}
+.campuslink[data-theme="dark"] [class*="text-[#9A3D48]"],
+.campuslink[data-theme="dark"] [class*="text-[#8A3030]"],
+.campuslink[data-theme="dark"] [class*="text-[#A3333D]"] {
+  color: var(--cl-danger) !important;
+}
+.campuslink[data-theme="dark"] [class*="text-[#A16A24]"],
+.campuslink[data-theme="dark"] [class*="text-[#795B25]"] {
+  color: #E4BD78 !important;
+}
+.campuslink[data-theme="dark"] [class*="border-[#E4E7EC]"],
+.campuslink[data-theme="dark"] [class*="border-[#E1E8E2]"],
+.campuslink[data-theme="dark"] [class*="border-[#DDE2E8]"],
+.campuslink[data-theme="dark"] [class*="border-[#DDE5DE]"],
+.campuslink[data-theme="dark"] [class*="border-[#DDE5DF]"],
+.campuslink[data-theme="dark"] [class*="border-[#D6DCE4]"],
+.campuslink[data-theme="dark"] [class*="border-[#D8DCE4]"],
+.campuslink[data-theme="dark"] [class*="border-[#D8DDE5]"],
+.campuslink[data-theme="dark"] [class*="border-[#ECEEF2]"],
+.campuslink[data-theme="dark"] [class*="border-[#EEF0F3]"],
+.campuslink[data-theme="dark"] [class*="border-[#EEF1EE]"],
+.campuslink[data-theme="dark"] [class*="border-[#EEF2EE]"],
+.campuslink[data-theme="dark"] [class*="border-[#EEF3EF]"],
+.campuslink[data-theme="dark"] [class*="border-[#F0EDF5]"] {
+  border-color: var(--cl-border) !important;
+}
+.campuslink[data-theme="dark"] [class*="bg-[#FFFAF0]"] {
+  background-color: #30291A !important;
+}
+.campuslink[data-theme="dark"] [class*="border-[#F0DDB8]"] {
+  border-color: #6C5832 !important;
+}
+.campuslink[data-theme="dark"] [class*="text-[#E0B51B]"] {
+  color: var(--cl-yellow) !important;
+}
+.campuslink[data-theme="dark"] [class*="text-[#078C69]"],
+.campuslink[data-theme="dark"] [class*="text-[#087F5F]"] {
+  color: var(--cl-green) !important;
+}
+.campuslink[data-theme="dark"] [class*="text-[#A16A24]"] {
+  color: #E4BD78 !important;
+}
+
+.campuslink [class*="min-h-9"],
+.campuslink [class*="min-h-10"],
+.campuslink [class*="min-h-11"] {
+  scroll-margin-block: 1rem;
+}
+
 .campuslink[data-theme="dark"] nav.fixed button { color: var(--cl-muted); }
+.campuslink nav.fixed button[aria-current="page"] { color: var(--cl-green-strong); }
 .campuslink[data-theme="dark"] nav.fixed button[aria-current="page"] { color: var(--cl-green); }
 .campuslink [class*="rounded-xl"],
 .campuslink [class*="rounded-2xl"] { scroll-margin-top: 88px; }

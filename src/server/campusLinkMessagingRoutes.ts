@@ -38,19 +38,20 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
   try {
     const actor = req.user!;
     const orgId = actor.organizationId;
-    if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     const result = await db.execute(sql`
       SELECT u.id, u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl",
         EXISTS (
           SELECT 1 FROM campuslink_friend_requests fr
-          WHERE fr.status = 'ACCEPTED'
+          WHERE fr.status = 'ACCEPTED' AND fr.organization_id = ${orgId}
             AND ((fr.requester_id = ${actor.id} AND fr.recipient_id = u.id)
               OR (fr.requester_id = u.id AND fr.recipient_id = ${actor.id}))
         ) AS "isFriend",
         EXISTS (
           SELECT 1 FROM campuslink_friend_requests pending
-          WHERE pending.status = 'PENDING' AND pending.requester_id = ${actor.id} AND pending.recipient_id = u.id
+          WHERE pending.status = 'PENDING' AND pending.organization_id = ${orgId}
+            AND pending.requester_id = ${actor.id} AND pending.recipient_id = u.id
         ) AS "hasPendingRequest"
       FROM users u
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
@@ -75,7 +76,7 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
 campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
-    if (actor.scope !== 'SCHOOL' || !actor.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await activeMember(actor.id, actor.organizationId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const direction = req.query.direction === 'sent' ? 'sent' : 'received';
     const ownerColumn = direction === 'sent' ? 'requester_id' : 'recipient_id';
     const peerColumn = direction === 'sent' ? 'recipient_id' : 'requester_id';
@@ -84,6 +85,7 @@ campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req
         u.id AS "userId", u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl"
       FROM campuslink_friend_requests fr
       JOIN users u ON u.id = fr.${sql.raw(peerColumn)}
+        AND u.organization_id = fr.organization_id AND u.is_active = TRUE
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
       WHERE fr.${sql.raw(ownerColumn)} = ${actor.id}
         AND fr.organization_id = ${actor.organizationId}
@@ -102,13 +104,13 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     const actor = req.user!;
     const orgId = actor.organizationId;
     const targetId = req.params.userId;
-    if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     if (!targetId || targetId.length > 160 || targetId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const target = await activeMember(targetId, orgId);
     if (!target || await isBlocked(actor.id, targetId)) return res.status(404).json({ error: 'Membre introuvable ou indisponible.' });
     const existing = await db.execute(sql`
       SELECT id, status FROM campuslink_friend_requests
-      WHERE requester_id = ${actor.id} AND recipient_id = ${targetId}
+      WHERE organization_id = ${orgId} AND requester_id = ${actor.id} AND recipient_id = ${targetId}
       LIMIT 1
     `);
     const previous = rowsOf(existing)[0];
@@ -116,19 +118,24 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     if (previous?.status === 'PENDING') return res.status(409).json({ error: 'Une demande est déjà en attente.' });
     const reverse = await db.execute(sql`
       SELECT id, status FROM campuslink_friend_requests
-      WHERE requester_id = ${targetId} AND recipient_id = ${actor.id} AND status = 'PENDING'
+      WHERE organization_id = ${orgId} AND requester_id = ${targetId} AND recipient_id = ${actor.id} AND status = 'PENDING'
       LIMIT 1
     `);
     if (rowsOf(reverse).length) return res.status(409).json({ error: 'Cette personne vous a déjà envoyé une demande. Acceptez-la depuis vos demandes reçues.' });
     const id = previous?.id || 'cfr_' + crypto.randomUUID();
     if (previous) {
-      await db.execute(sql`UPDATE campuslink_friend_requests SET status = 'PENDING', updated_at = CURRENT_TIMESTAMP WHERE id = ${id}`);
+      const reactivated = await db.execute(sql`UPDATE campuslink_friend_requests SET status = 'PENDING', updated_at = CURRENT_TIMESTAMP
+        WHERE id = ${id} AND organization_id = ${orgId} AND status IN ('DECLINED','CANCELLED') RETURNING id`);
+      if (!rowsOf(reactivated).length) return res.status(409).json({ error: 'La demande a déjà changé. Actualisez la liste.' });
     } else {
       await db.execute(sql`INSERT INTO campuslink_friend_requests (id, organization_id, requester_id, recipient_id) VALUES (${id}, ${orgId}, ${actor.id}, ${targetId})`);
     }
     await logAudit({ organizationId: orgId, userId: actor.id, action: 'CAMPUSLINK_FRIEND_REQUEST_SENT', entity: 'CAMPUSLINK_FRIEND_REQUEST', entityId: id, details: 'Demande de contact envoyée.' });
     return res.status(201).json({ id, status: 'PENDING', recipient: { id: target.id, fullName: target.fullName, role: target.role, avatarUrl: target.avatarUrl } });
   } catch (error: any) {
+    if (error?.code === '23505' || error?.cause?.code === '23505') {
+      return res.status(409).json({ error: 'Une demande de contact existe déjà pour cette personne.' });
+    }
     console.error('CampusLink friend request create failed:', error);
     return res.status(500).json({ error: 'Impossible d’envoyer la demande.' });
   }
@@ -137,7 +144,7 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
 campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
-    if (actor.scope !== 'SCHOOL' || !actor.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await activeMember(actor.id, actor.organizationId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const action = req.body?.action;
     if (!['ACCEPT','DECLINE','CANCEL'].includes(action)) return res.status(400).json({ error: 'Action invalide.' });
     const result = await db.execute(sql`
@@ -153,10 +160,12 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
     if ((action === 'CANCEL' && !isRequester) || (action !== 'CANCEL' && !isRecipient)) return res.status(403).json({ error: 'Vous ne pouvez pas traiter cette demande.' });
     if (action === 'ACCEPT' && await isBlocked(request.requesterId, request.recipientId)) return res.status(403).json({ error: 'La demande ne peut pas être acceptée.' });
     const status = action === 'ACCEPT' ? 'ACCEPTED' : action === 'DECLINE' ? 'DECLINED' : 'CANCELLED';
-    await db.execute(sql`
+    const updated = await db.execute(sql`
       UPDATE campuslink_friend_requests SET status = ${status}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${request.id} AND status = 'PENDING'
+      WHERE id = ${request.id} AND organization_id = ${actor.organizationId} AND status = 'PENDING'
+      RETURNING id
     `);
+    if (!rowsOf(updated).length) return res.status(409).json({ error: 'Cette demande vient d’être traitée. Actualisez la liste.' });
     await logAudit({ organizationId: actor.organizationId, userId: actor.id, action: 'CAMPUSLINK_FRIEND_REQUEST_' + status, entity: 'CAMPUSLINK_FRIEND_REQUEST', entityId: request.id, details: 'Demande de contact traitée.' });
     return res.json({ id: request.id, status });
   } catch (error: any) {
@@ -168,7 +177,32 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
 // Intercepts the legacy direct-conversation route: only accepted contacts may start a 1:1 chat.
 campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversations'], requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    // Preserve the existing group-conversation workflow; intercept only direct-chat payloads.
+    // The CampusLink social API owns social_conversations; this middleware only authorizes
+    // the request before the downstream handler creates or retrieves that conversation.
+    if (req.path === '/social/messages/conversations') {
+      if (req.body?.type === 'GROUP' || Array.isArray(req.body?.memberIds)) return next();
+      const recipientId = typeof req.body?.recipientId === 'string'
+        ? req.body.recipientId
+        : typeof req.body?.userId === 'string' ? req.body.userId : '';
+      if (!recipientId) return next();
+      const actor = req.user!;
+      const orgId = actor.organizationId;
+      if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Messagerie réservée aux membres actifs d’un établissement.' });
+      if (recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
+      const peer = await activeMember(recipientId, orgId);
+      if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
+      const friendship = await db.execute(sql`
+        SELECT id FROM campuslink_friend_requests
+        WHERE status = 'ACCEPTED' AND organization_id = ${orgId}
+          AND ((requester_id = ${actor.id} AND recipient_id = ${recipientId})
+            OR (requester_id = ${recipientId} AND recipient_id = ${actor.id}))
+        LIMIT 1
+      `);
+      if (!rowsOf(friendship).length) return res.status(403).json({ error: 'Envoyez une demande de contact et attendez son acceptation avant de démarrer une conversation.' });
+      return next();
+    }
+
+    // Preserve the legacy school-messaging group workflow; enforce accepted contacts for direct chats.
     if (req.body?.type === 'GROUP' || Array.isArray(req.body?.memberIds)) return next();
     if (typeof req.body?.recipientId !== 'string') {
       if (typeof req.body?.userId === 'string') return res.status(403).json({ error: 'Les conversations privées nécessitent une demande de contact acceptée.' });
@@ -177,8 +211,8 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
     const actor = req.user!;
     const orgId = actor.organizationId;
     const recipientId = req.body.recipientId;
-    if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Messagerie réservée aux membres d’un établissement.' });
-    if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
+    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Messagerie réservée aux membres actifs d’un établissement.' });
+    if (!recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const peer = await activeMember(recipientId, orgId);
     if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
     const friendship = await db.execute(sql`
@@ -189,22 +223,34 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
       LIMIT 1
     `);
     if (!rowsOf(friendship).length) return res.status(403).json({ error: 'Envoyez une demande de contact et attendez son acceptation avant de démarrer une conversation.' });
-    const existing = await db.execute(sql`
-      SELECT c.id FROM conversations c
-      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ${actor.id}
-      JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ${recipientId}
-      WHERE c.organization_id = ${orgId} AND c.is_group = FALSE
-      LIMIT 1
-    `);
-    const found = rowsOf(existing)[0];
-    if (found) return res.json({ id: found.id, organizationId: orgId, isGroup: false, name: '', members: [{ id: actor.id, fullName: actor.fullName, role: actor.role, publicKeyE2ee: actor.publicKeyE2ee }, peer] });
-    const conversationId = 'cnv_' + crypto.randomUUID();
-    await db.execute(sql`INSERT INTO conversations (id, organization_id, is_group, name) VALUES (${conversationId}, ${orgId}, FALSE, '')`);
-    await db.execute(sql`INSERT INTO conversation_members (id, conversation_id, user_id) VALUES
-      (${'cm_' + crypto.randomUUID()}, ${conversationId}, ${actor.id}),
-      (${'cm_' + crypto.randomUUID()}, ${conversationId}, ${recipientId})`);
-    await logAudit({ organizationId: orgId, userId: actor.id, action: 'CAMPUSLINK_DIRECT_CONVERSATION_CREATED', entity: 'CONVERSATION', entityId: conversationId, details: 'Conversation directe créée entre contacts acceptés.' });
-    return res.status(201).json({ id: conversationId, organizationId: orgId, isGroup: false, name: '', members: [{ id: actor.id, fullName: actor.fullName, role: actor.role, publicKeyE2ee: actor.publicKeyE2ee }, peer] });
+    // Lock both participant rows in a stable order so simultaneous legacy requests cannot create duplicates.
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        SELECT id FROM users
+        WHERE id IN (${actor.id}, ${recipientId})
+        ORDER BY id
+        FOR UPDATE
+      `);
+      const existing = await tx.execute(sql`
+        SELECT c.id FROM conversations c
+        JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ${actor.id}
+        JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ${recipientId}
+        WHERE c.organization_id = ${orgId} AND c.is_group = FALSE
+        LIMIT 1
+      `);
+      const found = rowsOf(existing)[0];
+      if (found) return { id: found.id, created: false };
+      const id = 'cnv_' + crypto.randomUUID();
+      await tx.execute(sql`INSERT INTO conversations (id, organization_id, is_group, name) VALUES (${id}, ${orgId}, FALSE, '')`);
+      await tx.execute(sql`INSERT INTO conversation_members (id, conversation_id, user_id) VALUES
+        (${'cm_' + crypto.randomUUID()}, ${id}, ${actor.id}),
+        (${'cm_' + crypto.randomUUID()}, ${id}, ${recipientId})`);
+      return { id, created: true };
+    });
+    if (outcome.created) {
+      await logAudit({ organizationId: orgId, userId: actor.id, action: 'CAMPUSLINK_DIRECT_CONVERSATION_CREATED', entity: 'CONVERSATION', entityId: outcome.id, details: 'Conversation directe créée entre contacts acceptés.' });
+    }
+    return res.status(outcome.created ? 201 : 200).json({ id: outcome.id, organizationId: orgId, isGroup: false, name: '', members: [{ id: actor.id, fullName: actor.fullName, role: actor.role, publicKeyE2ee: actor.publicKeyE2ee }, peer] });
   } catch (error: any) {
     console.error('CampusLink conversation creation failed:', error);
     return res.status(500).json({ error: 'Impossible de créer la conversation.' });
