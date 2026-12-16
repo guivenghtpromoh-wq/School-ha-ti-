@@ -448,7 +448,9 @@
   color: var(--cl-green) !important;
 }
 .campuslink[data-theme="dark"] aside [class*="bg-white"],
-.campuslink[data-theme="dark"] aside [class*="bg-[#FFFFFF]"],
+.campuslink[data-theme="dark"] aside [class*="bg-[#FFFFFF]"] {
+  background-color: var(--cl-surface) !important;
+}
 .campuslink[data-theme="dark"] aside [class*="bg-[#F4F7F4]"] {
   background-color: var(--cl-surface-muted) !important;
 }
