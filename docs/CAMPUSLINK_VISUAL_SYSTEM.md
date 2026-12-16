@@ -154,6 +154,8 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 
 La personnalisation change le contexte, les libellés et les actions réellement permises. Elle ne crée pas un deuxième système de rôles et ne remplace jamais l'autorisation serveur.
 
+Le panneau contextuel du bureau affiche le rôle actif et son message d'accueil, à partir du rôle fourni par School Haïti.
+
 - Élève : clubs, talents, projets, activités et échanges entre membres autorisés.
 - Parent : vie de la communauté scolaire et échanges autorisés.
 - Professeur : ressources, projets pédagogiques et activités scolaires.
