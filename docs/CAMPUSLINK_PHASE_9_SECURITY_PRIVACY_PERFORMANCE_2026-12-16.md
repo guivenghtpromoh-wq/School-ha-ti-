@@ -70,3 +70,4 @@ Audit statique réalisé et matrice de tests définie. Les essais d'intrusion, l
 - Le traitement d'une demande utilise une mise à jour conditionnelle avec `RETURNING` ; une seconde action concurrente reçoit un conflit au lieu d'être annoncée comme réussie.
 - L'audit ne considère pas ces changements comme une preuve d'isolation complète : les scénarios inter-établissements et les courses concurrentes doivent encore être exécutés.
 - Le test d'intégration ajouté couvre l'envoi, la réception, l'acceptation d'une demande et la création/idempotence d'une conversation directe. Son résultat CI doit être vérifié sur le commit exact avant toute conclusion.
+- Le test d'intégration couvre également une tentative de recherche et d'envoi de demande vers un compte d'un autre établissement ; l'exécution sur le HEAD courant reste à confirmer par CI.
