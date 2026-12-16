@@ -2402,11 +2402,11 @@ export const CampusLinkApp: React.FC = () => {
         </aside>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
+      <nav aria-label="Navigation principale mobile CampusLink" className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
           {mobileNavigation.map(item => {
             const Icon = item.icon; const active = section === item.id;
-            return <button key={item.id} onClick={() => setSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={19}/><span>{item.label}</span></button>;
+            return <button key={item.id} type="button" data-nav-id={item.id} onClick={() => setSection(item.id)} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={19} aria-hidden="true"/><span>{item.label}</span></button>;
           })}
         </div>
       </nav>
