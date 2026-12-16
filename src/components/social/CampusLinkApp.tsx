@@ -376,6 +376,15 @@ export const CampusLinkApp: React.FC = () => {
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
   const [groupVisibility, setGroupVisibility] = useState<'PUBLIC'|'PRIVATE'>('PUBLIC');
+  const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
+  const [groupSettingsSaving, setGroupSettingsSaving] = useState(false);
+  const [groupSettingsDraft, setGroupSettingsDraft] = useState({ name: '', description: '', visibility: 'PUBLIC' as 'PUBLIC'|'PRIVATE' });
+  const [groupInviteQuery, setGroupInviteQuery] = useState('');
+  const [groupInviteResults, setGroupInviteResults] = useState<any[]>([]);
+  const [groupInviteLoading, setGroupInviteLoading] = useState(false);
+  const [groupInviteSendingId, setGroupInviteSendingId] = useState<string|null>(null);
+  const [groupInvitations, setGroupInvitations] = useState<any[]>([]);
+  const [groupInvitationsLoading, setGroupInvitationsLoading] = useState(false);
   const [groupFiles, setGroupFiles] = useState<any[]>([]);
   const [groupFilesCursor, setGroupFilesCursor] = useState<string|null>(null);
   const [groupFilesHasMore, setGroupFilesHasMore] = useState(false);
@@ -641,7 +650,7 @@ export const CampusLinkApp: React.FC = () => {
       setGroupFilesCursor(files.nextCursor||null);setGroupFilesHasMore(!!files.nextCursor);
       setGroupEvents(Array.isArray(events.items) ? events.items : []);
       setGroupEventsCursor(events.nextCursor||null);setGroupEventsHasMore(!!events.nextCursor);
-      if (selectedGroup?.myRole === 'ADMIN' || selectedGroup?.creatorId === user?.id) {
+      if (['ADMIN','MODERATOR'].includes(selectedGroup?.myRole) || selectedGroup?.creatorId === user?.id) {
         const requests = await apiFetch<any[]>(`/social/groups/${encodeURIComponent(groupId)}/requests`);
         setGroupRequests(Array.isArray(requests) ? requests : []);
       } else setGroupRequests([]);
