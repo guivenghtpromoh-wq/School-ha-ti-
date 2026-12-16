@@ -243,13 +243,20 @@
 }
 
 /* Dark theme adaptation for legacy feature utilities. */
-.campuslink[data-theme="dark"] main article,
-.campuslink[data-theme="dark"] main form,
+.campuslink[data-theme="dark"] main article[class*="bg-white"],
+.campuslink[data-theme="dark"] main form[class*="bg-white"],
 .campuslink[data-theme="dark"] main [class*="bg-white"],
 .campuslink[data-theme="dark"] aside > div > div {
   border-color: var(--cl-border) !important;
   background-color: var(--cl-surface) !important;
   color: var(--cl-ink);
+}
+
+/* Keep intentionally dark media stages (Campus Clips and video players) dark. */
+.campuslink[data-theme="dark"] main article[class*="bg-[#111111]"],
+.campuslink[data-theme="dark"] main [class*="bg-black"] {
+  background-color: #080b09 !important;
+  color: #ffffff !important;
 }
 
 .campuslink[data-theme="dark"] main section {
