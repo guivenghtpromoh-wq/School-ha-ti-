@@ -48,6 +48,7 @@ import {
   groups,
   groupMembers,
   groupJoinRequests,
+  groupInvitations,
   groupFiles,
   groupEvents,
   groupEventRsvps,
@@ -5654,6 +5655,116 @@ async function getCampusLinkGroupAccess(groupId: string, userId: string) {
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId))).limit(1);
   return { ...group, membership };
 }
+apiRouter.get('/social/groups/:id/invite-candidates', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const access = await getCampusLinkGroupAccess(req.params.id, actor.id);
+    if (!access || !access.membership) return res.status(403).json({ error: 'Rejoignez la communauté avant d’inviter un membre.' });
+    if (access.visibility === 'PRIVATE' && !['ADMIN', 'MODERATOR'].includes(access.membership.role) && access.creatorId !== actor.id) {
+      return res.status(403).json({ error: 'Seuls les responsables peuvent inviter dans une communauté privée.' });
+    }
+    const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (query.length < 2 || query.length > 80) return res.status(400).json({ error: 'Saisissez au moins deux caractères pour rechercher un membre.' });
+    const existing = await db.select({ userId: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, req.params.id));
+    const invited = await db.select({ inviteeId: groupInvitations.inviteeId }).from(groupInvitations)
+      .where(and(eq(groupInvitations.groupId, req.params.id), eq(groupInvitations.status, 'PENDING')));
+    const excluded = [...new Set([actor.id, ...existing.map(row => row.userId), ...invited.map(row => row.inviteeId)])];
+    const candidates = await db.select({
+      id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
+      institution: organizations.name,
+    }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(
+        eq(users.isActive, true),
+        or(ilike(users.fullName, '%' + query + '%'), ilike(organizations.name, '%' + query + '%')),
+        excluded.length ? notInArray(users.id, excluded) : undefined,
+      )).orderBy(asc(users.fullName)).limit(20);
+    return res.json({ items: candidates });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_INVITE_CANDIDATES'); }
+});
+
+apiRouter.post('/social/groups/:id/invitations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const input = z.object({ inviteeId: z.string().min(1).max(128) }).parse(req.body || {});
+    if (input.inviteeId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous inviter vous-même.' });
+    const access = await getCampusLinkGroupAccess(req.params.id, actor.id);
+    if (!access || !access.membership) return res.status(403).json({ error: 'Rejoignez la communauté avant d’inviter un membre.' });
+    if (access.visibility === 'PRIVATE' && !['ADMIN', 'MODERATOR'].includes(access.membership.role) && access.creatorId !== actor.id) {
+      return res.status(403).json({ error: 'Seuls les responsables peuvent inviter dans une communauté privée.' });
+    }
+    const [invitee] = await db.select({ id: users.id }).from(users)
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(users.id, input.inviteeId), eq(users.isActive, true))).limit(1);
+    if (!invitee) return res.status(404).json({ error: 'Membre introuvable ou inactif.' });
+    const [existingMember] = await db.select({ id: groupMembers.id }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, req.params.id), eq(groupMembers.userId, input.inviteeId))).limit(1);
+    if (existingMember) return res.status(409).json({ error: 'Ce membre fait déjà partie de la communauté.' });
+    const [existingInvite] = await db.select({ id: groupInvitations.id, status: groupInvitations.status }).from(groupInvitations)
+      .where(and(eq(groupInvitations.groupId, req.params.id), eq(groupInvitations.inviteeId, input.inviteeId))).limit(1);
+    if (existingInvite?.status === 'PENDING') return res.status(409).json({ error: 'Une invitation est déjà en attente.' });
+    if (existingInvite) {
+      await db.update(groupInvitations).set({ status: 'PENDING', invitedByUserId: actor.id, createdAt: new Date(), respondedAt: null })
+        .where(eq(groupInvitations.id, existingInvite.id));
+      return res.status(200).json({ id: existingInvite.id, invited: true, status: 'PENDING' });
+    }
+    const id = 'ginv_' + crypto.randomUUID();
+    await db.insert(groupInvitations).values({ id, groupId: req.params.id, inviteeId: input.inviteeId, invitedByUserId: actor.id, status: 'PENDING' });
+    return res.status(201).json({ id, invited: true, status: 'PENDING' });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_INVITE'); }
+});
+
+apiRouter.get('/social/groups/invitations/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const items = await db.select({
+      id: groupInvitations.id, groupId: groupInvitations.groupId, status: groupInvitations.status,
+      createdAt: groupInvitations.createdAt, groupName: groups.name, groupVisibility: groups.visibility,
+      inviterName: users.fullName, organizationName: organizations.name,
+    }).from(groupInvitations)
+      .innerJoin(groups, eq(groups.id, groupInvitations.groupId))
+      .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .innerJoin(users, and(eq(users.id, groupInvitations.invitedByUserId), eq(users.isActive, true)))
+      .where(and(eq(groupInvitations.inviteeId, actor.id), eq(groupInvitations.status, 'PENDING')))
+      .orderBy(desc(groupInvitations.createdAt)).limit(50);
+    return res.json({ items });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_MY_INVITATIONS'); }
+});
+
+apiRouter.post('/social/groups/invitations/:invitationId/respond', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const input = z.object({ decision: z.enum(['ACCEPT', 'DECLINE']) }).parse(req.body || {});
+    return await db.transaction(async tx => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.params.invitationId}))`);
+      const [invitation] = await tx.select({
+        id: groupInvitations.id, groupId: groupInvitations.groupId, status: groupInvitations.status,
+        inviteeId: groupInvitations.inviteeId,
+      }).from(groupInvitations)
+        .innerJoin(groups, eq(groups.id, groupInvitations.groupId))
+        .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+        .where(and(eq(groupInvitations.id, req.params.invitationId), eq(groupInvitations.inviteeId, actor.id))).limit(1);
+      if (!invitation || invitation.status !== 'PENDING') return res.status(404).json({ error: 'Invitation introuvable ou déjà traitée.' });
+      if (input.decision === 'ACCEPT') {
+        const [existing] = await tx.select({ id: groupMembers.id }).from(groupMembers)
+          .where(and(eq(groupMembers.groupId, invitation.groupId), eq(groupMembers.userId, actor.id))).limit(1);
+        if (!existing) await tx.insert(groupMembers).values({ id: 'gmb_' + crypto.randomUUID(), groupId: invitation.groupId, userId: actor.id, role: 'MEMBER' });
+      }
+      await tx.update(groupInvitations).set({ status: input.decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED', respondedAt: new Date() })
+        .where(eq(groupInvitations.id, invitation.id));
+      return res.json({ success: true, decision: input.decision });
+    });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_INVITATION_RESPONSE'); }
+});
+
 apiRouter.get('/social/groups/:id/requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor=req.user!;
