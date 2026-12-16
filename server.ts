@@ -9,9 +9,8 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
-import { campusLinkMessagingRouter } from './src/server/campusLinkMessagingRoutes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, socialConversations, socialConversationMembers, socialCalls, socialBlocks, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
@@ -129,49 +128,6 @@ export async function createExpressApp() {
   app.use('/api/auth/forgot-password', authLimiter);
   app.use('/api/auth/verify', authLimiter);
 
-  // CampusLink abuse controls. The global API limiter remains a backstop;
-  // these limits protect the high-cost and abuse-prone social actions separately.
-  const campusLinkReadWriteLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    limit: isTest ? 10000 : 180,
-    standardHeaders: true,
-    legacyHeaders: false,
-    validate: { xForwardedForHeader: false, forwardedHeader: false },
-    message: { error: 'Trop d’actions CampusLink. Réessayez dans une minute.' },
-  });
-  const campusLinkContactLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: isTest ? 10000 : 30,
-    standardHeaders: true,
-    legacyHeaders: false,
-    validate: { xForwardedForHeader: false, forwardedHeader: false },
-    message: { error: 'Trop de demandes de contact. Réessayez plus tard.' },
-  });
-  const campusLinkReportLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000,
-    limit: isTest ? 10000 : 10,
-    standardHeaders: true,
-    legacyHeaders: false,
-    validate: { xForwardedForHeader: false, forwardedHeader: false },
-    message: { error: 'Trop de signalements. Réessayez plus tard.' },
-  });
-  const campusLinkMediaLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000,
-    limit: isTest ? 10000 : 8,
-    standardHeaders: true,
-    legacyHeaders: false,
-    validate: { xForwardedForHeader: false, forwardedHeader: false },
-    message: { error: 'Limite de téléversement atteinte. Réessayez plus tard.' },
-  });
-  app.use('/api/social', campusLinkReadWriteLimiter);
-  app.use('/api/social/friend-requests', campusLinkContactLimiter);
-  app.use('/api/social/posts/:id/report', campusLinkReportLimiter);
-  app.use('/api/social/videos/upload', campusLinkMediaLimiter);
-  app.use('/api/social/videos/upload-ticket', campusLinkMediaLimiter);
-  app.use('/api/social/posts/photo', campusLinkMediaLimiter);
-  app.use('/api/social/groups/:id/files', campusLinkMediaLimiter);
-  app.use('/api/social/messages/conversations/:id/attachments', campusLinkMediaLimiter);
-
   // Security response headers
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -186,10 +142,6 @@ export async function createExpressApp() {
 
   // CSRF Protection on state-changing requests
   app.use('/api', csrfProtection);
-
-  // CampusLink messaging routes are mounted first to enforce accepted-contact rules
-  // before the legacy conversation creation handler can match the same path.
-  app.use('/api', campusLinkMessagingRouter);
 
   // Mount school API Router
   app.use('/api', apiRouter);
@@ -597,62 +549,6 @@ async function startServer() {
           return;
         }
 
-        if (['CAMPUS_CALL_OFFER','CAMPUS_CALL_ANSWER','CAMPUS_CALL_ICE','CAMPUS_CALL_HANGUP','CAMPUS_CALL_REJECT'].includes(data.type)) {
-          if (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId) || typeof data.conversationId !== 'string' || data.conversationId.length > 160) return;
-          const [conversation] = await db.select({id:socialConversations.id,type:socialConversations.conversationType}).from(socialConversations).where(eq(socialConversations.id,data.conversationId)).limit(1);
-          if (!conversation || conversation.type !== 'DIRECT') return;
-          const members = await db.select({userId:socialConversationMembers.userId,organizationId:users.organizationId}).from(socialConversationMembers)
-            .innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true)))
-            .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
-            .where(and(eq(socialConversationMembers.conversationId,data.conversationId),isNull(socialConversationMembers.leftAt)));
-          if (members.length !== 2 || !members.some(x=>x.userId===currentUserId)) return;
-          const peer = members.find(x=>x.userId!==currentUserId); if (!peer) return;
-          const blocked = await db.select({id:socialBlocks.id}).from(socialBlocks).where(or(and(eq(socialBlocks.blockerId,currentUserId),eq(socialBlocks.blockedId,peer.userId)),and(eq(socialBlocks.blockerId,peer.userId),eq(socialBlocks.blockedId,currentUserId)))).limit(1);
-          if (blocked.length) return;
-          const callKey='campus-call:'+data.callId;
-          if (data.type === 'CAMPUS_CALL_OFFER') {
-            if (data.targetUserId !== peer.userId || !data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000) return;
-            const [call] = await db.select({id:socialCalls.id,status:socialCalls.status,callerId:socialCalls.callerId,calleeId:socialCalls.calleeId,conversationId:socialCalls.conversationId}).from(socialCalls).where(and(eq(socialCalls.id,data.callId),eq(socialCalls.conversationId,data.conversationId),eq(socialCalls.callerId,currentUserId),eq(socialCalls.calleeId,peer.userId))).limit(1);
-            if (!call || call.status !== 'INITIATED') return;
-            const session={callId:data.callId,conversationId:data.conversationId,callerId:currentUserId,calleeId:peer.userId,status:'RINGING'};
-            await redisClient.set(callKey,session,{ex:7200});
-            await db.update(socialCalls).set({status:'RINGING'}).where(eq(socialCalls.id,data.callId));
-            await signalingBroker.sendToUser(peer.userId,{type:'CAMPUS_CALL_OFFER',callId:data.callId,conversationId:data.conversationId,callType:data.callType==='VIDEO'?'VIDEO':'AUDIO',sdp:data.sdp,fromUserId:currentUserId});
-            return;
-          }
-          const session=await redisClient.get<any>(callKey);
-          if (!session || session.conversationId!==data.conversationId || (session.callerId!==currentUserId && session.calleeId!==currentUserId)) return;
-          const targetId=session.callerId===currentUserId?session.calleeId:session.callerId;
-          if (data.type === 'CAMPUS_CALL_ANSWER') {
-            if (session.calleeId!==currentUserId || !data.sdp || data.sdp.type!=='answer' || typeof data.sdp.sdp!=='string' || data.sdp.sdp.length>50000) return;
-            session.status='ACCEPTED';await redisClient.set(callKey,session,{ex:7200});await db.update(socialCalls).set({status:'ACCEPTED'}).where(eq(socialCalls.id,data.callId));
-            await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ANSWER',callId:data.callId,conversationId:data.conversationId,sdp:data.sdp,fromUserId:currentUserId});return;
-          }
-          if (data.type === 'CAMPUS_CALL_ICE') {
-            const candidate=data.candidate;
-            if (data.targetUserId!==targetId || !candidate || typeof candidate!=='object' || Array.isArray(candidate) ||
-                typeof candidate.candidate!=='string' || candidate.candidate.length>2048 ||
-                (candidate.sdpMid!==undefined && candidate.sdpMid!==null && (typeof candidate.sdpMid!=='string' || candidate.sdpMid.length>256)) ||
-                (candidate.sdpMLineIndex!==undefined && candidate.sdpMLineIndex!==null && (!Number.isInteger(candidate.sdpMLineIndex) || candidate.sdpMLineIndex<0 || candidate.sdpMLineIndex>32)) ||
-                (candidate.usernameFragment!==undefined && candidate.usernameFragment!==null && (typeof candidate.usernameFragment!=='string' || candidate.usernameFragment.length>256))) return;
-            await signalingBroker.sendToUser(targetId,{type:'CAMPUS_CALL_ICE',callId:data.callId,conversationId:data.conversationId,candidate,fromUserId:currentUserId});return;
-          }
-          if (data.type === 'CAMPUS_CALL_HANGUP' || data.type === 'CAMPUS_CALL_REJECT') {
-            await redisClient.del(callKey);
-            await db.update(socialCalls).set({status:data.type==='CAMPUS_CALL_REJECT'?'REJECTED':(data.reason==='MISSED'&&currentUserId===session.callerId&&session.status==='RINGING'?'MISSED':'ENDED'),endedAt:new Date()}).where(eq(socialCalls.id,data.callId));
-            await signalingBroker.sendToUser(targetId,{type:data.type,callId:data.callId,conversationId:data.conversationId,fromUserId:currentUserId});return;
-          }
-        }
-        if(data.type==='CAMPUS_NEW_MESSAGE'){
-          if(typeof data.conversationId!=='string'||data.conversationId.length>160)return;
-          const members=await db.select({userId:socialConversationMembers.userId}).from(socialConversationMembers)
-            .innerJoin(users,and(eq(users.id,socialConversationMembers.userId),eq(users.isActive,true)))
-            .innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE')))
-            .where(and(eq(socialConversationMembers.conversationId,data.conversationId),isNull(socialConversationMembers.leftAt)));
-          if(!members.some(x=>x.userId===currentUserId))return;
-          for(const member of members){if(member.userId!==currentUserId)await signalingBroker.sendToUser(member.userId,{type:'CAMPUS_NEW_MESSAGE',conversationId:data.conversationId,senderId:currentUserId});}
-          return;
-        }
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;

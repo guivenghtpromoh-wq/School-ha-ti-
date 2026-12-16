@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-
 import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { CallProvider, CallModal } from './components/CallModal';
 
 import AuthScreen from './components/auth/AuthScreen';
 import ActivateAccount from './components/auth/ActivateAccount';
@@ -11,7 +10,6 @@ import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
 import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
-import CampusLinkApp from './components/social/CampusLinkApp';
 
 const SecureBootstrapRoute: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -43,7 +41,6 @@ const MainRoutes: React.FC = () => {
 
   return (
     <Routes>
-      <Route path="/campuslink/*" element={user && user.scope !== 'PLATFORM' && user.organizationId ? <CampusLinkApp /> : <Navigate to="/auth/personnel" replace />} />
       <Route path="/secure-bootstrap/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapRoute />} />
@@ -74,7 +71,6 @@ const MainRoutes: React.FC = () => {
             ) : (
               <>
                 <DashboardLayout />
-                <CallModal />
               </>
             )
           ) : onboardingCompleted ? (
@@ -94,9 +90,7 @@ export const App: React.FC = () => {
       <LanguageProvider>
         <ToastProvider>
           <AuthProvider>
-            <CallProvider>
-              <MainRoutes />
-            </CallProvider>
+            <MainRoutes />
           </AuthProvider>
         </ToastProvider>
       </LanguageProvider>

@@ -18,7 +18,6 @@ export const translations: Record<string, Record<Language, string>> = {
   courses_homework: { fr: 'Cours & Devoirs', ht: 'Kou & Devwa' },
   cash_finance: { fr: 'Caisse & Finances', ht: 'Kès & Finans' },
   e2ee_messages: { fr: 'Messages E2EE', ht: 'Mesaj Chifre (E2EE)' },
-  social_network: { fr: 'Réseau Social', ht: 'Rezo Sosyal' },
   audit_log: { fr: 'Journal d’audit', ht: 'Jounal Odit' },
   logout: { fr: 'Déconnexion', ht: 'Dekonekte' },
   welcome: { fr: 'Bienvenue', ht: 'Byenvini' },
