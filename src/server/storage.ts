@@ -458,29 +458,17 @@ export async function verifyCampusLinkVideo(storageKey: string, organizationId: 
     try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video cleanup failed:', cleanupError); }
     throw new Error('La vidéo téléversée ne respecte pas les formats ou la taille autorisés.');
   }
-  const prefix = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey, Range: 'bytes=0-15' }));
-  const header = prefix.Body ? await prefix.Body.transformToByteArray() : new Uint8Array();
-  if (!isCampusLinkVideoHeaderValid(contentType, header)) {
-    try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video signature cleanup failed:', cleanupError); }
-    throw new Error('La signature réelle du fichier ne correspond pas au format vidéo annoncé.');
-  }
-
-  // Do not trust the browser-provided MIME type or file extension alone.
+  // One bounded range read is sufficient for both container signatures.
+  // This avoids downloading overlapping bytes twice for every video finalization.
   const sample = await s3Client.send(new GetObjectCommand({
     Bucket: bucket,
     Key: storageKey,
     Range: 'bytes=0-63',
   }));
-  const bytes = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
-  const isMp4 = contentType === 'video/mp4'
-    && bytes.length >= 12
-    && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
-  const isWebm = contentType === 'video/webm'
-    && bytes.length >= 4
-    && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
-  if (!isMp4 && !isWebm) {
-    try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video cleanup failed:', cleanupError); }
-    throw new Error('Le contenu réel du fichier ne correspond pas au format vidéo annoncé.');
+  const header = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
+  if (!isCampusLinkVideoHeaderValid(contentType, header)) {
+    try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video signature cleanup failed:', cleanupError); }
+    throw new Error('La signature réelle du fichier ne correspond pas au format vidéo annoncé.');
   }
   return { contentType, contentLength };
 }
