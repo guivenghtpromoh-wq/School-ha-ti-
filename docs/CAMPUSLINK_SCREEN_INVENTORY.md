@@ -55,7 +55,7 @@ Ce document décrit les parcours repérés dans le code source. Il ne remplace p
 
 ## 7. Groupes et communautés
 
-- Création de communauté publique ou privée.
+- Création de communauté publique ou privée, avec formulaire replié par défaut.
 - Recherche locale insensible aux accents par nom, description et établissement; filtre de visibilité.
 - Demande d'adhésion, adhésion aux groupes publics, statut des demandes et liste paginée.
 - Détails de communauté, membres, rôles de responsables, demandes d'adhésion.
