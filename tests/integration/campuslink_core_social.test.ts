@@ -19,12 +19,18 @@ describe('CampusLink core social journeys', () => {
   const outsiderId = 'usr_campuslink_core_outsider';
   const platformUserId = 'usr_campuslink_core_platform';
   const platformIdentityId = 'pid_campuslink_core_platform';
+  const additionalRoleUsers = [
+    { id: 'usr_campuslink_core_parent', institutionalId: 'CL-CORE-PARENT', email: 'campuslink.core.parent@test.invalid', role: 'PARENT', fullName: 'CampusLink Core Parent' },
+    { id: 'usr_campuslink_core_teacher', institutionalId: 'CL-CORE-TEACHER', email: 'campuslink.core.teacher@test.invalid', role: 'PROFESSEUR', fullName: 'CampusLink Core Teacher' },
+    { id: 'usr_campuslink_core_director', institutionalId: 'CL-CORE-DIRECTOR', email: 'campuslink.core.director@test.invalid', role: 'DIRECTION', fullName: 'CampusLink Core Director' },
+  ];
   const csrf = 'campuslink_core_csrf_test';
   let app: any;
   let authorToken = '';
   let readerToken = '';
   let outsiderToken = '';
   let platformToken = '';
+  let additionalRoleTokens: string[] = [];
   let postId = '';
   let temporaryPostId = '';
   let moderationPostId = '';
@@ -110,6 +116,19 @@ describe('CampusLink core social journeys', () => {
       role: 'PLATFORM_ADMIN', fullName: 'CampusLink Platform Moderator',
       phone: '', isActive: true,
     } as any);
+    additionalRoleTokens = [];
+    for (const member of additionalRoleUsers) {
+      await db.insert(users).values({
+        id: member.id, organizationId, institutionalId: member.institutionalId,
+        email: member.email, passwordHash: 'test-only-hash', role: member.role,
+        fullName: member.fullName, phone: '', isActive: true,
+      }).onConflictDoNothing();
+      additionalRoleTokens.push(await createSession({
+        id: member.id, organizationId, institutionalId: member.institutionalId,
+        email: member.email, role: member.role, fullName: member.fullName,
+        phone: '', isActive: true,
+      } as any));
+    }
   });
 
   it('requires an authenticated active CampusLink member', async () => {
@@ -318,6 +337,14 @@ describe('CampusLink core social journeys', () => {
     expect(otherFeed.status).toBe(200);
     expect(otherFeed.body.items.some((item: any) => item.id === 'story_campuslink_other_school')).toBe(true);
   });
+  it('allows parent, teacher and director school roles to access the same institution Stories', async () => {
+    expect(additionalRoleTokens).toHaveLength(3);
+    for (const token of additionalRoleTokens) {
+      const response = await request(app).get('/api/social/stories').set('Cookie', cookie(token));
+      expect(response.status).toBe(200);
+    }
+  });
+
   it('persists one follow edge and supports unfollow', async () => {
     const followed = await mutation(readerToken)
       .post(`/api/social/users/${authorId}/follow`)
@@ -578,13 +605,16 @@ describe('CampusLink core social journeys', () => {
     await db.delete(sessions).where(eq(sessions.userId, authorId));
     await db.delete(sessions).where(eq(sessions.userId, readerId));
     await db.delete(sessions).where(eq(sessions.userId, outsiderId));
+    for (const member of additionalRoleUsers) await db.delete(sessions).where(eq(sessions.userId, member.id));
     await db.delete(auditLogs).where(or(
       eq(auditLogs.userId, authorId), eq(auditLogs.userId, readerId), eq(auditLogs.userId, outsiderId),
+      ...additionalRoleUsers.map(member => eq(auditLogs.userId, member.id)),
     ));
     if (temporaryPostId) await db.delete(posts).where(eq(posts.id, temporaryPostId));
     await db.delete(users).where(eq(users.id, authorId));
     await db.delete(users).where(eq(users.id, readerId));
     await db.delete(users).where(eq(users.id, outsiderId));
+    for (const member of additionalRoleUsers) await db.delete(users).where(eq(users.id, member.id));
     await db.delete(organizations).where(eq(organizations.id, organizationId));
     await db.delete(organizations).where(eq(organizations.id, otherOrganizationId));
   });
