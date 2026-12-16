@@ -60,6 +60,14 @@ const navigation: { id: SocialSection; label: string; icon: React.ElementType }[
   { id: 'SECURITY', label: 'Sécurité', icon: ShieldCheck },
 ];
 
+const mobileNavigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
+  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
+  { id: 'GROUPS', label: 'Groupes', icon: Users },
+  { id: 'CREATE', label: 'Créer', icon: Plus },
+  { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
+  { id: 'PROFILE', label: 'Profil', icon: UserRound },
+];
+
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 
 const formatVideoSize = (bytes: number) => bytes < 1024 * 1024
@@ -2371,9 +2379,9 @@ export const CampusLinkApp: React.FC = () => {
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
-          {navigation.filter(item => ['FOR_YOU','EXPLORE','CREATE','GROUPS','MESSAGES'].includes(item.id)).map(item => {
+          {mobileNavigation.map(item => {
             const Icon = item.icon; const active = section === item.id;
-            return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
+            return <button key={item.id} onClick={() => setSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={19}/><span>{item.label}</span></button>;
           })}
         </div>
       </nav>
