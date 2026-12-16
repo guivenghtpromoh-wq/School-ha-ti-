@@ -1328,7 +1328,7 @@ export const campusLinkStories = pgTable('campuslink_stories', {
   storageType: text('storage_type').notNull(), // 'S3' | 'LOCAL'
   contentType: text('content_type').notNull(),
   caption: text('caption').default('').notNull(),
-  audience: text('audience').default('SCHOOL').notNull(), // 'SCHOOL' | 'PRIVATE'
+  audience: text('audience').default('CAMPUSLINK').notNull(), // 'CAMPUSLINK' | 'SCHOOL' | 'PRIVATE'
   status: text('status').default('ACTIVE').notNull(), // 'ACTIVE' | 'REMOVED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
   expiresAt: timestamp('expires_at').notNull(),
