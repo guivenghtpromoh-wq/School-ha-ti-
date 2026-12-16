@@ -4713,14 +4713,16 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       }
       cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
     }
-    const postConditions: any[] = [eq(posts.status, 'ACTIVE'), isNull(posts.groupId)];
+    const postConditions: any[] = [eq(posts.status, 'ACTIVE'), eq(posts.organizationId, req.user!.organizationId!), isNull(posts.groupId)];
     const profileAuthorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
     if (profileAuthorId) {
       if (profileAuthorId !== req.user!.id) return res.status(403).json({ error: 'Vous ne pouvez consulter ici que vos propres publications.' });
       postConditions.push(eq(posts.authorId, req.user!.id));
     }
     if (feedMode === 'following') {
-      const followed = await db.select({ userId: follows.followingId }).from(follows).where(eq(follows.followerId, req.user!.id));
+      const followed = await db.select({ userId: follows.followingId }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
+        .where(eq(follows.followerId, req.user!.id));
       const followedIds = followed.map(row => row.userId);
       if (!followedIds.length) return res.json({ items: [], nextCursor: null });
       postConditions.push(inArray(posts.authorId, followedIds));
