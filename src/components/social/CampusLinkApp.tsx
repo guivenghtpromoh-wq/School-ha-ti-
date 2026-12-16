@@ -9,6 +9,7 @@ import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
+import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import './campuslink-design-system.css';
 
 function campusBytesToBase64(bytes: Uint8Array): string {
@@ -45,7 +46,7 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SECURITY';
+type SocialSection = CampusLinkSection;
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
   { id: 'FOR_YOU', label: 'Fil', icon: Home },
@@ -58,14 +59,6 @@ const navigation: { id: SocialSection; label: string; icon: React.ElementType }[
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
   { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
   { id: 'SECURITY', label: 'Sécurité', icon: ShieldCheck },
-];
-
-const mobileNavigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
-  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
-  { id: 'GROUPS', label: 'Groupes', icon: Users },
-  { id: 'CREATE', label: 'Créer', icon: Plus },
-  { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
-  { id: 'PROFILE', label: 'Profil', icon: UserRound },
 ];
 
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -2402,14 +2395,7 @@ export const CampusLinkApp: React.FC = () => {
         </aside>
       </div>
 
-      <nav aria-label="Navigation principale mobile CampusLink" className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
-          {mobileNavigation.map(item => {
-            const Icon = item.icon; const active = section === item.id;
-            return <button key={item.id} type="button" data-nav-id={item.id} onClick={() => setSection(item.id)} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={19} aria-hidden="true"/><span>{item.label}</span></button>;
-          })}
-        </div>
-      </nav>
+      <CampusLinkMobileNavigation section={section} onNavigate={setSection} />
     </div>
   );
 };
