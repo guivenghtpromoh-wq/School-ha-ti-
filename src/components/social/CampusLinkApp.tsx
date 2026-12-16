@@ -784,7 +784,7 @@ export const CampusLinkApp: React.FC = () => {
     }
   }, [selectedGroup?.id, selectedGroup?.isMember, selectedGroup?.myRole]);
 
-  const openGroupDetails = async (group: SocialGroup) => {
+  const openGroupDetails = async (group: Pick<SocialGroup, 'id'>) => {
     setGroupDetailsLoading(true);
     setSelectedGroup(null);
     try {
