@@ -100,7 +100,7 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 ### En-tête global
 - Retour vers School Haïti.
 - Marque CampusLink.
-- Filtre des publications dans l'en-tête sur grand écran; accès à la recherche complète depuis Découvrir sur mobile et bureau.
+- Filtre des publications dans l'en-tête sur grand écran uniquement dans les vues de fil; accès à la recherche complète depuis Découvrir sur mobile et bureau.
 - Accès à Clips, Événements, Notifications et Profil.
 - Nom, rôle scolaire et établissement lorsque l'espace le permet.
 - Bascule clair/sombre accessible et persistante.
