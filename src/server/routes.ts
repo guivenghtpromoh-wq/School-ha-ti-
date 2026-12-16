@@ -6521,7 +6521,7 @@ apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: A
     const targetUserId = req.params.userId;
     const nextRole = typeof req.body?.role === 'string' ? req.body.role : '';
     if (!['ADMIN', 'MODERATOR', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
-    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+    const [group] = await db.select({ creatorId: groups.creatorId, organizationId: groups.organizationId }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
     if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
@@ -6539,6 +6539,11 @@ apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: A
     if (targetUserId !== group.creatorId && target.role === 'ADMIN' && actor.id !== group.creatorId) return res.status(403).json({ error: 'Seul le créateur principal peut modifier le rôle d’un autre responsable.' });
     await db.update(groupMembers).set({ role: nextRole })
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)));
+    await logAudit({
+      organizationId: group.organizationId, userId: actor.id,
+      action: 'CAMPUSLINK_GROUP_MEMBER_ROLE_UPDATED', entity: 'CAMPUSLINK_GROUP', entityId: groupId,
+      details: JSON.stringify({ targetUserId, role: nextRole }), ip: req.ip || req.socket.remoteAddress,
+    });
     return res.json({ updated: true, userId: targetUserId, role: nextRole });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_MEMBER_ROLE');
@@ -6571,6 +6576,11 @@ apiRouter.delete('/social/groups/:id/members/:userId', requireAuth, async (req: 
     }
     const removed = await db.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).returning({ id: groupMembers.id });
     if (!removed.length) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
+    await logAudit({
+      organizationId: group.organizationId, userId: actor.id,
+      action: 'CAMPUSLINK_GROUP_MEMBER_REMOVED', entity: 'CAMPUSLINK_GROUP', entityId: groupId,
+      details: JSON.stringify({ targetUserId, actorRole: actorMembership.role }), ip: req.ip || req.socket.remoteAddress,
+    });
     return res.json({ removed: true, userId: targetUserId });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_GROUP_MEMBER_REMOVE');
