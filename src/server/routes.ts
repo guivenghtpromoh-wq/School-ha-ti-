@@ -267,10 +267,13 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
     }).from(campusLinkStories)
       .innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
       .where(and(
-        eq(campusLinkStories.organizationId, member.organizationId),
         eq(campusLinkStories.status, 'ACTIVE'),
         gt(campusLinkStories.expiresAt, now),
-        or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+        or(
+          eq(campusLinkStories.audience, 'CAMPUSLINK'),
+          and(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.organizationId, member.organizationId)),
+          eq(campusLinkStories.authorId, actor.id),
+        ),
         blockedAuthorIds.length ? notInArray(campusLinkStories.authorId, blockedAuthorIds) : undefined,
       )).orderBy(asc(campusLinkStories.createdAt)).limit(300);
     if (!rows.length) return res.json({ items: [] });
@@ -312,7 +315,7 @@ apiRouter.post('/social/stories', requireAuth, async (req: AuthenticatedRequest,
     const input = z.object({
       mediaType: z.enum(['PHOTO', 'VIDEO']),
       caption: z.string().trim().max(500).optional().default(''),
-      audience: z.enum(['SCHOOL', 'PRIVATE']).optional().default('SCHOOL'),
+      audience: z.enum(['CAMPUSLINK', 'SCHOOL', 'PRIVATE']).optional().default('CAMPUSLINK'),
       imageDataUrl: z.string().max(11_200_000).optional(),
       storageKey: z.string().min(1).max(300).optional(),
     }).parse(req.body || {});
@@ -366,8 +369,8 @@ apiRouter.post('/social/stories/photo', requireAuth, express.raw({ type: ['image
     try { caption = decodeURIComponent(String(req.headers['x-story-caption'] || '')).trim(); }
     catch { return res.status(400).json({ error: 'Légende invalide.' }); }
     if (caption.length > 500) return res.status(400).json({ error: 'La légende ne peut pas dépasser 500 caractères.' });
-    const audience = String(req.headers['x-story-audience'] || 'SCHOOL');
-    if (!['SCHOOL', 'PRIVATE'].includes(audience)) return res.status(400).json({ error: 'Audience invalide.' });
+    const audience = String(req.headers['x-story-audience'] || 'CAMPUSLINK');
+    if (!['CAMPUSLINK', 'SCHOOL', 'PRIVATE'].includes(audience)) return res.status(400).json({ error: 'Audience invalide.' });
     const uploaded = await uploadFile({
       fileName: 'campus-story.' + (contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg'),
       buffer: req.body, contentType, organizationId: member.organizationId, category: 'campuslink-story',
@@ -394,9 +397,13 @@ apiRouter.post('/social/stories/:id/views', requireAuth, async (req: Authenticat
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const [story] = await db.select().from(campusLinkStories).where(and(
-      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.id, req.params.id),
       eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
-      or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+      or(
+        eq(campusLinkStories.audience, 'CAMPUSLINK'),
+        and(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.organizationId, member.organizationId)),
+        eq(campusLinkStories.authorId, actor.id),
+      ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
@@ -413,7 +420,7 @@ apiRouter.get('/social/stories/:id/views', requireAuth, async (req: Authenticate
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId })
-      .from(campusLinkStories).where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId), eq(campusLinkStories.status, 'ACTIVE'))).limit(1);
+      .from(campusLinkStories).where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.status, 'ACTIVE'))).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id) return res.status(403).json({ error: 'Seul l’auteur peut consulter la liste des vues.' });
     const viewers = await db.select({ id: users.id, fullName: users.fullName, avatarUrl: users.avatarUrl, viewedAt: campusLinkStoryViews.viewedAt })
@@ -430,9 +437,13 @@ apiRouter.post('/social/stories/:id/reactions', requireAuth, async (req: Authent
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const input = z.object({ reactionType: z.enum(['LIKE', 'LOVE', 'APPLAUD']) }).parse(req.body || {});
     const [story] = await db.select({ id: campusLinkStories.id }).from(campusLinkStories).where(and(
-      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.id, req.params.id),
       eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
-      or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+      or(
+        eq(campusLinkStories.audience, 'CAMPUSLINK'),
+        and(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.organizationId, member.organizationId)),
+        eq(campusLinkStories.authorId, actor.id),
+      ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
@@ -466,9 +477,12 @@ apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: Authentic
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const input = z.object({ content: z.string().trim().min(1).max(500) }).parse(req.body || {});
     const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId }).from(campusLinkStories).where(and(
-      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.id, req.params.id),
       eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
-      eq(campusLinkStories.audience, 'SCHOOL'),
+      or(
+        eq(campusLinkStories.audience, 'CAMPUSLINK'),
+        and(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.organizationId, member.organizationId)),
+      ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou indisponible pour une réponse.' });
     if (await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
@@ -513,9 +527,13 @@ apiRouter.get('/social/stories/:id/media', requireAuth, async (req: Authenticate
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const [story] = await db.select().from(campusLinkStories).where(and(
-      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.id, req.params.id),
       eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
-      or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+      or(
+        eq(campusLinkStories.audience, 'CAMPUSLINK'),
+        and(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.organizationId, member.organizationId)),
+        eq(campusLinkStories.authorId, actor.id),
+      ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Média introuvable ou story expirée.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Média introuvable.' });
