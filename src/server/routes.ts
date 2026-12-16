@@ -4908,13 +4908,17 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
     if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
-    const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, groupId: posts.groupId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
       .from(posts)
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
        .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
       .limit(1);
     if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) {
       return res.status(404).json({ error: 'Vidéo introuvable.' });
+    }
+    if (post.groupId) {
+      const groupAccess = await getCampusLinkGroupAccess(post.groupId, actor.id);
+      if (!groupAccess || !groupAccess.membership) return res.status(404).json({ error: 'Vidéo introuvable.' });
     }
     const verified = await verifyCampusLinkVideo(post.mediaUrl || '', post.organizationId);
     if (!verified.contentLength) return res.status(404).json({ error: 'Vidéo introuvable.' });
@@ -5457,7 +5461,7 @@ apiRouter.get('/social/groups/:id/files', requireAuth, async (req: Authenticated
     const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
     let cursorCondition:any=undefined;
     if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groupFiles.createdAt,date),and(eq(groupFiles.createdAt,date),lt(groupFiles.id,id)));}
-    const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
+    const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
     const rows=await db.select({id:groupFiles.id,fileName:groupFiles.fileName,contentType:groupFiles.contentType,sizeBytes:groupFiles.sizeBytes,uploadedByUserId:groupFiles.uploadedByUserId,createdAt:groupFiles.createdAt,uploaderName:users.fullName})
       .from(groupFiles).innerJoin(users,and(eq(users.id,groupFiles.uploadedByUserId),eq(users.isActive,true)))
       .where(and(...filters)).orderBy(desc(groupFiles.createdAt),desc(groupFiles.id)).limit(51);
@@ -5488,7 +5492,7 @@ apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (r
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
-    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
     const target=await getDocumentDownload(file.storageKey,file.fileName);
     const downloadUrl=target.type==='REDIRECT'?target.target:`/api/documents/local/${encodeURIComponent(file.storageKey)}`;
@@ -5501,7 +5505,7 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
-    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
     if(file.uploadedByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul l’auteur ou un responsable peut retirer ce fichier.'});
     await deleteFile(file.storageKey);
@@ -8910,12 +8914,13 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
-      const [communityFile] = await db.select({id:groupFiles.id,groupId:groupFiles.groupId,organizationId:groupFiles.organizationId})
+      const [communityFile] = await db.select({id:groupFiles.id,groupId:groupFiles.groupId,organizationId:groupFiles.organizationId,groupVisibility:groups.visibility,groupOrganizationId:groups.organizationId})
         .from(groupFiles).innerJoin(groups,eq(groups.id,groupFiles.groupId))
         .innerJoin(organizations,and(eq(organizations.id,groups.organizationId),eq(organizations.status,'ACTIVE')))
-        .where(and(eq(groupFiles.storageKey,filename),eq(groupFiles.status,'ACTIVE'))).limit(1);
+        .where(and(eq(groupFiles.storageKey,filename),eq(groupFiles.organizationId,groups.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
       if (communityFile) {
         if (!await requireActiveCampusLinkMember(user.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+        if (communityFile.groupVisibility === 'PRIVATE' && communityFile.groupOrganizationId !== orgId) return res.status(404).json({error:'Fichier introuvable.'});
         const [membership] = await db.select({id:groupMembers.id}).from(groupMembers)
           .where(and(eq(groupMembers.groupId,communityFile.groupId),eq(groupMembers.userId,user.id))).limit(1);
         if (!membership) return res.status(403).json({error:'Vous devez être membre de cette communauté pour télécharger ce fichier.'});
