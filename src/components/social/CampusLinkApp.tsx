@@ -2271,7 +2271,8 @@ export const CampusLinkApp: React.FC = () => {
                 <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-xs font-bold text-[#066B4D]">{member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover"/> : (member.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#202522]">{member.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{member.role}</p></div>
                 {member.memberRole === 'ADMIN' && <span className="text-[10px] font-bold text-[#087F5B]">Responsable</span>}{member.memberRole === 'MODERATOR' && <span className="text-[10px] font-bold text-[#9A6700]">Modérateur</span>}
-                {selectedGroup.myRole === 'ADMIN' && member.id !== selectedGroup.creatorId && member.id !== user?.id && <div className="ml-auto flex flex-wrap gap-2">
+                {['ADMIN','MODERATOR'].includes(selectedGroup.myRole) && member.id !== selectedGroup.creatorId && member.id !== user?.id && <div className="ml-auto flex flex-wrap gap-2">
+                  {selectedGroup.myRole === 'ADMIN' && <>
                   <button type="button" onClick={async () => {
                     try {
                       const nextRole = member.memberRole === 'ADMIN' ? 'MEMBER' : 'ADMIN';
@@ -2288,7 +2289,8 @@ export const CampusLinkApp: React.FC = () => {
                       showToast(nextRole === 'MODERATOR' ? 'Modérateur nommé.' : 'Rôle de modérateur retiré.', 'success');
                     } catch (error: any) { showToast(error?.message || 'Impossible de modifier ce rôle.', 'error'); }
                   }} disabled={member.memberRole === 'ADMIN'} className="min-h-8 border border-[#E9DFAF] px-2 text-[10px] font-semibold text-[#80610A] disabled:opacity-40">{member.memberRole === 'MODERATOR' ? 'Retirer modérateur' : 'Nommer modérateur'}</button>
-                  <button type="button" onClick={async () => {
+                  </>}
+                  {(selectedGroup.myRole === 'ADMIN' || member.memberRole === 'MEMBER') && <button type="button" onClick={async () => {
                     if (!window.confirm('Retirer ce membre de la communauté ?')) return;
                     try {
                       await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/members/${encodeURIComponent(member.id)}`, { method: 'DELETE' });
@@ -2296,7 +2298,7 @@ export const CampusLinkApp: React.FC = () => {
                       setGroupsList(previous => previous.map(item => item.id === selectedGroup.id ? { ...item, memberCount: Math.max(0, item.memberCount - 1) } : item));
                       showToast('Membre retiré de la communauté.', 'success');
                     } catch (error: any) { showToast(error?.message || 'Impossible de retirer ce membre.', 'error'); }
-                  }} className="min-h-8 border border-[#E5D7D7] px-2 text-[10px] font-semibold text-[#8A3030]">Retirer</button>
+                  }} className="min-h-8 border border-[#E5D7D7] px-2 text-[10px] font-semibold text-[#8A3030]">Retirer</button>}
                 </div>}
               </div>)}</div> : <p className="mt-3 text-xs text-[#69766F]">Aucun membre visible.</p>}{groupMembersHasMore&&<div className="mt-3 text-center"><button type="button" onClick={loadMoreGroupMembers} disabled={groupMembersLoadingMore} className="min-h-11 border border-[#D7E6DB] px-4 text-xs font-semibold text-[#066B4D]">{groupMembersLoadingMore?'Chargement…':'Afficher plus de membres'}</button></div>}
             </section>}
