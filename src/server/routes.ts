@@ -5514,7 +5514,7 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_REMOVE');}
 });
 
-async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
+async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, _organizationId: string, title: string, body: string) {
   try {
     const members = await db.select({ userId: groupMembers.userId, recipientOrganizationId: users.organizationId }).from(groupMembers)
       .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
