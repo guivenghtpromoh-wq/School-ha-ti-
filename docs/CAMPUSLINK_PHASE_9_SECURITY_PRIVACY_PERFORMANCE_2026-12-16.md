@@ -62,3 +62,11 @@ Audit statique ciblé de `src/server/campusLinkMessagingRoutes.ts`, des routes C
 
 ## État de la phase
 Audit statique réalisé et matrice de tests définie. Les essais d'intrusion, les mesures de charge, la revue cryptographique, la validation juridique des données de mineurs et les essais sur appareils physiques restent à effectuer ; ils ne sont pas déclarés réussis.
+
+## Corrections issues de l'audit global (commit `57b12bee71d35d7ee19210f638dd0060c8ba67d7`)
+- Les recherches d'amitié dans l'annuaire sont maintenant limitées à l'organisation de la session.
+- La liste des demandes exclut désormais les comptes inactifs et les utilisateurs qui ont changé d'établissement depuis la création de la demande.
+- La réactivation d'une demande vérifie son organisation et son ancien statut.
+- Le traitement d'une demande utilise une mise à jour conditionnelle avec `RETURNING` ; une seconde action concurrente reçoit un conflit au lieu d'être annoncée comme réussie.
+- L'audit ne considère pas ces changements comme une preuve d'isolation complète : les scénarios inter-établissements et les courses concurrentes doivent encore être exécutés.
+- Le test d'intégration ajouté couvre l'envoi, la réception, l'acceptation d'une demande et la création/idempotence d'une conversation directe. Son résultat CI doit être vérifié sur le commit exact avant toute conclusion.
