@@ -379,6 +379,8 @@ export const CampusLinkApp: React.FC = () => {
   const [blockedMembers, setBlockedMembers] = useState<any[]>([]);
   const [blockedMembersLoading, setBlockedMembersLoading] = useState(false);
   const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupSearchQuery, setGroupSearchQuery] = useState('');
+  const [groupVisibilityFilter, setGroupVisibilityFilter] = useState<'ALL' | 'PUBLIC' | 'PRIVATE'>('ALL');
   const [groupsCursor, setGroupsCursor] = useState<string | null>(null);
   const [groupsHasMore, setGroupsHasMore] = useState(false);
   const [groupsMoreLoading, setGroupsMoreLoading] = useState(false);
@@ -1712,6 +1714,14 @@ export const CampusLinkApp: React.FC = () => {
     SECURITY: 'Consultez vos sessions et protégez votre compte School Haïti.',
   };
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
+  const filteredGroups = useMemo(() => {
+    const query = groupSearchQuery.trim().toLocaleLowerCase('fr');
+    return groupsList.filter(group => {
+      const matchesQuery = !query || `${group.name} ${group.description || ''} ${group.institutionName || ''}`.toLocaleLowerCase('fr').includes(query);
+      const matchesVisibility = groupVisibilityFilter === 'ALL' || group.visibility === groupVisibilityFilter;
+      return matchesQuery && matchesVisibility;
+    });
+  }, [groupsList, groupSearchQuery, groupVisibilityFilter]);
   const calendarDays = useMemo(() => {
     const first = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
     const offset = (first.getDay() + 6) % 7;
@@ -2222,7 +2232,7 @@ export const CampusLinkApp: React.FC = () => {
                         <button type="submit" disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="min-h-10 bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? 'Envoi…' : 'Envoyer'}</button>
                       </form>
                     </div>}
-                  </article>)}</div>}{groupsHasMore&&<div className="pt-2 text-center"><button type="button" onClick={loadMoreGroups} disabled={groupsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D]">{groupsMoreLoading?'Chargement…':'Afficher plus de communautés'}</button></div>}
+                  </article>)}</div></div>}{groupsHasMore&&<div className="pt-2 text-center"><button type="button" onClick={loadMoreGroups} disabled={groupsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D]">{groupsMoreLoading?'Chargement…':'Afficher plus de communautés'}</button></div>}
                 {groupPostsHasMore && <div className="pt-4 text-center"><button type="button" onClick={loadMoreGroupPosts} disabled={groupPostsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D] disabled:opacity-50">{groupPostsMoreLoading ? 'Chargement…' : 'Afficher les publications précédentes'}</button></div>}
               </section>}
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
@@ -2260,9 +2270,24 @@ export const CampusLinkApp: React.FC = () => {
               </div>
               <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
             </form>
+            <div className="grid gap-3 rounded-xl border border-[#E1E8E2] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_190px] sm:items-center">
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Rechercher une communauté</span>
+                <input value={groupSearchQuery} onChange={event => setGroupSearchQuery(event.target.value)} type="search" placeholder="Nom, description ou établissement…" className="min-h-10 w-full rounded-lg border border-[#E1E8E2] bg-[#FFFFFF] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Type de communauté</span>
+                <select value={groupVisibilityFilter} onChange={event => setGroupVisibilityFilter(event.target.value as 'ALL' | 'PUBLIC' | 'PRIVATE')} className="min-h-10 w-full rounded-lg border border-[#E1E8E2] bg-white px-3 text-xs">
+                  <option value="ALL">Toutes les communautés</option>
+                  <option value="PUBLIC">Publiques</option>
+                  <option value="PRIVATE">Privées</option>
+                </select>
+              </label>
+            </div>
             {groupsLoading ? <div className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement des communautés…</div> :
               groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#69766F]">Créez la première communauté de CampusLink.</p></div> :
-              <div className="grid gap-3 md:grid-cols-2">{groupsList.map(group => <article key={group.id} className="rounded-2xl border border-[#E7F2EB] bg-white p-5">
+              filteredGroups.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-10 text-center"><h2 className="text-sm font-bold text-[#202522]">Aucun résultat</h2><p className="mt-2 text-xs text-[#69766F]">Aucune communauté ne correspond à cette recherche. Modifiez les mots-clés ou le filtre.</p><button type="button" onClick={() => { setGroupSearchQuery(''); setGroupVisibilityFilter('ALL'); }} className="mt-3 min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Effacer les filtres</button></div> :
+              <div className="space-y-3"><p className="text-[11px] font-semibold text-[#69766F]">{filteredGroups.length} communauté{filteredGroups.length > 1 ? 's' : ''} affichée{filteredGroups.length > 1 ? 's' : ''}</p><div className="grid gap-3 md:grid-cols-2">{filteredGroups.map(group => <article key={group.id} className="rounded-2xl border border-[#E7F2EB] bg-white p-5">
                 <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><Users size={19}/></div><span className="border border-[#D7E6DB] px-2.5 py-1 text-[10px] font-semibold text-[#69766F]">{group.visibility==='PRIVATE'?'Privée':'Publique'} · {group.memberCount ?? '—'} membre(s)</span></div>
                 <h3 className="mt-4 text-sm font-extrabold text-[#202522]">{group.name}</h3>
                 <button type="button" onClick={() => openGroupDetails(group)} className="mt-2 text-xs font-bold text-[#087F5B] underline-offset-4 hover:underline">Voir la communauté et ses membres</button>
