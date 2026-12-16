@@ -713,7 +713,7 @@ export const CampusLinkApp: React.FC = () => {
     if (!groupsCursor || groupsMoreLoading) return;
     setGroupsMoreLoading(true);
     try {
-      const result = await apiFetch<{items:SocialGroup[];nextCursor:string|null}>('/social/groups?cursor='+encodeURIComponent(groupsCursor));
+      const result = await getCampusLinkGroups(groupsCursor);
       setGroupsList(previous=>[...previous,...(result.items||[])]);
       setGroupsCursor(result.nextCursor||null);
       setGroupsHasMore(!!result.nextCursor);
