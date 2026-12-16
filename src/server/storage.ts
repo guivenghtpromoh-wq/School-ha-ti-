@@ -369,6 +369,7 @@ export function validateSchoolDocumentFile(
  */
 export async function createCampusLinkVideoUpload(options: {
   organizationId: string;
+  ownerId: string;
   fileName: string;
   contentType: string;
   contentLength: number;
@@ -384,13 +385,13 @@ export async function createCampusLinkVideoUpload(options: {
   if (!Number.isInteger(options.contentLength) || options.contentLength < 1 || options.contentLength > 100 * 1024 * 1024) {
     throw new Error('La vidéo doit peser au maximum 100 Mo.');
   }
-  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) {
-    throw new Error('Identifiant d’établissement invalide.');
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId) || !/^[a-zA-Z0-9_-]+$/.test(options.ownerId)) {
+    throw new Error('Identifiant d’établissement ou de propriétaire invalide.');
   }
   if (!s3Client || !bucket) {
     throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
   }
-  const storageKey = `organizations/${options.organizationId}/social/videos/${crypto.randomUUID()}${extension}`;
+  const storageKey = `organizations/${options.organizationId}/users/${options.ownerId}/social/videos/${crypto.randomUUID()}${extension}`;
   const command = new PutObjectCommand({
     Bucket: bucket,
     Key: storageKey,
@@ -404,6 +405,7 @@ export async function createCampusLinkVideoUpload(options: {
 /** Store a CampusLink video through the authenticated backend, avoiding browser-to-bucket CORS. */
 export async function uploadCampusLinkVideo(options: {
   organizationId: string;
+  ownerId: string;
   fileName: string;
   contentType: string;
   buffer: Buffer;
@@ -411,28 +413,41 @@ export async function uploadCampusLinkVideo(options: {
   const allowed: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm' };
   const extension = path.extname(options.fileName || '').toLowerCase();
   if (!allowed[extension] || allowed[extension] !== options.contentType) throw new Error('Format vidéo non autorisé. Utilisez MP4 ou WebM.');
-  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide.');
+  if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId) || !/^[a-zA-Z0-9_-]+$/.test(options.ownerId)) throw new Error('Identifiant d’établissement ou de propriétaire invalide.');
   if (!options.buffer?.length || options.buffer.length > 100 * 1024 * 1024) throw new Error('La vidéo doit peser entre 1 octet et 100 Mo.');
   const isMp4 = options.contentType === 'video/mp4' && options.buffer.length >= 12 && options.buffer.subarray(4, 8).toString('ascii') === 'ftyp';
   const isWebm = options.contentType === 'video/webm' && options.buffer.length >= 4 && options.buffer[0] === 0x1a && options.buffer[1] === 0x45 && options.buffer[2] === 0xdf && options.buffer[3] === 0xa3;
   if (!isMp4 && !isWebm) throw new Error('Le contenu du fichier ne correspond pas à une vidéo MP4 ou WebM valide.');
   if (!s3Client || !bucket) throw new Error('Le stockage S3/Filebase n’est pas configuré sur le serveur.');
-  const storageKey = `organizations/${options.organizationId}/social/videos/${crypto.randomUUID()}${extension}`;
+  const storageKey = `organizations/${options.organizationId}/users/${options.ownerId}/social/videos/${crypto.randomUUID()}${extension}`;
   await s3Client.send(new PutObjectCommand({ Bucket: bucket, Key: storageKey, Body: options.buffer, ContentType: options.contentType, ContentLength: options.buffer.length }));
   return { storageKey, contentType: options.contentType, contentLength: options.buffer.length };
 }
 
-/** Verify the uploaded object before allowing it to become a CampusLink post. */
-export async function verifyCampusLinkVideo(storageKey: string, organizationId: string): Promise<{ contentType: string; contentLength: number }> {
+/** Return true only when a pending video object belongs to this exact school member. */
+export function isCampusLinkVideoOwnedBy(storageKey: string, organizationId: string, ownerId: string): boolean {
+  const prefix = `organizations/${organizationId}/users/${ownerId}/social/videos/`;
+  return /^[a-zA-Z0-9_-]+$/.test(organizationId) &&
+    /^[a-zA-Z0-9_-]+$/.test(ownerId) &&
+    storageKey.startsWith(prefix) && !storageKey.includes('..') && storageKey.length <= 300;
+}
+
+/** Verify the uploaded object before allowing it to become a CampusLink post.
+ * ownerId is required when publishing a pending upload, but omitted for playback of already-published videos.
+ */
+export async function verifyCampusLinkVideo(storageKey: string, organizationId: string, ownerId?: string): Promise<{ contentType: string; contentLength: number }> {
   if (!s3Client || !bucket) throw new Error('Le stockage vidéo S3 n’est pas configuré sur le serveur.');
-  const prefix = `organizations/${organizationId}/social/videos/`;
-  if (!storageKey.startsWith(prefix) || storageKey.includes('..') || storageKey.length > 300) {
-    throw new Error('Référence de vidéo invalide.');
+  const organizationPrefix = `organizations/${organizationId}/`;
+  const belongsToOrganization = storageKey.startsWith(organizationPrefix) && storageKey.includes('/social/videos/');
+  if (!belongsToOrganization || storageKey.includes('..') || storageKey.length > 300 ||
+      (ownerId && !isCampusLinkVideoOwnedBy(storageKey, organizationId, ownerId))) {
+    throw new Error('Référence de vidéo invalide ou téléversement appartenant à un autre compte.');
   }
   const result = await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: storageKey }));
   const contentType = result.ContentType || '';
   const contentLength = Number(result.ContentLength || 0);
   if (!['video/mp4', 'video/webm'].includes(contentType) || contentLength < 12 || contentLength > 100 * 1024 * 1024) {
+    try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video cleanup failed:', cleanupError); }
     throw new Error('La vidéo téléversée ne respecte pas les formats ou la taille autorisés.');
   }
 
@@ -450,6 +465,7 @@ export async function verifyCampusLinkVideo(storageKey: string, organizationId: 
     && bytes.length >= 4
     && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
   if (!isMp4 && !isWebm) {
+    try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video cleanup failed:', cleanupError); }
     throw new Error('Le contenu réel du fichier ne correspond pas au format vidéo annoncé.');
   }
   return { contentType, contentLength };
