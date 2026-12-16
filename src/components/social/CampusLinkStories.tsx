@@ -45,7 +45,7 @@ export default function CampusLinkStories() {
       if (current) current.items.push(story);
       else map.set(story.authorId, { author: story, items: [story] });
     }
-    return [...map.values()];
+    return [...map.values()].map(group => ({ ...group, items: [...group.items].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) }));
   }, [stories]);
 
   const openStory = async (story: Story, queue: Story[] = [story]) => {
