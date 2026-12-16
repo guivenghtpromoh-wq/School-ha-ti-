@@ -111,6 +111,18 @@ export interface CampusLinkDiscoverSchool {
   address?: string | null;
 }
 
+export interface CampusLinkDirectoryPerson {
+  id: string;
+  name: string;
+  role: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  institution: string;
+  followingCount: number;
+  followerCount: number;
+  isFollowing: boolean;
+}
+
 export interface CampusLinkDiscoverResponse {
   items: CampusLinkDiscoverPost[];
   people: CampusLinkDiscoverPerson[];
@@ -161,6 +173,11 @@ export const getCampusLinkEvents = (options: {
     cursor: options.cursor || undefined,
   }),
 );
+
+export const getCampusLinkPeople = (query = '') =>
+  apiFetch<CampusLinkDirectoryPerson[]>(
+    '/social/people' + toQuery({ q: query.trim() || undefined }),
+  );
 
 export const getCampusLinkDiscover = (options: {
   query?: string;
