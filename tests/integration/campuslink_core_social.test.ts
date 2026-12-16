@@ -305,6 +305,22 @@ describe('CampusLink core social journeys', () => {
     expect(directory.status).toBe(200);
     expect(directory.body.items.some((item: any) => item.id === outsiderId)).toBe(false);
 
+    const people = await request(app).get('/api/social/people?q=CampusLink%20Core%20Outsider')
+      .set('Cookie', cookie(authorToken));
+    expect(people.status).toBe(200);
+    expect(people.body.some((item: any) => item.id === outsiderId)).toBe(false);
+
+    const outsiderProfile = await request(app).get(`/api/social/users/${outsiderId}/profile`)
+      .set('Cookie', cookie(authorToken));
+    const outsiderPosts = await request(app).get(`/api/social/users/${outsiderId}/posts`)
+      .set('Cookie', cookie(authorToken));
+    const outsiderFollow = await mutation(authorToken).post(`/api/social/users/${outsiderId}/follow`).send({});
+    const outsiderBlock = await mutation(authorToken).post(`/api/social/users/${outsiderId}/block`).send({});
+    expect(outsiderProfile.status).toBe(404);
+    expect(outsiderPosts.status).toBe(404);
+    expect(outsiderFollow.status).toBe(404);
+    expect(outsiderBlock.status).toBe(404);
+
     const crossSchoolRequest = await mutation(authorToken)
       .post(`/api/social/friend-requests/${outsiderId}`)
       .send({});
