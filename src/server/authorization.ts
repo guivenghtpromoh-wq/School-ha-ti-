@@ -18,27 +18,6 @@ import {
 import { eq, and } from 'drizzle-orm';
 import type { User } from '../types/index.ts';
 
-/**
- * Authorization Matrix Helpers
- * Strictly verifies object-level permissions on the backend.
- * Never trust client-provided IDs or claims.
- */
-
-/**
- * Verify that a CampusLink member is an active school account in an active institution.
- * Platform identities have no organization and therefore cannot pass this check.
- */
-export async function requireActiveCampusLinkMember(userId: string): Promise<{ id: string; organizationId: string } | null> {
-  const members = await db
-    .select({ id: users.id, organizationId: users.organizationId })
-    .from(users)
-    .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
-    .where(and(eq(users.id, userId), eq(users.isActive, true)))
-    .limit(1);
-  const member = members[0];
-  return member ? { id: member.id, organizationId: member.organizationId as string } : null;
-}
-
 export async function getTeacherForUser(userId: string, orgId: string) {
   const list = await db
     .select()

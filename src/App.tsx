@@ -11,7 +11,6 @@ import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
 import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
-import CampusLinkApp from './components/social/CampusLinkApp';
 
 const SecureBootstrapRoute: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -43,7 +42,6 @@ const MainRoutes: React.FC = () => {
 
   return (
     <Routes>
-      <Route path="/campuslink/*" element={user && user.scope !== 'PLATFORM' && user.organizationId ? <CampusLinkApp /> : <Navigate to="/auth/personnel" replace />} />
       <Route path="/secure-bootstrap/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapRoute />} />
