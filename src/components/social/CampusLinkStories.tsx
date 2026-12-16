@@ -20,6 +20,8 @@ export default function CampusLinkStories() {
   const [stories, setStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Story | null>(null);
+  const [selectedQueue, setSelectedQueue] = useState<Story[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [mediaUrl, setMediaUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [audience, setAudience] = useState<'SCHOOL'|'PRIVATE'>('SCHOOL');
@@ -49,8 +51,9 @@ export default function CampusLinkStories() {
     return [...map.values()];
   }, [stories]);
 
-  const openStory = async (story: Story) => {
-    setSelected(story); setMediaUrl('/api/social/stories/' + encodeURIComponent(story.id) + '/media');
+  const openStory = async (story: Story, queue: Story[] = [story]) => {
+    const index = Math.max(0, queue.findIndex(item => item.id === story.id));
+    setSelectedQueue(queue); setSelectedIndex(index); setSelected(story); setMediaUrl('/api/social/stories/' + encodeURIComponent(story.id) + '/media');
     setShowViewers(false); setViewers([]);
     try { await apiFetch('/social/stories/' + encodeURIComponent(story.id) + '/views', { method: 'POST', body: JSON.stringify({}) }); }
     catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la vue.', 'error'); }
@@ -62,6 +65,24 @@ export default function CampusLinkStories() {
       } catch { /* View count remains available even if viewer details cannot be loaded. */ }
     }
   };
+
+  const moveStory = async (index: number) => {
+    const next = selectedQueue[index];
+    if (!next) { setSelected(null); setMediaUrl(''); setSelectedQueue([]); setSelectedIndex(0); return; }
+    setSelectedIndex(index); setSelected(next);
+    setMediaUrl('/api/social/stories/' + encodeURIComponent(next.id) + '/media');
+    try { await apiFetch('/social/stories/' + encodeURIComponent(next.id) + '/views', { method: 'POST', body: JSON.stringify({}) }); }
+    catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la vue.', 'error'); }
+    if (!next.isMine) setStories(previous => previous.map(item => item.id === next.id ? { ...item, viewedByMe: true } : item));
+    else { try { const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(next.id) + '/views'); setViewers(result.items || []); } catch { setViewers([]); } }
+    setShowViewers(false);
+  };
+
+  useEffect(() => {
+    if (!selected || selected.mediaType !== 'PHOTO') return;
+    const timer = window.setTimeout(() => { void moveStory(selectedIndex + 1); }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [selected?.id, selectedIndex, selectedQueue]);
 
   const createStory = async () => {
     if (!file || creating) return;
@@ -100,7 +121,7 @@ export default function CampusLinkStories() {
     try {
       await apiFetch('/social/stories/' + encodeURIComponent(story.id), { method: 'DELETE', body: JSON.stringify({}) });
       setStories(previous => previous.filter(item => item.id !== story.id));
-      setSelected(null); setMediaUrl('');
+      setSelected(null); setMediaUrl(''); setSelectedQueue([]); setSelectedIndex(0);
       showToast('Story supprimée.', 'success');
     } catch (error: any) { showToast(error?.message || 'Impossible de supprimer cette story.', 'error'); }
   };
@@ -118,7 +139,7 @@ export default function CampusLinkStories() {
           <input id="campuslink-story-file" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event => setFile(event.target.files?.[0] || null)} />
         </label>
         {loading ? <p className="py-5 text-xs text-[#626B66]">Chargement des stories…</p> : grouped.map(group => (
-          <button key={group.author.authorId} type="button" onClick={() => void openStory(group.items[0])} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
+          <button key={group.author.authorId} type="button" onClick={() => void openStory(group.items[0], group.items)} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
             <span className={'flex h-[62px] w-[62px] items-center justify-center overflow-hidden rounded-full border-[2px] p-[3px] ' + (group.items.some(item => !item.viewedByMe) ? 'border-[#F4C430]' : 'border-[#D8DED9]')}>
               {group.author.authorAvatar ? <img src={group.author.authorAvatar} alt="" className="h-full w-full rounded-full object-cover" /> : <span className="flex h-full w-full items-center justify-center rounded-full bg-[#E8F1EC] text-lg font-semibold text-[#0F3D2E]">{group.author.authorName.slice(0,1).toUpperCase()}</span>}
             </span>
@@ -137,10 +158,12 @@ export default function CampusLinkStories() {
       </div>}
       {selected && <div role="dialog" aria-modal="true" aria-label="Visionneuse de story" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3">
         <div className="relative flex h-[min(82vh,760px)] w-full max-w-[430px] flex-col overflow-hidden bg-[#101713]">
-          <div className="absolute left-3 right-3 top-3 z-10 h-1 overflow-hidden rounded bg-white/30"><div className="h-full w-full bg-white" /></div>
-          <div className="z-10 flex items-center justify-between px-4 pb-3 pt-6 text-white"><span className="text-xs font-semibold">{selected.authorName}</span><button type="button" onClick={() => {setSelected(null);setMediaUrl('');}} aria-label="Fermer" className="text-2xl">×</button></div>
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            {selected.mediaType === 'VIDEO' ? <video src={mediaUrl} controls autoPlay playsInline className="max-h-full max-w-full" /> : <img src={mediaUrl} alt={selected.caption || 'Story'} className="max-h-full max-w-full object-contain" />}
+          <div className="absolute left-3 right-3 top-3 z-10 h-1 overflow-hidden rounded bg-white/30"><div className="h-full bg-white transition-all" style={{ width: selectedQueue.length ? ((selectedIndex + 1) / selectedQueue.length * 100) + "%" : "100%" }} /></div>
+          <div className="z-10 flex items-center justify-between px-4 pb-3 pt-6 text-white"><span className="text-xs font-semibold">{selected.authorName}</span><button type="button" onClick={() => {setSelected(null);setMediaUrl('');setSelectedQueue([]);setSelectedIndex(0);}} aria-label="Fermer" className="text-2xl">×</button></div>
+          <div className="relative flex min-h-0 flex-1 items-center justify-center">
+            <button type="button" onClick={() => void moveStory(selectedIndex - 1)} disabled={selectedIndex === 0} aria-label="Story précédente" className="absolute left-2 top-1/2 z-10 h-12 w-8 -translate-y-1/2 text-2xl text-white disabled:opacity-20">‹</button>
+            {selected.mediaType === 'VIDEO' ? <video src={mediaUrl} controls autoPlay playsInline onEnded={() => void moveStory(selectedIndex + 1)} className="max-h-full max-w-full" /> : <img src={mediaUrl} alt={selected.caption || 'Story'} className="max-h-full max-w-full object-contain" />}
+            <button type="button" onClick={() => void moveStory(selectedIndex + 1)} aria-label="Story suivante" className="absolute right-2 top-1/2 z-10 h-12 w-8 -translate-y-1/2 text-2xl text-white">›</button>
           </div>
           {selected.caption && <p className="px-4 py-3 text-center text-sm text-white">{selected.caption}</p>}
           <div className="flex items-center justify-between px-4 py-3 text-xs text-white">
