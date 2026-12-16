@@ -13,6 +13,7 @@ import CampusLinkHeader from './CampusLinkHeader';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkDesktopNavigation';
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
+import CampusLinkScreenHeading from './CampusLinkScreenHeading';
 import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, getCampusLinkPeople, type CampusLinkDiscoverCommunity, type CampusLinkEvent as CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDirectoryPerson, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
@@ -1741,14 +1742,14 @@ export const CampusLinkApp: React.FC = () => {
         <CampusLinkDesktopNavigation section={section} onNavigate={setSection} unreadNotificationCount={unreadNotificationCount} />
 
         <main className="min-w-0">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
-              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#151B17]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Explorer CampusLink' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
-              <p className="mt-2 max-w-xl text-xs leading-5 text-[#69766F]">{campusSectionDescriptions[section]}</p>
-            </div>
-            {isFeed && <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full border border-[#E1E8E2] bg-white text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:w-auto sm:px-3 sm:py-2" title="Actualiser les publications"><RefreshCw size={14} aria-hidden="true"/><span className="hidden sm:inline">Actualiser</span></button>}
-          </div>
+          <CampusLinkScreenHeading
+            sectionLabel={`CampusLink / ${currentNav?.label || 'Accueil'}`}
+            title={section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Explorer CampusLink' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label || 'CampusLink'}
+            description={campusSectionDescriptions[section]}
+            action={isFeed ? (
+              <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full border border-[#E1E8E2] bg-white text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:w-auto sm:px-3 sm:py-2" title="Actualiser les publications"><RefreshCw size={14} aria-hidden="true"/><span className="hidden sm:inline">Actualiser</span></button>
+            ) : undefined}
+          />
 
           {isFeed ? <>
             {section === 'FOR_YOU' && <form onSubmit={publish} className="mb-5 rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5">
