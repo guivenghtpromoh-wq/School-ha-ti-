@@ -2141,7 +2141,7 @@ export const CampusLinkApp: React.FC = () => {
                 studioSavedDrafts.length===0 ? <p className="mt-3 text-xs text-[#69766F]">Aucun brouillon enregistré.</p> :
                 <div className="mt-3 divide-y divide-[#E7F2EB]">{studioSavedDrafts.map(saved=><div key={saved.id} className="flex flex-wrap items-center gap-3 py-3">
                   {renamingStudioDraftId === saved.id ? <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-                    <input aria-label="Nouveau titre du brouillon" autoFocus value={renamingStudioDraftTitle} onChange={event=>setRenamingStudioDraftTitle(event.target.value)} maxLength={80} aria-label="Nouveau titre du brouillon" className="min-h-9 min-w-0 flex-1 border border-[#D7E6DB] px-2 text-xs"/>
+                    <input aria-label="Nouveau titre du brouillon" autoFocus value={renamingStudioDraftTitle} onChange={event=>setRenamingStudioDraftTitle(event.target.value)} maxLength={80} className="min-h-9 min-w-0 flex-1 border border-[#D7E6DB] px-2 text-xs"/>
                     <button type="button" onClick={()=>saveStudioDraftRename(saved.id)} className="min-h-9 bg-[#087F5B] px-3 text-[10px] font-semibold text-white">Enregistrer</button>
                     <button type="button" onClick={()=>setRenamingStudioDraftId(null)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#69766F]">Annuler</button>
                   </div> : <>
