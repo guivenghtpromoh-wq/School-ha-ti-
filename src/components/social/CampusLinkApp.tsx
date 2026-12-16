@@ -2250,7 +2250,7 @@ export const CampusLinkApp: React.FC = () => {
             <div className="border border-[#E1E8E2] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xs font-bold text-[#202522]">Préférences de notification</h2><span className="text-[10px] text-[#69766F]">Les catégories désactivées sont masquées du fil et du compteur.</span></div>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                {([{type:'SOCIAL_FOLLOW',label:'Nouveaux abonnés'},{type:'SOCIAL_EVENT',label:'Événements'},{type:'SOCIAL_EVENT_RSVP',label:'Réponses aux événements'},{type:'CAMPUSLINK_GROUP_INVITATION',label:'Invitations aux groupes'}] as const).map(item=><label key={item.type} className="flex min-h-10 items-center gap-2 text-xs text-[#303530]">
+                {([{type:'SOCIAL_FOLLOW',label:'Nouveaux abonnés'},{type:'SOCIAL_EVENT',label:'Événements'},{type:'SOCIAL_EVENT_RSVP',label:'Réponses aux événements'},{type:'CAMPUSLINK_GROUP_INVITATION',label:'Invitations aux groupes'},{type:'CAMPUSLINK_STORY_REPLY',label:'Réponses aux stories'}] as const).map(item=><label key={item.type} className="flex min-h-10 items-center gap-2 text-xs text-[#303530]">
                   <input type="checkbox" checked={!mutedNotificationTypes.includes(item.type)} disabled={notificationPreferencesLoading||notificationPreferenceSaving} onChange={()=>toggleNotificationPreference(item.type)} className="h-4 w-4 accent-[#087F5B]"/>
                   <span>{item.label}</span>
                 </label>)}
