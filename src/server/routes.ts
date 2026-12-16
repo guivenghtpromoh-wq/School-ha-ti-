@@ -5255,7 +5255,7 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
       const post = (locked as any)?.rows?.[0] || (Array.isArray(locked) ? locked[0] : null);
       if (!post) return 'NOT_FOUND';
       if (post.authorId === actor.id) return 'OWN_POST';
-      if (await isCampusLinkBlocked(actor.id, post.authorId)) return 'NOT_FOUND';
+      if (await isCampusLinkBlocked(actor.id, post.authorId, tx)) return 'NOT_FOUND';
       const existing = await tx.select({ id: socialReports.id }).from(socialReports)
         .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
       if (existing.length) return 'DUPLICATE';
