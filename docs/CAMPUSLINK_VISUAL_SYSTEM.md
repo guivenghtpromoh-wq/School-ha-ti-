@@ -129,7 +129,8 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 
 ### Messages
 - Liste des conversations séparée du panneau de discussion sur grand écran.
-- Sur mobile, priorité à une seule vue à la fois.
+- Sur mobile, la liste des conversations et le fil sont deux vues distinctes : ouvrir une conversation affiche le fil, et un bouton de retour ramène à la liste.
+- Sur bureau, les deux panneaux restent visibles côte à côte.
 - État de chiffrement, récupération des clés et limites doivent être expliqués sans promesse excessive.
 - Pièces jointes, appels et présence ne sont présentés comme disponibles que si le service correspondant fonctionne réellement.
 
