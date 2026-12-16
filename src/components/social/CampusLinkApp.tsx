@@ -2117,7 +2117,10 @@ export const CampusLinkApp: React.FC = () => {
                 </div>)}</div>}
             </div>
           </section> : section === 'PROFILE' ? <section className="space-y-4">
-            <div className="flex justify-end"><button type="button" onClick={() => setSection('SECURITY')} className="inline-flex min-h-10 items-center gap-2 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D] hover:bg-[#F4F7F4]"><ShieldCheck size={15} aria-hidden="true"/>Sécurité du compte</button></div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')} aria-pressed={theme === 'dark'} className="inline-flex min-h-11 items-center gap-2 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D] hover:bg-[#F4F7F4]">{theme === 'light' ? 'Activer le thème sombre' : 'Activer le thème clair'}</button>
+              <button type="button" onClick={() => setSection('SECURITY')} className="inline-flex min-h-11 items-center gap-2 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D] hover:bg-[#F4F7F4]"><ShieldCheck size={15} aria-hidden="true"/>Sécurité du compte</button>
+            </div>
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#68736B]">Chargement du profil…</div> : profileData ? <>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
                 <div className="flex items-center gap-4">
