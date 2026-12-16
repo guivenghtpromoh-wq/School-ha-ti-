@@ -13,6 +13,7 @@ import CampusLinkHeader from './CampusLinkHeader';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkDesktopNavigation';
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
+import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
 
@@ -29,27 +30,8 @@ async function encryptCampusAttachment(file: File): Promise<{encryptedBase64:str
   return {encryptedBase64:campusBytesToBase64(new Uint8Array(encrypted)),key:campusBytesToBase64(rawKey),iv:campusBytesToBase64(iv)};
 }
 
-type SocialPost = {
-  id: string;
-  organizationId: string;
-  institutionName?: string;
-  authorId: string;
-  authorName: string;
-  authorRole?: string;
-  authorAvatar?: string;
-  content: string;
-  mediaUrl?: string;
-  mediaType?: string;
-  poll?: { id: string; question: string; endsAt: string | null; totalVotes: number; myOptionId: string | null; options: { id: string; label: string; position: number; votesCount: number }[] } | null;
-  commentsCount?: number;
-  myReaction?: 'LIKE' | 'LOVE' | 'APPLAUD' | null;
-  reactionCounts?: { LIKE: number; LOVE: number; APPLAUD: number };
-  createdAt: string;
-  likesCount: number;
-  hasLiked: boolean;
-};
-
-type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
+type SocialPost = CampusLinkPost;
+type SocialGroup = CampusLinkGroup;
 type SocialSection = CampusLinkSection;
 
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -472,7 +454,7 @@ export const CampusLinkApp: React.FC = () => {
   const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
     setLoading(true);
     try {
-      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${mode}`);
+      const result = await getCampusLinkFeed({ feed: mode });
       setPosts(Array.isArray(result.items) ? result.items : []);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -487,8 +469,7 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const start = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
       const end = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth()+1, 1);
-      const cursorSuffix=append&&eventsCursor?`&cursor=${encodeURIComponent(eventsCursor)}`:'';
-      const result = await apiFetch<{items:any[];nextCursor:string|null}>(`/social/events?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}${cursorSuffix}`);
+      const result = await getCampusLinkEvents({ start, end, cursor: append ? eventsCursor : null });
       const items=Array.isArray(result.items)?result.items:[];
       setCampusEvents(previous=>append?[...previous,...items]:items);
       setEventsCursor(result.nextCursor||null);
@@ -540,9 +521,8 @@ export const CampusLinkApp: React.FC = () => {
     if (!postsCursor || postsMoreLoading) return;
     setPostsMoreLoading(true);
     try {
-      const profileSuffix = section === 'PROFILE' && user?.id ? `&authorId=${encodeURIComponent(user.id)}` : '';
       const activeFeed = section === 'PROFILE' ? 'recent' : feedMode;
-      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${activeFeed}${profileSuffix}&cursor=${encodeURIComponent(postsCursor)}`);
+      const result = await getCampusLinkFeed({ feed: activeFeed, authorId: section === 'PROFILE' ? user?.id || undefined : undefined, cursor: postsCursor });
       setPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -610,7 +590,7 @@ export const CampusLinkApp: React.FC = () => {
   const loadGroups = async () => {
     setGroupsLoading(true);
     try {
-      const result = await apiFetch<{items:SocialGroup[];nextCursor:string|null}>('/social/groups');
+      const result = await getCampusLinkGroups();
       setGroupsList(Array.isArray(result.items) ? result.items : []);
       setGroupsCursor(result.nextCursor||null);
       setGroupsHasMore(!!result.nextCursor);
@@ -840,7 +820,7 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const [result, feed] = await Promise.all([
         apiFetch<any>(`/social/users/${encodeURIComponent(user.id)}/profile`),
-        apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=recent&authorId=${encodeURIComponent(user.id)}`),
+        getCampusLinkFeed({ feed: 'recent', authorId: user.id }),
       ]);
       setProfileData(result);
       setProfileBioDraft(result.bio || '');
@@ -892,12 +872,7 @@ export const CampusLinkApp: React.FC = () => {
     if (append && (!discoverCursor || discoverMoreLoading)) return;
     if (append) setDiscoverMoreLoading(true); else setDiscoverLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (query.trim()) params.set('q', query.trim());
-      if (append && discoverCursor) params.set('cursor', discoverCursor);
-      params.set('limit', '20');
-      params.set('kind', kindOverride || discoverKind);
-      const result = await apiFetch<any>('/social/discover?' + params.toString());
+      const result = await getCampusLinkDiscover({ query, kind: kindOverride || discoverKind, cursor: append ? discoverCursor : null, limit: 20 });
       const nextItems = Array.isArray(result.items) ? result.items : [];
       setDiscoverResults(previous => append ? [...previous, ...nextItems] : nextItems);
       if (!append) setDiscoverPeople(Array.isArray(result.people) ? result.people : []);
