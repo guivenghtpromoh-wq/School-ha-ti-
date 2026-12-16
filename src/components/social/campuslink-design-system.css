@@ -45,6 +45,13 @@
   min-width: 0;
 }
 
+.campuslink main h1,
+.campuslink main h2,
+.campuslink main h3,
+.campuslink-screen-heading {
+  font-family: 'Poppins', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
 .campuslink main h1 {
   font-size: clamp(1.35rem, 2.4vw, 1.7rem);
   line-height: 1.2;
