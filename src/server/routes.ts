@@ -53,6 +53,8 @@ import {
   groupEventRsvps,
   campusLinkStories,
   campusLinkStoryViews,
+  campusLinkStoryReactions,
+  campusLinkStoryReplies,
   socialConversations,
   socialConversationMembers,
   socialMessages,
@@ -260,17 +262,31 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
       )).orderBy(asc(campusLinkStories.createdAt)).limit(300);
     if (!rows.length) return res.json({ items: [] });
     const ids = rows.map(row => row.id);
-    const views = await db.select({ storyId: campusLinkStoryViews.storyId, viewerId: campusLinkStoryViews.viewerId })
-      .from(campusLinkStoryViews).where(inArray(campusLinkStoryViews.storyId, ids));
+    const [views, reactions, replies] = await Promise.all([
+      db.select({ storyId: campusLinkStoryViews.storyId, viewerId: campusLinkStoryViews.viewerId }).from(campusLinkStoryViews).where(inArray(campusLinkStoryViews.storyId, ids)),
+      db.select({ storyId: campusLinkStoryReactions.storyId, userId: campusLinkStoryReactions.userId, reactionType: campusLinkStoryReactions.reactionType }).from(campusLinkStoryReactions).where(inArray(campusLinkStoryReactions.storyId, ids)),
+      db.select({ storyId: campusLinkStoryReplies.storyId }).from(campusLinkStoryReplies).where(inArray(campusLinkStoryReplies.storyId, ids)),
+    ]);
     const counts = new Map<string, number>();
     const seen = new Set<string>();
+    const reactionCounts = new Map<string, { LIKE: number; LOVE: number; APPLAUD: number }>();
+    const myReactions = new Map<string, string>();
+    const replyCounts = new Map<string, number>();
     for (const view of views) {
       counts.set(view.storyId, (counts.get(view.storyId) || 0) + 1);
       if (view.viewerId === actor.id) seen.add(view.storyId);
     }
+    for (const reaction of reactions) {
+      const value = reactionCounts.get(reaction.storyId) || { LIKE: 0, LOVE: 0, APPLAUD: 0 };
+      if (reaction.reactionType === 'LIKE' || reaction.reactionType === 'LOVE' || reaction.reactionType === 'APPLAUD') value[reaction.reactionType]++;
+      reactionCounts.set(reaction.storyId, value);
+      if (reaction.userId === actor.id) myReactions.set(reaction.storyId, reaction.reactionType);
+    }
+    for (const reply of replies) replyCounts.set(reply.storyId, (replyCounts.get(reply.storyId) || 0) + 1);
     return res.json({ items: rows.map(row => ({
       ...row, viewsCount: counts.get(row.id) || 0, viewedByMe: seen.has(row.id),
-      isMine: row.authorId === actor.id,
+      isMine: row.authorId === actor.id, reactionCounts: reactionCounts.get(row.id) || { LIKE: 0, LOVE: 0, APPLAUD: 0 },
+      myReaction: myReactions.get(row.id) || null, repliesCount: replyCounts.get(row.id) || 0,
     })) });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_LIST'); }
 });
@@ -350,6 +366,87 @@ apiRouter.get('/social/stories/:id/views', requireAuth, async (req: Authenticate
       .where(eq(campusLinkStoryViews.storyId, story.id)).orderBy(desc(campusLinkStoryViews.viewedAt)).limit(200);
     return res.json({ items: viewers });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_VIEWERS'); }
+});
+
+apiRouter.post('/social/stories/:id/reactions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const input = z.object({ reactionType: z.enum(['LIKE', 'LOVE', 'APPLAUD']) }).parse(req.body || {});
+    const [story] = await db.select({ id: campusLinkStories.id }).from(campusLinkStories).where(and(
+      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
+      or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+    )).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    await db.insert(campusLinkStoryReactions).values({
+      id: 'storyreaction_' + crypto.randomUUID(), storyId: story.id, userId: actor.id,
+      reactionType: input.reactionType, createdAt: new Date(), updatedAt: new Date(),
+    }).onConflictDoUpdate({
+      target: [campusLinkStoryReactions.storyId, campusLinkStoryReactions.userId],
+      set: { reactionType: input.reactionType, updatedAt: new Date() },
+    });
+    return res.json({ success: true, reactionType: input.reactionType });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REACTION'); }
+});
+
+apiRouter.delete('/social/stories/:id/reactions/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    await db.delete(campusLinkStoryReactions).where(and(
+      eq(campusLinkStoryReactions.storyId, req.params.id), eq(campusLinkStoryReactions.userId, actor.id),
+    ));
+    return res.json({ success: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REACTION_REMOVE'); }
+});
+
+apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const input = z.object({ content: z.string().trim().min(1).max(500) }).parse(req.body || {});
+    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId }).from(campusLinkStories).where(and(
+      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
+      eq(campusLinkStories.audience, 'SCHOOL'),
+    )).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable ou indisponible pour une réponse.' });
+    if (story.authorId === actor.id) return res.status(409).json({ error: 'Vous ne pouvez pas répondre à votre propre story.' });
+    const id = 'storyreply_' + crypto.randomUUID();
+    const createdAt = new Date();
+    await db.insert(campusLinkStoryReplies).values({ id, storyId: story.id, senderId: actor.id, content: input.content, createdAt, isRead: false });
+    return res.status(201).json({ id, storyId: story.id, senderId: actor.id, senderName: actor.fullName, content: input.content, createdAt });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REPLY'); }
+});
+
+apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId }).from(campusLinkStories).where(and(
+      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+    )).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    const condition = story.authorId === actor.id
+      ? eq(campusLinkStoryReplies.storyId, story.id)
+      : and(eq(campusLinkStoryReplies.storyId, story.id), eq(campusLinkStoryReplies.senderId, actor.id));
+    const items = await db.select({
+      id: campusLinkStoryReplies.id, senderId: campusLinkStoryReplies.senderId,
+      senderName: users.fullName, senderAvatar: users.avatarUrl, content: campusLinkStoryReplies.content,
+      createdAt: campusLinkStoryReplies.createdAt,
+    }).from(campusLinkStoryReplies)
+      .innerJoin(users, and(eq(users.id, campusLinkStoryReplies.senderId), eq(users.isActive, true)))
+      .where(condition).orderBy(asc(campusLinkStoryReplies.createdAt)).limit(100);
+    if (story.authorId === actor.id) {
+      await db.update(campusLinkStoryReplies).set({ isRead: true }).where(and(eq(campusLinkStoryReplies.storyId, story.id), eq(campusLinkStoryReplies.isRead, false)));
+    }
+    return res.json({ items });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REPLIES'); }
 });
 
 apiRouter.get('/social/stories/:id/media', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
