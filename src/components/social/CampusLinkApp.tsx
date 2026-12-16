@@ -1745,10 +1745,10 @@ export const CampusLinkApp: React.FC = () => {
           <div className="mb-5 flex items-center justify-between">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
-              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#151B17]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
+              <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#151B17]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Explorer CampusLink' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
               <p className="mt-2 max-w-xl text-xs leading-5 text-[#69766F]">{campusSectionDescriptions[section]}</p>
             </div>
-            <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] sm:inline-flex">Actualiser le fil</button>
+            {isFeed && <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex">Actualiser</button>}
           </div>
 
           {isFeed ? <>
