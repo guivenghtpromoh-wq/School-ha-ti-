@@ -54,3 +54,9 @@ Le contrôle séparé `Historical secret scan (read-only)` du commit phases 9/10
 La base fonctionnelle est présente, mais plusieurs validations exigent des environnements, des comptes de test et des appareils physiques non disponibles dans cet audit. Les fonctions avancées listées comme non livrées ne doivent pas être présentées comme disponibles.
 
 Aucune migration de production, aucun merge, aucune modification de secrets ou variable d'environnement, et aucun déploiement n'a été effectué dans cette phase.
+
+## Suivi après corrections de l'audit global
+- Commit de correction des contrôles de demandes de contact : `57b12bee71d35d7ee19210f638dd0060c8ba67d7`. La vérification TypeScript a réussi sur ce commit ; le workflow CI `49684600006` était encore en cours d'exécution au dernier contrôle. Le scan historique des secrets `49684600000` a réussi sur ce commit.
+- Un test d'intégration couvrant l'envoi/réception/acceptation d'une demande et la création répétée d'une conversation directe a ensuite été ajouté au commit `cc0935919741debb7fe6679c6edbc501b51321fb`.
+- Le présent suivi documentaire est au commit `ad9111e10f9cb215c686906708a654ca68c889ce`. Au moment du contrôle, aucun résultat CI n'était encore associé à ce HEAD exact. Les résultats du commit précédent ne certifient donc ni ce test ajouté ensuite, ni le HEAD actuel.
+- Conséquence : la validation CI finale et le scan des secrets doivent être relancés ou observés sur le HEAD exact avant de considérer cette phase validée.
