@@ -203,8 +203,8 @@ describe('CampusLink core social journeys', () => {
 
     const readerList = await request(app).get('/api/social/studio/drafts').set('Cookie', cookie(readerToken));
     const outsiderList = await request(app).get('/api/social/studio/drafts').set('Cookie', cookie(outsiderToken));
-    expect(readerList.body).toHaveLength(0);
-    expect(outsiderList.body).toHaveLength(0);
+    expect(readerList.body.items).toHaveLength(0);
+    expect(outsiderList.body.items).toHaveLength(0);
 
     const unauthorizedUpdate = await mutation(readerToken).patch(`/api/social/studio/drafts/${savedDraftId}`)
       .send({ title: 'Tentative de modification' });
