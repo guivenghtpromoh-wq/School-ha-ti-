@@ -14,7 +14,7 @@ CampusLink est le réseau social institutionnel de School Haïti. Il n'est pas p
 
 ## Navigation cible
 Bureau : Fil, Découvrir, Vidéos, Groupes, Messages, Notifications, Enregistrés, Profil.
-Mobile : cinq destinations fixes en bas — Fil, Découvrir, Créer, Communautés et Messages. Notifications et Profil restent accessibles depuis l’en-tête. Bureau : navigation latérale avec Fil, Découvrir, Vidéos, Communautés, Messages, Notifications et Profil.
+Mobile : cinq destinations fixes en bas — Accueil, Groupes, Créer, Messages et Profil. Découvrir, Vidéos, Événements et Notifications restent accessibles depuis l’en-tête ou les parcours internes. Bureau : navigation latérale avec Fil, Découvrir, Vidéos, Communautés, Messages, Notifications et Profil.
 
 ## Modules fonctionnels
 1. Identité et profils : avatar, nom, rôle, établissement, biographie, abonnés et abonnements.
@@ -51,12 +51,12 @@ SocialModerationAction(moderatorId, target, action, reason, timestamp).
 
 ## UX et design
 - Hiérarchie éditoriale stable, typographie lisible, largeur de lecture contrôlée.
-- Palette propre à CampusLink : violet profond pour l'identité, surfaces neutres, accent rose/orange réservé aux états significatifs.
+- Palette propre à CampusLink : vert profond, jaune lumineux, noir, blanc et surfaces neutres. Le vert porte l'identité, le jaune est réservé aux accents utiles et aux états importants.
 - Pas de gradients décoratifs systématiques, d'ombres lourdes ou de cartes imbriquées sans raison.
 - Actions principales explicites ; confirmation des actions destructrices.
 - Chaque bouton doit déclencher une action persistante ou être retiré.
 - Formulaires avec limites, erreurs de validation et état d'envoi.
-- Navigation mobile à quatre éléments, respect des zones sûres et claviers virtuels.
+- Navigation mobile à cinq destinations fixes — Accueil, Groupes, Créer, Messages et Profil — avec respect des zones sûres et claviers virtuels.
 
 ## Sécurité et exploitation
 - Vérification de l'adhésion active à chaque route sociale.
