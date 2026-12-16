@@ -44,12 +44,12 @@ Les fonctions déjà présentes dans le dépôt ont été conservées et leur mo
 
 - Groupes publics et privés.
 - Adhésion directe aux groupes publics ; demandes d’adhésion pour les groupes privés, approbation/refus et annulation.
-- Départ du groupe ; le créateur doit transférer la responsabilité avant de partir.
+- Invitations directes à des membres actifs de CampusLink, recherche de candidats, acceptation/refus et notification dans CampusLink.\n- Paramètres du groupe : nom, description et visibilité, modifiables par le créateur ou un responsable.\n- Départ du groupe ; le créateur doit transférer la responsabilité avant de partir.
 - Publications de groupe : création, modification, suppression, réactions et commentaires.
 - Fichiers partagés : téléversement, téléchargement autorisé, retrait par l’auteur ou un responsable.
 - Événements : création, modification, annulation et réponses RSVP.
 - Pagination des membres, publications, fichiers et événements.
-- Permissions contrôlées côté serveur, y compris pour les routes de fichiers et les actions de modération.
+- Permissions contrôlées côté serveur, y compris pour les routes de fichiers et les actions de modération.\n- Journalisation des changements de rôles, des retraits de membres et des modifications de paramètres.
 
 ### Rôles de groupe
 - **ADMIN** : responsable ; peut gérer les rôles et les membres.
