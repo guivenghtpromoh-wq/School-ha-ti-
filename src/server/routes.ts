@@ -258,6 +258,14 @@ const passwordResetRateLimiter = rateLimit({
   message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
 });
 
+const campusLinkStoryUploadRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de Stories publiées récemment. Réessayez plus tard.' },
+});
+
 
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
@@ -4948,6 +4956,13 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
   try {
     const actor = req.user!;
     if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const now = new Date();
+    const expired = await db.select({ id: campusLinkStories.id, mediaKey: campusLinkStories.mediaKey })
+      .from(campusLinkStories).where(and(eq(campusLinkStories.organizationId, actor.organizationId), lt(campusLinkStories.expiresAt, now))).limit(50);
+    for (const item of expired) {
+      try { await deleteFile(item.mediaKey); await db.delete(campusLinkStories).where(eq(campusLinkStories.id, item.id)); }
+      catch (cleanupError) { console.warn('CampusLink expired Story cleanup deferred:', cleanupError); }
+    }
     const rows = await db.select({
       id: campusLinkStories.id, authorId: campusLinkStories.authorId, authorName: users.fullName,
       authorAvatar: users.avatarUrl, mediaType: campusLinkStories.mediaType, contentType: campusLinkStories.contentType,
@@ -4963,7 +4978,7 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_LIST'); }
 });
 
-apiRouter.post('/social/stories', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/social/stories', requireAuth, campusLinkStoryUploadRateLimiter, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
   let uploadedKey: string | null = null;
   try {
     const actor = req.user!;
