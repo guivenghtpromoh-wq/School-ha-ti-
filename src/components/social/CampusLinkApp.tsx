@@ -1566,7 +1566,7 @@ export const CampusLinkApp: React.FC = () => {
         let changed:any=null;
         for(const member of (Array.isArray(members)?members:[])){if(member.id===user?.id||!member.publicKeyE2ee)continue;const trust=await checkPeerKeyFingerprint(member.id,member.publicKeyE2ee);if(trust.changed){changed={id:member.id,key:member.publicKeyE2ee,fingerprint:trust.currentFingerprint};break;}}
         if(sequence!==conversationLoadSequenceRef.current)return;
-        if(changed){setPendingPeerFingerprint(changed);setKeyWarning('La clé de sécurité d’un participant a changé. Vérifiez son empreinte avec lui par un autre canal avant de l’accepter.');setDecryptedMessages({});}
+        if(changed){setPendingPeerFingerprint(changed);setKeyWarning('Vérification requise : comparez cette empreinte avec le participant par un autre canal, lors du premier contact ou après un changement de clé.');setDecryptedMessages({});}
         else {
           const decoded:Record<string,string>={},attachments:Record<string,any[]>={};
           for(const item of result){
