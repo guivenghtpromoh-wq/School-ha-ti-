@@ -88,7 +88,7 @@ Les composants doivent utiliser les variables CSS `--cl-*` plutôt que créer un
 - La barre reste visible au bas de l'écran et respecte `env(safe-area-inset-bottom)`.
 - La destination active possède un fond discret vert et un repère jaune.
 - Créer est le point d'action principal, visuellement identifiable sans écraser les quatre autres destinations.
-- Découvrir, Vidéos, Événements et Notifications restent accessibles depuis l'en-tête ou leurs parcours internes.
+- Découvrir, Vidéos, Événements et Notifications restent accessibles depuis l'en-tête ou leurs parcours internes; Sécurité du compte est accessible depuis le profil.
 - Chaque bouton a un libellé visible et un état actif annoncé avec `aria-current`.
 
 ### Bureau
