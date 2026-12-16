@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { eq, sql } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
 import {
-  comments, follows, notifications, organizations, posts, reactions, sessions,
+  auditLogs, comments, follows, notifications, organizations, posts, reactions, sessions,
   socialCollectionPosts, socialCollections, users, conversations, conversationMembers,
 } from '../../src/db/schema.ts';
 
@@ -259,6 +259,9 @@ describe('CampusLink core social journeys', () => {
     await db.delete(sessions).where(eq(sessions.userId, authorId));
     await db.delete(sessions).where(eq(sessions.userId, readerId));
     await db.delete(sessions).where(eq(sessions.userId, outsiderId));
+    await db.delete(auditLogs).where(or(
+      eq(auditLogs.userId, authorId), eq(auditLogs.userId, readerId), eq(auditLogs.userId, outsiderId),
+    ));
     await db.delete(users).where(eq(users.id, authorId));
     await db.delete(users).where(eq(users.id, readerId));
     await db.delete(users).where(eq(users.id, outsiderId));
