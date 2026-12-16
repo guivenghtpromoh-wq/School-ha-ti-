@@ -490,7 +490,7 @@ apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: Authentic
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const input = z.object({ content: z.string().trim().min(1).max(500) }).parse(req.body || {});
-    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId }).from(campusLinkStories).where(and(
+    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId, organizationId: campusLinkStories.organizationId }).from(campusLinkStories).where(and(
       eq(campusLinkStories.id, req.params.id),
       eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
       or(
@@ -505,6 +505,11 @@ apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: Authentic
     const id = 'storyreply_' + crypto.randomUUID();
     const createdAt = new Date();
     await db.insert(campusLinkStoryReplies).values({ id, storyId: story.id, senderId: actor.id, content: input.content, createdAt, isRead: false });
+    await db.insert(notifications).values({
+      id: 'notif_' + crypto.randomUUID(), organizationId: story.organizationId, userId: story.authorId,
+      type: 'CAMPUSLINK_STORY_REPLY', title: 'Nouvelle réponse à votre story',
+      body: actor.fullName + ' a répondu à votre story.', link: '/campuslink?section=FOR_YOU&story=' + story.id, isRead: false,
+    });
     return res.status(201).json({ id, storyId: story.id, senderId: actor.id, senderName: actor.fullName, content: input.content, createdAt });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REPLY'); }
 });
@@ -533,6 +538,7 @@ apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: Authentica
       .where(condition).orderBy(asc(campusLinkStoryReplies.createdAt)).limit(100);
     if (story.authorId === actor.id) {
       await db.update(campusLinkStoryReplies).set({ isRead: true }).where(and(eq(campusLinkStoryReplies.storyId, story.id), eq(campusLinkStoryReplies.isRead, false)));
+      await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.userId, actor.id), eq(notifications.organizationId, member.organizationId), eq(notifications.type, 'CAMPUSLINK_STORY_REPLY'), eq(notifications.link, '/campuslink?section=FOR_YOU&story=' + story.id)));
     }
     return res.json({ items });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REPLIES'); }
@@ -7373,7 +7379,7 @@ apiRouter.delete('/social/studio/drafts/:id', requireAuth, async (req: Authentic
 });
 
 // CampusLink notification preferences are private to the authenticated member and institution.
-const CAMPUSLINK_NOTIFICATION_TYPES = ['SOCIAL_EVENT', 'SOCIAL_EVENT_RSVP', 'SOCIAL_FOLLOW', 'CAMPUSLINK_GROUP_INVITATION'] as const;
+const CAMPUSLINK_NOTIFICATION_TYPES = ['SOCIAL_EVENT', 'SOCIAL_EVENT_RSVP', 'SOCIAL_FOLLOW', 'CAMPUSLINK_GROUP_INVITATION', 'CAMPUSLINK_STORY_REPLY'] as const;
 
 apiRouter.get('/social/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
