@@ -4,7 +4,7 @@ import { useToast } from '../../context/ToastContext';
 
 type Story = {
   id: string; authorId: string; authorName: string; authorAvatar?: string;
-  mediaType: 'PHOTO' | 'VIDEO'; caption: string; audience: 'SCHOOL' | 'PRIVATE';
+  mediaType: 'PHOTO' | 'VIDEO'; caption: string; audience: 'CAMPUSLINK' | 'SCHOOL' | 'PRIVATE';
   createdAt: string; expiresAt: string; viewsCount: number; viewedByMe: boolean; isMine: boolean;
   reactionCounts?: { LIKE:number; LOVE:number; APPLAUD:number }; myReaction?: string|null; repliesCount?: number;
 };
@@ -18,7 +18,7 @@ export default function CampusLinkStories() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [mediaUrl, setMediaUrl] = useState('');
   const [caption, setCaption] = useState('');
-  const [audience, setAudience] = useState<'SCHOOL'|'PRIVATE'>('SCHOOL');
+  const [audience, setAudience] = useState<'CAMPUSLINK'|'SCHOOL'|'PRIVATE'>('CAMPUSLINK');
   const [file, setFile] = useState<File|null>(null);
   const [creating, setCreating] = useState(false);
   const [viewers, setViewers] = useState<any[]>([]);
@@ -114,7 +114,7 @@ export default function CampusLinkStories() {
         });
       }
       setStories(previous => [...previous, created]);
-      setFile(null); setCaption(''); setAudience('SCHOOL');
+      setFile(null); setCaption(''); setAudience('CAMPUSLINK');
       const picker = document.getElementById('campuslink-story-file') as HTMLInputElement|null;
       if (picker) picker.value = '';
       showToast('Story publiée. Elle expirera dans 24 heures.', 'success');
@@ -180,7 +180,7 @@ export default function CampusLinkStories() {
         <p className="truncate text-xs font-medium text-[#111111]">{file.name}</p>
         <textarea value={caption} onChange={event => setCaption(event.target.value)} maxLength={500} rows={2} placeholder="Ajouter une légende…" className="mt-2 w-full resize-none border border-[#E7EAE8] bg-white p-2 text-xs outline-none focus:border-[#0F3D2E]" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <select value={audience} onChange={event => setAudience(event.target.value as 'SCHOOL'|'PRIVATE')} className="border border-[#E7EAE8] bg-white px-2 py-2 text-xs"><option value="SCHOOL">Membres de l’établissement</option><option value="PRIVATE">Moi uniquement</option></select>
+          <select value={audience} onChange={event => setAudience(event.target.value as 'CAMPUSLINK'|'SCHOOL'|'PRIVATE')} className="border border-[#E7EAE8] bg-white px-2 py-2 text-xs"><option value="CAMPUSLINK">Toute la communauté CampusLink</option><option value="SCHOOL">Membres de mon établissement</option><option value="PRIVATE">Moi uniquement</option></select>
           <div className="flex gap-2"><button type="button" onClick={() => setFile(null)} className="px-3 py-2 text-xs text-[#626B66]">Annuler</button><button type="button" onClick={() => void createStory()} disabled={creating} className="bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{creating ? 'Publication…' : 'Publier'}</button></div>
         </div>
       </div>}
