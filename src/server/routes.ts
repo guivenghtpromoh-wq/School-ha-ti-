@@ -5016,6 +5016,18 @@ apiRouter.get('/social/stories/:id/media', requireAuth, async (req: Authenticate
       .innerJoin(organizations, and(eq(organizations.id, campusLinkStories.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, actor.organizationId), gt(campusLinkStories.expiresAt, new Date()))).limit(1);
     if (!story || await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    // Photos are served through this authenticated route, so membership/block/expiry
+    // checks are repeated for every request instead of issuing a reusable S3 URL.
+    if (story.contentType.startsWith('image/')) {
+      const storageType = story.mediaKey.startsWith('/api/documents/local/') || !story.mediaKey.includes('/') ? 'LOCAL' : 'S3';
+      const bytes = await readStoredFile(story.mediaKey, storageType);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Type', story.contentType);
+      res.setHeader('Content-Length', String(bytes.length));
+      return res.status(200).send(bytes);
+    }
+    // Video delivery retains a short-lived redirect until range-aware streaming is added.
     const download = await getDocumentDownload(story.mediaKey);
     res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Type', story.contentType);
     if (download.type === 'REDIRECT') return res.redirect(302, download.target);
@@ -5595,11 +5607,30 @@ apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (r
     if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
     const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
-    const target=await getDocumentDownload(file.storageKey,file.fileName);
-    const downloadUrl=target.type==='REDIRECT'?target.target:`/api/documents/local/${encodeURIComponent(file.storageKey)}`;
-    return res.json({url:downloadUrl,fileName:file.fileName});
+    // Preserve the existing JSON contract while replacing the bucket URL with
+    // an authenticated application URL that re-checks membership on every request.
+    return res.json({url:`/api/social/groups/${encodeURIComponent(req.params.id)}/files/${encodeURIComponent(file.id)}/content`,fileName:file.fileName});
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_DOWNLOAD');}
 });
+apiRouter.get('/social/groups/:id/files/:fileId/content', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
+  try{
+    const actor=req.user!;
+    if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+    const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
+    if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    if(!file) return res.status(404).json({error:'Fichier introuvable.'});
+    const bytes=await readStoredFile(file.storageKey,file.storageType as 'S3'|'LOCAL');
+    const safeName=file.fileName.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,180)||'document';
+    res.setHeader('Content-Type',file.contentType||'application/octet-stream');
+    res.setHeader('Content-Length',String(bytes.length));
+    res.setHeader('Content-Disposition',`attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    return res.status(200).send(bytes);
+  }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_CONTENT');}
+});
+
 apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
   try{
     const actor=req.user!;
