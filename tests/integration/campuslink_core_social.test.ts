@@ -26,6 +26,7 @@ describe('CampusLink core social journeys', () => {
   let outsiderToken = '';
   let platformToken = '';
   let postId = '';
+  let moderationPostId = '';
   let collectionId = '';
   let friendRequestId = '';
   let conversationId = '';
@@ -158,6 +159,27 @@ describe('CampusLink core social journeys', () => {
     const moderationAudits = await db.select().from(auditLogs)
       .where(sql`entity = 'CAMPUSLINK_REPORT' AND entity_id = ${reportId}`);
     expect(moderationAudits).toHaveLength(1);
+
+    const moderationPost = await mutation(authorToken).post('/api/social/posts')
+      .send({ content: 'Publication destinée au test de retrait modération.' });
+    expect(moderationPost.status).toBe(201);
+    moderationPostId = moderationPost.body.id;
+    const removalReport = await mutation(readerToken)
+      .post(`/api/social/posts/${moderationPostId}/report`)
+      .send({ reason: 'Contenu nécessitant un retrait.' });
+    expect(removalReport.status).toBe(201);
+    const [pendingRemoval] = await db.select({ id: socialReports.id }).from(socialReports)
+      .where(sql`reporter_id = ${readerId} AND post_id = ${moderationPostId} AND status = 'PENDING'`);
+    expect(pendingRemoval).toBeTruthy();
+
+    const removedDecision = await mutation(platformToken)
+      .patch(`/api/platform/campuslink/reports/${pendingRemoval.id}`)
+      .send({ action: 'REMOVE_POST', note: 'Violation confirmée pendant le test.' });
+    expect(removedDecision.status).toBe(200);
+    const [removedPost] = await db.select({ status: posts.status }).from(posts).where(eq(posts.id, moderationPostId));
+    expect(removedPost.status).toBe('REMOVED');
+    const [resolvedReport] = await db.select({ status: socialReports.status }).from(socialReports).where(eq(socialReports.id, pendingRemoval.id));
+    expect(resolvedReport.status).toBe('RESOLVED');
   });
 
   it('keeps Studio drafts private to their owner and organization', async () => {
@@ -375,6 +397,8 @@ describe('CampusLink core social journeys', () => {
     await db.delete(campusLinkStudioDrafts).where(or(eq(campusLinkStudioDrafts.ownerId, authorId), eq(campusLinkStudioDrafts.ownerId, readerId), eq(campusLinkStudioDrafts.ownerId, outsiderId)));
     await db.delete(campusLinkStudioSavedDrafts).where(or(eq(campusLinkStudioSavedDrafts.ownerId, authorId), eq(campusLinkStudioSavedDrafts.ownerId, readerId), eq(campusLinkStudioSavedDrafts.ownerId, outsiderId)));
     if (reportId) await db.delete(socialReports).where(eq(socialReports.id, reportId));
+    if (moderationPostId) await db.delete(socialReports).where(eq(socialReports.postId, moderationPostId));
+    if (moderationPostId) await db.delete(posts).where(eq(posts.id, moderationPostId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, platformUserId));
     await db.delete(sessions).where(eq(sessions.userId, platformUserId));
     await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
