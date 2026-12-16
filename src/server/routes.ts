@@ -4960,7 +4960,7 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
     const items = [];
     for (const story of rows) if (!await isCampusLinkBlocked(actor.id, story.authorId)) items.push({ ...story, mediaUrl: `/api/social/stories/${encodeURIComponent(story.id)}/media` });
     return res.json({ items });
-  } catch (err: any) { return sendError(err, req, res, 'CAMPUSLINK_STORIES_LIST'); }
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_LIST'); }
 });
 
 apiRouter.post('/social/stories', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
@@ -4989,7 +4989,7 @@ apiRouter.post('/social/stories', requireAuth, express.raw({ type: ['image/jpeg'
     const id = 'story_' + crypto.randomUUID(); const createdAt = new Date(); const expiresAt = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000);
     await db.insert(campusLinkStories).values({ id, organizationId: actor.organizationId, authorId: actor.id, mediaKey: uploadedKey, mediaType, contentType: verifiedType, caption, createdAt, expiresAt });
     return res.status(201).json({ id, authorId: actor.id, authorName: actor.fullName, authorAvatar: actor.avatarUrl || '', mediaType, contentType: verifiedType, caption, createdAt, expiresAt, mediaUrl: `/api/social/stories/${encodeURIComponent(id)}/media` });
-  } catch (err: any) { if (uploadedKey) { try { await deleteFile(uploadedKey); } catch {} } return sendError(err, req, res, 'CAMPUSLINK_STORY_CREATE'); }
+  } catch (err: any) { if (uploadedKey) { try { await deleteFile(uploadedKey); } catch {} } return sendError(res, err, req, 'CAMPUSLINK_STORY_CREATE'); }
 });
 
 apiRouter.get('/social/stories/:id/media', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -5005,7 +5005,7 @@ apiRouter.get('/social/stories/:id/media', requireAuth, async (req: Authenticate
     res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Type', story.contentType);
     if (download.type === 'REDIRECT') return res.redirect(302, download.target);
     return res.sendFile(download.target);
-  } catch (err: any) { return sendError(err, req, res, 'CAMPUSLINK_STORY_MEDIA'); }
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_MEDIA'); }
 });
 
 apiRouter.delete('/social/stories/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -5017,7 +5017,7 @@ apiRouter.delete('/social/stories/:id', requireAuth, async (req: AuthenticatedRe
     if (!story) return res.status(404).json({ error: 'Story introuvable.' });
     await db.delete(campusLinkStories).where(eq(campusLinkStories.id, story.id)); await deleteFile(story.mediaKey);
     return res.json({ deleted: true });
-  } catch (err: any) { return sendError(err, req, res, 'CAMPUSLINK_STORY_DELETE'); }
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_DELETE'); }
 });
 
 // Publish one validated photo as a private CampusLink media object.
