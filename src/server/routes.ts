@@ -6049,7 +6049,6 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
-else {
         if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
         const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
           .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
