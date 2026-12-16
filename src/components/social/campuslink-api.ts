@@ -70,6 +70,13 @@ export interface CampusLinkEvent {
   groupId: string;
   groupName?: string | null;
   institution?: string | null;
+  organizationName?: string | null;
+  timezone?: string | null;
+  creatorName?: string | null;
+  canManage?: boolean;
+  canRSVP?: boolean;
+  myRsvp?: string | null;
+  rsvpCounts?: Record<string, number>;
   [key: string]: unknown;
 }
 
