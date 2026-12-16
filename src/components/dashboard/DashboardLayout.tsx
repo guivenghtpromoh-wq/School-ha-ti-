@@ -385,7 +385,7 @@ export const DashboardLayout: React.FC = () => {
             const Icon = item.icon;
             const selected = activeTab === item.id;
             return (
-              <button key={item.id} type="button" onClick={() => { setActiveTab(item.id) setMobileMenuOpen(false); }}
+              <button key={item.id} type="button" onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
                 aria-current={selected ? 'page' : undefined}
                 className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
                 <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
