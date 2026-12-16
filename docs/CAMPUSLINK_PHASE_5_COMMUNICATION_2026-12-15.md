@@ -37,9 +37,9 @@ Branche : `feat/campuslink-phases-5-6-dec-2026`
 
 ## État restant à valider
 
-- Le client CampusLink doit encore être raccordé aux nouveaux contrats pour présenter les onglets demandes reçues/envoyées et les actions accepter/refuser/annuler.
+- Le client CampusLink est maintenant raccordé aux nouveaux contrats : annuaire du même établissement, demandes reçues/envoyées, envoi, acceptation, refus, annulation et ouverture d'un chat individuel après acceptation. Les conversations de groupe existantes continuent d'utiliser leur parcours historique.
 - Les appels et la signalisation WebRTC existants doivent être testés sur deux appareils réels ; aucune disponibilité d'appel n'est affirmée sur la seule base du code.
-- Les tests d'intégration et le typecheck doivent passer dans la CI de cette branche avant de déclarer la phase validée.
+- La CI a réussi sur le premier lot serveur de cette branche (typecheck, tests, build frontend et conteneur). Les derniers raccordements UI et la protection du chemin historique viennent d'être ajoutés après cette exécution ; ils doivent repasser dans la CI avant validation finale.
 - La migration n'a pas été appliquée à la base de production ; aucun déploiement n'a été lancé.
 
 ## Critères d'acceptation
