@@ -1,4 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// These end-to-end flows make many real HTTP and database calls per test.
+// Keep their budget local to this suite; other test files retain the default timeout.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 30_000 });
 import request from 'supertest';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
