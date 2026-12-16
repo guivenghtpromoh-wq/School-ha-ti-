@@ -85,6 +85,8 @@ describe('Resilient Storage Subsystem', () => {
     expect(isCampusLinkVideoOwnedBy(ownKey, 'org_1', 'user_2')).toBe(false);
     expect(isCampusLinkVideoOwnedBy(ownKey, 'org_2', 'user_1')).toBe(false);
     expect(isCampusLinkVideoOwnedBy('organizations/org_1/social/videos/legacy.mp4', 'org_1', 'user_1')).toBe(false);
+    expect(isCampusLinkVideoOwnedBy('organizations/org_1/users/user_1/social/videos/../other/video.mp4', 'org_1', 'user_1')).toBe(false);
+    expect(isCampusLinkVideoOwnedBy('organizations/org_1/users/user_1/social/videos/video-1.mp4/../../other', 'org_1', 'user_1')).toBe(false);
   });
 
   it('classifies local fallback references separately from S3 object keys', () => {
