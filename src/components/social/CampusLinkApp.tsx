@@ -434,6 +434,10 @@ export const CampusLinkApp: React.FC = () => {
   const [memberQuery, setMemberQuery] = useState('');
   const [memberResults, setMemberResults] = useState<any[]>([]);
   const [memberSearching, setMemberSearching] = useState(false);
+  const [friendRequests, setFriendRequests] = useState<any[]>([]);
+  const [sentFriendRequests, setSentFriendRequests] = useState<any[]>([]);
+  const [friendRequestsLoading, setFriendRequestsLoading] = useState(false);
+  const [friendRequestBusyId, setFriendRequestBusyId] = useState<string | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messageHistory, setMessageHistory] = useState<any[]>([]);
   const [messageCursor, setMessageCursor] = useState<string|null>(null);
@@ -1479,6 +1483,49 @@ export const CampusLinkApp: React.FC = () => {
     initializeE2EE();
     return () => { cancelled = true; };
   }, [user?.id]);
+  const loadFriendRequests = async () => {
+    setFriendRequestsLoading(true);
+    try {
+      const [received, sent] = await Promise.all([
+        apiFetch<{items:any[]}>('/social/friend-requests?direction=received'),
+        apiFetch<{items:any[]}>('/social/friend-requests?direction=sent'),
+      ]);
+      setFriendRequests(Array.isArray(received.items) ? received.items : []);
+      setSentFriendRequests(Array.isArray(sent.items) ? sent.items : []);
+    } catch (error:any) { showToast(error?.message || 'Impossible de charger les demandes de contact.', 'error'); }
+    finally { setFriendRequestsLoading(false); }
+  };
+
+  const sendFriendRequest = async (member:any) => {
+    if (!member?.id || friendRequestBusyId) return;
+    setFriendRequestBusyId(member.id);
+    try {
+      await apiFetch('/social/friend-requests/' + encodeURIComponent(member.id), { method:'POST', body:JSON.stringify({}) });
+      setMemberResults(previous => previous.map(item => item.id === member.id ? {...item, requestStatus:'PENDING'} : item));
+      await loadFriendRequests();
+      showToast('Demande de contact envoyée.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible d’envoyer la demande.', 'error'); }
+    finally { setFriendRequestBusyId(null); }
+  };
+
+  const respondFriendRequest = async (requestId:string, action:'ACCEPT'|'DECLINE'|'CANCEL') => {
+    if (friendRequestBusyId) return;
+    setFriendRequestBusyId(requestId);
+    try {
+      await apiFetch('/social/friend-requests/' + encodeURIComponent(requestId), { method:'PATCH', body:JSON.stringify({action}) });
+      await loadFriendRequests();
+      if (action === 'ACCEPT') await loadMemberDirectory(memberQuery);
+      showToast(action === 'ACCEPT' ? 'Demande acceptée.' : action === 'DECLINE' ? 'Demande refusée.' : 'Demande annulée.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible de traiter cette demande.', 'error'); }
+    finally { setFriendRequestBusyId(null); }
+  };
+
+  const loadMemberDirectory = async (query='') => {
+    const suffix = query.trim().length >= 2 ? '?q=' + encodeURIComponent(query.trim()) : '';
+    const result = await apiFetch<{items:any[]}>('/social/messages/members' + suffix);
+    setMemberResults(Array.isArray(result.items) ? result.items : []);
+  };
+
   const loadConversations = async () => {
     setConversationsLoading(true);
     try {
@@ -1494,8 +1541,7 @@ export const CampusLinkApp: React.FC = () => {
     if (value.trim().length < 2) { setMemberResults([]); return; }
     setMemberSearching(true);
     try {
-      const result = await apiFetch<any[]>(`/social/messages/members?q=${encodeURIComponent(value.trim())}`);
-      setMemberResults(Array.isArray(result) ? result : []);
+      await loadMemberDirectory(value.trim());
     } catch (error: any) {
       showToast(error?.message || 'Recherche des membres impossible.', 'error');
     } finally { setMemberSearching(false); }
@@ -1605,13 +1651,14 @@ export const CampusLinkApp: React.FC = () => {
     try {
       if (!keyReady) throw new Error(keyWarning || 'Le chiffrement de ce compte n’est pas prêt.');
       if (!member.publicKeyE2ee) throw new Error('Ce membre n’a pas encore configuré sa clé de chiffrement.');
+      if (!member.isFriend) throw new Error('Cette personne doit accepter votre demande de contact avant toute conversation privée.');
       const result = await apiFetch<{ id: string }>('/social/messages/conversations', {
-        method: 'POST', body: JSON.stringify({ userId: member.id }),
+        method: 'POST', body: JSON.stringify({ recipientId: member.id }),
       });
       setMemberQuery('');
       setMemberResults([]);
       await loadConversations();
-      await openConversation(result.id, { id: member.id, fullName: member.name, organizationName: member.institution, publicKeyE2ee: member.publicKeyE2ee });
+      await openConversation(result.id, { id: member.id, fullName: member.fullName, organizationName: organization?.name, publicKeyE2ee: member.publicKeyE2ee });
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer la conversation.', 'error');
     }
@@ -1723,7 +1770,7 @@ export const CampusLinkApp: React.FC = () => {
   },[user?.id]);
   useEffect(()=>{if(remoteVideoRef.current)remoteVideoRef.current.srcObject=remoteStream;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=remoteStream;if(localVideoRef.current)localVideoRef.current.srcObject=localStream;},[remoteStream,localStream]);
 
-  useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
+  useEffect(() => { if (section === 'MESSAGES') { loadConversations(); loadFriendRequests(); loadMemberDirectory().catch(error => showToast(error?.message || 'Annuaire indisponible.', 'error')); } }, [section]);
   useEffect(() => { if (section === 'EVENTS') loadCampusEvents(); }, [section, eventsMonth]);
   useEffect(() => { if (section === 'EVENTS') loadGroups(); }, [section]);
 
@@ -2359,18 +2406,24 @@ export const CampusLinkApp: React.FC = () => {
           </div> : section === 'MESSAGES' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
             <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
               <h2 className="text-sm font-extrabold text-[#202522]">Nouvelle conversation</h2>
-              <p className="mt-1 text-xs leading-5 text-[#69766F]">Recherchez un membre actif de n’importe quel établissement inscrit.</p>
+              <p className="mt-1 text-xs leading-5 text-[#69766F]">L’annuaire est limité aux membres actifs de votre établissement. Envoyez une demande de contact avant de démarrer une conversation privée.</p>
               <div className="relative mt-3">
                 <Search size={15} className="absolute left-3 top-3 text-[#69766F]"/>
                 <input value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] pl-9 pr-3 text-xs outline-none focus:border-[#087F5B]"/>
               </div>
               {memberSearching && <p className="py-3 text-xs text-[#69766F]">Recherche…</p>}
               {memberResults.map(member => <div key={member.id} className="mt-2 flex items-center gap-3 rounded-xl border border-[#F0EDF5] p-3">
-                <button type="button" disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="flex min-w-0 flex-1 items-center justify-between text-left disabled:opacity-50">
-                  <span className="min-w-0"><span className="block truncate text-xs font-bold text-[#202522]">{member.name}</span><span className="mt-1 block truncate text-[10px] text-[#69766F]">{member.role} · {member.institution}</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span><MessageCircle size={16} className="shrink-0 text-[#087F5B]"/>
-                </button>
-                <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#69766F]"><input type="checkbox" disabled={!member.publicKeyE2ee||!keyReady} checked={selectedGroupMemberIds.includes(member.id)} onChange={event=>setSelectedGroupMemberIds(current=>event.target.checked?[...current,member.id]:current.filter(id=>id!==member.id))}/> Groupe</label>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]">{(member.fullName||'M').slice(0,1).toUpperCase()}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#202522]">{member.fullName}</span><span className="mt-1 block truncate text-[10px] text-[#69766F]">{member.role} · Même établissement</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span>
+                {member.isFriend ? <button type="button" disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="min-h-8 border border-[#D7E6DB] px-2 text-[10px] font-bold text-[#087F5B] disabled:opacity-40">Message</button> : friendRequests.some(request=>request.userId===member.id) ? <button type="button" disabled={friendRequestBusyId!==null} onClick={() => respondFriendRequest(friendRequests.find(request=>request.userId===member.id)!.id,'ACCEPT')} className="min-h-8 bg-[#087F5B] px-2 text-[10px] font-bold text-white disabled:opacity-40">Accepter</button> : <button type="button" disabled={friendRequestBusyId===member.id || (member.requestStatus==='PENDING'||member.hasPendingRequest)} onClick={() => sendFriendRequest(member)} className="min-h-8 bg-[#087F5B] px-2 text-[10px] font-bold text-white disabled:opacity-40">{friendRequestBusyId===member.id?'Envoi…':(member.requestStatus==='PENDING'||member.hasPendingRequest)?'Demande envoyée':'Ajouter'}</button>}
+                {member.isFriend && <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#69766F]"><input type="checkbox" disabled={!member.publicKeyE2ee||!keyReady} checked={selectedGroupMemberIds.includes(member.id)} onChange={event=>setSelectedGroupMemberIds(current=>event.target.checked?[...current,member.id]:current.filter(id=>id!==member.id))}/> Groupe</label>}
               </div>)}
+              <div className="mt-4 border-t border-[#F0EDF5] pt-3">
+                <div className="flex items-center justify-between"><h3 className="text-xs font-extrabold text-[#202522]">Demandes de contact reçues</h3><button type="button" onClick={loadFriendRequests} className="text-[10px] font-semibold text-[#087F5B]">Actualiser</button></div>
+                {friendRequestsLoading ? <p className="py-2 text-[10px] text-[#69766F]">Chargement des demandes…</p> : friendRequests.length===0 ? <p className="py-2 text-[10px] text-[#69766F]">Aucune demande reçue.</p> : friendRequests.map(request=><div key={request.id} className="mt-2 flex items-center gap-2 border border-[#E7F2EB] p-2"><span className="min-w-0 flex-1"><strong className="block truncate text-[11px] text-[#202522]">{request.fullName}</strong><span className="text-[10px] text-[#69766F]">{request.role}</span></span><button type="button" disabled={friendRequestBusyId===request.id} onClick={()=>respondFriendRequest(request.id,'ACCEPT')} className="min-h-8 bg-[#087F5B] px-2 text-[10px] font-bold text-white">Accepter</button><button type="button" disabled={friendRequestBusyId===request.id} onClick={()=>respondFriendRequest(request.id,'DECLINE')} className="min-h-8 border border-[#E5D5D5] px-2 text-[10px] font-bold text-[#8A3030]">Refuser</button></div>)}
+                <h3 className="mt-3 text-xs font-extrabold text-[#202522]">Demandes envoyées</h3>
+                {sentFriendRequests.length===0 ? <p className="py-2 text-[10px] text-[#69766F]">Aucune demande en attente.</p> : sentFriendRequests.map(request=><div key={request.id} className="mt-2 flex items-center gap-2 border border-[#E7F2EB] p-2"><span className="min-w-0 flex-1 truncate text-[11px] text-[#202522]">{request.fullName}</span><span className="text-[9px] text-[#A16A24]">En attente</span><button type="button" disabled={friendRequestBusyId===request.id} onClick={()=>respondFriendRequest(request.id,'CANCEL')} className="min-h-8 border border-[#E5D5D5] px-2 text-[10px] font-bold text-[#8A3030]">Annuler</button></div>)}
+              </div>
               <div className="mt-3 border-t border-[#F0EDF5] pt-3">{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'&&['OWNER','ADMIN'].includes(conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole)&&<button type="button" onClick={addSelectedMembersToConversation} disabled={!selectedGroupMemberIds.length} className="mb-3 min-h-9 w-full border border-[#D7E6DB] px-3 text-[10px] font-bold text-[#066B4D] disabled:opacity-40">Ajouter les membres sélectionnés à ce groupe</button>}<p className="text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Créer une conversation de groupe</p>
                 <input value={groupTitle} onChange={event=>setGroupTitle(event.target.value)} maxLength={80} placeholder="Nom du groupe" className="mt-2 h-10 w-full rounded-lg border border-[#E7F2EB] px-3 text-xs"/>
                 <p className="mt-1 text-[10px] text-[#69766F]">{selectedGroupMemberIds.length} membre(s) sélectionné(s) · 2 minimum, 19 maximum</p>
