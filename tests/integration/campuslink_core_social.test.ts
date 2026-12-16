@@ -202,21 +202,30 @@ describe('CampusLink core social journeys', () => {
     expect(crossSchoolRequest.status).toBe(404);
   });
 
-  it('enforces the contact-request flow before allowing a direct conversation', async () => {
-    const sent = await mutation(authorToken)
-      .post(`/api/social/friend-requests/${readerId}`)
-      .send({});
-    expect(sent.status).toBe(201);
+  it('enforces accepted contact and prevents reciprocal request races', async () => {
+    const prematureChat = await mutation(authorToken)
+      .post('/api/conversations')
+      .send({ recipientId: readerId });
+    expect(prematureChat.status).toBe(403);
+
+    const attempts = await Promise.all([
+      mutation(authorToken).post(`/api/social/friend-requests/${readerId}`).send({}),
+      mutation(readerToken).post(`/api/social/friend-requests/${authorId}`).send({}),
+    ]);
+    expect(attempts.map((response: any) => response.status).sort()).toEqual([201, 409]);
+    const winningIndex = attempts.findIndex((response: any) => response.status === 201);
+    const sent = attempts[winningIndex];
     expect(sent.body.status).toBe('PENDING');
     friendRequestId = sent.body.id;
+    const recipientToken = winningIndex === 0 ? readerToken : authorToken;
 
     const received = await request(app)
       .get('/api/social/friend-requests?direction=received')
-      .set('Cookie', cookie(readerToken));
+      .set('Cookie', cookie(recipientToken));
     expect(received.status).toBe(200);
     expect(received.body.items.some((item: any) => item.id === friendRequestId)).toBe(true);
 
-    const accepted = await mutation(readerToken)
+    const accepted = await mutation(recipientToken)
       .patch(`/api/social/friend-requests/${friendRequestId}`)
       .send({ action: 'ACCEPT' });
     expect(accepted.status).toBe(200);
