@@ -7147,13 +7147,25 @@ apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, r
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
       .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
-    const result = await Promise.all(people.filter(person => !blockedIds.has(person.id)).map(async person => {
-      const [following, followers, mine] = await Promise.all([
-        db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, person.id)),
-        db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, person.id)),
-        db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, person.id))).limit(1),
-      ]);
-      return { ...person, followingCount: following.length, followerCount: followers.length, isFollowing: mine.length > 0 };
+    const visiblePeople = people.filter(person => !blockedIds.has(person.id));
+    const visibleIds = visiblePeople.map(person => person.id);
+    if (!visibleIds.length) return res.json([]);
+    const [followingCounts, followerCounts, mine] = await Promise.all([
+      db.select({ userId: follows.followerId, total: count() }).from(follows)
+        .where(inArray(follows.followerId, visibleIds)).groupBy(follows.followerId),
+      db.select({ userId: follows.followingId, total: count() }).from(follows)
+        .where(inArray(follows.followingId, visibleIds)).groupBy(follows.followingId),
+      db.select({ userId: follows.followingId }).from(follows)
+        .where(and(eq(follows.followerId, req.user!.id), inArray(follows.followingId, visibleIds))),
+    ]);
+    const followingByUser = new Map(followingCounts.map(row => [row.userId, Number(row.total)]));
+    const followersByUser = new Map(followerCounts.map(row => [row.userId, Number(row.total)]));
+    const followingSet = new Set(mine.map(row => row.userId));
+    const result = visiblePeople.map(person => ({
+      ...person,
+      followingCount: followingByUser.get(person.id) || 0,
+      followerCount: followersByUser.get(person.id) || 0,
+      isFollowing: followingSet.has(person.id),
     }));
     return res.json(result);
   } catch (err: any) {
