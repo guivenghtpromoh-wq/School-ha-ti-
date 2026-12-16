@@ -1843,7 +1843,7 @@ export const CampusLinkApp: React.FC = () => {
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#111111]">
               <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true">
-                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#FFB703"/><stop offset=".48" stopColor="#E0B51B"/><stop offset="1" stopColor="#087F5B"/></linearGradient></defs>
+                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#F1D000"/><stop offset=".48" stopColor="#D5A600"/><stop offset="1" stopColor="#078C69"/></linearGradient></defs>
                 <path d="M19.5 8.5c-5.8-4.2-13.2.5-12 7.2.7 3.7 4.4 5.2 8.3 6.2 5.7 1.4 9.3 3.1 9.3 7.3 0 4.2-4.3 7-8.7 5.6-3.1-1-5.1-3.4-5.5-6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
                 <path d="M20.5 31.5c5.8 4.2 13.2-.5 12-7.2-.7-3.7-4.4-5.2-8.3-6.2-5.7-1.4-9.3-3.1-9.3-7.3 0-4.2 4.3-7 8.7-5.6 3.1 1 5.1 3.4 5.5 6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
                 <circle cx="10" cy="6" r="3.3" fill="#D9A900"/><circle cx="31" cy="5.5" r="3.3" fill="#E0B51B"/>
@@ -1966,7 +1966,10 @@ export const CampusLinkApp: React.FC = () => {
                       <button type="button" onClick={() => toggleReaction(post, 'LIKE')} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
                       <button type="button" onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-white"><MessageCircle size={19}/>Commenter</button>
                     </div>
-                    <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => sharePost(post)} className="inline-flex min-h-10 items-center rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10">Partager</button>
+                      <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
+                    </div>
                   </div>
                   {openCommentsPostId === post.id && <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg bg-white/10 p-3">
                     {commentCursorsByPost[post.id] && <button type="button" onClick={() => loadMoreComments(post.id)} disabled={commentMoreLoadingPostId===post.id} className="text-[10px] font-semibold text-white underline disabled:opacity-50">{commentMoreLoadingPostId===post.id?'Chargement…':'Commentaires précédents'}</button>}
