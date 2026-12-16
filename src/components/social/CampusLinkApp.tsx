@@ -434,6 +434,10 @@ export const CampusLinkApp: React.FC = () => {
   const [memberQuery, setMemberQuery] = useState('');
   const [memberResults, setMemberResults] = useState<any[]>([]);
   const [memberSearching, setMemberSearching] = useState(false);
+  const [friendRequests, setFriendRequests] = useState<any[]>([]);
+  const [sentFriendRequests, setSentFriendRequests] = useState<any[]>([]);
+  const [friendRequestsLoading, setFriendRequestsLoading] = useState(false);
+  const [friendRequestBusyId, setFriendRequestBusyId] = useState<string | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messageHistory, setMessageHistory] = useState<any[]>([]);
   const [messageCursor, setMessageCursor] = useState<string|null>(null);
@@ -1479,6 +1483,49 @@ export const CampusLinkApp: React.FC = () => {
     initializeE2EE();
     return () => { cancelled = true; };
   }, [user?.id]);
+  const loadFriendRequests = async () => {
+    setFriendRequestsLoading(true);
+    try {
+      const [received, sent] = await Promise.all([
+        apiFetch<{items:any[]}>('/social/friend-requests?direction=received'),
+        apiFetch<{items:any[]}>('/social/friend-requests?direction=sent'),
+      ]);
+      setFriendRequests(Array.isArray(received.items) ? received.items : []);
+      setSentFriendRequests(Array.isArray(sent.items) ? sent.items : []);
+    } catch (error:any) { showToast(error?.message || 'Impossible de charger les demandes de contact.', 'error'); }
+    finally { setFriendRequestsLoading(false); }
+  };
+
+  const sendFriendRequest = async (member:any) => {
+    if (!member?.id || friendRequestBusyId) return;
+    setFriendRequestBusyId(member.id);
+    try {
+      await apiFetch('/social/friend-requests/' + encodeURIComponent(member.id), { method:'POST', body:JSON.stringify({}) });
+      setMemberResults(previous => previous.map(item => item.id === member.id ? {...item, requestStatus:'PENDING'} : item));
+      await loadFriendRequests();
+      showToast('Demande de contact envoyée.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible d’envoyer la demande.', 'error'); }
+    finally { setFriendRequestBusyId(null); }
+  };
+
+  const respondFriendRequest = async (requestId:string, action:'ACCEPT'|'DECLINE'|'CANCEL') => {
+    if (friendRequestBusyId) return;
+    setFriendRequestBusyId(requestId);
+    try {
+      await apiFetch('/social/friend-requests/' + encodeURIComponent(requestId), { method:'PATCH', body:JSON.stringify({action}) });
+      await loadFriendRequests();
+      if (action === 'ACCEPT') await loadMemberDirectory(memberQuery);
+      showToast(action === 'ACCEPT' ? 'Demande acceptée.' : action === 'DECLINE' ? 'Demande refusée.' : 'Demande annulée.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible de traiter cette demande.', 'error'); }
+    finally { setFriendRequestBusyId(null); }
+  };
+
+  const loadMemberDirectory = async (query='') => {
+    const suffix = query.trim().length >= 2 ? '?q=' + encodeURIComponent(query.trim()) : '';
+    const result = await apiFetch<{items:any[]}>('/social/messages/members' + suffix);
+    setMemberResults(Array.isArray(result.items) ? result.items : []);
+  };
+
   const loadConversations = async () => {
     setConversationsLoading(true);
     try {
@@ -1494,8 +1541,7 @@ export const CampusLinkApp: React.FC = () => {
     if (value.trim().length < 2) { setMemberResults([]); return; }
     setMemberSearching(true);
     try {
-      const result = await apiFetch<any[]>(`/social/messages/members?q=${encodeURIComponent(value.trim())}`);
-      setMemberResults(Array.isArray(result) ? result : []);
+      await loadMemberDirectory(value.trim());
     } catch (error: any) {
       showToast(error?.message || 'Recherche des membres impossible.', 'error');
     } finally { setMemberSearching(false); }
@@ -1605,13 +1651,14 @@ export const CampusLinkApp: React.FC = () => {
     try {
       if (!keyReady) throw new Error(keyWarning || 'Le chiffrement de ce compte n’est pas prêt.');
       if (!member.publicKeyE2ee) throw new Error('Ce membre n’a pas encore configuré sa clé de chiffrement.');
+      if (!member.isFriend) throw new Error('Cette personne doit accepter votre demande de contact avant toute conversation privée.');
       const result = await apiFetch<{ id: string }>('/social/messages/conversations', {
-        method: 'POST', body: JSON.stringify({ userId: member.id }),
+        method: 'POST', body: JSON.stringify({ recipientId: member.id }),
       });
       setMemberQuery('');
       setMemberResults([]);
       await loadConversations();
-      await openConversation(result.id, { id: member.id, fullName: member.name, organizationName: member.institution, publicKeyE2ee: member.publicKeyE2ee });
+      await openConversation(result.id, { id: member.id, fullName: member.fullName, organizationName: organization?.name, publicKeyE2ee: member.publicKeyE2ee });
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer la conversation.', 'error');
     }
@@ -1723,7 +1770,7 @@ export const CampusLinkApp: React.FC = () => {
   },[user?.id]);
   useEffect(()=>{if(remoteVideoRef.current)remoteVideoRef.current.srcObject=remoteStream;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=remoteStream;if(localVideoRef.current)localVideoRef.current.srcObject=localStream;},[remoteStream,localStream]);
 
-  useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
+  useEffect(() => { if (section === 'MESSAGES') { loadConversations(); loadFriendRequests(); loadMemberDirectory().catch(error => showToast(error?.message || 'Annuaire indisponible.', 'error')); } }, [section]);
   useEffect(() => { if (section === 'EVENTS') loadCampusEvents(); }, [section, eventsMonth]);
   useEffect(() => { if (section === 'EVENTS') loadGroups(); }, [section]);
 
