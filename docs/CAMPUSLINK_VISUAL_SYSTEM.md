@@ -114,7 +114,7 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 - Filtre des publications dans l'en-tête sur grand écran uniquement dans les vues de fil; accès à la recherche complète depuis Découvrir sur mobile et bureau.
 - Accès à Clips, Événements, Notifications et Profil.
 - Nom, rôle scolaire et établissement lorsque l'espace le permet.
-- Bascule clair/sombre accessible et persistante.
+- Bascule clair/sombre accessible et persistante; sur mobile, elle est regroupée dans le profil pour préserver la largeur de l'en-tête.
 
 ### Accueil et fil
 - Titre de destination et contexte adapté au rôle scolaire.
@@ -152,6 +152,7 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 - Pièces jointes, appels et présence ne sont présentés comme disponibles que si le service correspondant fonctionne réellement.
 
 ### Profil
+- Accès aux préférences de thème et à la sécurité du compte sur mobile.
 - Identité publique minimale : nom, avatar, rôle public autorisé et établissement.
 - Biographie, publications, abonnés et abonnements.
 - Paramètres privés et données scolaires sensibles exclus du profil public.
