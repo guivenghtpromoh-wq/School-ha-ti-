@@ -38,7 +38,7 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
   try {
     const actor = req.user!;
     const orgId = actor.organizationId;
-    if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     const result = await db.execute(sql`
       SELECT u.id, u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl",
@@ -76,7 +76,7 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
 campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
-    if (actor.scope !== 'SCHOOL' || !actor.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await activeMember(actor.id, actor.organizationId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const direction = req.query.direction === 'sent' ? 'sent' : 'received';
     const ownerColumn = direction === 'sent' ? 'requester_id' : 'recipient_id';
     const peerColumn = direction === 'sent' ? 'recipient_id' : 'requester_id';
@@ -104,7 +104,7 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     const actor = req.user!;
     const orgId = actor.organizationId;
     const targetId = req.params.userId;
-    if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     if (!targetId || targetId.length > 160 || targetId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const target = await activeMember(targetId, orgId);
     if (!target || await isBlocked(actor.id, targetId)) return res.status(404).json({ error: 'Membre introuvable ou indisponible.' });
@@ -144,7 +144,7 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
 campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
-    if (actor.scope !== 'SCHOOL' || !actor.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await activeMember(actor.id, actor.organizationId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const action = req.body?.action;
     if (!['ACCEPT','DECLINE','CANCEL'].includes(action)) return res.status(400).json({ error: 'Action invalide.' });
     const result = await db.execute(sql`
@@ -187,7 +187,7 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
       if (!recipientId) return next();
       const actor = req.user!;
       const orgId = actor.organizationId;
-      if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Messagerie réservée aux membres d’un établissement.' });
+      if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Messagerie réservée aux membres actifs d’un établissement.' });
       if (recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
       const peer = await activeMember(recipientId, orgId);
       if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
@@ -211,7 +211,7 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
     const actor = req.user!;
     const orgId = actor.organizationId;
     const recipientId = req.body.recipientId;
-    if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Messagerie réservée aux membres d’un établissement.' });
+    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Messagerie réservée aux membres actifs d’un établissement.' });
     if (!recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const peer = await activeMember(recipientId, orgId);
     if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
