@@ -13,7 +13,7 @@ import CampusLinkHeader from './CampusLinkHeader';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkDesktopNavigation';
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
-import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, type CampusLinkDiscoverCommunity, type CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
+import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, type CampusLinkDiscoverCommunity, type CampusLinkEvent as CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
 
