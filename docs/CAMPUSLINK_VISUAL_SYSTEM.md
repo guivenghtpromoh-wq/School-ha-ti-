@@ -93,7 +93,7 @@ Les composants doivent utiliser les variables CSS `--cl-*` plutôt que créer un
 
 ### Bureau
 
-La navigation latérale expose les destinations de premier plan : Fil, Découvrir, Vidéos, Événements, Créer, Groupes, Messages, Notifications, Profil et Sécurité. L'élément actif doit être visuellement et sémantiquement identifié.
+La navigation latérale expose les destinations de premier plan : Accueil, Découvrir, Clips, Événements, Créer, Groupes, Messages, Notifications, Mon profil et Sécurité. L'élément actif doit être visuellement et sémantiquement identifié.
 
 ## 6. Anatomie des écrans
 
