@@ -60,6 +60,46 @@ Audit statique ciblé de `src/server/campusLinkMessagingRoutes.ts`, des routes C
 - Libérer les ObjectURL et ressources MediaRecorder/AudioContext après export ou démontage ; tester sur appareils Android de faible mémoire.
 - Vérifier navigation clavier, labels accessibles, focus visible, contraste WCAG 2.2 AA et annonces des états de téléversement.
 
+
+## Audit global complémentaire — 16 décembre 2026
+Les corrections suivantes ont été poussées sur cette branche. Elles restent soumises à la CI du HEAD courant et ne valent pas certification de production.
+
+### Isolation inter-établissements renforcée
+- L'annuaire général CampusLink, les profils, les listes de publications, les abonnements et les blocages sont maintenant limités à l'établissement de la session.
+- Le fil principal n'inclut que les publications non communautaires de l'organisation courante. Le filtre « abonnements » ne suit que des comptes de la même organisation.
+- Les réactions, commentaires, lectures de commentaires, signalements et votes de sondage vérifient aussi l'organisation de la publication.
+- La lecture vidéo est limitée à l'organisation du membre. Les téléversements en attente sont liés à un identifiant de propriétaire dans le chemin de stockage ; la finalisation refuse la clé d'un autre compte.
+- Les communautés privées, leurs demandes, fichiers et événements sont limitées au même établissement. Les communautés explicitement publiques restent découvrables entre établissements ; les fichiers nécessitent toujours l'adhésion.
+- Les demandes de contact, leur liste et leur traitement exigent un membre actif. Le traitement concurrent d'une même demande utilise une mise à jour conditionnelle.
+- Les notifications d'événements sont enregistrées dans l'organisation de chaque destinataire, pas celle de l'organisateur.
+
+### Courses concurrentes et limites de stockage
+- Les demandes de contact réciproques sont protégées par un index unique sur la paire non ordonnée d'utilisateurs et par une réponse HTTP 409 sur conflit.
+- La création de conversations directes verrouille les lignes des deux participants dans un ordre stable et réutilise la conversation existante.
+- La décision de modération est transactionnelle et ne peut être appliquée qu'une seule fois à un signalement en attente.
+- La création de brouillons enregistrés verrouille la ligne du propriétaire pendant le contrôle du quota, afin d'empêcher les créations simultanées de dépasser la limite de 30.
+- Limites visibles dans le code : vidéo 100 Mo, fichier de communauté 15 Mo, pièces jointes de messagerie jusqu'à 5 fichiers de 1,5 Mo chacun, bibliothèque de 30 brouillons, pagination du fil 25 éléments et commentaires 50 éléments.
+- L'annuaire de personnes a été modifié pour regrouper les compteurs d'abonnés/abonnements en requêtes groupées au lieu d'effectuer plusieurs requêtes par personne.
+
+### Tests ajoutés ou étendus
+- Deux établissements avec des comptes de test : annuaire, profils, publications, demandes de contact, abonnements, blocage, réactions, commentaires, signalements et lecture vidéo inter-établissements.
+- Accès aux fichiers de communauté privée, téléchargement local, refus hors établissement et révocation après départ du groupe.
+- Rejet de publication d'une vidéo appartenant à un autre compte ; vérification des limites de taille, extension et signature de fichier.
+- Traitement de modération « retrait de publication » et résolution du signalement.
+- Demandes réciproques et créations simultanées de conversations directes ; quota de brouillons soumis à des créations concurrentes.
+- Les résultats de ces nouveaux tests ne sont considérés confirmés qu'après réussite du workflow CI sur le HEAD exact.
+
+### Revue E2EE — limites importantes
+- Le client utilise ECDH P-256 pour dériver une clé AES-GCM 256 bits ; les messages sont chiffrés côté navigateur et la clé privée est persistée dans IndexedDB. La sauvegarde de récupération est chiffrée avec PBKDF2-SHA-256 (310 000 itérations) et AES-256-GCM.
+- L'empreinte de clé publique est maintenant un SHA-256 complet. Le premier contact exige une acceptation explicite de l'empreinte et les changements de clé déclenchent un avertissement.
+- Limites non résolues : les clés ECDH à long terme ne fournissent pas de confidentialité persistante (*forward secrecy*) ; l'empreinte TOFU n'est pas une signature d'identité indépendante ; une compromission XSS/appareil peut exposer le texte ou les clés disponibles au client. Le protocole n'a pas fait l'objet d'un audit cryptographique indépendant.
+- Conclusion : le code implémente du chiffrement côté client, mais CampusLink ne doit pas être présenté comme une messagerie E2EE certifiée avant revue spécialisée, protocole de rotation/identité et tests sur plusieurs appareils.
+
+### Validation visuelle et performances — non exécutées
+- Le fichier disponible dans la bibliothèque est une charte graphique PDF, pas une maquette écran par écran exploitable pour une comparaison pixel à pixel.
+- Aucun appareil Android physique ni capture d'écran actuelle de l'application n'était disponible dans cette exécution. La comparaison visuelle mobile/clair/sombre reste donc à faire avec captures réelles.
+- Aucun test de charge, de débit média, de mémoire Android ou de coût de stockage fournisseur n'a été exécuté. Les limites de code ne prouvent pas la capacité du stockage réel ni l'expiration effective des URL signées.
+
 ## État de la phase
 Audit statique réalisé et matrice de tests définie. Les essais d'intrusion, les mesures de charge, la revue cryptographique, la validation juridique des données de mineurs et les essais sur appareils physiques restent à effectuer ; ils ne sont pas déclarés réussis.
 
