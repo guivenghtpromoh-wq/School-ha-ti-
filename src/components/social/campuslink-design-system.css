@@ -132,7 +132,7 @@
 .campuslink input,
 .campuslink textarea,
 .campuslink select {
-  font: inherit;
+  font-family: inherit;
 }
 .campuslink button {
   -webkit-tap-highlight-color: transparent;
@@ -265,5 +265,27 @@
   }
   .campuslink aside > div > div {
     border-radius: 14px;
+  }
+}
+
+.campuslink button {
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.campuslink[data-theme="dark"] header [data-campus-brand] {
+  color: var(--cl-ink) !important;
+}
+.campuslink[data-theme="dark"] header [data-campus-brand] span {
+  color: var(--cl-green) !important;
+}
+.campuslink[data-theme="dark"] header p,
+.campuslink[data-theme="dark"] header button {
+  color: var(--cl-ink);
+}
+.campuslink[data-theme="dark"] header button:hover {
+  background: var(--cl-surface-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .campuslink nav.fixed button:hover:not([aria-current="page"]) {
+    background: var(--cl-surface-muted);
   }
 }
