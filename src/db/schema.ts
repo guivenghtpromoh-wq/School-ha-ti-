@@ -430,7 +430,6 @@ export const messages = pgTable('messages', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// 25B. CAMPUSLINK PRIVATE MESSAGING (isolated from school administrative conversations)
 export const calls = pgTable('calls', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
