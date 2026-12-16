@@ -32,6 +32,11 @@ const paths: Record<string, string> = {
   Moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13z',
   Sun: 'M12 3v2 M12 19v2 M5.6 5.6 7 7 M17 17l1.4 1.4 M3 12h2 M19 12h2 M5.6 18.4 7 17 M17 7l1.4-1.4 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   Bookmark: 'M6 3h12v18l-6-4-6 4z',
+  Scissors: 'M6 6a2 2 0 1 0 0 .01 M6 18a2 2 0 1 0 0 .01 M8 7l12 10 M8 17 20 7 M14 12l-2 2',
+  Trash2: 'M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v5 M14 11v5',
+  Film: 'M4 4h16v16H4z M4 8h16 M4 16h16 M8 4v4 M16 4v4 M8 16v4 M16 16v4',
+  Share2: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M8.6 10.5l6.8-3 M8.6 13.5l6.8 3',
+  Sparkles: 'm12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z M5 3l.7 2.3L8 6l-2.3.7L5 9l-.7-2.3L2 6l2.3-.7z',
 };
 
 function makeIcon(name: string) {
@@ -74,3 +79,8 @@ export const ChevronRight = makeIcon('ChevronRight');
 export const Moon = makeIcon('Moon');
 export const Sun = makeIcon('Sun');
 export const Bookmark = makeIcon('Bookmark');
+export const Scissors = makeIcon('Scissors');
+export const Trash2 = makeIcon('Trash2');
+export const Film = makeIcon('Film');
+export const Share2 = makeIcon('Share2');
+export const Sparkles = makeIcon('Sparkles');
