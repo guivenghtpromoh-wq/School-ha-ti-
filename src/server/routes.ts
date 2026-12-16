@@ -4635,6 +4635,8 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
     const feedMode = typeof req.query.feed === 'string' ? req.query.feed : 'recent';
     if (!['recent', 'following'].includes(feedMode)) return res.status(400).json({ error: 'Type de fil invalide.' });
+    const mediaType = typeof req.query.mediaType === 'string' ? req.query.mediaType : '';
+    if (mediaType && mediaType !== 'VIDEO') return res.status(400).json({ error: 'Type de média invalide.' });
     const cursorValue = typeof req.query.cursor === 'string' ? req.query.cursor : '';
     let cursorCondition: any = undefined;
     if (cursorValue) {
@@ -4647,6 +4649,7 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
     }
     const postConditions: any[] = [eq(posts.status, 'ACTIVE'), isNull(posts.groupId)];
+    if (mediaType === 'VIDEO') postConditions.push(eq(posts.mediaType, 'VIDEO'));
     const profileAuthorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
     if (profileAuthorId) {
       if (profileAuthorId !== req.user!.id) return res.status(403).json({ error: 'Vous ne pouvez consulter ici que vos propres publications.' });
