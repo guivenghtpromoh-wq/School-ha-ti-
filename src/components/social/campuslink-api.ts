@@ -1,0 +1,138 @@
+import { apiFetch } from '../../api/client';
+
+export type CampusLinkFeedMode = 'recent' | 'following';
+export type CampusLinkDiscoverKind =
+  | 'ALL'
+  | 'POSTS'
+  | 'VIDEOS'
+  | 'PEOPLE'
+  | 'COMMUNITIES'
+  | 'SCHOOLS'
+  | 'EVENTS'
+  | 'HASHTAGS';
+
+export type CampusLinkReaction = 'LIKE' | 'LOVE' | 'APPLAUD';
+
+export interface CampusLinkPost {
+  id: string;
+  organizationId: string;
+  institutionName?: string;
+  authorId: string;
+  authorName: string;
+  authorRole?: string;
+  authorAvatar?: string;
+  content: string;
+  mediaUrl?: string;
+  mediaType?: string;
+  poll?: {
+    id: string;
+    question: string;
+    endsAt: string | null;
+    totalVotes: number;
+    myOptionId: string | null;
+    options: Array<{ id: string; label: string; position: number; votesCount: number }>;
+  } | null;
+  commentsCount?: number;
+  myReaction?: CampusLinkReaction | null;
+  reactionCounts?: { LIKE: number; LOVE: number; APPLAUD: number };
+  createdAt: string;
+  likesCount: number;
+  hasLiked: boolean;
+}
+
+export interface CampusLinkGroup {
+  id: string;
+  organizationId: string;
+  institutionName?: string;
+  name: string;
+  description?: string;
+  visibility?: 'PUBLIC' | 'PRIVATE';
+  creatorId: string;
+  creatorName?: string;
+  memberCount: number | null;
+  isMember: boolean;
+  requestStatus?: string | null;
+}
+
+export interface CampusLinkPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface CampusLinkEvent {
+  id: string;
+  title: string;
+  description?: string;
+  location?: string;
+  startsAt: string;
+  endsAt: string;
+  groupId: string;
+  groupName?: string;
+  institution?: string;
+  [key: string]: unknown;
+}
+
+export interface CampusLinkDiscoverResponse {
+  items: CampusLinkPost[];
+  people: Array<Record<string, unknown>>;
+  communities: Array<Record<string, unknown>>;
+  schools: Array<Record<string, unknown>>;
+  events: CampusLinkEvent[];
+  hashtags: Array<{ tag: string; count: number }>;
+  recommended: CampusLinkPost[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+const toQuery = (values: Record<string, string | undefined>) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== '') params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
+};
+
+/** The API remains the authority for membership, visibility and pagination. */
+export const getCampusLinkFeed = (options: {
+  feed?: CampusLinkFeedMode;
+  cursor?: string | null;
+  authorId?: string;
+} = {}) => apiFetch<CampusLinkPage<CampusLinkPost>>(
+  '/social/posts' + toQuery({
+    feed: options.feed || 'recent',
+    cursor: options.cursor || undefined,
+    authorId: options.authorId,
+  }),
+);
+
+export const getCampusLinkGroups = (cursor?: string | null) =>
+  apiFetch<CampusLinkPage<CampusLinkGroup>>(
+    '/social/groups' + toQuery({ cursor: cursor || undefined }),
+  );
+
+export const getCampusLinkEvents = (options: {
+  start: Date;
+  end: Date;
+  cursor?: string | null;
+}) => apiFetch<CampusLinkPage<CampusLinkEvent>>(
+  '/social/events' + toQuery({
+    start: options.start.toISOString(),
+    end: options.end.toISOString(),
+    cursor: options.cursor || undefined,
+  }),
+);
+
+export const getCampusLinkDiscover = (options: {
+  query?: string;
+  kind?: CampusLinkDiscoverKind;
+  cursor?: string | null;
+  limit?: number;
+}) => apiFetch<CampusLinkDiscoverResponse>(
+  '/social/discover' + toQuery({
+    q: options.query?.trim(),
+    kind: options.kind || 'ALL',
+    cursor: options.cursor || undefined,
+    limit: String(options.limit || 20),
+  }),
+);
