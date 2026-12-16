@@ -316,6 +316,8 @@ describe('CampusLink core social journeys', () => {
     expect(feed.status).toBe(200);
     expect(feed.body.items.some((item: any) => item.id === storyId)).toBe(true);
     expect(feed.body.items.some((item: any) => item.id === 'story_campuslink_core_expired')).toBe(false);
+    const expiredMedia = await request(app).get('/api/social/stories/story_campuslink_core_expired/media').set('Cookie', cookie(readerToken));
+    expect(expiredMedia.status).toBe(404);
     expect(feed.body.items.find((item: any) => item.id === storyId).mediaUrl).toBe(`/api/social/stories/${storyId}/media`);
     const forbidden = await mutation(readerToken).delete(`/api/social/stories/${storyId}`);
     expect(forbidden.status).toBe(404);
@@ -342,6 +344,34 @@ describe('CampusLink core social journeys', () => {
     for (const token of additionalRoleTokens) {
       const response = await request(app).get('/api/social/stories').set('Cookie', cookie(token));
       expect(response.status).toBe(200);
+    }
+  });
+
+  it('denies Stories to unauthenticated and platform-scoped accounts', async () => {
+    const anonymousFeed = await request(app).get('/api/social/stories');
+    expect(anonymousFeed.status).toBe(401);
+
+    const platformFeed = await request(app).get('/api/social/stories').set('Cookie', cookie(platformToken));
+    expect(platformFeed.status).toBe(403);
+
+    const platformMedia = await request(app).get('/api/social/stories/story_campuslink_other_school/media').set('Cookie', cookie(platformToken));
+    expect(platformMedia.status).toBe(403);
+
+    const platformUpload = await mutation(platformToken).post('/api/social/stories')
+      .set('Content-Type', 'image/jpeg')
+      .send(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    expect(platformUpload.status).toBe(403);
+  });
+
+  it('denies Stories to a school account after it becomes inactive', async () => {
+    await db.execute(sql`UPDATE users SET is_active = false WHERE id = ${readerId}`);
+    try {
+      const feed = await request(app).get('/api/social/stories').set('Cookie', cookie(readerToken));
+      expect([401, 403]).toContain(feed.status);
+      const media = await request(app).get('/api/social/stories/story_campuslink_other_school/media').set('Cookie', cookie(readerToken));
+      expect([401, 403]).toContain(media.status);
+    } finally {
+      await db.execute(sql`UPDATE users SET is_active = true WHERE id = ${readerId}`);
     }
   });
 
