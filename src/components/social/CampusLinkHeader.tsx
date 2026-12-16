@@ -88,6 +88,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
           onClick={() => onNavigate('VIDEOS')}
           className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section === 'VIDEOS' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
           aria-label="Ouvrir Campus Clips"
+          aria-current={section === 'VIDEOS' ? 'page' : undefined}
           title="Campus Clips"
         >
           <Video size={19} aria-hidden="true" />
@@ -97,6 +98,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
           onClick={() => onNavigate('EVENTS')}
           className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section === 'EVENTS' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
           aria-label="Ouvrir le calendrier des événements"
+          aria-current={section === 'EVENTS' ? 'page' : undefined}
           title="Événements"
         >
           <CalendarDays size={19} aria-hidden="true" />
@@ -116,6 +118,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
           className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]"
           aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`}
           title="Notifications"
+          aria-current={section === 'NOTIFICATIONS' ? 'page' : undefined}
         >
           <Bell size={19} aria-hidden="true" />
           {unreadNotificationCount > 0 && (
@@ -130,6 +133,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
           className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]"
           aria-label="Ouvrir mon profil"
           title="Mon profil"
+          aria-current={section === 'PROFILE' ? 'page' : undefined}
         >
           {userName.slice(0, 1).toUpperCase()}
         </button>
