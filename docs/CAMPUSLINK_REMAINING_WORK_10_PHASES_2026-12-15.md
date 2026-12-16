@@ -23,7 +23,7 @@ Aucune fusion de PR, migration de production, modification de secrets, ni aucun 
 ## Progression vérifiée au 2026-12-16
 
 - GO 1 (phases 1–2) : clôturé sur le commit `3f54f8ff16a569a11135aa0449380b643fa24755`. TypeScript, 250 tests, build frontend, build Docker et scan de secrets réussis sur le SHA exact.
-- GO 2 (phases 3–4) : corrections et audit technique enregistrés dans `docs/CAMPUSLINK_GO2_PHASES_3_4_2026-12-16.md`. La CI finale doit être relancée sur le commit documentaire final avant clôture définitive.
+- GO 2 (phases 3–4) : clôturé sur le commit final `7f1a44bffa966f29636d4879635311e5eb4c63f5`. TypeScript, 251 tests, build frontend, build Docker et scan de secrets réussis sur le commit de code `3a5a6ed7de43bea76b40757fbd4100d7d33a86de`, puis CI complète et scan de secrets réussis sur le commit documentaire `7f1a44bffa966f29636d4879635311e5eb4c63f5`. Rapport : `docs/CAMPUSLINK_GO2_PHASES_3_4_2026-12-16.md`.
 - Aucun merge et aucun déploiement ne sont autorisés sans instruction explicite.
 - La comparaison pixel/visuelle avec les références et les essais sur appareil Android réel restent des validations externes non réalisées ; elles ne sont pas déclarées réussies.
 
