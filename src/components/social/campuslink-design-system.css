@@ -290,7 +290,10 @@
   }
 }
 
-.campuslink nav.fixed button:nth-child(3) svg {
+.campuslink nav[aria-label="Navigation principale mobile"] {
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+.campuslink nav[aria-label="Navigation principale mobile"] button[data-nav-id="CREATE"] svg {
   box-sizing: content-box;
   padding: 4px;
   border-radius: 8px;
@@ -298,10 +301,10 @@
   color: #171b16;
   stroke-width: 2.5;
 }
-.campuslink nav.fixed button:nth-child(3)[aria-current="page"] {
+.campuslink nav[aria-label="Navigation principale mobile"] button[data-nav-id="CREATE"][aria-current="page"] {
   background: var(--cl-green-soft);
 }
-.campuslink nav.fixed button:nth-child(3)[aria-current="page"] svg {
+.campuslink nav[aria-label="Navigation principale mobile"] button[data-nav-id="CREATE"][aria-current="page"] svg {
   background: var(--cl-yellow);
   color: #171b16;
 }
@@ -340,4 +343,20 @@
 .campuslink[data-theme="dark"] main [class*="text-[#795B25]"],
 .campuslink[data-theme="dark"] main [class*="text-[#A16A24]"] {
   color: #f1d58a !important;
+}
+
+.campuslink nav[aria-label="Navigation principale mobile"] button {
+  touch-action: manipulation;
+  user-select: none;
+}
+.campuslink nav[aria-label="Navigation principale mobile"] button:focus-visible {
+  z-index: 1;
+}
+@media (max-width: 360px) {
+  .campuslink nav[aria-label="Navigation principale mobile"] {
+    padding-inline: 4px;
+  }
+  .campuslink nav[aria-label="Navigation principale mobile"] button {
+    font-size: 9px;
+  }
 }
