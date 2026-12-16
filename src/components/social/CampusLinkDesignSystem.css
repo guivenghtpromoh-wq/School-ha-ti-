@@ -84,7 +84,7 @@
 }
 .campuslink .campuslink-mobile-create:active { transform: translateY(1px); box-shadow: 0 2px 0 rgb(8 12 13 / 9%); }
 .campuslink .campuslink-brand-word { color: var(--cl-ink); }
-.campuslink .campuslink-brand-accent { color: var(--cl-green); }
+.campuslink .campuslink-brand-accent { color: var(--cl-green-strong); }
 .campuslink .campuslink-panel {
   background: var(--cl-surface);
   border: 1px solid var(--cl-border);
@@ -131,6 +131,7 @@
 .campuslink[data-theme="dark"] input::placeholder,
 .campuslink[data-theme="dark"] textarea::placeholder { color: var(--cl-muted); opacity: 1; }
 .campuslink[data-theme="dark"] nav.fixed button { color: var(--cl-muted); }
+.campuslink nav.fixed button[aria-current="page"] { color: var(--cl-green-strong); }
 .campuslink[data-theme="dark"] nav.fixed button[aria-current="page"] { color: var(--cl-green); }
 .campuslink [class*="rounded-xl"],
 .campuslink [class*="rounded-2xl"] { scroll-margin-top: 88px; }
