@@ -305,3 +305,30 @@
   background: var(--cl-yellow);
   color: #171b16;
 }
+
+/* Dark-theme mapping for legacy utility classes still used by feature screens. */
+.campuslink[data-theme="dark"] main [class*="text-[#514"],
+.campuslink[data-theme="dark"] main [class*="text-[#626"],
+.campuslink[data-theme="dark"] main [class*="text-[#6F7"],
+.campuslink[data-theme="dark"] main [class*="text-[#7B8"],
+.campuslink[data-theme="dark"] main [class*="text-[#5E6"],
+.campuslink[data-theme="dark"] main [class*="text-[#535"] {
+  color: var(--cl-muted) !important;
+}
+.campuslink[data-theme="dark"] main [class*="bg-[#FCF"],
+.campuslink[data-theme="dark"] main [class*="bg-[#F8F"],
+.campuslink[data-theme="dark"] main [class*="bg-[#F6F"],
+.campuslink[data-theme="dark"] main [class*="bg-[#F4F"],
+.campuslink[data-theme="dark"] main [class*="bg-[#EEF"],
+.campuslink[data-theme="dark"] main [class*="bg-[#E7F"] {
+  background-color: var(--cl-surface-muted) !important;
+}
+.campuslink[data-theme="dark"] main [class*="border-[#E"],
+.campuslink[data-theme="dark"] main [class*="divide-[#E"] {
+  border-color: var(--cl-border) !important;
+}
+.campuslink[data-theme="dark"] main input::placeholder,
+.campuslink[data-theme="dark"] main textarea::placeholder {
+  color: var(--cl-muted) !important;
+  opacity: .8;
+}
