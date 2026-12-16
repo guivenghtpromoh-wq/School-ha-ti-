@@ -424,6 +424,14 @@ export async function uploadCampusLinkVideo(options: {
   return { storageKey, contentType: options.contentType, contentLength: options.buffer.length };
 }
 
+/** Validate actual container signatures; MIME metadata supplied by the uploader is not proof. */
+export function isCampusLinkVideoHeaderValid(contentType: string, header: Uint8Array): boolean {
+  const bytes = Buffer.from(header);
+  if (contentType === 'video/mp4') return bytes.length >= 12 && bytes.subarray(4, 8).toString('ascii') === 'ftyp';
+  if (contentType === 'video/webm') return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  return false;
+}
+
 /** Return true only when a pending video object belongs to this exact school member. */
 export function isCampusLinkVideoOwnedBy(storageKey: string, organizationId: string, ownerId: string): boolean {
   const prefix = `organizations/${organizationId}/users/${ownerId}/social/videos/`;
@@ -449,6 +457,12 @@ export async function verifyCampusLinkVideo(storageKey: string, organizationId: 
   if (!['video/mp4', 'video/webm'].includes(contentType) || contentLength < 12 || contentLength > 100 * 1024 * 1024) {
     try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video cleanup failed:', cleanupError); }
     throw new Error('La vidéo téléversée ne respecte pas les formats ou la taille autorisés.');
+  }
+  const prefix = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey, Range: 'bytes=0-15' }));
+  const header = prefix.Body ? await prefix.Body.transformToByteArray() : new Uint8Array();
+  if (!isCampusLinkVideoHeaderValid(contentType, header)) {
+    try { await deleteFile(storageKey); } catch (cleanupError) { console.error('CampusLink invalid video signature cleanup failed:', cleanupError); }
+    throw new Error('La signature réelle du fichier ne correspond pas au format vidéo annoncé.');
   }
 
   // Do not trust the browser-provided MIME type or file extension alone.
