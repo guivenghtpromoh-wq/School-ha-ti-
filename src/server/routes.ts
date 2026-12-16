@@ -5236,22 +5236,35 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
     if (reason.length < 5 || reason.length > 500) {
       return res.status(400).json({ error: 'Expliquez le signalement en 5 à 500 caractères.' });
     }
-    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
-      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
-    if (post.authorId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
-    const existing = await db.select({ id: socialReports.id }).from(socialReports)
-      .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
-    if (existing.length) return res.status(409).json({ error: 'Vous avez déjà signalé cette publication.' });
-    await db.insert(socialReports).values({
-      id: 'srep_' + crypto.randomUUID(),
-      organizationId: actor.organizationId!,
-      reporterId: actor.id,
-      postId,
-      reason,
-      status: 'PENDING',
+    const outcome = await db.transaction(async (tx) => {
+      // Serialize reports against the same post; this closes the check-then-insert race.
+      const locked = await tx.execute(sql`
+        SELECT p.id, p.author_id AS "authorId"
+        FROM posts p
+        INNER JOIN organizations o ON o.id = p.organization_id AND o.status = 'ACTIVE'
+        WHERE p.id = ${postId} AND p.status = 'ACTIVE'
+        FOR UPDATE OF p
+      `);
+      const post = rowsOf(locked)[0];
+      if (!post) return 'NOT_FOUND';
+      if (post.authorId === actor.id) return 'OWN_POST';
+      if (await isCampusLinkBlocked(actor.id, post.authorId)) return 'NOT_FOUND';
+      const existing = await tx.select({ id: socialReports.id }).from(socialReports)
+        .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
+      if (existing.length) return 'DUPLICATE';
+      await tx.insert(socialReports).values({
+        id: 'srep_' + crypto.randomUUID(),
+        organizationId: actor.organizationId!,
+        reporterId: actor.id,
+        postId,
+        reason,
+        status: 'PENDING',
+      });
+      return 'CREATED';
     });
+    if (outcome === 'NOT_FOUND') return res.status(404).json({ error: 'Publication introuvable.' });
+    if (outcome === 'OWN_POST') return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
+    if (outcome === 'DUPLICATE') return res.status(409).json({ error: 'Vous avez déjà signalé cette publication.' });
     return res.status(201).json({ submitted: true });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_POST_REPORT');
@@ -6252,11 +6265,14 @@ apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatform
     if (!report) return res.status(404).json({ error: 'Signalement introuvable.' });
     if (report.status !== 'PENDING') return res.status(409).json({ error: 'Ce signalement a déjà été traité.' });
 
-    await db.transaction(async tx => {
-      await tx.update(socialReports).set({ status: action === 'DISMISS' ? 'DISMISSED' : 'RESOLVED' })
-        .where(and(eq(socialReports.id, report.id), eq(socialReports.status, 'PENDING')));
+    const processed = await db.transaction(async tx => {
+      const claimed = await tx.update(socialReports)
+        .set({ status: action === 'DISMISS' ? 'DISMISSED' : 'RESOLVED' })
+        .where(and(eq(socialReports.id, report.id), eq(socialReports.status, 'PENDING')))
+        .returning({ id: socialReports.id });
+      if (!claimed.length) return false;
       if (action === 'REMOVE_POST') {
-        await tx.update(posts).set({ status: 'REMOVED' }).where(eq(posts.id, report.postId));
+        await tx.update(posts).set({ status: 'REMOVED' }).where(and(eq(posts.id, report.postId), eq(posts.status, 'ACTIVE')));
         await tx.update(socialReports).set({ status: 'RESOLVED' })
           .where(and(eq(socialReports.postId, report.postId), eq(socialReports.status, 'PENDING')));
       }
@@ -6270,7 +6286,9 @@ apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatform
         details: JSON.stringify({ postId: report.postId, note: decisionNote || null }),
         ip: req.ip || '',
       });
+      return true;
     });
+    if (!processed) return res.status(409).json({ error: 'Ce signalement vient d’être traité par un autre modérateur.' });
     return res.json({ processed: true, decision: action, note: decisionNote || null });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_MODERATION_DECISION');
