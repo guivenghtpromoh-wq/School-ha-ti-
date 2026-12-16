@@ -11,4 +11,4 @@ CREATE TABLE IF NOT EXISTS campuslink_stories (
   created_at timestamp NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS campuslink_stories_org_expiry_idx ON campuslink_stories(organization_id, expires_at);
-CREATE INDEX IF NOT EXISTS campuslink_stories_author_created_idx ON campuslink_stories(author_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS campuslink_stories_author_created_idx ON campuslink_stories(author_id, created_at);
