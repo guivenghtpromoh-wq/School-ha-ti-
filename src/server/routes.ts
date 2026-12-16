@@ -238,6 +238,9 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const now = new Date();
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blockedAuthorIds = blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId);
     const expired = await db.select({ id: campusLinkStories.id, storageKey: campusLinkStories.storageKey })
       .from(campusLinkStories)
       .where(and(eq(campusLinkStories.organizationId, member.organizationId), eq(campusLinkStories.status, 'ACTIVE'), lt(campusLinkStories.expiresAt, now)))
@@ -259,6 +262,7 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
         eq(campusLinkStories.status, 'ACTIVE'),
         gt(campusLinkStories.expiresAt, now),
         or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+        blockedAuthorIds.length ? notInArray(campusLinkStories.authorId, blockedAuthorIds) : undefined,
       )).orderBy(asc(campusLinkStories.createdAt)).limit(300);
     if (!rows.length) return res.json({ items: [] });
     const ids = rows.map(row => row.id);
@@ -349,6 +353,7 @@ apiRouter.post('/social/stories/:id/views', requireAuth, async (req: Authenticat
       or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id) await db.insert(campusLinkStoryViews).values({
       id: 'storyview_' + crypto.randomUUID(), storyId: story.id, viewerId: actor.id,
     }).onConflictDoNothing();
@@ -384,6 +389,7 @@ apiRouter.post('/social/stories/:id/reactions', requireAuth, async (req: Authent
       or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     await db.insert(campusLinkStoryReactions).values({
       id: 'storyreaction_' + crypto.randomUUID(), storyId: story.id, userId: actor.id,
       reactionType: input.reactionType, createdAt: new Date(), updatedAt: new Date(),
@@ -419,6 +425,7 @@ apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: Authentic
       eq(campusLinkStories.audience, 'SCHOOL'),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou indisponible pour une réponse.' });
+    if (await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId === actor.id) return res.status(409).json({ error: 'Vous ne pouvez pas répondre à votre propre story.' });
     const id = 'storyreply_' + crypto.randomUUID();
     const createdAt = new Date();
@@ -436,6 +443,7 @@ apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: Authentica
       eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     const condition = story.authorId === actor.id
       ? eq(campusLinkStoryReplies.storyId, story.id)
       : and(eq(campusLinkStoryReplies.storyId, story.id), eq(campusLinkStoryReplies.senderId, actor.id));
@@ -464,6 +472,7 @@ apiRouter.get('/social/stories/:id/media', requireAuth, async (req: Authenticate
       or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Média introuvable ou story expirée.' });
+    if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Média introuvable.' });
     const file = await getDocumentDownload(story.storageKey);
     if (file.type === 'REDIRECT') return res.redirect(302, file.target);
     res.type(story.contentType);
