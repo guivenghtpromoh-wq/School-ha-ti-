@@ -99,3 +99,19 @@ Le schéma de finalisation vidéo accepte `content` facultatif, avec une limite 
 - Les couleurs sémantiques d'erreur et d'alerte restent distinctes afin de conserver leur signification.
 - Le changement est limité aux composants CampusLink; il ne modifie pas globalement l'identité des autres espaces School Haïti.
 - Cette étape est une harmonisation des couleurs existantes, pas une refonte complète des pages ni une preuve de fonctionnement des fonctionnalités. Aucun test visuel automatisé ou test sur appareil n'a été exécuté.
+
+
+## Addendum — refonte GO 1 et intégration des fondations (2026-12-16)
+
+Les ajouts suivants sont sur la branche `feat/campuslink-social-rebuild` et remplacent les anciennes descriptions de navigation de cet audit initial :
+
+- Navigation mobile actuelle : Accueil, Groupes, Créer, Messages, Profil. Découvrir est ouvert depuis la recherche de l'en-tête; Clips et Événements sont accessibles depuis Découvrir; Notifications depuis l'en-tête; Sécurité et thème depuis Profil.
+- Navigation bureau : Accueil, Découvrir, Clips, Événements, Créer, Groupes, Messages, Notifications, Mon profil et Sécurité.
+- Présentation extraite dans `CampusLinkHeader`, `CampusLinkDesktopNavigation`, `CampusLinkMobileNavigation`, `CampusLinkScreenHeading`, `CampusLinkComposer` et `CampusLinkGroupFilters`.
+- Le fil vidéo est désormais filtré par `mediaType=VIDEO` dans `GET /social/posts`, côté serveur, avec pagination; il ne dépend plus seulement des vidéos qui se trouvent dans la première page du fil général.
+- Les contrats TypeScript du fil, des groupes, des événements, de la découverte et de l'annuaire sont centralisés dans `campuslink-api.ts`; les permissions restent contrôlées côté backend.
+- Le contexte de rôle vient toujours de School Haïti. Les identités plateforme restent dans `/platform-admin/*`; la modération centrale est dans l'onglet `CAMPUS_MODERATION`.
+- Les quatre planches vectorielles haute résolution sont dans `docs/campuslink-reference/`.
+- Les stories ne sont pas déclarées opérationnelles dans GO 1; elles relèvent de GO 2, phase 3.
+
+Cette étape a été inspectée statiquement. Aucun build, test automatisé, test sur appareil, migration ou déploiement n'a été exécuté.
