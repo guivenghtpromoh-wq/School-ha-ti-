@@ -177,7 +177,32 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
 // Intercepts the legacy direct-conversation route: only accepted contacts may start a 1:1 chat.
 campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversations'], requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    // Preserve the existing group-conversation workflow; intercept only direct-chat payloads.
+    // The CampusLink social API owns social_conversations; this middleware only authorizes
+    // the request before the downstream handler creates or retrieves that conversation.
+    if (req.path === '/social/messages/conversations') {
+      if (req.body?.type === 'GROUP' || Array.isArray(req.body?.memberIds)) return next();
+      const recipientId = typeof req.body?.recipientId === 'string'
+        ? req.body.recipientId
+        : typeof req.body?.userId === 'string' ? req.body.userId : '';
+      if (!recipientId) return next();
+      const actor = req.user!;
+      const orgId = actor.organizationId;
+      if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Messagerie réservée aux membres d’un établissement.' });
+      if (recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
+      const peer = await activeMember(recipientId, orgId);
+      if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
+      const friendship = await db.execute(sql`
+        SELECT id FROM campuslink_friend_requests
+        WHERE status = 'ACCEPTED' AND organization_id = ${orgId}
+          AND ((requester_id = ${actor.id} AND recipient_id = ${recipientId})
+            OR (requester_id = ${recipientId} AND recipient_id = ${actor.id}))
+        LIMIT 1
+      `);
+      if (!rowsOf(friendship).length) return res.status(403).json({ error: 'Envoyez une demande de contact et attendez son acceptation avant de démarrer une conversation.' });
+      return next();
+    }
+
+    // Preserve the legacy school-messaging group workflow; enforce accepted contacts for direct chats.
     if (req.body?.type === 'GROUP' || Array.isArray(req.body?.memberIds)) return next();
     if (typeof req.body?.recipientId !== 'string') {
       if (typeof req.body?.userId === 'string') return res.status(403).json({ error: 'Les conversations privées nécessitent une demande de contact acceptée.' });
@@ -187,7 +212,7 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
     const orgId = actor.organizationId;
     const recipientId = req.body.recipientId;
     if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Messagerie réservée aux membres d’un établissement.' });
-    if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
+    if (!recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const peer = await activeMember(recipientId, orgId);
     if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
     const friendship = await db.execute(sql`
@@ -198,7 +223,7 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
       LIMIT 1
     `);
     if (!rowsOf(friendship).length) return res.status(403).json({ error: 'Envoyez une demande de contact et attendez son acceptation avant de démarrer une conversation.' });
-    // Lock both participant rows in a stable order so simultaneous requests cannot create duplicate 1:1 conversations.
+    // Lock both participant rows in a stable order so simultaneous legacy requests cannot create duplicates.
     const outcome = await db.transaction(async (tx) => {
       await tx.execute(sql`
         SELECT id FROM users
