@@ -256,7 +256,6 @@
   border-color: var(--cl-border);
 }
 
-.campuslink[data-theme="dark"] main [class*="bg-[#FFFFFF]"],
 .campuslink[data-theme="dark"] main [class*="bg-[#F"],
 .campuslink[data-theme="dark"] main [class*="bg-[#E"],
 .campuslink[data-theme="dark"] main [class*="bg-[#FCF"],
@@ -265,6 +264,10 @@
 .campuslink[data-theme="dark"] main [class*="bg-[#F4F"],
 .campuslink[data-theme="dark"] main [class*="bg-[#EEF"] {
   background-color: var(--cl-surface-muted) !important;
+}
+
+.campuslink[data-theme="dark"] main [class*="bg-[#FFFFFF]"] {
+  background-color: var(--cl-surface) !important;
 }
 
 .campuslink[data-theme="dark"] main [class*="bg-[#E7F2EB]"],
