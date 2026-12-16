@@ -6,7 +6,7 @@ import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { deleteFile } from '../../src/server/storage.ts';
 import {
-  organizations, users, sessions, groups, groupMembers, groupJoinRequests, groupFiles,
+  auditLogs, organizations, users, sessions, groups, groupMembers, groupJoinRequests, groupFiles,
   posts, socialPolls, socialPollOptions, socialPollVotes,
 } from '../../src/db/schema.ts';
 
@@ -252,6 +252,10 @@ describe('CampusLink groups and polls integration', () => {
     await db.delete(sessions).where(eq(sessions.userId, adminId));
     await db.delete(sessions).where(eq(sessions.userId, memberId));
     await db.delete(sessions).where(eq(sessions.userId, outsiderId));
+    // Audit rows reference users through a restrictive FK; remove only this suite's test-user rows.
+    await db.delete(auditLogs).where(eq(auditLogs.userId, adminId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, memberId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, outsiderId));
     await db.delete(users).where(eq(users.id, adminId));
     await db.delete(users).where(eq(users.id, memberId));
     await db.delete(users).where(eq(users.id, outsiderId));
