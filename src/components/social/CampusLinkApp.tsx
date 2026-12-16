@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, Download, ImagePlus, MessageCircle,
   MoreHorizontal, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Video, CalendarDays, ChevronLeft, ChevronRight
+  Heart, MessageSquare, X, GraduationCap, Video, CalendarDays, ChevronLeft, ChevronRight, RefreshCw
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -1747,7 +1747,7 @@ export const CampusLinkApp: React.FC = () => {
               <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#151B17]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Explorer CampusLink' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
               <p className="mt-2 max-w-xl text-xs leading-5 text-[#69766F]">{campusSectionDescriptions[section]}</p>
             </div>
-            {isFeed && <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex">Actualiser</button>}
+            {isFeed && <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full border border-[#E1E8E2] bg-white text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:w-auto sm:px-3 sm:py-2" title="Actualiser les publications"><RefreshCw size={14} aria-hidden="true"/><span className="hidden sm:inline">Actualiser</span></button>}
           </div>
 
           {isFeed ? <>
