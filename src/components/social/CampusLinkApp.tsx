@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
+import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
 
 function campusBytesToBase64(bytes: Uint8Array): string {
@@ -1705,37 +1706,9 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'EVENTS') loadGroups(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
-  const campusRoleLabels: Record<string, string> = {
-    DIRECTION: 'Direction', ADMINISTRATION: 'Administration', COMPTABILITE: 'Comptabilité',
-    RH: 'Ressources humaines', SERVICES_SCOLAIRES: 'Services scolaires',
-    PROFESSEUR: 'Enseignant', ELEVE: 'Élève', PARENT: 'Parent',
-    PLATFORM_SUPERADMIN: 'Super-administration',
-  };
-  const campusRoleMessages: Record<string, string> = {
-    DIRECTION: 'Communiquez avec la communauté et mettez en valeur les projets de votre établissement.',
-    ADMINISTRATION: 'Retrouvez les échanges et les informations utiles à la vie de votre établissement.',
-    COMPTABILITE: 'Participez aux échanges de la communauté dans le respect des informations confidentielles.',
-    RH: 'Échangez avec la communauté scolaire sans exposer les informations personnelles des membres.',
-    SERVICES_SCOLAIRES: 'Partagez les informations utiles aux activités et à la vie scolaire.',
-    PROFESSEUR: 'Partagez des ressources, des projets pédagogiques et des moments de la vie scolaire.',
-    ELEVE: 'Découvrez les clubs, les projets, les talents et les activités des communautés scolaires.',
-    PARENT: 'Suivez la vie de la communauté scolaire et échangez avec les membres autorisés.',
-    PLATFORM_SUPERADMIN: 'Accédez aux espaces sociaux selon les autorisations de votre compte plateforme.',
-  };
-  const campusRoleLabel = campusRoleLabels[user?.role || ''] || 'Membre';
-  const campusRoleMessage = campusRoleMessages[user?.role || ''] || 'Un espace privé pour les membres actifs de School Haïti.';
-  const campusSectionDescriptions: Record<SocialSection, string> = {
-    FOR_YOU: campusRoleMessage,
-    EXPLORE: 'Recherchez des membres, des publications, des groupes et des activités scolaires.',
-    VIDEOS: 'Découvrez les vidéos publiées par les membres actifs de la communauté.',
-    EVENTS: 'Consultez les activités et rendez-vous organisés par les groupes.',
-    CREATE: 'Préparez une publication, choisissez son format et gérez vos brouillons.',
-    GROUPS: 'Rejoignez les groupes de votre établissement et les communautés qui vous intéressent.',
-    MESSAGES: 'Retrouvez vos conversations privées et vos échanges de groupe.',
-    NOTIFICATIONS: 'Suivez les réactions, réponses, invitations et autres activités qui vous concernent.',
-    PROFILE: 'Gérez votre identité sociale et retrouvez vos publications et relations.',
-    SECURITY: 'Consultez vos sessions et protégez votre compte School Haïti.',
-  };
+  const campusRoleContext = getCampusLinkRoleContext(user?.role);
+  const campusRoleLabel = campusRoleContext.label;
+  const campusRoleMessage = campusRoleContext.homeMessage;
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
   const calendarDays = useMemo(() => {
     const first = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
