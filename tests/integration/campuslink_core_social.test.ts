@@ -26,6 +26,7 @@ describe('CampusLink core social journeys', () => {
   let outsiderToken = '';
   let platformToken = '';
   let postId = '';
+  let temporaryPostId = '';
   let moderationPostId = '';
   let outsiderPostId = '';
   let collectionId = '';
@@ -147,7 +148,7 @@ describe('CampusLink core social journeys', () => {
       .post('/api/social/posts')
       .send({ content: 'Publication temporaire à modifier.' });
     expect(created.status).toBe(201);
-    const temporaryPostId = created.body.id;
+    temporaryPostId = created.body.id;
 
     const forbiddenEdit = await mutation(readerToken)
       .patch(`/api/social/posts/${temporaryPostId}`)
@@ -544,6 +545,7 @@ describe('CampusLink core social journeys', () => {
     await db.delete(auditLogs).where(or(
       eq(auditLogs.userId, authorId), eq(auditLogs.userId, readerId), eq(auditLogs.userId, outsiderId),
     ));
+    if (temporaryPostId) await db.delete(posts).where(eq(posts.id, temporaryPostId));
     await db.delete(users).where(eq(users.id, authorId));
     await db.delete(users).where(eq(users.id, readerId));
     await db.delete(users).where(eq(users.id, outsiderId));
