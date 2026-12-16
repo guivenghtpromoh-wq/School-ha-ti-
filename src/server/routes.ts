@@ -51,6 +51,8 @@ import {
   groupFiles,
   groupEvents,
   groupEventRsvps,
+  campusLinkStories,
+  campusLinkStoryViews,
   socialConversations,
   socialConversationMembers,
   socialMessages,
@@ -226,6 +228,159 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 
 export const apiRouter = Router();
+
+// CampusLink Stories — every read/write is scoped to an active school member and tenant.
+apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const now = new Date();
+    const rows = await db.select({
+      id: campusLinkStories.id, authorId: campusLinkStories.authorId,
+      authorName: users.fullName, authorAvatar: users.avatarUrl, authorRole: users.role,
+      mediaType: campusLinkStories.mediaType, caption: campusLinkStories.caption,
+      audience: campusLinkStories.audience, createdAt: campusLinkStories.createdAt,
+      expiresAt: campusLinkStories.expiresAt,
+    }).from(campusLinkStories)
+      .innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+      .where(and(
+        eq(campusLinkStories.organizationId, member.organizationId),
+        eq(campusLinkStories.status, 'ACTIVE'),
+        gt(campusLinkStories.expiresAt, now),
+        or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+      )).orderBy(asc(campusLinkStories.createdAt)).limit(300);
+    if (!rows.length) return res.json({ items: [] });
+    const ids = rows.map(row => row.id);
+    const views = await db.select({ storyId: campusLinkStoryViews.storyId, viewerId: campusLinkStoryViews.viewerId })
+      .from(campusLinkStoryViews).where(inArray(campusLinkStoryViews.storyId, ids));
+    const counts = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const view of views) {
+      counts.set(view.storyId, (counts.get(view.storyId) || 0) + 1);
+      if (view.viewerId === actor.id) seen.add(view.storyId);
+    }
+    return res.json({ items: rows.map(row => ({
+      ...row, viewsCount: counts.get(row.id) || 0, viewedByMe: seen.has(row.id),
+      isMine: row.authorId === actor.id,
+    })) });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_LIST'); }
+});
+
+apiRouter.post('/social/stories', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' && actor.organizationId ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member || member.organizationId !== actor.organizationId) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const input = z.object({
+      mediaType: z.enum(['PHOTO', 'VIDEO']),
+      caption: z.string().trim().max(500).optional().default(''),
+      audience: z.enum(['SCHOOL', 'PRIVATE']).optional().default('SCHOOL'),
+      imageDataUrl: z.string().max(11_200_000).optional(),
+      storageKey: z.string().min(1).max(300).optional(),
+    }).parse(req.body || {});
+    let storageKey = '';
+    let storageType: 'S3' | 'LOCAL' = 'S3';
+    let contentType = '';
+    if (input.mediaType === 'PHOTO') {
+      const match = input.imageDataUrl?.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) return res.status(400).json({ error: 'Sélectionnez une image JPG, PNG ou WEBP valide.' });
+      const buffer = Buffer.from(match[2], 'base64');
+      if (!buffer.length || buffer.length > 8 * 1024 * 1024) return res.status(400).json({ error: 'Une image de story ne peut pas dépasser 8 Mo.' });
+      const uploaded = await uploadFile({
+        fileName: 'campus-story.' + (match[1] === 'image/png' ? 'png' : match[1] === 'image/webp' ? 'webp' : 'jpg'),
+        buffer, contentType: match[1], organizationId: member.organizationId, category: 'campuslink-story',
+      });
+      storageKey = uploaded.storageKey; storageType = uploaded.storageType; contentType = match[1];
+    } else {
+      if (!input.storageKey) return res.status(400).json({ error: 'Téléversez la vidéo avant de publier la story.' });
+      const verified = await verifyCampusLinkVideo(input.storageKey, member.organizationId);
+      storageKey = input.storageKey; contentType = verified.contentType;
+    }
+    const id = 'story_' + crypto.randomUUID();
+    const createdAt = new Date();
+    const expiresAt = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000);
+    await db.insert(campusLinkStories).values({
+      id, organizationId: member.organizationId, authorId: actor.id,
+      mediaType: input.mediaType, storageKey, storageType, contentType,
+      caption: input.caption, audience: input.audience, status: 'ACTIVE',
+      createdAt, expiresAt,
+    });
+    return res.status(201).json({ id, authorId: actor.id, authorName: actor.fullName, authorAvatar: actor.avatarUrl || '', mediaType: input.mediaType, caption: input.caption, audience: input.audience, createdAt, expiresAt, viewsCount: 0, viewedByMe: false, isMine: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_CREATE'); }
+});
+
+apiRouter.post('/social/stories/:id/views', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select().from(campusLinkStories).where(and(
+      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
+      or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+    )).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    if (story.authorId !== actor.id) await db.insert(campusLinkStoryViews).values({
+      id: 'storyview_' + crypto.randomUUID(), storyId: story.id, viewerId: actor.id,
+    }).onConflictDoNothing();
+    return res.json({ success: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_VIEW'); }
+});
+
+apiRouter.get('/social/stories/:id/views', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId })
+      .from(campusLinkStories).where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId), eq(campusLinkStories.status, 'ACTIVE'))).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    if (story.authorId !== actor.id) return res.status(403).json({ error: 'Seul l’auteur peut consulter la liste des vues.' });
+    const viewers = await db.select({ id: users.id, fullName: users.fullName, avatarUrl: users.avatarUrl, viewedAt: campusLinkStoryViews.viewedAt })
+      .from(campusLinkStoryViews).innerJoin(users, and(eq(users.id, campusLinkStoryViews.viewerId), eq(users.isActive, true)))
+      .where(eq(campusLinkStoryViews.storyId, story.id)).orderBy(desc(campusLinkStoryViews.viewedAt)).limit(200);
+    return res.json({ items: viewers });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_VIEWERS'); }
+});
+
+apiRouter.get('/social/stories/:id/media', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select().from(campusLinkStories).where(and(
+      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.status, 'ACTIVE'), gt(campusLinkStories.expiresAt, new Date()),
+      or(eq(campusLinkStories.audience, 'SCHOOL'), eq(campusLinkStories.authorId, actor.id)),
+    )).limit(1);
+    if (!story) return res.status(404).json({ error: 'Média introuvable ou story expirée.' });
+    const file = await getDocumentDownload(story.storageKey);
+    if (file.type === 'REDIRECT') return res.redirect(302, file.target);
+    res.type(story.contentType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.sendFile(file.target);
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_MEDIA'); }
+});
+
+apiRouter.delete('/social/stories/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
+    if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select().from(campusLinkStories).where(and(
+      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
+      eq(campusLinkStories.authorId, actor.id), eq(campusLinkStories.status, 'ACTIVE'),
+    )).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable ou déjà supprimée.' });
+    await db.update(campusLinkStories).set({ status: 'REMOVED' }).where(eq(campusLinkStories.id, story.id));
+    await deleteFile(story.storageKey).catch((error: any) => console.warn('[CAMPUSLINK_STORY_DELETE] Storage cleanup deferred:', error?.message || error));
+    return res.json({ success: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_DELETE'); }
+});
+
+// Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
+apiRouter.use(firebaseAuthRouter);
 
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
