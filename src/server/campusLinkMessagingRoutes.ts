@@ -44,13 +44,14 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
       SELECT u.id, u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl",
         EXISTS (
           SELECT 1 FROM campuslink_friend_requests fr
-          WHERE fr.status = 'ACCEPTED'
+          WHERE fr.status = 'ACCEPTED' AND fr.organization_id = ${orgId}
             AND ((fr.requester_id = ${actor.id} AND fr.recipient_id = u.id)
               OR (fr.requester_id = u.id AND fr.recipient_id = ${actor.id}))
         ) AS "isFriend",
         EXISTS (
           SELECT 1 FROM campuslink_friend_requests pending
-          WHERE pending.status = 'PENDING' AND pending.requester_id = ${actor.id} AND pending.recipient_id = u.id
+          WHERE pending.status = 'PENDING' AND pending.organization_id = ${orgId}
+            AND pending.requester_id = ${actor.id} AND pending.recipient_id = u.id
         ) AS "hasPendingRequest"
       FROM users u
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
@@ -84,6 +85,7 @@ campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req
         u.id AS "userId", u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl"
       FROM campuslink_friend_requests fr
       JOIN users u ON u.id = fr.${sql.raw(peerColumn)}
+        AND u.organization_id = fr.organization_id AND u.is_active = TRUE
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
       WHERE fr.${sql.raw(ownerColumn)} = ${actor.id}
         AND fr.organization_id = ${actor.organizationId}
@@ -108,7 +110,7 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     if (!target || await isBlocked(actor.id, targetId)) return res.status(404).json({ error: 'Membre introuvable ou indisponible.' });
     const existing = await db.execute(sql`
       SELECT id, status FROM campuslink_friend_requests
-      WHERE requester_id = ${actor.id} AND recipient_id = ${targetId}
+      WHERE organization_id = ${orgId} AND requester_id = ${actor.id} AND recipient_id = ${targetId}
       LIMIT 1
     `);
     const previous = rowsOf(existing)[0];
@@ -116,13 +118,15 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     if (previous?.status === 'PENDING') return res.status(409).json({ error: 'Une demande est déjà en attente.' });
     const reverse = await db.execute(sql`
       SELECT id, status FROM campuslink_friend_requests
-      WHERE requester_id = ${targetId} AND recipient_id = ${actor.id} AND status = 'PENDING'
+      WHERE organization_id = ${orgId} AND requester_id = ${targetId} AND recipient_id = ${actor.id} AND status = 'PENDING'
       LIMIT 1
     `);
     if (rowsOf(reverse).length) return res.status(409).json({ error: 'Cette personne vous a déjà envoyé une demande. Acceptez-la depuis vos demandes reçues.' });
     const id = previous?.id || 'cfr_' + crypto.randomUUID();
     if (previous) {
-      await db.execute(sql`UPDATE campuslink_friend_requests SET status = 'PENDING', updated_at = CURRENT_TIMESTAMP WHERE id = ${id}`);
+      const reactivated = await db.execute(sql`UPDATE campuslink_friend_requests SET status = 'PENDING', updated_at = CURRENT_TIMESTAMP
+        WHERE id = ${id} AND organization_id = ${orgId} AND status IN ('DECLINED','CANCELLED') RETURNING id`);
+      if (!rowsOf(reactivated).length) return res.status(409).json({ error: 'La demande a déjà changé. Actualisez la liste.' });
     } else {
       await db.execute(sql`INSERT INTO campuslink_friend_requests (id, organization_id, requester_id, recipient_id) VALUES (${id}, ${orgId}, ${actor.id}, ${targetId})`);
     }
@@ -153,10 +157,12 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
     if ((action === 'CANCEL' && !isRequester) || (action !== 'CANCEL' && !isRecipient)) return res.status(403).json({ error: 'Vous ne pouvez pas traiter cette demande.' });
     if (action === 'ACCEPT' && await isBlocked(request.requesterId, request.recipientId)) return res.status(403).json({ error: 'La demande ne peut pas être acceptée.' });
     const status = action === 'ACCEPT' ? 'ACCEPTED' : action === 'DECLINE' ? 'DECLINED' : 'CANCELLED';
-    await db.execute(sql`
+    const updated = await db.execute(sql`
       UPDATE campuslink_friend_requests SET status = ${status}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${request.id} AND status = 'PENDING'
+      WHERE id = ${request.id} AND organization_id = ${actor.organizationId} AND status = 'PENDING'
+      RETURNING id
     `);
+    if (!rowsOf(updated).length) return res.status(409).json({ error: 'Cette demande vient d’être traitée. Actualisez la liste.' });
     await logAudit({ organizationId: actor.organizationId, userId: actor.id, action: 'CAMPUSLINK_FRIEND_REQUEST_' + status, entity: 'CAMPUSLINK_FRIEND_REQUEST', entityId: request.id, details: 'Demande de contact traitée.' });
     return res.json({ id: request.id, status });
   } catch (error: any) {
