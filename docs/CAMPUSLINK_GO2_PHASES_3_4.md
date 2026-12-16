@@ -11,7 +11,7 @@ Ce document décrit le périmètre réellement ajouté ou renforcé sur la branc
 - Audiences : toute la communauté CampusLink, membres du même établissement ou auteur uniquement.
 - Enregistrement d’une vue unique par membre et consultation des vues par l’auteur.
 - Réactions : J’aime, J’adore et Bravo ; une réaction active par membre et par story.
-- Réponses privées entre l’auteur de la story et le membre qui répond.
+- Réponses privées entre l’auteur de la story et le membre qui répond, avec notification à l’auteur et marquage comme lue à l’ouverture des réponses.
 - Suppression par l’auteur.
 - Stories et médias masqués pour les relations bloquées ou les comptes/établissements inactifs.
 
