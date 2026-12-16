@@ -53,6 +53,7 @@ type SocialGroup = { id: string; organizationId: string; institutionName?: strin
 type SocialSection = CampusLinkSection;
 
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+const normalizeCampusSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
 
 const formatVideoSize = (bytes: number) => bytes < 1024 * 1024
   ? `${Math.max(1, Math.round(bytes / 1024))} Ko`
@@ -1725,9 +1726,10 @@ export const CampusLinkApp: React.FC = () => {
   };
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
   const filteredGroups = useMemo(() => {
-    const query = groupSearchQuery.trim().toLocaleLowerCase('fr');
+    const query = normalizeCampusSearch(groupSearchQuery.trim());
     return groupsList.filter(group => {
-      const matchesQuery = !query || `${group.name} ${group.description || ''} ${group.institutionName || ''}`.toLocaleLowerCase('fr').includes(query);
+      const searchableText = normalizeCampusSearch(`${group.name} ${group.description || ''} ${group.institutionName || ''}`);
+      const matchesQuery = !query || searchableText.includes(query);
       const matchesVisibility = groupVisibilityFilter === 'ALL' || group.visibility === groupVisibilityFilter;
       return matchesQuery && matchesVisibility;
     });
