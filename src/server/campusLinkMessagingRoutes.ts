@@ -79,7 +79,7 @@ campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req
     const direction = req.query.direction === 'sent' ? 'sent' : 'received';
     const ownerColumn = direction === 'sent' ? 'requester_id' : 'recipient_id';
     const peerColumn = direction === 'sent' ? 'recipient_id' : 'requester_id';
-    const result = await db.execute(sql.raw(`
+    const result = await db.execute(sql`
       SELECT fr.id, fr.status, fr.created_at AS "createdAt",
         u.id AS "userId", u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl"
       FROM campuslink_friend_requests fr
@@ -89,7 +89,7 @@ campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req
         AND fr.organization_id = ${actor.organizationId}
       ORDER BY fr.created_at DESC
       LIMIT 50
-    `));
+    `);
     return res.json({ items: rowsOf(result) });
   } catch (error: any) {
     console.error('CampusLink friend request list failed:', error);
