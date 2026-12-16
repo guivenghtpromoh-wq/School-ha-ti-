@@ -133,6 +133,9 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     await logAudit({ organizationId: orgId, userId: actor.id, action: 'CAMPUSLINK_FRIEND_REQUEST_SENT', entity: 'CAMPUSLINK_FRIEND_REQUEST', entityId: id, details: 'Demande de contact envoyée.' });
     return res.status(201).json({ id, status: 'PENDING', recipient: { id: target.id, fullName: target.fullName, role: target.role, avatarUrl: target.avatarUrl } });
   } catch (error: any) {
+    if (error?.code === '23505' || error?.cause?.code === '23505') {
+      return res.status(409).json({ error: 'Une demande de contact existe déjà pour cette personne.' });
+    }
     console.error('CampusLink friend request create failed:', error);
     return res.status(500).json({ error: 'Impossible d’envoyer la demande.' });
   }
