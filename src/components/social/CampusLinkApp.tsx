@@ -3,12 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight, Sun, Moon
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
+import './campuslink-design-system.css';
 
 function campusBytesToBase64(bytes: Uint8Array): string {
   let binary=''; const chunk=0x8000; for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,i+chunk)); return btoa(binary);
@@ -71,6 +72,13 @@ export const CampusLinkApp: React.FC = () => {
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try { return window.localStorage.getItem('campuslink:theme') === 'dark' ? 'dark' : 'light'; }
+    catch { return 'light'; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('campuslink:theme', theme); } catch { /* Theme remains active for this session. */ }
+  }, [theme]);
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get('section');
     if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
@@ -1711,7 +1719,7 @@ export const CampusLinkApp: React.FC = () => {
 
 
   return (
-    <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
+    <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]" data-theme={theme}>
       <style>{`
         .campuslink { background:#F5F6F8; color:#171923; }
         .campuslink header { border-color:#E4E7EC; box-shadow:0 1px 2px rgba(16,24,40,.035); }
@@ -1749,7 +1757,8 @@ export const CampusLinkApp: React.FC = () => {
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
+            <button type="button" onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')} className="flex h-10 w-10 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]" aria-label={theme === 'light' ? 'Activer le thème sombre' : 'Activer le thème clair'} title={theme === 'light' ? 'Thème sombre' : 'Thème clair'}>{theme === 'light' ? <Moon size={18}/> : <Sun size={18}/>}</button>
+            <button type="button" onClick={() => setSection('VIDEOS') className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
             <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`} title="Notifications"><Bell size={19}/>{unreadNotificationCount > 0 && <span className="absolute right-1 top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#087F5B] px-1 text-[9px] font-bold leading-none text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
