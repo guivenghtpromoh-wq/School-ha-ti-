@@ -1731,6 +1731,18 @@ export const CampusLinkApp: React.FC = () => {
   };
   const campusRoleLabel = campusRoleLabels[user?.role || ''] || 'Membre';
   const campusRoleMessage = campusRoleMessages[user?.role || ''] || 'Un espace privé pour les membres actifs de School Haïti.';
+  const campusSectionDescriptions: Record<SocialSection, string> = {
+    FOR_YOU: campusRoleMessage,
+    EXPLORE: 'Recherchez des membres, des publications, des groupes et des activités scolaires.',
+    VIDEOS: 'Découvrez les vidéos publiées par les membres actifs de la communauté.',
+    EVENTS: 'Consultez les activités et rendez-vous organisés par les groupes.',
+    CREATE: 'Préparez une publication, choisissez son format et gérez vos brouillons.',
+    GROUPS: 'Rejoignez les groupes de votre établissement et les communautés qui vous intéressent.',
+    MESSAGES: 'Retrouvez vos conversations privées et vos échanges de groupe.',
+    NOTIFICATIONS: 'Suivez les réactions, réponses, invitations et autres activités qui vous concernent.',
+    PROFILE: 'Gérez votre identité sociale et retrouvez vos publications et relations.',
+    SECURITY: 'Consultez vos sessions et protégez votre compte School Haïti.',
+  };
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
   const calendarDays = useMemo(() => {
     const first = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
@@ -1815,7 +1827,7 @@ export const CampusLinkApp: React.FC = () => {
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
               <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#151B17]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
-              {section === 'FOR_YOU' && <p className="mt-2 max-w-xl text-xs leading-5 text-[#69766F]">{campusRoleMessage}</p>}
+              <p className="mt-2 max-w-xl text-xs leading-5 text-[#69766F]">{campusSectionDescriptions[section]}</p>
             </div>
             <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] sm:inline-flex">Actualiser le fil</button>
           </div>
