@@ -4,6 +4,8 @@ import {
   checkPeerKeyFingerprint,
   computeFingerprint,
   generateE2EEKeyPair,
+  storePrivateKey,
+  getPrivateKey,
 } from '../../src/api/client.ts';
 
 describe('CampusLink E2EE peer-key trust', () => {
@@ -25,6 +27,13 @@ describe('CampusLink E2EE peer-key trust', () => {
     const rotationCheck = await checkPeerKeyFingerprint(peerId, rotatedKey.publicKeyJwk);
     expect(rotationCheck.changed).toBe(true);
     expect(rotationCheck.previousFingerprint).toBe(firstFingerprint);
+  });
+
+  it('fails closed when the browser cannot persist the private key', async () => {
+    const pair = await generateE2EEKeyPair();
+    await expect(storePrivateKey('campuslink-no-idb-test', pair.privateKey))
+      .rejects.toThrow(/stockage persistant des clés/i);
+    await expect(getPrivateKey('campuslink-no-idb-test')).resolves.toBeNull();
   });
 
   it('rejects malformed or non-P-256 public keys instead of returning a placeholder fingerprint', async () => {
