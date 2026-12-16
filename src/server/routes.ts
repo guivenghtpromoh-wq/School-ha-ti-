@@ -5746,16 +5746,17 @@ apiRouter.post('/social/groups/invitations/:invitationId/respond', requireAuth, 
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
     const input = z.object({ decision: z.enum(['ACCEPT', 'DECLINE']) }).parse(req.body || {});
-    return await db.transaction(async tx => {
+    const result = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.params.invitationId}))`);
       const [invitation] = await tx.select({
         id: groupInvitations.id, groupId: groupInvitations.groupId, status: groupInvitations.status,
-        inviteeId: groupInvitations.inviteeId,
+        inviteeId: groupInvitations.inviteeId, invitedByUserId: groupInvitations.invitedByUserId,
       }).from(groupInvitations)
         .innerJoin(groups, eq(groups.id, groupInvitations.groupId))
         .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(and(eq(groupInvitations.id, req.params.invitationId), eq(groupInvitations.inviteeId, actor.id))).limit(1);
-      if (!invitation || invitation.status !== 'PENDING') return res.status(404).json({ error: 'Invitation introuvable ou déjà traitée.' });
+      if (!invitation || invitation.status !== 'PENDING') return null;
+      if (await isCampusLinkBlocked(actor.id, invitation.invitedByUserId)) return null;
       if (input.decision === 'ACCEPT') {
         const [existing] = await tx.select({ id: groupMembers.id }).from(groupMembers)
           .where(and(eq(groupMembers.groupId, invitation.groupId), eq(groupMembers.userId, actor.id))).limit(1);
@@ -5763,8 +5764,10 @@ apiRouter.post('/social/groups/invitations/:invitationId/respond', requireAuth, 
       }
       await tx.update(groupInvitations).set({ status: input.decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED', respondedAt: new Date() })
         .where(eq(groupInvitations.id, invitation.id));
-      return res.json({ success: true, decision: input.decision });
+      return { success: true, decision: input.decision };
     });
+    if (!result) return res.status(404).json({ error: 'Invitation introuvable ou déjà traitée.' });
+    return res.json(result);
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_INVITATION_RESPONSE'); }
 });
 
