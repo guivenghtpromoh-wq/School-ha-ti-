@@ -42,6 +42,7 @@ import {
   socialBlocks,
   socialCollections,
   socialCollectionPosts,
+  campusLinkStories,
   campusLinkStudioDrafts,
   campusLinkStudioSavedDrafts,
   campusLinkNotificationPreferences,
@@ -4940,6 +4941,83 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_VIDEO_DELIVERY');
   }
+});
+
+// CampusLink Stories: 24-hour media, scoped to the authenticated member's active institution.
+apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const rows = await db.select({
+      id: campusLinkStories.id, authorId: campusLinkStories.authorId, authorName: users.fullName,
+      authorAvatar: users.avatarUrl, mediaType: campusLinkStories.mediaType, contentType: campusLinkStories.contentType,
+      caption: campusLinkStories.caption, createdAt: campusLinkStories.createdAt, expiresAt: campusLinkStories.expiresAt,
+    }).from(campusLinkStories)
+      .innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, campusLinkStories.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(campusLinkStories.organizationId, actor.organizationId), gt(campusLinkStories.expiresAt, new Date())))
+      .orderBy(desc(campusLinkStories.createdAt)).limit(100);
+    const items = [];
+    for (const story of rows) if (!await isCampusLinkBlocked(actor.id, story.authorId)) items.push({ ...story, mediaUrl: `/api/social/stories/${encodeURIComponent(story.id)}/media` });
+    return res.json({ items });
+  } catch (err: any) { return sendError(err, req, res, 'CAMPUSLINK_STORIES_LIST'); }
+});
+
+apiRouter.post('/social/stories', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  let uploadedKey: string | null = null;
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 4) return res.status(400).json({ error: 'Sélectionnez une photo ou une vidéo valide.' });
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    let fileName = 'campus-story';
+    try { fileName = decodeURIComponent(String(req.headers['x-file-name'] || 'campus-story').slice(0, 540)).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
+    let caption = '';
+    try { caption = decodeURIComponent(String(req.headers['x-story-caption'] || '')).trim(); } catch { return res.status(400).json({ error: 'Légende invalide.' }); }
+    if (caption.length > 500) return res.status(400).json({ error: 'La légende ne peut pas dépasser 500 caractères.' });
+    let mediaType: 'PHOTO' | 'VIDEO'; let verifiedType: string;
+    if (['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+      if (req.body.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'Une photo Story ne peut pas dépasser 10 Mo.' });
+      const checked = validateSchoolDocumentFile(fileName, req.body, contentType);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(checked.verifiedMime)) return res.status(400).json({ error: 'Le fichier ne contient pas une image autorisée.' });
+      const uploaded = await uploadFile({ fileName: checked.safeFileName, buffer: req.body, contentType: checked.verifiedMime, organizationId: actor.organizationId, category: 'campuslink-story' });
+      uploadedKey = uploaded.storageKey; verifiedType = checked.verifiedMime; mediaType = 'PHOTO';
+    } else if (['video/mp4', 'video/webm'].includes(contentType)) {
+      const uploaded = await uploadCampusLinkVideo({ organizationId: actor.organizationId, ownerId: actor.id, fileName, contentType, buffer: req.body });
+      uploadedKey = uploaded.storageKey; verifiedType = uploaded.contentType; mediaType = 'VIDEO';
+    } else return res.status(400).json({ error: 'Formats acceptés : JPG, PNG, WebP, MP4 ou WebM.' });
+    const id = 'story_' + crypto.randomUUID(); const createdAt = new Date(); const expiresAt = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000);
+    await db.insert(campusLinkStories).values({ id, organizationId: actor.organizationId, authorId: actor.id, mediaKey: uploadedKey, mediaType, contentType: verifiedType, caption, createdAt, expiresAt });
+    return res.status(201).json({ id, authorId: actor.id, authorName: actor.fullName, authorAvatar: actor.avatarUrl || '', mediaType, contentType: verifiedType, caption, createdAt, expiresAt, mediaUrl: `/api/social/stories/${encodeURIComponent(id)}/media` });
+  } catch (err: any) { if (uploadedKey) { try { await deleteFile(uploadedKey); } catch {} } return sendError(err, req, res, 'CAMPUSLINK_STORY_CREATE'); }
+});
+
+apiRouter.get('/social/stories/:id/media', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select({ authorId: campusLinkStories.authorId, mediaKey: campusLinkStories.mediaKey, contentType: campusLinkStories.contentType })
+      .from(campusLinkStories).innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, campusLinkStories.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, actor.organizationId), gt(campusLinkStories.expiresAt, new Date()))).limit(1);
+    if (!story || await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    const download = await getDocumentDownload(story.mediaKey);
+    res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Type', story.contentType);
+    if (download.type === 'REDIRECT') return res.redirect(302, download.target);
+    return res.sendFile(download.target);
+  } catch (err: any) { return sendError(err, req, res, 'CAMPUSLINK_STORY_MEDIA'); }
+});
+
+apiRouter.delete('/social/stories/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select({ id: campusLinkStories.id, mediaKey: campusLinkStories.mediaKey }).from(campusLinkStories)
+      .where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.authorId, actor.id), eq(campusLinkStories.organizationId, actor.organizationId))).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    await db.delete(campusLinkStories).where(eq(campusLinkStories.id, story.id)); await deleteFile(story.mediaKey);
+    return res.json({ deleted: true });
+  } catch (err: any) { return sendError(err, req, res, 'CAMPUSLINK_STORY_DELETE'); }
 });
 
 // Publish one validated photo as a private CampusLink media object.
