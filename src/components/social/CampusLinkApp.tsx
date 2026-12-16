@@ -12,6 +12,7 @@ import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
 import CampusLinkHeader from './CampusLinkHeader';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkDesktopNavigation';
+import CampusLinkGroupFilters from './CampusLinkGroupFilters';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
 
@@ -2279,20 +2280,12 @@ export const CampusLinkApp: React.FC = () => {
               </div>
               <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
             </form>
-            <div className="grid gap-3 rounded-xl border border-[#E1E8E2] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_190px] sm:items-center">
-              <label className="block">
-                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Rechercher une communauté</span>
-                <input value={groupSearchQuery} onChange={event => setGroupSearchQuery(event.target.value)} type="search" placeholder="Nom, description ou établissement…" className="min-h-10 w-full rounded-lg border border-[#E1E8E2] bg-[#FFFFFF] px-3 text-xs outline-none focus:border-[#087F5B]"/>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Type de communauté</span>
-                <select value={groupVisibilityFilter} onChange={event => setGroupVisibilityFilter(event.target.value as 'ALL' | 'PUBLIC' | 'PRIVATE')} className="min-h-10 w-full rounded-lg border border-[#E1E8E2] bg-white px-3 text-xs">
-                  <option value="ALL">Toutes les communautés</option>
-                  <option value="PUBLIC">Publiques</option>
-                  <option value="PRIVATE">Privées</option>
-                </select>
-              </label>
-            </div>
+            <CampusLinkGroupFilters
+              query={groupSearchQuery}
+              visibilityFilter={groupVisibilityFilter}
+              onQueryChange={setGroupSearchQuery}
+              onVisibilityFilterChange={setGroupVisibilityFilter}
+            />
             {groupsLoading ? <div className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement des communautés…</div> :
               groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#69766F]">Créez la première communauté de CampusLink.</p></div> :
               filteredGroups.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-10 text-center"><h2 className="text-sm font-bold text-[#202522]">Aucun résultat</h2><p className="mt-2 text-xs text-[#69766F]">Aucune communauté ne correspond à cette recherche. Modifiez les mots-clés ou le filtre.</p><button type="button" onClick={() => { setGroupSearchQuery(''); setGroupVisibilityFilter('ALL'); }} className="mt-3 min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Effacer les filtres</button></div> :
