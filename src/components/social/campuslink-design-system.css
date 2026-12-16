@@ -81,3 +81,189 @@
     transition-duration: .01ms !important;
   }
 }
+
+
+/* CampusLink application shell and responsive component language. */
+.campuslink {
+  min-height: 100dvh;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -0.012em;
+}
+.campuslink[data-theme="light"] {
+  --cl-bg: #f5f8f5;
+  --cl-surface: #ffffff;
+  --cl-surface-raised: #ffffff;
+  --cl-surface-muted: #f0f5f1;
+  --cl-ink: #151b17;
+  --cl-muted: #68736b;
+  --cl-border: #e1e9e2;
+  --cl-green: #087f5b;
+  --cl-green-deep: #075e45;
+  --cl-green-soft: #e8f2eb;
+  --cl-yellow: #f2c230;
+  background: var(--cl-bg);
+  color: var(--cl-ink);
+}
+.campuslink[data-theme="light"] header {
+  background: rgba(255,255,255,.96);
+  border-color: var(--cl-border);
+  box-shadow: 0 1px 0 rgba(18,38,25,.035);
+  backdrop-filter: blur(14px);
+}
+.campuslink[data-theme="light"] main article,
+.campuslink[data-theme="light"] main form,
+.campuslink[data-theme="light"] aside > div > div {
+  border-color: var(--cl-border);
+}
+.campuslink main {
+  min-width: 0;
+}
+.campuslink main h1 {
+  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+  line-height: 1.2;
+  letter-spacing: -.045em;
+}
+.campuslink main article,
+.campuslink main form,
+.campuslink main section {
+  scroll-margin-top: 88px;
+}
+.campuslink button,
+.campuslink input,
+.campuslink textarea,
+.campuslink select {
+  font: inherit;
+}
+.campuslink button {
+  -webkit-tap-highlight-color: transparent;
+}
+.campuslink button:focus-visible,
+.campuslink a:focus-visible,
+.campuslink input:focus-visible,
+.campuslink textarea:focus-visible,
+.campuslink select:focus-visible,
+.campuslink summary:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--cl-green) 42%, transparent);
+  outline-offset: 2px;
+}
+.campuslink input,
+.campuslink textarea,
+.campuslink select {
+  max-width: 100%;
+}
+.campuslink [aria-pressed="true"] {
+  font-weight: 750;
+}
+.campuslink nav.fixed {
+  background: color-mix(in srgb, var(--cl-surface) 96%, transparent);
+  border-color: var(--cl-border);
+  box-shadow: 0 -8px 28px rgba(15,35,22,.07);
+  backdrop-filter: blur(16px);
+}
+.campuslink nav.fixed button {
+  position: relative;
+  min-height: 58px;
+  border-radius: 12px;
+}
+.campuslink nav.fixed button[aria-current="page"] {
+  background: var(--cl-green-soft);
+  color: var(--cl-green-deep);
+}
+.campuslink nav.fixed button[aria-current="page"]::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 24px;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: var(--cl-yellow);
+  content: "";
+  transform: translateX(-50%);
+}
+.campuslink aside nav button[aria-current="page"] {
+  background: var(--cl-green-soft);
+  color: var(--cl-green-deep);
+}
+.campuslink aside nav button:hover:not([aria-current="page"]) {
+  background: var(--cl-surface-muted);
+}
+.campuslink main form,
+.campuslink main article,
+.campuslink main > section {
+  border-radius: 16px;
+}
+.campuslink main form textarea,
+.campuslink main form input,
+.campuslink main section input,
+.campuslink main section textarea,
+.campuslink main section select {
+  border-radius: 10px;
+}
+.campuslink main button:disabled {
+  cursor: not-allowed;
+}
+.campuslink [role="progressbar"] > div {
+  min-width: 0;
+}
+.campuslink[data-theme="dark"] header {
+  background: rgba(23,33,27,.96);
+  border-color: var(--cl-border);
+  box-shadow: 0 1px 0 rgba(0,0,0,.18);
+}
+.campuslink[data-theme="dark"] main article,
+.campuslink[data-theme="dark"] main form,
+.campuslink[data-theme="dark"] main section,
+.campuslink[data-theme="dark"] aside > div > div {
+  border-color: var(--cl-border);
+}
+.campuslink[data-theme="dark"] nav.fixed button[aria-current="page"],
+.campuslink[data-theme="dark"] aside nav button[aria-current="page"] {
+  background: var(--cl-green-soft);
+  color: var(--cl-ink);
+}
+.campuslink[data-theme="dark"] nav.fixed {
+  box-shadow: 0 -8px 28px rgba(0,0,0,.24);
+}
+@media (max-width: 639px) {
+  .campuslink header > div {
+    height: 60px;
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .campuslink header button {
+    flex: 0 0 auto;
+  }
+  .campuslink header button[aria-label="Retour à School Haïti"] {
+    width: 34px;
+    height: 38px;
+  }
+  .campuslink header button[aria-label="Ouvrir Campus Clips"],
+  .campuslink header button[aria-label="Ouvrir le calendrier des événements"] {
+    display: none;
+  }
+  .campuslink > div.grid {
+    padding-top: 14px;
+    padding-inline: 12px;
+  }
+  .campuslink main h1 {
+    font-size: 1.3rem;
+  }
+  .campuslink nav.fixed {
+    padding-top: 6px;
+  }
+  .campuslink nav.fixed button {
+    min-height: 54px;
+    gap: 3px;
+    font-size: 10px;
+  }
+}
+@media (min-width: 1024px) {
+  .campuslink > div.grid {
+    align-items: start;
+    gap: 24px;
+    padding-top: 26px;
+  }
+  .campuslink aside > div > div {
+    border-radius: 14px;
+  }
+}
