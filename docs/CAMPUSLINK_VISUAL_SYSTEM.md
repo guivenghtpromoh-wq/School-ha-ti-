@@ -188,3 +188,15 @@ Chaque écran ou action asynchrone doit prévoir :
 ## 10. Règle d'implémentation
 
 Ce document définit le langage visuel cible. Il ne prouve pas qu'un écran ou une fonctionnalité est déjà terminé. Une interface n'est considérée comme livrée qu'après raccordement aux données réelles, respect des permissions, traitement des états et vérification sur les formats d'écran concernés.
+
+
+## 11. Découpage des composants de présentation
+
+Le shell de présentation est séparé de la logique métier principale :
+- `CampusLinkHeader.tsx` : marque, recherche, changement de thème, raccourcis et identité du membre.
+- `CampusLinkDesktopNavigation.tsx` : navigation latérale, état actif et compteur de notifications.
+- `CampusLinkMobileNavigation.tsx` : cinq destinations mobiles fixes, accessibles et adaptées aux zones sûres.
+- `campuslink-role-context.ts` : libellés et textes de contexte associés aux rôles déjà fournis par School Haïti.
+- `campuslink-design-system.css` : tokens et règles responsives limitées au conteneur CampusLink.
+
+Ce découpage concerne la présentation. Il ne déplace pas les règles d'autorisation, les données ou les opérations métier dans le navigateur et ne crée pas de nouveau système d'identité.
