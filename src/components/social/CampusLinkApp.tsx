@@ -1743,7 +1743,7 @@ export const CampusLinkApp: React.FC = () => {
 
         <main className="min-w-0">
           <CampusLinkScreenHeading
-            sectionLabel={`CampusLink / ${currentNav?.label || 'Accueil'}`}
+            sectionLabel={`CampusLink / ${currentNav?.label || 'Accueil'} · ${campusRoleLabel}`}
             title={section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Explorer CampusLink' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label || 'CampusLink'}
             description={campusSectionDescriptions[section]}
             action={isFeed ? (
