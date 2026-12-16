@@ -6874,19 +6874,28 @@ apiRouter.post('/social/studio/drafts', requireAuth, async (req: AuthenticatedRe
     if (title.length < 1 || content === null || content.length > 100000 || !['TEXT', 'PHOTO', 'VIDEO'].includes(mediaKind)) {
       return res.status(400).json({ error: 'Titre, contenu ou type de brouillon invalide.' });
     }
-    const existing = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
-      .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
-    if (existing.length >= 30) return res.status(409).json({ error: 'La bibliothèque Studio est limitée à 30 brouillons.' });
-    const now = new Date();
-    const id = 'clsdraft_' + crypto.randomUUID();
-    const [created] = await db.insert(campusLinkStudioSavedDrafts).values({
-      id, organizationId: actor.organizationId, ownerId: actor.id, title, content, mediaKind,
-      createdAt: now, updatedAt: now,
-    }).returning({
-      id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
-      content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
-      createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    const created = await db.transaction(async tx => {
+      // Serialize the per-owner quota check so simultaneous requests cannot exceed 30 saved drafts.
+      const locked = await tx.execute(sql`SELECT id FROM users
+        WHERE id = ${actor.id} AND organization_id = ${actor.organizationId} AND is_active = TRUE
+        FOR UPDATE`);
+      if (!rowsOf(locked).length) return null;
+      const existing = await tx.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
+        .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
+      if (existing.length >= 30) return null;
+      const now = new Date();
+      const id = 'clsdraft_' + crypto.randomUUID();
+      const [saved] = await tx.insert(campusLinkStudioSavedDrafts).values({
+        id, organizationId: actor.organizationId, ownerId: actor.id, title, content, mediaKind,
+        createdAt: now, updatedAt: now,
+      }).returning({
+        id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
+        content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+        createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+      });
+      return saved;
     });
+    if (!created) return res.status(409).json({ error: 'La bibliothèque Studio est limitée à 30 brouillons ou le compte n’est plus actif.' });
     return res.status(201).json(created);
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_CREATE');
