@@ -75,19 +75,24 @@ function openKeystoreDB(): Promise<IDBDatabase | null> {
  * Compute standardized cryptographic fingerprint of an ECDH public key (SHA-256 over canonical EC JWK coordinates)
  */
 export async function computeKeyFingerprint(publicKeyJwk: string): Promise<string> {
+  let jwk: any;
   try {
-    const crypto = getCrypto();
-    const jwk = typeof publicKeyJwk === 'string' ? JSON.parse(publicKeyJwk) : publicKeyJwk;
-    const canonical = `EC:P-256:${jwk.x}:${jwk.y}`;
-    const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
-    const hashBytes = new Uint8Array(hashBuffer);
-    const hex = Array.from(hashBytes.slice(0, 8))
-      .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
-      .join(':');
-    return `SHA256:${hex}`;
+    jwk = typeof publicKeyJwk === 'string' ? JSON.parse(publicKeyJwk) : publicKeyJwk;
   } catch {
-    return 'SHA256:UNKNOWN';
+    throw new Error('Clé publique E2EE invalide.');
   }
+  if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' ||
+      typeof jwk.x !== 'string' || !jwk.x || typeof jwk.y !== 'string' || !jwk.y) {
+    throw new Error('La clé publique doit être une clé ECDH P-256 valide.');
+  }
+  const crypto = getCrypto();
+  const canonical = `EC:P-256:${jwk.x}:${jwk.y}`;
+  const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  const hashBytes = new Uint8Array(hashBuffer);
+  const hex = Array.from(hashBytes)
+    .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
+    .join(':');
+  return `SHA256:${hex}`;
 }
 
 /**
