@@ -234,6 +234,14 @@ export const apiRouter = Router();
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
 
+async function isCampusLinkStoryAuthorActive(storyId: string): Promise<boolean> {
+  const rows = await db.select({ id: campusLinkStories.id }).from(campusLinkStories)
+    .innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+    .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
+    .where(eq(campusLinkStories.id, storyId)).limit(1);
+  return rows.length > 0;
+}
+
 // CampusLink Stories — every read/write is scoped to an active school member and tenant.
 apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -407,6 +415,7 @@ apiRouter.post('/social/stories/:id/views', requireAuth, async (req: Authenticat
       ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id) await db.insert(campusLinkStoryViews).values({
       id: 'storyview_' + crypto.randomUUID(), storyId: story.id, viewerId: actor.id,
@@ -423,6 +432,7 @@ apiRouter.get('/social/stories/:id/views', requireAuth, async (req: Authenticate
     const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId })
       .from(campusLinkStories).where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.status, 'ACTIVE'))).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id) return res.status(403).json({ error: 'Seul l’auteur peut consulter la liste des vues.' });
     const viewers = await db.select({ id: users.id, fullName: users.fullName, avatarUrl: users.avatarUrl, viewedAt: campusLinkStoryViews.viewedAt })
       .from(campusLinkStoryViews).innerJoin(users, and(eq(users.id, campusLinkStoryViews.viewerId), eq(users.isActive, true)))
@@ -448,6 +458,7 @@ apiRouter.post('/social/stories/:id/reactions', requireAuth, async (req: Authent
       ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     await db.insert(campusLinkStoryReactions).values({
       id: 'storyreaction_' + crypto.randomUUID(), storyId: story.id, userId: actor.id,
@@ -487,6 +498,7 @@ apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: Authentic
       ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable ou indisponible pour une réponse.' });
+    if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId === actor.id) return res.status(409).json({ error: 'Vous ne pouvez pas répondre à votre propre story.' });
     const id = 'storyreply_' + crypto.randomUUID();
@@ -505,6 +517,7 @@ apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: Authentica
       eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
     const condition = story.authorId === actor.id
       ? eq(campusLinkStoryReplies.storyId, story.id)
@@ -539,6 +552,7 @@ apiRouter.get('/social/stories/:id/media', requireAuth, async (req: Authenticate
       ),
     )).limit(1);
     if (!story) return res.status(404).json({ error: 'Média introuvable ou story expirée.' });
+    if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Média introuvable.' });
     const file = await getDocumentDownload(story.storageKey);
     if (file.type === 'REDIRECT') return res.redirect(302, file.target);
