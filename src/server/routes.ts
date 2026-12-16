@@ -6394,11 +6394,11 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     const [followers, following, publicationCount, relationship] = await Promise.all([
       db.select({ id: follows.id }).from(follows)
-        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(follows.followingId, targetId)),
       db.select({ id: follows.id }).from(follows)
-        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(follows.followerId, targetId)),
       db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))),
@@ -7152,8 +7152,10 @@ apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, r
     if (!visibleIds.length) return res.json([]);
     const [followingCounts, followerCounts, mine] = await Promise.all([
       db.select({ userId: follows.followerId, total: count() }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
         .where(inArray(follows.followerId, visibleIds)).groupBy(follows.followerId),
       db.select({ userId: follows.followingId, total: count() }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
         .where(inArray(follows.followingId, visibleIds)).groupBy(follows.followingId),
       db.select({ userId: follows.followingId }).from(follows)
         .where(and(eq(follows.followerId, req.user!.id), inArray(follows.followingId, visibleIds))),
