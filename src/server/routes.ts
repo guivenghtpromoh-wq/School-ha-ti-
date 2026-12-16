@@ -246,7 +246,7 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
     const blockedAuthorIds = blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId);
     const expired = await db.select({ id: campusLinkStories.id, storageKey: campusLinkStories.storageKey })
       .from(campusLinkStories)
-      .where(and(eq(campusLinkStories.organizationId, member.organizationId), eq(campusLinkStories.status, 'ACTIVE'), lt(campusLinkStories.expiresAt, now)))
+      .where(and(eq(campusLinkStories.status, 'ACTIVE'), lt(campusLinkStories.expiresAt, now)))
       .limit(100);
     if (expired.length) {
       const cleanedIds = (await Promise.all(expired.map(async item => {
