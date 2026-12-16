@@ -13,7 +13,7 @@ import CampusLinkHeader from './CampusLinkHeader';
 import CampusLinkMobileNavigation, { type CampusLinkSection } from './CampusLinkMobileNavigation';
 import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkDesktopNavigation';
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
-import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, type CampusLinkDiscoverCommunity, type CampusLinkEvent as CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
+import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, getCampusLinkPeople, type CampusLinkDiscoverCommunity, type CampusLinkEvent as CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDirectoryPerson, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
 
@@ -307,7 +307,7 @@ export const CampusLinkApp: React.FC = () => {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentSendingPostId, setCommentSendingPostId] = useState<string | null>(null);
   const [groupsList, setGroupsList] = useState<SocialGroup[]>([]);
-  const [people, setPeople] = useState<any[]>([]);
+  const [people, setPeople] = useState<CampusLinkDirectoryPerson[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
   const [publicProfileId, setPublicProfileId] = useState<string | null>(null);
   const [publicProfileData, setPublicProfileData] = useState<any>(null);
@@ -804,8 +804,7 @@ export const CampusLinkApp: React.FC = () => {
   const loadPeople = async (query = '') => {
     setPeopleLoading(true);
     try {
-      const suffix = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-      const result = await apiFetch<any[]>(`/social/people${suffix}`);
+      const result = await getCampusLinkPeople(query);
       setPeople(Array.isArray(result) ? result : []);
     } catch (error: any) {
       showToast(error?.message || 'Impossible de charger les membres.', 'error');
