@@ -83,8 +83,9 @@ Le fichier `campuslink-api.ts` centralise les contrats actuellement migrés :
 - `getCampusLinkGroups` : liste paginée des communautés;
 - `getCampusLinkEvents` : événements bornés par intervalle et curseur;
 - `getCampusLinkDiscover` : recherche typée par catégorie.
+- `getCampusLinkPeople` : annuaire des membres, avec compteurs d'abonnés et d'abonnements et état de suivi.
 
-Les fonctions utilisent `apiFetch` et les routes existantes. Elles ne contiennent aucune règle d'accès, aucun secret, aucune requête directe à PostgreSQL et aucune donnée de démonstration. Les autres opérations peuvent être migrées progressivement sans réécrire les handlers backend.
+Les réponses de découverte et d'annuaire ont des interfaces alignées sur les champs réellement renvoyés par les handlers observés. Les fonctions utilisent `apiFetch` et les routes existantes. Elles ne contiennent aucune règle d'accès, aucun secret, aucune requête directe à PostgreSQL et aucune donnée de démonstration. Les autres opérations peuvent être migrées progressivement sans réécrire les handlers backend.
 
 ## 6. Découpage frontend et dette connue
 
