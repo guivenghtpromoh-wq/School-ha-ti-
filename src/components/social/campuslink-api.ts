@@ -20,10 +20,10 @@ export interface CampusLinkPost {
   authorId: string;
   authorName: string;
   authorRole?: string;
-  authorAvatar?: string;
+  authorAvatar?: string | null;
   content: string;
-  mediaUrl?: string;
-  mediaType?: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
   poll?: {
     id: string;
     question: string;
@@ -45,7 +45,8 @@ export interface CampusLinkGroup {
   organizationId: string;
   institutionName?: string;
   name: string;
-  description?: string;
+  description?: string | null;
+  imageUrl?: string | null;
   visibility?: 'PUBLIC' | 'PRIVATE';
   creatorId: string;
   creatorName?: string;
@@ -62,13 +63,13 @@ export interface CampusLinkPage<T> {
 export interface CampusLinkEvent {
   id: string;
   title: string;
-  description?: string;
-  location?: string;
+  description?: string | null;
+  location?: string | null;
   startsAt: string;
   endsAt: string;
   groupId: string;
-  groupName?: string;
-  institution?: string;
+  groupName?: string | null;
+  institution?: string | null;
   [key: string]: unknown;
 }
 
