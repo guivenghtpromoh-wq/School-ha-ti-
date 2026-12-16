@@ -4719,6 +4719,11 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       if (profileAuthorId !== req.user!.id) return res.status(403).json({ error: 'Vous ne pouvez consulter ici que vos propres publications.' });
       postConditions.push(eq(posts.authorId, req.user!.id));
     }
+    const requestedPostId = typeof req.query.postId === 'string' ? req.query.postId : '';
+    if (requestedPostId) {
+      if (requestedPostId.length > 128) return res.status(400).json({ error: 'Identifiant de publication invalide.' });
+      postConditions.push(eq(posts.id, requestedPostId));
+    }
     if (feedMode === 'following') {
       const followed = await db.select({ userId: follows.followingId }).from(follows)
         .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
