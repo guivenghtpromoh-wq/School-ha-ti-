@@ -5245,7 +5245,7 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
         WHERE p.id = ${postId} AND p.status = 'ACTIVE'
         FOR UPDATE OF p
       `);
-      const post = rowsOf(locked)[0];
+      const post = (locked as any)?.rows?.[0] || (Array.isArray(locked) ? locked[0] : null);
       if (!post) return 'NOT_FOUND';
       if (post.authorId === actor.id) return 'OWN_POST';
       if (await isCampusLinkBlocked(actor.id, post.authorId)) return 'NOT_FOUND';
