@@ -332,3 +332,12 @@
   color: var(--cl-muted) !important;
   opacity: .8;
 }
+
+.campuslink[data-theme="dark"] main [class*="bg-[#FFFAF0]"] {
+  background-color: var(--cl-yellow-soft) !important;
+  border-color: #66551f !important;
+}
+.campuslink[data-theme="dark"] main [class*="text-[#795B25]"],
+.campuslink[data-theme="dark"] main [class*="text-[#A16A24]"] {
+  color: #f1d58a !important;
+}
