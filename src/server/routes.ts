@@ -5430,6 +5430,11 @@ apiRouter.patch('/social/groups/:id/requests/:requestId', requireAuth, async (re
     if(!access.membership||(access.membership.role!=='ADMIN'&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
     const [request]=await db.select().from(groupJoinRequests).where(and(eq(groupJoinRequests.id,req.params.requestId),eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING'))).limit(1);
     if(!request) return res.status(404).json({error:'Demande introuvable ou déjà traitée.'});
+    const [requester] = await db.select({ organizationId: users.organizationId, isActive: users.isActive })
+      .from(users).where(eq(users.id, request.userId)).limit(1);
+    if (!requester?.isActive || requester.organizationId !== access.organizationId) {
+      return res.status(409).json({error:'Cette demande ne provient pas d’un membre actif du même établissement.'});
+    }
     if(decision==='APPROVED'&&!await requireActiveCampusLinkMember(request.userId)) return res.status(409).json({error:'Ce compte n’est plus un membre actif de CampusLink.'});
     await db.transaction(async tx=>{
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.params.id+':'+request.userId}))`);
