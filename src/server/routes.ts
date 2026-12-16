@@ -231,6 +231,9 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 export const apiRouter = Router();
 
+// Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
+apiRouter.use(firebaseAuthRouter);
+
 // CampusLink Stories — every read/write is scoped to an active school member and tenant.
 apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -497,8 +500,6 @@ apiRouter.delete('/social/stories/:id', requireAuth, async (req: AuthenticatedRe
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_DELETE'); }
 });
 
-// Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
-apiRouter.use(firebaseAuthRouter);
 
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
