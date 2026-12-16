@@ -33,6 +33,7 @@ describe('CampusLink Stories lifecycle and access boundaries', () => {
     const responses = await Promise.all([
       request(app).get('/api/social/stories'),
       csrf(request(app).post('/api/social/stories').send({ mediaType: 'PHOTO', imageDataUrl: 'data:image/jpeg;base64,AA==' })),
+      csrf(request(app).post('/api/social/stories/photo').set('Content-Type', 'image/jpeg').send(Buffer.from([0xff, 0xd8, 0xff]))),
       csrf(request(app).post('/api/social/stories/' + storyId + '/views').send({})),
       csrf(request(app).post('/api/social/stories/' + storyId + '/reactions').send({ reactionType: 'LIKE' })),
       csrf(request(app).post('/api/social/stories/' + storyId + '/replies').send({ content: 'Réponse de test.' })),
