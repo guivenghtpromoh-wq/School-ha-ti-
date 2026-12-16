@@ -2083,13 +2083,13 @@ export const CampusLinkApp: React.FC = () => {
                 </div>)}</div>}
             </div>
           </section> : section === 'PROFILE' ? <section className="space-y-4">
+            <div className="flex justify-end"><button type="button" onClick={() => setSection('SECURITY')} className="inline-flex min-h-10 items-center gap-2 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D] hover:bg-[#F4F7F4]"><ShieldCheck size={15} aria-hidden="true"/>Sécurité du compte</button></div>
             {profileLoading ? <div className="rounded-xl border border-[#E4E7EC] bg-white p-8 text-center text-sm text-[#68736B]">Chargement du profil…</div> : profileData ? <>
               <div className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
                 <div className="flex items-center gap-4">
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-2xl font-bold text-[#066B4D]">{profileData.avatarUrl ? <img src={profileData.avatarUrl} alt="" className="h-full w-full object-cover"/> : (profileData.name || 'M').slice(0,1).toUpperCase()}</div>
                   <div className="min-w-0 flex-1"><h2 className="truncate text-lg font-bold text-[#202522]">{profileData.name}</h2><p className="mt-1 text-xs text-[#68736B]">{profileData.role || 'Membre'} · {profileData.institution}</p><label className="mt-2 inline-flex min-h-8 cursor-pointer items-center border border-[#D7E6DB] px-3 text-[11px] font-semibold text-[#066B4D]">{avatarSaving?'Envoi…':'Changer la photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={avatarSaving} onChange={event=>{updateProfileAvatar(event.target.files?.[0]||null);event.currentTarget.value='';}}/></label></div>
                 </div>
-                <button type="button" onClick={() => setSection('SECURITY')} className="mt-4 inline-flex min-h-10 items-center gap-2 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D] hover:bg-[#F4F7F4]"><ShieldCheck size={15} aria-hidden="true"/>Sécurité du compte</button>
                 <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#4B554E]">{profileData.bio || 'Votre biographie apparaîtra ici lorsqu’elle sera renseignée dans les paramètres du compte.'}</p>
                 <div className="mt-5 grid grid-cols-3 divide-x divide-[#E1E9E2] border-y border-[#E1E9E2] py-3 text-center">
  <div><p className="text-lg font-bold text-[#202522]">{profileData.postCount}</p><p className="text-[10px] text-[#68736B]">Publications</p></div>
