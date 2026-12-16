@@ -6231,6 +6231,32 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
   }
 });
 
+apiRouter.patch('/social/groups/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const input = z.object({
+      name: z.string().trim().min(3).max(80).optional(),
+      description: z.string().trim().max(500).optional(),
+      visibility: z.enum(['PUBLIC', 'PRIVATE']).optional(),
+    }).refine(value => Object.keys(value).length > 0, { message: 'Aucun paramètre à modifier.' }).parse(req.body || {});
+    const [group] = await db.select({ id: groups.id, creatorId: groups.creatorId, organizationId: groups.organizationId })
+      .from(groups).innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(eq(groups.id, req.params.id)).limit(1);
+    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, actor.id))).limit(1);
+    if (group.creatorId !== actor.id && membership?.role !== 'ADMIN') return res.status(403).json({ error: 'Seuls le créateur et les responsables peuvent modifier les paramètres.' });
+    await db.update(groups).set(input).where(eq(groups.id, group.id));
+    await logAudit({
+      organizationId: group.organizationId, userId: actor.id,
+      action: 'CAMPUSLINK_GROUP_SETTINGS_UPDATED', entity: 'CAMPUSLINK_GROUP', entityId: group.id,
+      details: JSON.stringify(input), ip: req.ip || req.socket.remoteAddress,
+    });
+    return res.json({ updated: true, ...input });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_GROUP_SETTINGS'); }
+});
+
 apiRouter.get('/social/groups/:id/members', requireAuth, async (req: AuthenticatedRequest,res: Response)=>{
   try{
     const actor=req.user!;
