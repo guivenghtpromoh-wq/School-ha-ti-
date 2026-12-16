@@ -1712,6 +1712,25 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'EVENTS') loadGroups(); }, [section]);
 
   const currentNav = navigation.find(item => item.id === section);
+  const campusRoleLabels: Record<string, string> = {
+    DIRECTION: 'Direction', ADMINISTRATION: 'Administration', COMPTABILITE: 'Comptabilité',
+    RH: 'Ressources humaines', SERVICES_SCOLAIRES: 'Services scolaires',
+    PROFESSEUR: 'Enseignant', ELEVE: 'Élève', PARENT: 'Parent',
+    PLATFORM_SUPERADMIN: 'Super-administration',
+  };
+  const campusRoleMessages: Record<string, string> = {
+    DIRECTION: 'Communiquez avec la communauté et mettez en valeur les projets de votre établissement.',
+    ADMINISTRATION: 'Retrouvez les échanges et les informations utiles à la vie de votre établissement.',
+    COMPTABILITE: 'Participez aux échanges de la communauté dans le respect des informations confidentielles.',
+    RH: 'Échangez avec la communauté scolaire sans exposer les informations personnelles des membres.',
+    SERVICES_SCOLAIRES: 'Partagez les informations utiles aux activités et à la vie scolaire.',
+    PROFESSEUR: 'Partagez des ressources, des projets pédagogiques et des moments de la vie scolaire.',
+    ELEVE: 'Découvrez les clubs, les projets, les talents et les activités des communautés scolaires.',
+    PARENT: 'Suivez la vie de la communauté scolaire et échangez avec les membres autorisés.',
+    PLATFORM_SUPERADMIN: 'Accédez aux espaces sociaux selon les autorisations de votre compte plateforme.',
+  };
+  const campusRoleLabel = campusRoleLabels[user?.role || ''] || 'Membre';
+  const campusRoleMessage = campusRoleMessages[user?.role || ''] || 'Un espace privé pour les membres actifs de School Haïti.';
   const isFeed = ['FOR_YOU', 'VIDEOS', 'PROFILE'].includes(section);
   const calendarDays = useMemo(() => {
     const first = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
@@ -1761,7 +1780,7 @@ export const CampusLinkApp: React.FC = () => {
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
             <div className="hidden text-right sm:block">
               <p className="max-w-[180px] truncate text-xs font-bold text-[#202522]">{user?.name || 'Membre'}</p>
-              <p className="max-w-[180px] truncate text-[10px] text-[#69766F]">{organization?.name || 'Établissement vérifié'}</p>
+              <p className="max-w-[190px] truncate text-[10px] text-[#69766F]">{campusRoleLabel} · {organization?.name || 'Établissement vérifié'}</p>
             </div>
           </div>
         </div>
@@ -1796,6 +1815,7 @@ export const CampusLinkApp: React.FC = () => {
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
               <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#171A18]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
+              {section === 'FOR_YOU' && <p className="mt-2 max-w-xl text-xs leading-5 text-[#69766F]">{campusRoleMessage}</p>}
             </div>
             <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>
           </div>
