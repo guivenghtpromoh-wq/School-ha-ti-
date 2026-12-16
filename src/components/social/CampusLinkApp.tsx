@@ -102,7 +102,7 @@ export const CampusLinkApp: React.FC = () => {
       setSection('FOR_YOU');
     } else {
       setSharedPostId(null);
-      if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
+      if (requested === 'EVENTS' || requested === 'PROFILE' || requested === 'STORIES') setSection(requested);
     }
   }, [location.search]);
   const [campusEvents, setCampusEvents] = useState<any[]>([]);
@@ -1922,7 +1922,7 @@ export const CampusLinkApp: React.FC = () => {
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
               <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#171A18]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
             </div>
-            <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>
+            {isFeed && <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>}
           </div>
 
           {isFeed ? <>
