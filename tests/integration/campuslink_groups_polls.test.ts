@@ -146,6 +146,14 @@ describe('CampusLink groups and polls integration', () => {
       .set('Cookie', cookie(outsiderToken));
     expect(outsiderList.status).toBe(404);
     expect(outsiderDownload.status).toBe(404);
+    const outsiderDetails = await request(app).get(`/api/social/groups/${groupId}/details`)
+      .set('Cookie', cookie(outsiderToken));
+    const outsiderRequest = await mutation(outsiderToken).post(`/api/social/groups/${groupId}/requests`).send({});
+    const outsiderMembers = await request(app).get(`/api/social/groups/${groupId}/members`)
+      .set('Cookie', cookie(outsiderToken));
+    expect(outsiderDetails.status).toBe(404);
+    expect(outsiderRequest.status).toBe(404);
+    expect(outsiderMembers.status).toBe(404);
 
     const left = await mutation(memberToken).delete(`/api/social/groups/${groupId}/membership`);
     expect(left.status).toBe(200);
