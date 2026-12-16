@@ -8,6 +8,7 @@ type Props = {
   onBack: () => void;
   searchValue: string;
   onSearchChange: (value: string) => void;
+  showFeedFilter: boolean;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   section: CampusLinkSection;
@@ -22,6 +23,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
   onBack,
   searchValue,
   onSearchChange,
+  showFeedFilter,
   theme,
   onToggleTheme,
   section,
@@ -60,7 +62,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
           </p>
         </div>
       </div>
-      <div className="mx-auto hidden max-w-[460px] flex-1 md:block">
+      {showFeedFilter && <div className="mx-auto hidden max-w-[460px] flex-1 md:block">
         <label className="flex h-11 items-center gap-2 rounded-full bg-[#F4F7F4] px-4 text-[#69766F] focus-within:ring-2 focus-within:ring-[#087F5B]/20">
           <Search size={17} aria-hidden="true" />
           <input
@@ -71,7 +73,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
             className="w-full bg-transparent text-sm text-[#202522] outline-none placeholder:text-[#69766F]"
           />
         </label>
-      </div>
+      </div>}
       <div className="ml-auto flex items-center gap-2">
         <button
           type="button"
