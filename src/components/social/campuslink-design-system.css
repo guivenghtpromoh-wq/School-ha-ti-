@@ -425,3 +425,31 @@
     height: 34px;
   }
 }
+
+/* Sidebar text and surfaces follow the same semantic tokens as the main column. */
+.campuslink[data-theme="dark"] aside [class*="text-[#111"],
+.campuslink[data-theme="dark"] aside [class*="text-[#151"],
+.campuslink[data-theme="dark"] aside [class*="text-[#171"],
+.campuslink[data-theme="dark"] aside [class*="text-[#202"],
+.campuslink[data-theme="dark"] aside [class*="text-[#303"],
+.campuslink[data-theme="dark"] aside [class*="text-[#344"] {
+  color: var(--cl-ink) !important;
+}
+.campuslink[data-theme="dark"] aside [class*="text-[#697"],
+.campuslink[data-theme="dark"] aside [class*="text-[#586"],
+.campuslink[data-theme="dark"] aside [class*="text-[#626"] {
+  color: var(--cl-muted) !important;
+}
+.campuslink[data-theme="dark"] aside [class*="text-[#087F5B]"],
+.campuslink[data-theme="dark"] aside [class*="text-[#066B4D]"] {
+  color: var(--cl-green) !important;
+}
+.campuslink[data-theme="dark"] aside [class*="bg-white"],
+.campuslink[data-theme="dark"] aside [class*="bg-[#FFFFFF]"],
+.campuslink[data-theme="dark"] aside [class*="bg-[#F4F7F4]"] {
+  background-color: var(--cl-surface-muted) !important;
+}
+.campuslink[data-theme="dark"] aside [class*="border-[#E"],
+.campuslink[data-theme="dark"] aside [class*="divide-[#E"] {
+  border-color: var(--cl-border) !important;
+}
