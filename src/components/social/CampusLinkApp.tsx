@@ -445,6 +445,7 @@ export const CampusLinkApp: React.FC = () => {
   const memberSearchSequenceRef = React.useRef(0);
   const discoverSearchSequenceRef = React.useRef(0);
   const peopleSearchSequenceRef = React.useRef(0);
+  const postsRequestSequenceRef = React.useRef(0);
   activeConversationIdRef.current=activeConversationId;
   const peerConnectionRef = React.useRef<RTCPeerConnection|null>(null);
   const localStreamRef = React.useRef<MediaStream|null>(null);
@@ -457,15 +458,19 @@ export const CampusLinkApp: React.FC = () => {
 
 
   const loadPosts = async (mode: 'recent' | 'following' = feedMode, mediaType?: 'VIDEO') => {
+    const sequence = ++postsRequestSequenceRef.current;
     setLoading(true);
     try {
       const result = await getCampusLinkFeed({ feed: mode, mediaType });
+      if (sequence !== postsRequestSequenceRef.current) return;
       setPosts(Array.isArray(result.items) ? result.items : []);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
     } catch (error: any) {
-      showToast(error?.message || 'Impossible de charger le fil CampusLink.', 'error');
-    } finally { setLoading(false); }
+      if (sequence === postsRequestSequenceRef.current) showToast(error?.message || 'Impossible de charger le fil CampusLink.', 'error');
+    } finally {
+      if (sequence === postsRequestSequenceRef.current) setLoading(false);
+    }
   };
 
   const loadCampusEvents = async (append=false) => {
@@ -524,15 +529,20 @@ export const CampusLinkApp: React.FC = () => {
 
   const loadMorePosts = async () => {
     if (!postsCursor || postsMoreLoading) return;
+    const sequence = postsRequestSequenceRef.current;
     setPostsMoreLoading(true);
     try {
       const activeFeed = section === 'PROFILE' || section === 'VIDEOS' ? 'recent' : feedMode;
       const result = await getCampusLinkFeed({ feed: activeFeed, authorId: section === 'PROFILE' ? user?.id || undefined : undefined, mediaType: section === 'VIDEOS' ? 'VIDEO' : undefined, cursor: postsCursor });
+      if (sequence !== postsRequestSequenceRef.current) return;
       setPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
-    } catch (error: any) { showToast(error?.message || 'Impossible de charger les publications suivantes.', 'error'); }
-    finally { setPostsMoreLoading(false); }
+    } catch (error: any) {
+      if (sequence === postsRequestSequenceRef.current) showToast(error?.message || 'Impossible de charger les publications suivantes.', 'error');
+    } finally {
+      if (sequence === postsRequestSequenceRef.current) setPostsMoreLoading(false);
+    }
   };
 
   useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); else if (section === 'VIDEOS') loadPosts('recent', 'VIDEO'); }, [section, feedMode]);
