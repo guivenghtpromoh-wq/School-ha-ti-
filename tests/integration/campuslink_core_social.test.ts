@@ -27,6 +27,7 @@ describe('CampusLink core social journeys', () => {
   let platformToken = '';
   let postId = '';
   let moderationPostId = '';
+  let outsiderPostId = '';
   let collectionId = '';
   let friendRequestId = '';
   let conversationId = '';
@@ -321,6 +322,15 @@ describe('CampusLink core social journeys', () => {
     expect(outsiderFollow.status).toBe(404);
     expect(outsiderBlock.status).toBe(404);
 
+    outsiderPostId = 'pst_campuslink_outsider_isolation_test';
+    await db.insert(posts).values({
+      id: outsiderPostId, organizationId: outsiderOrganizationId, authorId: outsiderId,
+      content: 'Publication privée de test inter-établissement', status: 'ACTIVE',
+    }).onConflictDoNothing();
+    const feed = await request(app).get('/api/social/posts').set('Cookie', cookie(authorToken));
+    expect(feed.status).toBe(200);
+    expect(feed.body.items.some((item: any) => item.id === outsiderPostId)).toBe(false);
+
     const crossSchoolRequest = await mutation(authorToken)
       .post(`/api/social/friend-requests/${outsiderId}`)
       .send({});
@@ -415,6 +425,7 @@ describe('CampusLink core social journeys', () => {
     if (reportId) await db.delete(socialReports).where(eq(socialReports.id, reportId));
     if (moderationPostId) await db.delete(socialReports).where(eq(socialReports.postId, moderationPostId));
     if (moderationPostId) await db.delete(posts).where(eq(posts.id, moderationPostId));
+    if (outsiderPostId) await db.delete(posts).where(eq(posts.id, outsiderPostId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, platformUserId));
     await db.delete(sessions).where(eq(sessions.userId, platformUserId));
     await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
