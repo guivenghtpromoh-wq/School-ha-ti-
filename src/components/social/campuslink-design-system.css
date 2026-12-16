@@ -374,6 +374,12 @@
     display: none;
   }
 
+  /* Keep the mobile header within narrow 320px viewports; theme remains in Profile. */
+  .campuslink header button[aria-label^="Activer le thème"],
+  .campuslink header button[aria-label="Ouvrir mon profil"] {
+    display: none;
+  }
+
   .campuslink > div.grid {
     padding-top: 14px;
     padding-inline: 12px;
