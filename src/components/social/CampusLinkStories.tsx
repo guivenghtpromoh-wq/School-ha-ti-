@@ -6,6 +6,7 @@ type Story = {
   id: string; authorId: string; authorName: string; authorAvatar?: string;
   mediaType: 'PHOTO' | 'VIDEO'; caption: string; audience: 'SCHOOL' | 'PRIVATE';
   createdAt: string; expiresAt: string; viewsCount: number; viewedByMe: boolean; isMine: boolean;
+  reactionCounts?: { LIKE:number; LOVE:number; APPLAUD:number }; myReaction?: string|null; repliesCount?: number;
 };
 
 const readAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
@@ -29,6 +30,9 @@ export default function CampusLinkStories() {
   const [creating, setCreating] = useState(false);
   const [viewers, setViewers] = useState<any[]>([]);
   const [showViewers, setShowViewers] = useState(false);
+  const [replies, setReplies] = useState<any[]>([]);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [replySending, setReplySending] = useState(false);
 
   const loadStories = async () => {
     try {
@@ -59,11 +63,11 @@ export default function CampusLinkStories() {
     catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la vue.', 'error'); }
     if (!story.isMine) setStories(previous => previous.map(item => item.id === story.id ? { ...item, viewedByMe: true } : item));
     else {
-      try {
-        const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(story.id) + '/views');
-        setViewers(result.items || []);
-      } catch { /* View count remains available even if viewer details cannot be loaded. */ }
+      try { const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(story.id) + '/views'); setViewers(result.items || []); }
+      catch { /* View count remains available even if viewer details cannot be loaded. */ }
     }
+    try { const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(story.id) + '/replies'); setReplies(result.items || []); }
+    catch { setReplies([]); }
   };
 
   const moveStory = async (index: number) => {
@@ -75,6 +79,9 @@ export default function CampusLinkStories() {
     catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la vue.', 'error'); }
     if (!next.isMine) setStories(previous => previous.map(item => item.id === next.id ? { ...item, viewedByMe: true } : item));
     else { try { const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(next.id) + '/views'); setViewers(result.items || []); } catch { setViewers([]); } }
+    try { const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(next.id) + '/replies'); setReplies(result.items || []); }
+    catch { setReplies([]); }
+    setReplyDraft('');
     setShowViewers(false);
   };
 
@@ -114,6 +121,27 @@ export default function CampusLinkStories() {
     } catch (error: any) {
       showToast(error?.message || 'Impossible de publier cette story.', 'error');
     } finally { setCreating(false); }
+  };
+
+  const reactToStory = async (reactionType: 'LIKE'|'LOVE'|'APPLAUD') => {
+    if (!selected) return;
+    try {
+      if (selected.myReaction === reactionType) await apiFetch('/social/stories/' + encodeURIComponent(selected.id) + '/reactions/me', { method: 'DELETE', body: JSON.stringify({}) });
+      else await apiFetch('/social/stories/' + encodeURIComponent(selected.id) + '/reactions', { method: 'POST', body: JSON.stringify({ reactionType }) });
+      await loadStories();
+      setSelected(current => current ? { ...current, myReaction: current.myReaction === reactionType ? null : reactionType } : current);
+    } catch (error: any) { showToast(error?.message || 'Réaction impossible.', 'error'); }
+  };
+
+  const sendStoryReply = async () => {
+    if (!selected || selected.isMine || !replyDraft.trim() || replySending) return;
+    setReplySending(true);
+    try {
+      const reply = await apiFetch<any>('/social/stories/' + encodeURIComponent(selected.id) + '/replies', { method: 'POST', body: JSON.stringify({ content: replyDraft.trim() }) });
+      setReplies(previous => [...previous, reply]); setReplyDraft('');
+      setSelected(current => current ? { ...current, repliesCount: (current.repliesCount || 0) + 1 } : current);
+    } catch (error: any) { showToast(error?.message || 'Réponse impossible.', 'error'); }
+    finally { setReplySending(false); }
   };
 
   const deleteStory = async (story: Story) => {
@@ -166,10 +194,19 @@ export default function CampusLinkStories() {
             <button type="button" onClick={() => void moveStory(selectedIndex + 1)} aria-label="Story suivante" className="absolute right-2 top-1/2 z-10 h-12 w-8 -translate-y-1/2 text-2xl text-white">›</button>
           </div>
           {selected.caption && <p className="px-4 py-3 text-center text-sm text-white">{selected.caption}</p>}
-          <div className="flex items-center justify-between px-4 py-3 text-xs text-white">
-            {selected.isMine ? <button type="button" onClick={() => setShowViewers(value => !value)}>{selected.viewsCount} vue(s)</button> : <span>Expire dans 24 heures</span>}
-            {selected.isMine && <button type="button" onClick={() => void deleteStory(selected)} className="text-[#F4C430]">Supprimer</button>}
+          <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-white">
+            {selected.isMine ? <button type="button" onClick={() => setShowViewers(value => !value)}>{selected.viewsCount} vue(s) · {selected.repliesCount || 0} réponse(s)</button> : <span>{selected.viewsCount} vue(s)</span>}
+            <div className="flex gap-3">
+              {(['LIKE','LOVE','APPLAUD'] as const).map(type => <button key={type} type="button" onClick={() => void reactToStory(type)} aria-pressed={selected.myReaction === type} className={selected.myReaction === type ? 'font-bold text-[#F4C430]' : 'text-white'}>{type === 'LIKE' ? 'J’aime' : type === 'LOVE' ? 'J’adore' : 'Bravo'}</button>)}
+              {selected.isMine && <button type="button" onClick={() => void deleteStory(selected)} className="text-[#F4C430]">Supprimer</button>}
+            </div>
           </div>
+          {selected.isMine && showViewers && <div className="max-h-32 overflow-y-auto border-t border-white/20 px-4 py-2 text-xs text-white">{viewers.length ? viewers.map(viewer => <p key={viewer.id} className="py-1">{viewer.fullName}</p>) : <p>Aucune vue enregistrée.</p>}</div>}
+          {replies.length > 0 && <div className="max-h-28 overflow-y-auto border-t border-white/20 px-4 py-2 text-xs text-white">{replies.map(reply => <p key={reply.id} className="py-1"><strong>{reply.senderName || 'Membre'} :</strong> {reply.content}</p>)}</div>}
+          {!selected.isMine && <form onSubmit={event => { event.preventDefault(); void sendStoryReply(); }} className="flex gap-2 border-t border-white/20 p-3">
+            <input value={replyDraft} onChange={event => setReplyDraft(event.target.value)} maxLength={500} placeholder="Répondre à cette story…" className="min-w-0 flex-1 bg-white px-3 py-2 text-xs text-[#111111] outline-none" />
+            <button type="submit" disabled={replySending || !replyDraft.trim()} className="bg-[#F4C430] px-3 py-2 text-xs font-semibold text-[#111111] disabled:opacity-50">{replySending ? 'Envoi…' : 'Envoyer'}</button>
+          </form>}
           {showViewers && <div className="max-h-36 overflow-y-auto border-t border-white/20 px-4 py-2 text-xs text-white">{viewers.length ? viewers.map(viewer => <p key={viewer.id} className="py-1">{viewer.fullName}</p>) : <p>Aucune vue enregistrée.</p>}</div>}
         </div>
       </div>}
