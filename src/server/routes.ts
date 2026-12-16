@@ -504,11 +504,13 @@ apiRouter.post('/social/stories/:id/replies', requireAuth, async (req: Authentic
     if (story.authorId === actor.id) return res.status(409).json({ error: 'Vous ne pouvez pas répondre à votre propre story.' });
     const id = 'storyreply_' + crypto.randomUUID();
     const createdAt = new Date();
-    await db.insert(campusLinkStoryReplies).values({ id, storyId: story.id, senderId: actor.id, content: input.content, createdAt, isRead: false });
-    await db.insert(notifications).values({
-      id: 'notif_' + crypto.randomUUID(), organizationId: story.organizationId, userId: story.authorId,
-      type: 'CAMPUSLINK_STORY_REPLY', title: 'Nouvelle réponse à votre story',
-      body: actor.fullName + ' a répondu à votre story.', link: '/campuslink?section=FOR_YOU&story=' + story.id, isRead: false,
+    await db.transaction(async tx => {
+      await tx.insert(campusLinkStoryReplies).values({ id, storyId: story.id, senderId: actor.id, content: input.content, createdAt, isRead: false });
+      await tx.insert(notifications).values({
+        id: 'notif_' + crypto.randomUUID(), organizationId: story.organizationId, userId: story.authorId,
+        type: 'CAMPUSLINK_STORY_REPLY', title: 'Nouvelle réponse à votre story',
+        body: actor.fullName + ' a répondu à votre story.', link: '/campuslink?section=FOR_YOU&story=' + story.id, isRead: false,
+      });
     });
     return res.status(201).json({ id, storyId: story.id, senderId: actor.id, senderName: actor.fullName, content: input.content, createdAt });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REPLY'); }
