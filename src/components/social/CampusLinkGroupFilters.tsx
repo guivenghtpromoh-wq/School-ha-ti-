@@ -23,7 +23,7 @@ const CampusLinkGroupFilters: React.FC<Props> = ({
         onChange={event => onQueryChange(event.target.value)}
         type="search"
         placeholder="Nom, description ou établissement…"
-        className="min-h-10 w-full rounded-lg border border-[#E1E8E2] bg-[#FFFFFF] px-3 text-xs outline-none focus:border-[#087F5B]"
+        className="min-h-11 w-full rounded-lg border border-[#E1E8E2] bg-[#FFFFFF] px-3 text-xs outline-none focus:border-[#087F5B]"
       />
     </label>
     <label className="block">
@@ -31,7 +31,7 @@ const CampusLinkGroupFilters: React.FC<Props> = ({
       <select
         value={visibilityFilter}
         onChange={event => onVisibilityFilterChange(event.target.value as VisibilityFilter)}
-        className="min-h-10 w-full rounded-lg border border-[#E1E8E2] bg-white px-3 text-xs"
+        className="min-h-11 w-full rounded-lg border border-[#E1E8E2] bg-white px-3 text-xs"
       >
         <option value="ALL">Toutes les communautés</option>
         <option value="PUBLIC">Publiques</option>
