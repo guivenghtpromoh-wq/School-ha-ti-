@@ -138,20 +138,22 @@ export async function generateE2EEKeyPair(): Promise<{ publicKeyJwk: string; pri
 }
 
 export async function storePrivateKey(userId: string, key: CryptoKey): Promise<void> {
-  memPrivateKeys.set(userId, key);
   const db = await getIndexedDB();
-  if (db) {
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(STORE_PRIVATE_KEYS, 'readwrite');
-        tx.objectStore(STORE_PRIVATE_KEYS).put(key, userId);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      } catch {
-        resolve();
-      }
-    });
+  if (!db) {
+    throw new Error('Le stockage persistant des clés est indisponible sur cet appareil. Le chiffrement ne sera pas activé.');
   }
+  await new Promise<void>((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE_PRIVATE_KEYS, 'readwrite');
+      tx.objectStore(STORE_PRIVATE_KEYS).put(key, userId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(new Error('Impossible d’enregistrer la clé privée dans le stockage sécurisé du navigateur.'));
+      tx.onabort = () => reject(new Error('Enregistrement de la clé privée interrompu.'));
+    } catch {
+      reject(new Error('Impossible d’accéder au stockage sécurisé du navigateur.'));
+    }
+  });
+  memPrivateKeys.set(userId, key);
 }
 
 export async function getPrivateKey(userId: string): Promise<CryptoKey | null> {
