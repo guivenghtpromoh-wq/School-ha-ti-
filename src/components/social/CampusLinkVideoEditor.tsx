@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Scissors, Trash2, Film } from 'lucide-react';
+import { Plus, Scissors, Trash2, Film } from '../../assets/icons/campuslink-icons';
 
 type Clip = {
   id: string;
