@@ -345,7 +345,7 @@ describe('CampusLink core social journeys', () => {
     expect(feed.body.items.some((item: any) => item.id === outsiderPostId)).toBe(false);
     const crossSchoolVideo = await request(app).get(`/api/social/videos/${outsiderPostId}`).set('Cookie', cookie(authorToken));
     expect(crossSchoolVideo.status).toBe(404);
-    const crossSchoolReaction = await mutation(authorToken).post(`/api/social/posts/${outsiderPostId}/react').send({ reactionType: 'LIKE' });
+    const crossSchoolReaction = await mutation(authorToken).post(`/api/social/posts/${outsiderPostId}/react`).send({ reactionType: 'LIKE' });
     const crossSchoolComment = await mutation(authorToken).post(`/api/social/posts/${outsiderPostId}/comments`).send({ content: 'Commentaire interdit.' });
     const crossSchoolReport = await mutation(authorToken).post(`/api/social/posts/${outsiderPostId}/report`).send({ reason: 'Signalement inter-établissement interdit.' });
     const crossSchoolComments = await request(app).get(`/api/social/posts/${outsiderPostId}/comments`).set('Cookie', cookie(authorToken));
