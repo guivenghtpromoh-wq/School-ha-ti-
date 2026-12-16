@@ -541,7 +541,7 @@ export const groupMembers = pgTable('group_members', {
   id: text('id').primaryKey(),
   groupId: text('group_id').references(() => groups.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
-  role: text('role').default('MEMBER').notNull(), // 'ADMIN' | 'MEMBER'
+  role: text('role').default('MEMBER').notNull(), // 'ADMIN' | 'MODERATOR' | 'MEMBER'
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 });
 
