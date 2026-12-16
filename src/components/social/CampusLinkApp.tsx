@@ -2263,7 +2263,7 @@ export const CampusLinkApp: React.FC = () => {
                         <button type="submit" disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="min-h-10 bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? 'Envoi…' : 'Envoyer'}</button>
                       </form>
                     </div>}
-                  </article>)}</div></div>}{groupsHasMore&&<div className="pt-2 text-center"><button type="button" onClick={loadMoreGroups} disabled={groupsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D]">{groupsMoreLoading?'Chargement…':'Afficher plus de communautés'}</button></div>}
+                  </article>)}</div>}{groupsHasMore&&<div className="pt-2 text-center"><button type="button" onClick={loadMoreGroups} disabled={groupsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D]">{groupsMoreLoading?'Chargement…':'Afficher plus de communautés'}</button></div>}
                 {groupPostsHasMore && <div className="pt-4 text-center"><button type="button" onClick={loadMoreGroupPosts} disabled={groupPostsMoreLoading} className="min-h-10 border border-[#D7E6DB] px-5 text-xs font-semibold text-[#066B4D] disabled:opacity-50">{groupPostsMoreLoading ? 'Chargement…' : 'Afficher les publications précédentes'}</button></div>}
               </section>}
               <h3 className="mt-5 text-sm font-bold text-[#202522]">Membres</h3>
