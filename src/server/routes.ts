@@ -311,6 +311,10 @@ apiRouter.post('/social/stories', requireAuth, async (req: AuthenticatedRequest,
       if (!match) return res.status(400).json({ error: 'Sélectionnez une image JPG, PNG ou WEBP valide.' });
       const buffer = Buffer.from(match[2], 'base64');
       if (!buffer.length || buffer.length > 8 * 1024 * 1024) return res.status(400).json({ error: 'Une image de story ne peut pas dépasser 8 Mo.' });
+      const isJpeg = match[1] === 'image/jpeg' && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isPng = match[1] === 'image/png' && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+      const isWebp = match[1] === 'image/webp' && buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+      if (!isJpeg && !isPng && !isWebp) return res.status(400).json({ error: 'Le contenu du fichier ne correspond pas au format image annoncé.' });
       const uploaded = await uploadFile({
         fileName: 'campus-story.' + (match[1] === 'image/png' ? 'png' : match[1] === 'image/webp' ? 'webp' : 'jpg'),
         buffer, contentType: match[1], organizationId: member.organizationId, category: 'campuslink-story',
