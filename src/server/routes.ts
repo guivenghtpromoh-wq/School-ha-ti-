@@ -5572,7 +5572,7 @@ apiRouter.get('/social/groups/:id/requests', requireAuth, async (req: Authentica
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access) return res.status(404).json({error:'Communauté introuvable.'});
-    if(!access.membership || (access.membership.role!=='ADMIN' && access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
+    if(!access.membership || (!['ADMIN','MODERATOR'].includes(access.membership.role) && access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
     const rows=await db.select({id:groupJoinRequests.id,userId:groupJoinRequests.userId,status:groupJoinRequests.status,createdAt:groupJoinRequests.createdAt,name:users.fullName,avatarUrl:users.avatarUrl,role:users.role})
       .from(groupJoinRequests).innerJoin(users,and(eq(users.id,groupJoinRequests.userId),eq(users.isActive,true)))
       .where(and(eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING')))
@@ -5609,7 +5609,7 @@ apiRouter.patch('/social/groups/:id/requests/:requestId', requireAuth, async (re
     if(!['APPROVED','REJECTED'].includes(decision)) return res.status(400).json({error:'Décision invalide.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access) return res.status(404).json({error:'Communauté introuvable.'});
-    if(!access.membership||(access.membership.role!=='ADMIN'&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
+    if(!access.membership||(!['ADMIN','MODERATOR'].includes(access.membership.role)&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
     const [request]=await db.select().from(groupJoinRequests).where(and(eq(groupJoinRequests.id,req.params.requestId),eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING'))).limit(1);
     if(!request) return res.status(404).json({error:'Demande introuvable ou déjà traitée.'});
     if(decision==='APPROVED'&&!await requireActiveCampusLinkMember(request.userId)) return res.status(409).json({error:'Ce compte n’est plus un membre actif de CampusLink.'});
@@ -5680,7 +5680,7 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
     if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
     const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
-    if(file.uploadedByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul l’auteur ou un responsable peut retirer ce fichier.'});
+    if(file.uploadedByUserId!==actor.id&&!['ADMIN','MODERATOR'].includes(access.membership.role)&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul l’auteur ou un responsable peut retirer ce fichier.'});
     await deleteFile(file.storageKey);
     await db.update(groupFiles).set({status:'REMOVED'}).where(eq(groupFiles.id,file.id));
     return res.json({removed:true});
@@ -5825,7 +5825,7 @@ apiRouter.patch('/social/groups/:id/events/:eventId', requireAuth, async (req: A
     if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
     const [event]=await db.select().from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
     if(!event) return res.status(404).json({error:'Événement introuvable.'});
-    if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul le créateur ou un responsable peut modifier cet événement.'});
+    if(event.createdByUserId!==actor.id&&!['ADMIN','MODERATOR'].includes(access.membership.role)&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul le créateur ou un responsable peut modifier cet événement.'});
     const title=typeof req.body?.title==='string'?req.body.title.trim():event.title;
     const description=typeof req.body?.description==='string'?req.body.description.trim():event.description;
     const location=typeof req.body?.location==='string'?req.body.location.trim():event.location;
@@ -5845,7 +5845,7 @@ apiRouter.delete('/social/groups/:id/events/:eventId', requireAuth, async (req: 
     if(!access||!access.membership) return res.status(404).json({error:'Événement introuvable.'});
     const [event]=await db.select().from(groupEvents).where(and(eq(groupEvents.id,req.params.eventId),eq(groupEvents.groupId,req.params.id),eq(groupEvents.status,'ACTIVE'))).limit(1);
     if(!event) return res.status(404).json({error:'Événement introuvable.'});
-    if(event.createdByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Action réservée au créateur ou aux responsables.'});
+    if(event.createdByUserId!==actor.id&&!['ADMIN','MODERATOR'].includes(access.membership.role)&&access.creatorId!==actor.id) return res.status(403).json({error:'Action réservée au créateur ou aux responsables.'});
     await db.update(groupEvents).set({status:'CANCELLED',updatedAt:new Date()}).where(eq(groupEvents.id,event.id));
     await notifyCampusLinkGroupMembers(req.params.id,actor.id,access.organizationId,'Événement annulé',`${actor.fullName} a annulé « ${event.title} » dans votre communauté.`);
     return res.json({cancelled:true});
@@ -6212,7 +6212,7 @@ apiRouter.patch('/social/groups/:id/posts/:postId', requireAuth, async (req: Aut
     const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
     if (!membership) return res.status(403).json({ error: 'Vous ne faites plus partie de cette communauté.' });
-    if (post.authorId !== actor.id && membership.role !== 'ADMIN') {
+    if (post.authorId !== actor.id && !['ADMIN','MODERATOR'].includes(membership.role)) {
       return res.status(403).json({ error: 'Seul l’auteur ou un responsable peut modifier cette publication.' });
     }
     const [updated] = await db.update(posts).set({ content })
@@ -6243,7 +6243,7 @@ apiRouter.delete('/social/groups/:id/posts/:postId', requireAuth, async (req: Au
     const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
     if (!membership) return res.status(403).json({ error: 'Vous ne faites plus partie de cette communauté.' });
-    if (post.authorId !== actor.id && membership.role !== 'ADMIN') {
+    if (post.authorId !== actor.id && !['ADMIN','MODERATOR'].includes(membership.role)) {
       return res.status(403).json({ error: 'Seul l’auteur ou un responsable peut retirer cette publication.' });
     }
     await db.update(posts).set({ status: 'REMOVED' })
@@ -6295,7 +6295,7 @@ apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: A
     const groupId = req.params.id;
     const targetUserId = req.params.userId;
     const nextRole = typeof req.body?.role === 'string' ? req.body.role : '';
-    if (!['ADMIN', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
+    if (!['ADMIN', 'MODERATOR', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
     const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
@@ -6308,9 +6308,10 @@ apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: A
     if (targetUserId === group.creatorId && nextRole !== 'ADMIN') {
       return res.status(409).json({ error: 'Le créateur conserve le rôle de responsable principal.' });
     }
-    const [target] = await db.select({ id: groupMembers.id }).from(groupMembers)
+    const [target] = await db.select({ id: groupMembers.id, role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).limit(1);
     if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
+    if (targetUserId !== group.creatorId && target.role === 'ADMIN' && actor.id !== group.creatorId) return res.status(403).json({ error: 'Seul le créateur principal peut modifier le rôle d’un autre responsable.' });
     await db.update(groupMembers).set({ role: nextRole })
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)));
     return res.json({ updated: true, userId: targetUserId, role: nextRole });
@@ -6335,8 +6336,13 @@ apiRouter.delete('/social/groups/:id/members/:userId', requireAuth, async (req: 
     if (targetUserId === group.creatorId) return res.status(409).json({ error: 'Le créateur principal ne peut pas être retiré.' });
     const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
-    if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
-      return res.status(403).json({ error: 'Seuls les responsables de cette communauté peuvent retirer un membre.' });
+    if (!actorMembership || (!['ADMIN', 'MODERATOR'].includes(actorMembership.role) && group.creatorId !== actor.id)) {
+      return res.status(403).json({ error: 'Seuls les responsables et modérateurs peuvent retirer un membre.' });
+    }
+    const [targetMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).limit(1);
+    if (actorMembership.role === 'MODERATOR' && targetMembership?.role !== 'MEMBER') {
+      return res.status(403).json({ error: 'Un modérateur ne peut retirer que les membres ordinaires.' });
     }
     const removed = await db.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId))).returning({ id: groupMembers.id });
     if (!removed.length) return res.status(404).json({ error: 'Ce membre ne fait pas partie de la communauté.' });
