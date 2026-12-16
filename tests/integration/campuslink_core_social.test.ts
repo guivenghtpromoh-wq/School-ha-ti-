@@ -361,6 +361,10 @@ describe('CampusLink core social journeys', () => {
   });
 
   it('enforces accepted contact and prevents reciprocal request races', async () => {
+    const crossSchoolGroup = await mutation(authorToken).post('/api/social/messages/conversations')
+      .send({ type: 'GROUP', title: 'Groupe inter-établissements', memberIds: [readerId, outsiderId] });
+    expect(crossSchoolGroup.status).toBe(400);
+
     const prematureChat = await mutation(authorToken)
       .post('/api/conversations')
       .send({ recipientId: readerId });
