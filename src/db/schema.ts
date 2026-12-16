@@ -1284,6 +1284,19 @@ export const groupJoinRequests = pgTable('group_join_requests', {
   groupStatusIndex: index('group_join_requests_group_status_idx').on(table.groupId, table.status, table.createdAt),
 }));
 
+export const groupInvitations = pgTable('group_invitations', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
+  inviteeId: text('invitee_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  invitedByUserId: text('invited_by_user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'ACCEPTED' | 'DECLINED'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  respondedAt: timestamp('responded_at'),
+}, (table) => ({
+  groupInviteeUnique: unique('group_invitations_group_invitee_unique').on(table.groupId, table.inviteeId),
+  inviteeStatusIndex: index('group_invitations_invitee_status_idx').on(table.inviteeId, table.status, table.createdAt),
+}));
+
 export const groupFiles = pgTable('group_files', {
   id: text('id').primaryKey(),
   groupId: text('group_id').references(() => groups.id, { onDelete: 'cascade' }).notNull(),
