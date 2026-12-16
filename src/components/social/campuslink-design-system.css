@@ -256,6 +256,7 @@
   border-color: var(--cl-border);
 }
 
+.campuslink[data-theme="dark"] main [class*="bg-[#FFFFFF]"],
 .campuslink[data-theme="dark"] main [class*="bg-[#F"],
 .campuslink[data-theme="dark"] main [class*="bg-[#E"],
 .campuslink[data-theme="dark"] main [class*="bg-[#FCF"],
