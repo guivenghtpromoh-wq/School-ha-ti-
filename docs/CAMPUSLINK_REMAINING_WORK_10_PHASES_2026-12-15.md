@@ -104,3 +104,6 @@ Aucune fusion de PR, migration de production, modification de secrets, ni aucun 
 
 ## Clôture de la phase 1
 La phase 1 est terminée lorsque cet inventaire et ce plan sont enregistrés sur la branche de travail, que les PR et statuts CI des commits de départ sont vérifiés, et que les blocages initiaux sont explicitement consignés. La phase 2 ne commence qu'au GO suivant.
+
+
+- GO 3 (phases 5–6) : clôturé au niveau des parcours automatisés couverts. Le commit de code `6e072159ed35f1f8d3429a95d3be6eb47459783a` passe TypeScript, 254 tests sur 30 fichiers, build frontend, build Docker et scan de secrets. CI push : run `49704817383` ; CI PR : run `49704825256` ; scans de secrets push/PR réussis : runs `49704817386` et `49704825078`. Rapport : `docs/CAMPUSLINK_GO3_PHASES_5_6_2026-12-16.md`. Les tests nouveaux couvrent le cycle de contact, l'ouverture des conversations, les rôles des groupes de messagerie, l'adhésion privée, les événements et les RSVP. Les appels sur appareils réels, l'audit cryptographique indépendant, la règle de visibilité inter-établissements et les fonctions avancées de projets/tâches restent non certifiés.
