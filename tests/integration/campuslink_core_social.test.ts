@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
 import {
   comments, follows, notifications, organizations, posts, reactions, sessions,
-  socialCollectionPosts, socialCollections, users,
+  socialCollectionPosts, socialCollections, users, conversations, conversationMembers,
 } from '../../src/db/schema.ts';
 
 describe('CampusLink core social journeys', () => {
@@ -19,6 +19,8 @@ describe('CampusLink core social journeys', () => {
   let readerToken = '';
   let postId = '';
   let collectionId = '';
+  let friendRequestId = '';
+  let conversationId = '';
 
   const cookie = (token: string) => `sh_session=${token}`;
   const mutation = (token: string) => ({
@@ -26,6 +28,9 @@ describe('CampusLink core social journeys', () => {
       .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf),
     delete: (path: string) => request(app).delete(path)
+      .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf),
+    patch: (path: string) => request(app).patch(path)
       .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf),
   });
@@ -173,7 +178,48 @@ describe('CampusLink core social journeys', () => {
     expect(removed.body.saved).toBe(false);
   });
 
+  it('enforces the contact-request flow before allowing a direct conversation', async () => {
+    const sent = await mutation(authorToken)
+      .post(`/api/social/friend-requests/${readerId}`)
+      .send({});
+    expect(sent.status).toBe(201);
+    expect(sent.body.status).toBe('PENDING');
+    friendRequestId = sent.body.id;
+
+    const received = await request(app)
+      .get('/api/social/friend-requests?direction=received')
+      .set('Cookie', cookie(readerToken));
+    expect(received.status).toBe(200);
+    expect(received.body.items.some((item: any) => item.id === friendRequestId)).toBe(true);
+
+    const accepted = await mutation(readerToken)
+      .patch(`/api/social/friend-requests/${friendRequestId}`)
+      .send({ action: 'ACCEPT' });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.status).toBe('ACCEPTED');
+
+    const created = await mutation(authorToken)
+      .post('/api/conversations')
+      .send({ recipientId: readerId });
+    expect(created.status).toBe(201);
+    expect(created.body.isGroup).toBe(false);
+    conversationId = created.body.id;
+
+    const repeated = await mutation(authorToken)
+      .post('/api/conversations')
+      .send({ recipientId: readerId });
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.id).toBe(conversationId);
+  });
+
   afterAll(async () => {
+    if (conversationId) {
+      await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, conversationId));
+      await db.delete(conversations).where(eq(conversations.id, conversationId));
+    }
+    if (friendRequestId) {
+      await db.execute(sql`DELETE FROM campuslink_friend_requests WHERE id = ${friendRequestId}`);
+    }
     if (collectionId) {
       await db.delete(socialCollectionPosts).where(eq(socialCollectionPosts.collectionId, collectionId));
       await db.delete(socialCollections).where(eq(socialCollections.id, collectionId));
