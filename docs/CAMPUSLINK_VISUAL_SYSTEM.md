@@ -125,6 +125,7 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 - Les états vides expliquent comment commencer sans afficher de fausses publications.
 
 ### Groupes
+- Création de communauté publique ou privée via un formulaire replié par défaut, pour privilégier la recherche et la liste des communautés.
 - Liste des groupes, recherche locale sans distinction des accents sur les groupes déjà chargés (nom, description et établissement) et filtre de visibilité publique/privée.
 - Un état « aucun résultat » permet d'effacer les filtres sans perdre les groupes chargés.
 - Chaque groupe doit indiquer son nom, sa visibilité, son établissement et son état d'adhésion.
