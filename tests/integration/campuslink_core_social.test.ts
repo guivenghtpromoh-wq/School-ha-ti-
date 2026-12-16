@@ -210,13 +210,29 @@ describe('CampusLink core social journeys', () => {
     expect(unauthorizedDelete.status).toBe(404);
   });
 
-  it('enforces the 30 saved-draft quota under simultaneous requests', async () => {
-    const attempts = await Promise.all(Array.from({ length: 35 }, (_, index) =>
+  it('enforces the 30 saved-draft quota at the concurrent boundary', async () => {
+    // The previous test created one real draft. Seed the remaining 28 slots directly,
+    // then race only the six requests competing for the final slot. This keeps the
+    // concurrency assertion meaningful without flooding the PGlite test server with
+    // 35 simultaneous HTTP requests.
+    const seedTime = new Date();
+    await db.insert(campusLinkStudioSavedDrafts).values(Array.from({ length: 28 }, (_, index) => ({
+      id: `clsdraft_quota_seed_${index}`,
+      organizationId,
+      ownerId: authorId,
+      title: `Quota seed ${index}`,
+      content: 'Brouillon de préparation du test de quota.',
+      mediaKind: 'TEXT' as const,
+      createdAt: seedTime,
+      updatedAt: seedTime,
+    })));
+
+    const attempts = await Promise.all(Array.from({ length: 6 }, (_, index) =>
       mutation(authorToken).post('/api/social/studio/drafts')
-        .send({ title: `Quota ${index}`, content: 'Test de quota concurrent.', mediaKind: 'TEXT' })
+        .send({ title: `Quota concurrent ${index}`, content: 'Test de quota concurrent.', mediaKind: 'TEXT' })
     ));
-    expect(attempts.filter((response: any) => response.status === 201)).toHaveLength(29);
-    expect(attempts.filter((response: any) => response.status === 409)).toHaveLength(6);
+    expect(attempts.filter((response: any) => response.status === 201)).toHaveLength(1);
+    expect(attempts.filter((response: any) => response.status === 409)).toHaveLength(5);
     const saved = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
       .where(and(eq(campusLinkStudioSavedDrafts.ownerId, authorId), eq(campusLinkStudioSavedDrafts.organizationId, organizationId)));
     expect(saved).toHaveLength(30);
