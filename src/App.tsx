@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-
 import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { CallProvider, CallModal } from './components/CallModal';
 
 import AuthScreen from './components/auth/AuthScreen';
 import ActivateAccount from './components/auth/ActivateAccount';
@@ -71,6 +72,7 @@ const MainRoutes: React.FC = () => {
             ) : (
               <>
                 <DashboardLayout />
+                <CallModal />
               </>
             )
           ) : onboardingCompleted ? (
@@ -90,7 +92,9 @@ export const App: React.FC = () => {
       <LanguageProvider>
         <ToastProvider>
           <AuthProvider>
-            <MainRoutes />
+            <CallProvider>
+              <MainRoutes />
+            </CallProvider>
           </AuthProvider>
         </ToastProvider>
       </LanguageProvider>
