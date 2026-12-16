@@ -15,6 +15,7 @@ import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkD
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
 import CampusLinkScreenHeading from './CampusLinkScreenHeading';
 import CampusLinkComposer from './CampusLinkComposer';
+import CampusLinkEmptyState from './CampusLinkEmptyState';
 import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, getCampusLinkPeople, type CampusLinkDiscoverCommunity, type CampusLinkEvent as CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDirectoryPerson, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
 import './campuslink-design-system.css';
@@ -1866,11 +1867,11 @@ export const CampusLinkApp: React.FC = () => {
               </article>)}
             </div> : <div className="space-y-4">
               {loading ? <div className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement du fil…</div> :
-                visiblePosts.length === 0 ? <div className="rounded-xl border border-dashed border-[#D6DCE4] bg-white px-6 py-12 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E7F2EB] text-[#087F5B]"><MessageSquare size={22}/></div>
-                  <h2 className="mt-4 text-sm font-bold text-[#202522]">{section === 'PROFILE' ? 'Aucune publication personnelle' : section === 'VIDEOS' ? 'Aucune vidéo disponible' : 'Le fil commence ici'}</h2>
-                  <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-[#69766F]">{section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : section === 'VIDEOS' ? 'Les vidéos publiées par les membres actifs apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}</p>
-                </div> :
+                visiblePosts.length === 0 ? <CampusLinkEmptyState
+                  icon={MessageSquare}
+                  title={section === 'PROFILE' ? 'Aucune publication personnelle' : section === 'VIDEOS' ? 'Aucune vidéo disponible' : 'Le fil commence ici'}
+                  description={section === 'PROFILE' ? 'Vos publications apparaîtront ici.' : section === 'VIDEOS' ? 'Les vidéos publiées par les membres actifs apparaîtront ici.' : 'Aucune publication disponible pour le moment. Les publications des membres actifs des établissements apparaîtront ici.'}
+                /> :
                 visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
                   <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E1E9E2] bg-white p-[2px]">
@@ -2308,8 +2309,8 @@ export const CampusLinkApp: React.FC = () => {
               onVisibilityFilterChange={setGroupVisibilityFilter}
             />
             {groupsLoading ? <div role="status" aria-live="polite" className="rounded-2xl border border-[#E7F2EB] bg-white p-8 text-center text-sm text-[#69766F]">Chargement des communautés…</div> :
-              groupsList.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-12 text-center"><Users size={25} className="mx-auto text-[#087F5B]"/><h2 className="mt-3 text-sm font-bold text-[#202522]">Aucun groupe pour le moment</h2><p className="mt-2 text-xs text-[#69766F]">Créez la première communauté de CampusLink.</p></div> :
-              filteredGroups.length === 0 ? <div className="rounded-2xl border border-dashed border-[#D7E6DB] bg-white px-6 py-10 text-center"><h2 className="text-sm font-bold text-[#202522]">Aucun résultat</h2><p className="mt-2 text-xs text-[#69766F]">Aucune communauté ne correspond à cette recherche. Modifiez les mots-clés ou le filtre.</p><button type="button" onClick={() => { setGroupSearchQuery(''); setGroupVisibilityFilter('ALL'); }} className="mt-3 min-h-9 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Effacer les filtres</button></div> :
+              groupsList.length === 0 ? <CampusLinkEmptyState icon={Users} title="Aucun groupe pour le moment" description="Créez la première communauté de CampusLink."/> :
+              filteredGroups.length === 0 ? <CampusLinkEmptyState icon={Users} title="Aucun résultat" description="Aucune communauté ne correspond à cette recherche. Modifiez les mots-clés ou le filtre." action={<button type="button" onClick={() => { setGroupSearchQuery(''); setGroupVisibilityFilter('ALL'); }} className="min-h-11 border border-[#D7E6DB] px-3 text-xs font-semibold text-[#066B4D]">Effacer les filtres</button>}/> :
               <div className="space-y-3"><p aria-live="polite" aria-atomic="true" className="text-[11px] font-semibold text-[#69766F]">{filteredGroups.length} communauté{filteredGroups.length > 1 ? 's' : ''} affichée{filteredGroups.length > 1 ? 's' : ''}</p><div className="grid gap-3 md:grid-cols-2">{filteredGroups.map(group => <article key={group.id} className="rounded-2xl border border-[#E7F2EB] bg-white p-5">
                 <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7F2EB] text-[#087F5B]"><Users size={19}/></div><span className="border border-[#D7E6DB] px-2.5 py-1 text-[10px] font-semibold text-[#69766F]">{group.visibility==='PRIVATE'?'Privée':'Publique'} · {group.memberCount ?? '—'} membre(s)</span></div>
                 <h3 className="mt-4 text-sm font-extrabold text-[#202522]">{group.name}</h3>
