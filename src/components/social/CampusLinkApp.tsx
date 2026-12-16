@@ -15,6 +15,7 @@ import CampusLinkDesktopNavigation, { campusLinkNavigation } from './CampusLinkD
 import CampusLinkGroupFilters from './CampusLinkGroupFilters';
 import CampusLinkScreenHeading from './CampusLinkScreenHeading';
 import CampusLinkComposer from './CampusLinkComposer';
+import CampusLinkStories from './CampusLinkStories';
 import CampusLinkEmptyState from './CampusLinkEmptyState';
 import { getCampusLinkDiscover, getCampusLinkEvents, getCampusLinkFeed, getCampusLinkGroups, getCampusLinkPeople, type CampusLinkDiscoverCommunity, type CampusLinkEvent as CampusLinkDiscoverEvent, type CampusLinkDiscoverPerson, type CampusLinkDiscoverPost, type CampusLinkDiscoverSchool, type CampusLinkDirectoryPerson, type CampusLinkDiscoverKind, type CampusLinkGroup, type CampusLinkPost } from './campuslink-api';
 import { getCampusLinkRoleContext } from './campuslink-role-context';
@@ -1797,6 +1798,7 @@ export const CampusLinkApp: React.FC = () => {
           />
 
           {isFeed ? <>
+            {section === 'FOR_YOU' && <CampusLinkStories />}
             {section === 'FOR_YOU' && <CampusLinkComposer
               onSubmit={publish}
               userName={user?.name || 'Membre'}
