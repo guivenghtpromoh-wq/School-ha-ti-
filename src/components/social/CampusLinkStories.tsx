@@ -9,13 +9,6 @@ type Story = {
   reactionCounts?: { LIKE:number; LOVE:number; APPLAUD:number }; myReaction?: string|null; repliesCount?: number;
 };
 
-const readAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Lecture du fichier impossible.'));
-  reader.onerror = () => reject(new Error('Lecture du fichier impossible.'));
-  reader.readAsDataURL(file);
-});
-
 export default function CampusLinkStories() {
   const { showToast } = useToast();
   const [stories, setStories] = useState<Story[]>([]);
@@ -102,17 +95,24 @@ export default function CampusLinkStories() {
     }
     setCreating(true);
     try {
-      let payload: any = { mediaType: photo ? 'PHOTO' : 'VIDEO', caption: caption.trim(), audience };
-      if (photo) payload.imageDataUrl = await readAsDataUrl(file);
-      else {
+      let created: Story;
+      if (photo) {
+        created = await apiFetch<Story>('/social/stories/photo', {
+          method: 'POST',
+          headers: { 'Content-Type': file.type, 'X-Story-Caption': encodeURIComponent(caption.trim()), 'X-Story-Audience': audience },
+          body: file,
+        });
+      } else {
         const uploaded = await apiFetch<{storageKey:string}>('/social/videos/upload', {
           method: 'POST',
           headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) },
           body: file,
         });
-        payload.storageKey = uploaded.storageKey;
+        created = await apiFetch<Story>('/social/stories', {
+          method: 'POST',
+          body: JSON.stringify({ mediaType: 'VIDEO', caption: caption.trim(), audience, storageKey: uploaded.storageKey }),
+        });
       }
-      const created = await apiFetch<Story>('/social/stories', { method: 'POST', body: JSON.stringify(payload) });
       setStories(previous => [...previous, created]);
       setFile(null); setCaption(''); setAudience('SCHOOL');
       const picker = document.getElementById('campuslink-story-file') as HTMLInputElement|null;
