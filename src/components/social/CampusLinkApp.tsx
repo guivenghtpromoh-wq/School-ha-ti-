@@ -442,6 +442,7 @@ export const CampusLinkApp: React.FC = () => {
   callStatusRef.current=callStatus;activeCallRef.current=activeCall;
   const activeConversationIdRef = React.useRef<string|null>(null);
   const conversationLoadSequenceRef = React.useRef(0);
+  const memberSearchSequenceRef = React.useRef(0);
   activeConversationIdRef.current=activeConversationId;
   const peerConnectionRef = React.useRef<RTCPeerConnection|null>(null);
   const localStreamRef = React.useRef<MediaStream|null>(null);
@@ -1447,14 +1448,22 @@ export const CampusLinkApp: React.FC = () => {
 
   const searchMembers = async (value: string) => {
     setMemberQuery(value);
-    if (value.trim().length < 2) { setMemberResults([]); return; }
+    const sequence = ++memberSearchSequenceRef.current;
+    if (value.trim().length < 2) {
+      setMemberResults([]);
+      setMemberSearching(false);
+      return;
+    }
     setMemberSearching(true);
     try {
       const result = await apiFetch<any[]>(`/social/messages/members?q=${encodeURIComponent(value.trim())}`);
+      if (sequence !== memberSearchSequenceRef.current) return;
       setMemberResults(Array.isArray(result) ? result : []);
     } catch (error: any) {
-      showToast(error?.message || 'Recherche des membres impossible.', 'error');
-    } finally { setMemberSearching(false); }
+      if (sequence === memberSearchSequenceRef.current) showToast(error?.message || 'Recherche des membres impossible.', 'error');
+    } finally {
+      if (sequence === memberSearchSequenceRef.current) setMemberSearching(false);
+    }
   };
 
   const openConversation = async (id: string, participantOverride?: any) => {
