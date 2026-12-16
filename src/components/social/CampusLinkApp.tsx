@@ -459,6 +459,7 @@ export const CampusLinkApp: React.FC = () => {
 
   const loadPosts = async (mode: 'recent' | 'following' = feedMode, mediaType?: 'VIDEO') => {
     const sequence = ++postsRequestSequenceRef.current;
+    setPostsMoreLoading(false);
     setLoading(true);
     try {
       const result = await getCampusLinkFeed({ feed: mode, mediaType });
