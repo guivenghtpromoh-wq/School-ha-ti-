@@ -388,6 +388,7 @@ export const CampusLinkApp: React.FC = () => {
   const [eventDraft, setEventDraft] = useState({title:'',description:'',location:'',startsAt:'',endsAt:''});
   const [eventCreating, setEventCreating] = useState(false);
   const [groupCreating, setGroupCreating] = useState(false);
+  const [groupConversationCreating, setGroupConversationCreating] = useState(false);
   const [groupActionId, setGroupActionId] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<any>(null);
   const [groupPosts, setGroupPosts] = useState<SocialPost[]>([]);
@@ -1687,10 +1688,10 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   const createGroupConversation = async () => {
-    if(groupTitle.trim().length<3||selectedGroupMemberIds.length<2||groupCreating)return;
-    setGroupCreating(true);
+    if(groupTitle.trim().length<3||selectedGroupMemberIds.length<2||groupConversationCreating)return;
+    setGroupConversationCreating(true);
     try{const result=await apiFetch<{id:string}>('/social/messages/conversations',{method:'POST',body:JSON.stringify({type:'GROUP',title:groupTitle.trim(),memberIds:selectedGroupMemberIds})});setGroupTitle('');setSelectedGroupMemberIds([]);setMemberQuery('');setMemberResults([]);await loadConversations();await openConversation(result.id);showToast('Conversation de groupe créée.','success');}
-    catch(error:any){showToast(error?.message||'Création du groupe impossible.','error');}finally{setGroupCreating(false);}
+    catch(error:any){showToast(error?.message||'Création du groupe impossible.','error');}finally{setGroupConversationCreating(false);}
   };
 
   useEffect(() => {
@@ -2335,7 +2336,7 @@ export const CampusLinkApp: React.FC = () => {
               <div className="mt-3 border-t border-[#E1E9E2] pt-3">{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'&&['OWNER','ADMIN'].includes(conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole)&&<button type="button" onClick={addSelectedMembersToConversation} disabled={!selectedGroupMemberIds.length} className="mb-3 min-h-9 w-full border border-[#D7E6DB] px-3 text-[10px] font-bold text-[#066B4D] disabled:opacity-40">Ajouter les membres sélectionnés à ce groupe</button>}<p className="text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Créer une conversation de groupe</p>
                 <input value={groupTitle} onChange={event=>setGroupTitle(event.target.value)} maxLength={80} placeholder="Nom du groupe" aria-label="Nom de la conversation de groupe" className="mt-2 h-10 w-full rounded-lg border border-[#E7F2EB] px-3 text-xs"/>
                 <p className="mt-1 text-[10px] text-[#69766F]">{selectedGroupMemberIds.length} membre(s) sélectionné(s) · 2 minimum, 19 maximum</p>
-                <button type="button" onClick={createGroupConversation} disabled={groupCreating||!keyReady||groupTitle.trim().length<3||selectedGroupMemberIds.length<2} className="mt-2 min-h-10 w-full bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-40">{groupCreating?'Création…':'Créer le groupe'}</button></div>
+                <button type="button" onClick={createGroupConversation} disabled={groupConversationCreating||!keyReady||groupTitle.trim().length<3||selectedGroupMemberIds.length<2} className="mt-2 min-h-10 w-full bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-40">{groupConversationCreating?'Création…':'Créer le groupe'}</button></div>
               {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#69766F]">Aucun membre actif trouvé.</p>}
               <div className="my-4 border-t border-[#E1E9E2]"/>
               <h3 className="text-xs font-extrabold text-[#202522]">Vos conversations</h3>
