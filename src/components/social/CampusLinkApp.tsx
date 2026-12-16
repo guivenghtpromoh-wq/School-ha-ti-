@@ -10,6 +10,7 @@ import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
+import { CampusLinkStories } from './CampusLinkStories';
 
 function campusBytesToBase64(bytes: Uint8Array): string {
   let binary=''; const chunk=0x8000; for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,i+chunk)); return btoa(binary);
@@ -45,11 +46,12 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'SAVED' | 'PROFILE' | 'SETTINGS';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'STORIES' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'SAVED' | 'PROFILE' | 'SETTINGS';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
   { id: 'FOR_YOU', label: 'Accueil', icon: Home },
   { id: 'EXPLORE', label: 'Explorer', icon: Compass },
+  { id: 'STORIES', label: 'Stories', icon: ImagePlus },
   { id: 'GROUPS', label: 'Communautés', icon: Users },
   { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
@@ -1877,7 +1879,8 @@ export const CampusLinkApp: React.FC = () => {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <button type="button" onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')} className="flex h-10 w-10 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]" aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'} title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}><ThemeIcon size={18}/></button>
-            <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
+            <button type="button" onClick={() => setSection('STORIES')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='STORIES'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir les Stories" title="Stories"><ImagePlus size={19}/></button>
+             <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
             <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`} title="Notifications"><Bell size={19}/>{unreadNotificationCount > 0 && <span className="absolute right-1 top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#087F5B] px-1 text-[9px] font-bold leading-none text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
@@ -2124,7 +2127,7 @@ export const CampusLinkApp: React.FC = () => {
               </form>
               {!groupsList.some(group=>group.isMember)&&<p className="mt-3 text-[11px] text-[#69766F]">Rejoignez une communauté pour pouvoir y créer un événement.</p>}
             </section>
-          </section> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
+          </section> : section === 'STORIES' ? <CampusLinkStories /> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">CampusLink Studio</p>
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Créer une publication</h2>
