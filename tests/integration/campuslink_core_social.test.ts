@@ -6,7 +6,7 @@ import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
 import {
   auditLogs, comments, follows, notifications, organizations, posts, reactions, sessions,
-  socialCollectionPosts, socialCollections, users, conversations, conversationMembers,
+  socialCollectionPosts, socialCollections, campusLinkStories, users, conversations, conversationMembers,
   socialReports, socialBlocks, campusLinkStudioDrafts, campusLinkStudioSavedDrafts,
   socialConversations, socialConversationMembers, platformIdentities,
 } from '../../src/db/schema.ts';
@@ -30,6 +30,7 @@ describe('CampusLink core social journeys', () => {
   let moderationPostId = '';
   let outsiderPostId = '';
   let collectionId = '';
+  let storyId = '';
   let friendRequestId = '';
   let conversationId = '';
   let socialConversationId = '';
@@ -285,6 +286,26 @@ describe('CampusLink core social journeys', () => {
     expect(saved).toHaveLength(30);
   });
 
+  it('lists only unexpired stories for the active member and restricts deletion to the author', async () => {
+    const now = new Date();
+    storyId = 'story_campuslink_core_test';
+    await db.insert(campusLinkStories).values([
+      { id: storyId, organizationId, authorId, mediaKey: 'test-story-image', mediaType: 'PHOTO', contentType: 'image/jpeg', caption: 'Story active', createdAt: now, expiresAt: new Date(now.getTime() + 60 * 60 * 1000) },
+      { id: 'story_campuslink_core_expired', organizationId, authorId, mediaKey: 'expired-story-image', mediaType: 'PHOTO', contentType: 'image/jpeg', caption: 'Story expirée', createdAt: new Date(now.getTime() - 48 * 60 * 60 * 1000), expiresAt: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+    ]);
+    const feed = await request(app).get('/api/social/stories').set('Cookie', cookie(readerToken));
+    expect(feed.status).toBe(200);
+    expect(feed.body.items.some((item: any) => item.id === storyId)).toBe(true);
+    expect(feed.body.items.some((item: any) => item.id === 'story_campuslink_core_expired')).toBe(false);
+    expect(feed.body.items.find((item: any) => item.id === storyId).mediaUrl).toBe(`/api/social/stories/${storyId}/media`);
+    const forbidden = await mutation(readerToken).delete(`/api/social/stories/${storyId}`);
+    expect(forbidden.status).toBe(404);
+    const removed = await mutation(authorToken).delete(`/api/social/stories/${storyId}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.deleted).toBe(true);
+    storyId = '';
+    await db.delete(campusLinkStories).where(eq(campusLinkStories.id, 'story_campuslink_core_expired'));
+  });
   it('persists one follow edge and supports unfollow', async () => {
     const followed = await mutation(readerToken)
       .post(`/api/social/users/${authorId}/follow`)
@@ -501,6 +522,8 @@ describe('CampusLink core social journeys', () => {
   });
 
   afterAll(async () => {
+    if (storyId) await db.delete(campusLinkStories).where(eq(campusLinkStories.id, storyId));
+    await db.delete(campusLinkStories).where(eq(campusLinkStories.id, 'story_campuslink_core_expired'));
     await db.delete(socialConversationMembers).where(sql`conversation_id IN (SELECT id FROM social_conversations WHERE direct_key = ${[authorId, readerId].sort().join(':')})`);
     if (socialConversationId) {
       await db.delete(socialConversationMembers).where(eq(socialConversationMembers.conversationId, socialConversationId));
