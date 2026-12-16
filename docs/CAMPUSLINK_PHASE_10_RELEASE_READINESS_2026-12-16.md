@@ -60,3 +60,4 @@ Aucune migration de production, aucun merge, aucune modification de secrets ou v
 - Un test d'intégration couvrant l'envoi/réception/acceptation d'une demande et la création répétée d'une conversation directe a ensuite été ajouté au commit `cc0935919741debb7fe6679c6edbc501b51321fb`.
 - Le présent suivi documentaire est au commit `ad9111e10f9cb215c686906708a654ca68c889ce`. Au moment du contrôle, aucun résultat CI n'était encore associé à ce HEAD exact. Les résultats du commit précédent ne certifient donc ni ce test ajouté ensuite, ni le HEAD actuel.
 - Conséquence : la validation CI finale et le scan des secrets doivent être relancés ou observés sur le HEAD exact avant de considérer cette phase validée.
+- Le test inter-établissements a été ajouté ensuite dans le commit `5b66e3c20029bc26c8c57f3ba43562a7fde1516b`. Le HEAD de la branche évolue encore ; ne pas réutiliser les statuts CI des commits antérieurs comme preuve de validation de ce test.
