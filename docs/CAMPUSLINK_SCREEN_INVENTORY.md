@@ -73,6 +73,7 @@ Ce document décrit les parcours repérés dans le code source. Il ne remplace p
 
 ## 9. Profil
 
+- Accès aux préférences de thème clair/sombre et à la sécurité du compte, sans surcharger l'en-tête mobile.
 - Informations du compte social, biographie et photo de profil.
 - Publications personnelles et pagination.
 - Compteurs et listes d'abonnés/abonnements.
