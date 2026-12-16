@@ -4,6 +4,16 @@ Statut : référence de conception pour la refonte en cours de CampusLink dans S
 Portée : interfaces membre, mobile et bureau, thèmes clair et sombre.
 Principe : conserver l'identité School Haïti et les services existants; CampusLink reste un espace social intégré, sans identité ni authentification séparées.
 
+## Planches de référence haute résolution
+
+Les quatre planches SVG vectorielles 1600 × 1200 du dossier `docs/campuslink-reference/` illustrent les parcours et les principes décrits ici :
+- [01 — Mobile core](campuslink-reference/01-mobile-core.svg)
+- [02 — Communautés et événements](campuslink-reference/02-communities-events.svg)
+- [03 — Messages, profil et sécurité](campuslink-reference/03-messaging-profile-security.svg)
+- [04 — Bureau et modération centrale](campuslink-reference/04-desktop-moderation-system.svg)
+
+Ce sont des références de conception, pas des captures d'écran ni des preuves d'exécution. Les placeholders ne représentent aucune donnée réelle.
+
 ## 1. Direction artistique
 
 CampusLink doit évoquer une communauté scolaire active, structurée et fiable. L'interface doit être éditoriale, lisible et chaleureuse, sans ressembler à un tableau de bord administratif ni à un modèle social générique.
