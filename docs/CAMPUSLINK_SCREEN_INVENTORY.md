@@ -31,7 +31,7 @@ Ce document décrit les parcours repérés dans le code source. Il ne remplace p
 
 ## 4. Clips
 
-- Fil vidéo vertical avec défilement par séquence.
+- Fil vidéo vertical alimenté par une requête dédiée filtrée côté serveur, avec pagination indépendante du fil général.
 - Lecture vidéo native, commandes, téléchargement, réactions et commentaires.
 - Signalement d'une vidéo et états vides.
 - Les surfaces de lecture restent volontairement noires dans le thème sombre.
