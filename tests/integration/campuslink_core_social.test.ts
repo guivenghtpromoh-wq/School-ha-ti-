@@ -7,6 +7,8 @@ import { createSession } from '../../src/server/auth.ts';
 import {
   auditLogs, comments, follows, notifications, organizations, posts, reactions, sessions,
   socialCollectionPosts, socialCollections, users, conversations, conversationMembers,
+  socialReports, socialBlocks, campusLinkStudioDrafts, campusLinkStudioSavedDrafts,
+  socialConversations, socialConversationMembers, platformIdentities,
 } from '../../src/db/schema.ts';
 
 describe('CampusLink core social journeys', () => {
@@ -15,19 +17,28 @@ describe('CampusLink core social journeys', () => {
   const authorId = 'usr_campuslink_core_author';
   const readerId = 'usr_campuslink_core_reader';
   const outsiderId = 'usr_campuslink_core_outsider';
+  const platformUserId = 'usr_campuslink_core_platform';
+  const platformIdentityId = 'pid_campuslink_core_platform';
   const csrf = 'campuslink_core_csrf_test';
   let app: any;
   let authorToken = '';
   let readerToken = '';
   let outsiderToken = '';
+  let platformToken = '';
   let postId = '';
   let collectionId = '';
   let friendRequestId = '';
   let conversationId = '';
+  let socialConversationId = '';
+  let savedDraftId = '';
+  let reportId = '';
 
   const cookie = (token: string) => `sh_session=${token}`;
   const mutation = (token: string) => ({
     post: (path: string) => request(app).post(path)
+      .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf),
+    put: (path: string) => request(app).put(path)
       .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf),
     delete: (path: string) => request(app).delete(path)
@@ -50,16 +61,19 @@ describe('CampusLink core social journeys', () => {
         id: authorId, organizationId, institutionalId: 'CL-CORE-AUTHOR',
         email: 'campuslink.core.author@test.invalid', passwordHash: 'test-only-hash',
         role: 'ELEVE', fullName: 'CampusLink Core Author', phone: '', isActive: true,
+        publicKeyE2ee: '{"kty":"EC","crv":"P-256","x":"AQ","y":"AQ"}',
       },
       {
         id: readerId, organizationId, institutionalId: 'CL-CORE-READER',
         email: 'campuslink.core.reader@test.invalid', passwordHash: 'test-only-hash',
         role: 'ELEVE', fullName: 'CampusLink Core Reader', phone: '', isActive: true,
+        publicKeyE2ee: '{"kty":"EC","crv":"P-256","x":"Ag","y":"Ag"}',
       },
       {
         id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-CORE-OUTSIDER',
         email: 'campuslink.core.outsider@test.invalid', passwordHash: 'test-only-hash',
         role: 'ELEVE', fullName: 'CampusLink Core Outsider', phone: '', isActive: true,
+        publicKeyE2ee: '{"kty":"EC","crv":"P-256","x":"Aw","y":"Aw"}',
       },
     ]).onConflictDoNothing();
 
@@ -77,6 +91,20 @@ describe('CampusLink core social journeys', () => {
       id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-CORE-OUTSIDER',
       email: 'campuslink.core.outsider@test.invalid', role: 'ELEVE',
       fullName: 'CampusLink Core Outsider', phone: '', isActive: true,
+    } as any);
+    await db.insert(users).values({
+      id: platformUserId, organizationId: null, scope: 'PLATFORM', institutionalId: '',
+      email: 'campuslink.platform@test.invalid', passwordHash: 'test-only-hash',
+      role: 'PLATFORM_ADMIN', fullName: 'CampusLink Platform Moderator', phone: '', isActive: true,
+    }).onConflictDoNothing();
+    await db.insert(platformIdentities).values({
+      id: platformIdentityId, userId: platformUserId, status: 'ACTIVE',
+    }).onConflictDoNothing();
+    platformToken = await createSession({
+      id: platformUserId, organizationId: null, scope: 'PLATFORM',
+      platformIdentityId, email: 'campuslink.platform@test.invalid',
+      role: 'PLATFORM_ADMIN', fullName: 'CampusLink Platform Moderator',
+      phone: '', isActive: true,
     } as any);
   });
 
@@ -98,6 +126,65 @@ describe('CampusLink core social journeys', () => {
       .set('Cookie', cookie(authorToken));
     expect(feed.status).toBe(200);
     expect(feed.body.items.some((item: any) => item.id === postId)).toBe(true);
+  });
+
+  it('serializes duplicate reports and limits report access to the platform moderation role', async () => {
+    const submissions = await Promise.all([
+      mutation(readerToken).post(`/api/social/posts/${postId}/report`).send({ reason: 'Contenu à examiner.' }),
+      mutation(readerToken).post(`/api/social/posts/${postId}/report`).send({ reason: 'Contenu à examiner.' }),
+    ]);
+    expect(submissions.map((response: any) => response.status).sort()).toEqual([201, 409]);
+    const reportRows = await db.select({ id: socialReports.id }).from(socialReports)
+      .where(sql`reporter_id = ${readerId} AND post_id = ${postId} AND status = 'PENDING'`);
+    expect(reportRows).toHaveLength(1);
+    reportId = reportRows[0].id;
+
+    const schoolAccess = await request(app).get('/api/platform/campuslink/reports')
+      .set('Cookie', cookie(authorToken));
+    expect(schoolAccess.status).toBe(403);
+
+    const queue = await request(app).get('/api/platform/campuslink/reports?status=PENDING')
+      .set('Cookie', cookie(platformToken));
+    expect(queue.status).toBe(200);
+    expect(queue.body.some((item: any) => item.id === reportId)).toBe(true);
+
+    const decisions = await Promise.all([
+      mutation(platformToken).patch(`/api/platform/campuslink/reports/${reportId}`).send({ action: 'DISMISS', note: 'Examen terminé.' }),
+      mutation(platformToken).patch(`/api/platform/campuslink/reports/${reportId}`).send({ action: 'DISMISS', note: 'Examen terminé.' }),
+    ]);
+    expect(decisions.map((response: any) => response.status).sort()).toEqual([200, 409]);
+    const [finalReport] = await db.select().from(socialReports).where(eq(socialReports.id, reportId));
+    expect(finalReport.status).toBe('DISMISSED');
+    const moderationAudits = await db.select().from(auditLogs)
+      .where(sql`entity = 'CAMPUSLINK_REPORT' AND entity_id = ${reportId}`);
+    expect(moderationAudits).toHaveLength(1);
+  });
+
+  it('keeps Studio drafts private to their owner and organization', async () => {
+    const savedCurrent = await mutation(authorToken).put('/api/social/studio/draft')
+      .send({ content: 'Brouillon privé de l’auteur.' });
+    expect(savedCurrent.status).toBe(200);
+
+    const readerCurrent = await request(app).get('/api/social/studio/draft').set('Cookie', cookie(readerToken));
+    const outsiderCurrent = await request(app).get('/api/social/studio/draft').set('Cookie', cookie(outsiderToken));
+    expect(readerCurrent.body.content).toBe('');
+    expect(outsiderCurrent.body.content).toBe('');
+
+    const created = await mutation(authorToken).post('/api/social/studio/drafts')
+      .send({ title: 'Brouillon privé', content: 'Contenu réservé à son auteur.', mediaKind: 'TEXT' });
+    expect(created.status).toBe(201);
+    savedDraftId = created.body.id;
+
+    const readerList = await request(app).get('/api/social/studio/drafts').set('Cookie', cookie(readerToken));
+    const outsiderList = await request(app).get('/api/social/studio/drafts').set('Cookie', cookie(outsiderToken));
+    expect(readerList.body).toHaveLength(0);
+    expect(outsiderList.body).toHaveLength(0);
+
+    const unauthorizedUpdate = await mutation(readerToken).patch(`/api/social/studio/drafts/${savedDraftId}`)
+      .send({ title: 'Tentative de modification' });
+    const unauthorizedDelete = await mutation(outsiderToken).delete(`/api/social/studio/drafts/${savedDraftId}`);
+    expect(unauthorizedUpdate.status).toBe(404);
+    expect(unauthorizedDelete.status).toBe(404);
   });
 
   it('persists one follow edge and supports unfollow', async () => {
@@ -207,6 +294,10 @@ describe('CampusLink core social journeys', () => {
       .post('/api/conversations')
       .send({ recipientId: readerId });
     expect(prematureChat.status).toBe(403);
+    const prematureCampusChat = await mutation(authorToken)
+      .post('/api/social/messages/conversations')
+      .send({ recipientId: readerId });
+    expect(prematureCampusChat.status).toBe(403);
 
     const attempts = await Promise.all([
       mutation(authorToken).post(`/api/social/friend-requests/${readerId}`).send({}),
@@ -231,21 +322,63 @@ describe('CampusLink core social journeys', () => {
     expect(accepted.status).toBe(200);
     expect(accepted.body.status).toBe('ACCEPTED');
 
-    const created = await mutation(authorToken)
-      .post('/api/conversations')
-      .send({ recipientId: readerId });
-    expect(created.status).toBe(201);
-    expect(created.body.isGroup).toBe(false);
-    conversationId = created.body.id;
+    const socialAttempts = await Promise.all([
+      mutation(authorToken).post('/api/social/messages/conversations').send({ recipientId: readerId }),
+      mutation(readerToken).post('/api/social/messages/conversations').send({ recipientId: authorId }),
+    ]);
+    expect(socialAttempts.map((response: any) => response.status)).toEqual([201, 201]);
+    socialConversationId = socialAttempts[0].body.id;
+    expect(socialAttempts[1].body.id).toBe(socialConversationId);
+    const socialHistory = await request(app).get(`/api/social/messages/conversations/${socialConversationId}`)
+      .set('Cookie', cookie(authorToken));
+    expect(socialHistory.status).toBe(200);
 
-    const repeated = await mutation(authorToken)
-      .post('/api/conversations')
+    const legacyAttempts = await Promise.all([
+      mutation(authorToken).post('/api/conversations').send({ recipientId: readerId }),
+      mutation(readerToken).post('/api/conversations').send({ recipientId: authorId }),
+    ]);
+    expect(legacyAttempts.map((response: any) => response.status).sort()).toEqual([200, 201]);
+    conversationId = legacyAttempts[0].body.id;
+    expect(legacyAttempts[1].body.id).toBe(conversationId);
+
+    const blocked = await mutation(authorToken).post(`/api/social/users/${readerId}/block`).send({});
+    expect(blocked.status).toBe(200);
+    const blockList = await request(app).get('/api/social/blocks').set('Cookie', cookie(authorToken));
+    expect(blockList.body.some((item: any) => item.id === readerId)).toBe(true);
+    const blockedHistory = await request(app).get(`/api/social/messages/conversations/${socialConversationId}`)
+      .set('Cookie', cookie(authorToken));
+    const blockedProfile = await request(app).get(`/api/social/users/${readerId}/profile`)
+      .set('Cookie', cookie(authorToken));
+    const blockedNewChat = await mutation(authorToken).post('/api/social/messages/conversations')
       .send({ recipientId: readerId });
-    expect(repeated.status).toBe(200);
-    expect(repeated.body.id).toBe(conversationId);
+    expect(blockedHistory.status).toBe(404);
+    expect(blockedProfile.status).toBe(404);
+    expect(blockedNewChat.status).toBe(404);
+
+    const unblocked = await mutation(authorToken).delete(`/api/social/users/${readerId}/block`);
+    expect(unblocked.status).toBe(200);
+    const restoredHistory = await request(app).get(`/api/social/messages/conversations/${socialConversationId}`)
+      .set('Cookie', cookie(authorToken));
+    expect(restoredHistory.status).toBe(200);
   });
 
   afterAll(async () => {
+    await db.delete(socialConversationMembers).where(sql`conversation_id IN (SELECT id FROM social_conversations WHERE direct_key = ${[authorId, readerId].sort().join(':')})`);
+    if (socialConversationId) {
+      await db.delete(socialConversationMembers).where(eq(socialConversationMembers.conversationId, socialConversationId));
+      await db.delete(socialConversations).where(eq(socialConversations.id, socialConversationId));
+    }
+    await db.delete(socialBlocks).where(or(
+      eq(socialBlocks.blockerId, authorId), eq(socialBlocks.blockedId, authorId),
+      eq(socialBlocks.blockerId, readerId), eq(socialBlocks.blockedId, readerId),
+    ));
+    await db.delete(campusLinkStudioDrafts).where(or(eq(campusLinkStudioDrafts.ownerId, authorId), eq(campusLinkStudioDrafts.ownerId, readerId), eq(campusLinkStudioDrafts.ownerId, outsiderId)));
+    await db.delete(campusLinkStudioSavedDrafts).where(or(eq(campusLinkStudioSavedDrafts.ownerId, authorId), eq(campusLinkStudioSavedDrafts.ownerId, readerId), eq(campusLinkStudioSavedDrafts.ownerId, outsiderId)));
+    if (reportId) await db.delete(socialReports).where(eq(socialReports.id, reportId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, platformUserId));
+    await db.delete(sessions).where(eq(sessions.userId, platformUserId));
+    await db.delete(platformIdentities).where(eq(platformIdentities.id, platformIdentityId));
+    await db.delete(users).where(eq(users.id, platformUserId));
     if (conversationId) {
       await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, conversationId));
       await db.delete(conversations).where(eq(conversations.id, conversationId));
