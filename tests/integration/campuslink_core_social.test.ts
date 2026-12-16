@@ -324,7 +324,7 @@ describe('CampusLink core social journeys', () => {
 
     outsiderPostId = 'pst_campuslink_outsider_isolation_test';
     await db.insert(posts).values({
-      id: outsiderPostId, organizationId: outsiderOrganizationId, authorId: outsiderId,
+      id: outsiderPostId, organizationId: otherOrganizationId, authorId: outsiderId,
       content: 'Publication privée de test inter-établissement', status: 'ACTIVE',
     }).onConflictDoNothing();
     const feed = await request(app).get('/api/social/posts').set('Cookie', cookie(authorToken));
