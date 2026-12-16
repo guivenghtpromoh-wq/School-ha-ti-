@@ -7302,7 +7302,7 @@ apiRouter.post('/social/messages/conversations', requireAuth, async (req: Authen
     const memberIds=[...new Set(rawIds.filter((id:any)=>typeof id==='string'&&id!==actor.id))] as string[];
     if(title.length<3||title.length>80||memberIds.length<2||memberIds.length>19)return res.status(400).json({error:'Un groupe doit avoir un nom et au moins deux autres membres (20 participants maximum).'});
     const allIds=[actor.id,...memberIds];
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.organizationId,actor.organizationId!),eq(users.isActive,true)));
     if(active.length!==allIds.length)return res.status(400).json({error:'Un ou plusieurs membres ne sont plus actifs.'});
     if(active.some(member=>!member.publicKeyE2ee))return res.status(409).json({error:'Tous les membres doivent configurer leur clé de chiffrement avant leur ajout au groupe.'});
     for(let i=0;i<allIds.length;i++)for(let j=i+1;j<allIds.length;j++)if(await isCampusLinkBlocked(allIds[i],allIds[j]))return res.status(403).json({error:'Ce groupe ne peut pas réunir des membres ayant bloqué la messagerie entre eux.'});
@@ -7342,7 +7342,7 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
     const addIds=ids.filter(id=>!existingIds.has(id));
     if(!addIds.length)return res.json({added:0});
     if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.organizationId,req.user!.organizationId!),eq(users.isActive,true)));
     if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
     const allMemberIds=[...existingIds,...addIds];for(let i=0;i<allMemberIds.length;i++)for(let j=i+1;j<allMemberIds.length;j++)if(await isCampusLinkBlocked(allMemberIds[i],allMemberIds[j]))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
     await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
