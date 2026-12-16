@@ -29,6 +29,18 @@ Mobile : cinq destinations fixes en bas — Accueil, Groupes, Créer, Messages e
 10. Confiance et sécurité : signalements, blocage, file de modération, décisions motivées, appels et journal d'audit.
 11. Administration sociale : rôles de modération, politiques de conservation et métriques agrégées.
 
+## Intégration technique existante
+
+CampusLink réutilise l'architecture School Haïti :
+- `/campuslink/*` monte `CampusLinkApp` uniquement pour un compte connecté non-plateforme avec un établissement.
+- `AuthContext` expose l'identité et l'établissement issus de la session School Haïti; Firebase Authentication ne crée pas une identité sociale séparée.
+- PostgreSQL/Drizzle conserve les données sociales; les migrations CampusLink existantes sont répertoriées dans `docs/CAMPUSLINK_FOUNDATIONS_AUDIT.md`.
+- Les routes `/social/*` sont protégées par la session backend et leurs handlers appliquent les contrôles de membre actif, d'appartenance, de visibilité et de blocage.
+- Le client typed `campuslink-api.ts` réutilise les routes du fil, des groupes, des événements et de la découverte; il ne prend aucune décision d'autorisation.
+- Le stockage média reste privé et servi via les contrôles backend et les liens temporaires du fournisseur configuré.
+
+La cartographie des routes, tables, migrations, identités et risques non vérifiés est tenue dans `docs/CAMPUSLINK_FOUNDATIONS_AUDIT.md`. L'existence d'un handler, d'une table ou d'une migration ne prouve pas à elle seule que le parcours est validé ou que la migration est appliquée à une base.
+
 ## Règles de visibilité
 - Seuls les comptes actifs de membres scolaires peuvent accéder à l'application.
 - Un établissement suspendu retire immédiatement l'accès à ses membres.
