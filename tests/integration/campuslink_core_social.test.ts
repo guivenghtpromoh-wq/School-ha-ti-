@@ -11,12 +11,15 @@ import {
 
 describe('CampusLink core social journeys', () => {
   const organizationId = 'org_campuslink_core_test';
+  const otherOrganizationId = 'org_campuslink_core_other';
   const authorId = 'usr_campuslink_core_author';
   const readerId = 'usr_campuslink_core_reader';
+  const outsiderId = 'usr_campuslink_core_outsider';
   const csrf = 'campuslink_core_csrf_test';
   let app: any;
   let authorToken = '';
   let readerToken = '';
+  let outsiderToken = '';
   let postId = '';
   let collectionId = '';
   let friendRequestId = '';
@@ -38,12 +41,10 @@ describe('CampusLink core social journeys', () => {
   beforeAll(async () => {
     await initDatabase();
     app = await createExpressApp();
-    await db.insert(organizations).values({
-      id: organizationId,
-      name: 'CampusLink Core Integration',
-      code: 'CL-CORE-TEST',
-      status: 'ACTIVE',
-    }).onConflictDoNothing();
+    await db.insert(organizations).values([
+      { id: organizationId, name: 'CampusLink Core Integration', code: 'CL-CORE-TEST', status: 'ACTIVE' },
+      { id: otherOrganizationId, name: 'CampusLink Other Integration', code: 'CL-CORE-OTHER', status: 'ACTIVE' },
+    ]).onConflictDoNothing();
     await db.insert(users).values([
       {
         id: authorId, organizationId, institutionalId: 'CL-CORE-AUTHOR',
@@ -54,6 +55,11 @@ describe('CampusLink core social journeys', () => {
         id: readerId, organizationId, institutionalId: 'CL-CORE-READER',
         email: 'campuslink.core.reader@test.invalid', passwordHash: 'test-only-hash',
         role: 'ELEVE', fullName: 'CampusLink Core Reader', phone: '', isActive: true,
+      },
+      {
+        id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-CORE-OUTSIDER',
+        email: 'campuslink.core.outsider@test.invalid', passwordHash: 'test-only-hash',
+        role: 'ELEVE', fullName: 'CampusLink Core Outsider', phone: '', isActive: true,
       },
     ]).onConflictDoNothing();
 
@@ -66,6 +72,11 @@ describe('CampusLink core social journeys', () => {
       id: readerId, organizationId, institutionalId: 'CL-CORE-READER',
       email: 'campuslink.core.reader@test.invalid', role: 'ELEVE',
       fullName: 'CampusLink Core Reader', phone: '', isActive: true,
+    } as any);
+    outsiderToken = await createSession({
+      id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-CORE-OUTSIDER',
+      email: 'campuslink.core.outsider@test.invalid', role: 'ELEVE',
+      fullName: 'CampusLink Core Outsider', phone: '', isActive: true,
     } as any);
   });
 
@@ -178,6 +189,19 @@ describe('CampusLink core social journeys', () => {
     expect(removed.body.saved).toBe(false);
   });
 
+  it('keeps the messaging directory and contact requests isolated between schools', async () => {
+    const directory = await request(app)
+      .get('/api/social/messages/members?q=CampusLink%20Core%20Outsider')
+      .set('Cookie', cookie(authorToken));
+    expect(directory.status).toBe(200);
+    expect(directory.body.items.some((item: any) => item.id === outsiderId)).toBe(false);
+
+    const crossSchoolRequest = await mutation(authorToken)
+      .post(`/api/social/friend-requests/${outsiderId}`)
+      .send({});
+    expect(crossSchoolRequest.status).toBe(404);
+  });
+
   it('enforces the contact-request flow before allowing a direct conversation', async () => {
     const sent = await mutation(authorToken)
       .post(`/api/social/friend-requests/${readerId}`)
@@ -234,8 +258,11 @@ describe('CampusLink core social journeys', () => {
     await db.delete(follows).where(eq(follows.followerId, readerId));
     await db.delete(sessions).where(eq(sessions.userId, authorId));
     await db.delete(sessions).where(eq(sessions.userId, readerId));
+    await db.delete(sessions).where(eq(sessions.userId, outsiderId));
     await db.delete(users).where(eq(users.id, authorId));
     await db.delete(users).where(eq(users.id, readerId));
+    await db.delete(users).where(eq(users.id, outsiderId));
     await db.delete(organizations).where(eq(organizations.id, organizationId));
+    await db.delete(organizations).where(eq(organizations.id, otherOrganizationId));
   });
 });
