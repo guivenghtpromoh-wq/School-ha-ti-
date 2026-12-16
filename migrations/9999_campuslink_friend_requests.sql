@@ -13,3 +13,12 @@ CREATE INDEX IF NOT EXISTS campuslink_friend_requests_inbox_idx
   ON campuslink_friend_requests (recipient_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS campuslink_friend_requests_outbox_idx
   ON campuslink_friend_requests (requester_id, status, created_at DESC);
+
+-- A friendship is an unordered pair within one school. This prevents two
+-- simultaneous reciprocal requests from creating parallel relationship rows.
+CREATE UNIQUE INDEX IF NOT EXISTS campuslink_friend_requests_pair_unique
+  ON campuslink_friend_requests (
+    organization_id,
+    LEAST(requester_id, recipient_id),
+    GREATEST(requester_id, recipient_id)
+  );
