@@ -61,7 +61,7 @@ Toutes les routes listées ci-dessous sont déclarées avec `requireAuth`. Les h
 
 | Domaine | Routes et parcours observés |
 |---|---|
-| Fil et publications | `GET /social/posts`, `POST /social/posts`, `POST /social/posts/photo`, `POST /social/posts/video`, `PATCH/DELETE /social/posts/:id`, `POST /social/posts/:id/react` |
+| Fil et publications | `GET /social/posts` (filtre média `VIDEO` et pagination), `POST /social/posts`, `POST /social/posts/photo`, `POST /social/posts/video`, `PATCH/DELETE /social/posts/:id`, `POST /social/posts/:id/react` |
 | Médias | `POST /social/videos/upload-ticket`, `POST /social/videos/upload`, `GET /social/videos/:postId`, `GET /social/photos/:postId` |
 | Commentaires, sondages, signalements | `GET/POST /social/posts/:id/comments`, `POST /social/posts/poll`, `POST /social/posts/:id/poll/vote`, `POST /social/posts/:id/report` |
 | Groupes | `GET/POST /social/groups`, `GET /social/groups/:id/details`, `GET /social/groups/:id/members`, `POST /social/groups/:id/join`, `DELETE /social/groups/:id/membership`, gestion des membres et publications de groupe |
@@ -79,7 +79,7 @@ Les chemins exacts, contrats de réponse et contrôles doivent rester alignés s
 ## 5. Contrat frontend
 
 Le fichier `campuslink-api.ts` centralise les contrats actuellement migrés :
-- `getCampusLinkFeed` : fil récent/abonnements, pagination et filtre auteur;
+- `getCampusLinkFeed` : fil récent/abonnements, pagination, filtre auteur et flux vidéo filtré côté serveur;
 - `getCampusLinkGroups` : liste paginée des communautés;
 - `getCampusLinkEvents` : événements bornés par intervalle et curseur;
 - `getCampusLinkDiscover` : recherche typée par catégorie.
