@@ -266,6 +266,7 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
       expiresAt: campusLinkStories.expiresAt,
     }).from(campusLinkStories)
       .innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(
         eq(campusLinkStories.status, 'ACTIVE'),
         gt(campusLinkStories.expiresAt, now),
@@ -425,6 +426,7 @@ apiRouter.get('/social/stories/:id/views', requireAuth, async (req: Authenticate
     if (story.authorId !== actor.id) return res.status(403).json({ error: 'Seul l’auteur peut consulter la liste des vues.' });
     const viewers = await db.select({ id: users.id, fullName: users.fullName, avatarUrl: users.avatarUrl, viewedAt: campusLinkStoryViews.viewedAt })
       .from(campusLinkStoryViews).innerJoin(users, and(eq(users.id, campusLinkStoryViews.viewerId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(campusLinkStoryViews.storyId, story.id)).orderBy(desc(campusLinkStoryViews.viewedAt)).limit(200);
     return res.json({ items: viewers });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_VIEWERS'); }
@@ -513,6 +515,7 @@ apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: Authentica
       createdAt: campusLinkStoryReplies.createdAt,
     }).from(campusLinkStoryReplies)
       .innerJoin(users, and(eq(users.id, campusLinkStoryReplies.senderId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(condition).orderBy(asc(campusLinkStoryReplies.createdAt)).limit(100);
     if (story.authorId === actor.id) {
       await db.update(campusLinkStoryReplies).set({ isRead: true }).where(and(eq(campusLinkStoryReplies.storyId, story.id), eq(campusLinkStoryReplies.isRead, false)));
