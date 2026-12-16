@@ -20,6 +20,7 @@ Ce document décrit les parcours repérés dans le code source. Il ne remplace p
 - Cartes de publication, réactions, commentaires, sondages, actions de publication et signalements.
 - Pagination du fil et états de chargement/vide.
 - Actualisation ciblée du flux courant, y compris sur mobile.
+- Les stories ne sont pas présentées comme une fonctionnalité active dans GO 1; leur conception fonctionnelle et leur persistance relèvent de GO 2, phase 3.
 
 ## 3. Découvrir
 
