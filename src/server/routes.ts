@@ -6326,7 +6326,7 @@ apiRouter.get('/social/blocks', requireAuth, async (req: AuthenticatedRequest, r
     }).from(socialBlocks)
       .innerJoin(users, eq(users.id, socialBlocks.blockedId))
       .leftJoin(organizations, eq(organizations.id, users.organizationId))
-      .where(eq(socialBlocks.blockerId, req.user!.id))
+      .where(and(eq(socialBlocks.blockerId, req.user!.id), eq(users.organizationId, req.user!.organizationId!)))
       .orderBy(desc(socialBlocks.createdAt)).limit(100);
     return res.json(rows);
   } catch (err: any) {
@@ -6343,7 +6343,7 @@ apiRouter.post('/social/users/:id/block', requireAuth, async (req: Authenticated
     const targetId = req.params.id;
     if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas bloquer ce profil.' });
     const target = await requireActiveCampusLinkMember(targetId);
-    if (!target) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    if (!target || target.organizationId !== actor.organizationId) return res.status(404).json({ error: 'Membre actif introuvable dans cet établissement.' });
     await db.transaction(async tx => {
       await tx.insert(socialBlocks).values({
         id: 'sblk_' + crypto.randomUUID(), blockerId: actor.id, blockedId: targetId,
@@ -6380,7 +6380,8 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     const targetId = req.params.id;
-    if (!await requireActiveCampusLinkMember(targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target || target.organizationId !== req.user!.organizationId) return res.status(404).json({ error: 'Profil introuvable.' });
     if (targetId !== req.user!.id && await isCampusLinkBlocked(req.user!.id, targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
     const [profile] = await db.select({
       id: users.id, name: users.fullName, role: users.role,
@@ -6419,7 +6420,8 @@ apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedR
       return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
     }
     const targetId = req.params.id;
-    if (!await requireActiveCampusLinkMember(targetId) || await isCampusLinkBlocked(actor.id, targetId)) {
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target || target.organizationId !== actor.organizationId || await isCampusLinkBlocked(actor.id, targetId)) {
       return res.status(404).json({ error: 'Profil introuvable.' });
     }
     const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
@@ -7123,7 +7125,7 @@ apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, r
     }
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères pour rechercher.' });
-    const conditions = [eq(users.isActive, true), sql`${users.id} <> ${req.user!.id}`];
+    const conditions = [eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId!), sql`${users.id} <> ${req.user!.id}`];
     if (q.length >= 2) conditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
     const people = await db.select({
       id: users.id, name: users.fullName, role: users.role,
@@ -7157,7 +7159,7 @@ apiRouter.post('/social/users/:id/follow', requireAuth, async (req: Authenticate
     const targetId = req.params.id;
     if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous suivre vous-même.' });
     const target = await requireActiveCampusLinkMember(targetId);
-    if (!target?.organizationId) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    if (!target?.organizationId || target.organizationId !== actor.organizationId) return res.status(404).json({ error: 'Membre actif introuvable dans cet établissement.' });
     if (await isCampusLinkBlocked(actor.id, targetId)) return res.status(403).json({ error: 'Cette interaction n’est pas disponible.' });
     const created = await db.transaction(async tx => {
       const inserted = await tx.insert(follows).values({
