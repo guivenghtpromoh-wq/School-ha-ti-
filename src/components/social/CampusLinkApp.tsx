@@ -2345,9 +2345,10 @@ export const CampusLinkApp: React.FC = () => {
               <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F4F7F4] p-2.5 text-[10px] leading-4 text-[#69766F]"><ShieldCheck size={14} className="shrink-0 text-[#087F5B]"/>Votre accès dépend de votre compte scolaire actif.</div>
             </div>
             <div className="rounded-2xl border border-[#E7F2EB] bg-white p-4">
-              <h2 className="text-xs font-extrabold text-[#202522]">À propos de CampusLink</h2>
-              <p className="mt-2 text-[11px] leading-5 text-[#69766F]">Un espace privé pour les élèves, parents, enseignants et personnels des établissements inscrits sur School Haïti.</p>
-              <p className="mt-3 text-[10px] font-semibold text-[#087F5B]">Connecter. Partager. Grandir.</p>
+              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#087F5B]">Votre espace</p>
+              <h2 className="mt-1 text-sm font-extrabold text-[#202522]">{campusRoleLabel}</h2>
+              <p className="mt-2 text-[11px] leading-5 text-[#69766F]">{campusRoleMessage}</p>
+              <p className="mt-3 border-t border-[#E7F2EB] pt-3 text-[10px] font-semibold text-[#087F5B]">Connecter. Partager. Grandir.</p>
             </div>
           </div>
         </aside>
