@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { eq, or, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
@@ -208,6 +208,18 @@ describe('CampusLink core social journeys', () => {
     const unauthorizedDelete = await mutation(outsiderToken).delete(`/api/social/studio/drafts/${savedDraftId}`);
     expect(unauthorizedUpdate.status).toBe(404);
     expect(unauthorizedDelete.status).toBe(404);
+  });
+
+  it('enforces the 30 saved-draft quota under simultaneous requests', async () => {
+    const attempts = await Promise.all(Array.from({ length: 35 }, (_, index) =>
+      mutation(authorToken).post('/api/social/studio/drafts')
+        .send({ title: `Quota ${index}`, content: 'Test de quota concurrent.', mediaKind: 'TEXT' })
+    ));
+    expect(attempts.filter((response: any) => response.status === 201)).toHaveLength(29);
+    expect(attempts.filter((response: any) => response.status === 409)).toHaveLength(6);
+    const saved = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
+      .where(and(eq(campusLinkStudioSavedDrafts.ownerId, authorId), eq(campusLinkStudioSavedDrafts.organizationId, organizationId)));
+    expect(saved).toHaveLength(30);
   });
 
   it('persists one follow edge and supports unfollow', async () => {
