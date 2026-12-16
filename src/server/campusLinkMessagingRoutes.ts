@@ -47,7 +47,11 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
           WHERE fr.status = 'ACCEPTED'
             AND ((fr.requester_id = ${actor.id} AND fr.recipient_id = u.id)
               OR (fr.requester_id = u.id AND fr.recipient_id = ${actor.id}))
-        ) AS "isFriend"
+        ) AS "isFriend",
+        EXISTS (
+          SELECT 1 FROM campuslink_friend_requests pending
+          WHERE pending.status = 'PENDING' AND pending.requester_id = ${actor.id} AND pending.recipient_id = u.id
+        ) AS "hasPendingRequest"
       FROM users u
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
       WHERE u.organization_id = ${orgId} AND u.is_active = TRUE AND u.id <> ${actor.id}
@@ -79,10 +83,10 @@ campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req
       SELECT fr.id, fr.status, fr.created_at AS "createdAt",
         u.id AS "userId", u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl"
       FROM campuslink_friend_requests fr
-      JOIN users u ON u.id = fr.${peerColumn}
+      JOIN users u ON u.id = fr.${sql.raw(peerColumn)}
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
-      WHERE fr.${ownerColumn} = '${actor.id.replace(/'/g, "''")}'
-        AND fr.organization_id = '${actor.organizationId.replace(/'/g, "''")}'
+      WHERE fr.${sql.raw(ownerColumn)} = ${actor.id}
+        AND fr.organization_id = ${actor.organizationId}
       ORDER BY fr.created_at DESC
       LIMIT 50
     `));
@@ -173,7 +177,7 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
     if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
     const friendship = await db.execute(sql`
       SELECT id FROM campuslink_friend_requests
-      WHERE status = 'ACCEPTED'
+      WHERE status = 'ACCEPTED' AND organization_id = ${orgId}
         AND ((requester_id = ${actor.id} AND recipient_id = ${recipientId})
           OR (requester_id = ${recipientId} AND recipient_id = ${actor.id}))
       LIMIT 1
