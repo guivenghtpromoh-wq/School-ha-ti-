@@ -87,6 +87,7 @@ Ce document décrit les parcours repérés dans le code source. Il ne remplace p
 ## 11. Sécurité du compte
 
 - Modification du mot de passe du compte School Haïti, avec confirmation et message sur la révocation des sessions.
+- Accès à cet écran depuis le profil sur téléphone, sans ajouter une sixième destination à la navigation mobile.
 - Liste des sessions et révocation des autres sessions.
 - Les paramètres d'identité et de session demeurent gérés par School Haïti, pas par un sous-système CampusLink.
 
