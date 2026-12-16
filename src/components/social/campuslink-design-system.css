@@ -360,3 +360,25 @@
     font-size: 9px;
   }
 }
+
+/* Semantic color adaptation for existing feature components. */
+.campuslink[data-theme="dark"] main [class*="text-[#087F5B]"],
+.campuslink[data-theme="dark"] main [class*="text-[#066B4D]"],
+.campuslink[data-theme="dark"] main [class*="text-[#075E45]"] {
+  color: var(--cl-green) !important;
+}
+.campuslink[data-theme="dark"] main [class*="text-[#9A3D48]"],
+.campuslink[data-theme="dark"] main [class*="text-[#8A3030]"] {
+  color: var(--cl-danger) !important;
+}
+.campuslink[data-theme="dark"] main [class*="bg-[#E7F2EB]"],
+.campuslink[data-theme="dark"] main [class*="bg-[#E8F2EB]"] {
+  background-color: var(--cl-green-soft) !important;
+}
+.campuslink[data-theme="dark"] main [class*="bg-[#FFFFFF]"],
+.campuslink[data-theme="dark"] main [class*="bg-white"] {
+  background-color: var(--cl-surface) !important;
+}
+.campuslink[data-theme="dark"] main [class*="border-dashed"] {
+  border-color: var(--cl-border) !important;
+}
