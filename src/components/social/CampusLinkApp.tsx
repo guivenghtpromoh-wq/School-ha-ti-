@@ -87,9 +87,21 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => {
     try { window.localStorage.setItem('campuslink:theme', theme); } catch { /* Storage may be unavailable. */ }
   }, [theme]);
+  const [sharedPostId, setSharedPostId] = useState<string | null>(() => {
+    const value = new URLSearchParams(location.search).get('post');
+    return value && value.length <= 128 ? value : null;
+  });
   useEffect(() => {
-    const requested = new URLSearchParams(location.search).get('section');
-    if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
+    const params = new URLSearchParams(location.search);
+    const requested = params.get('section');
+    const postId = params.get('post');
+    if (postId && postId.length <= 128) {
+      setSharedPostId(postId);
+      setSection('FOR_YOU');
+    } else {
+      setSharedPostId(null);
+      if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
+    }
   }, [location.search]);
   const [campusEvents, setCampusEvents] = useState<any[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
@@ -485,10 +497,12 @@ export const CampusLinkApp: React.FC = () => {
   const localVideoRef = React.useRef<HTMLVideoElement|null>(null);
 
 
-  const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
+  const loadPosts = async (mode: 'recent' | 'following' = feedMode, postId: string | null = null) => {
     setLoading(true);
     try {
-      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${mode}`);
+      const params = new URLSearchParams({ feed: postId ? 'recent' : mode });
+      if (postId) params.set('postId', postId);
+      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?${params.toString()}`);
       setPosts(Array.isArray(result.items) ? result.items : []);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -562,7 +576,7 @@ export const CampusLinkApp: React.FC = () => {
     finally { setPostsMoreLoading(false); }
   };
 
-  useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); }, [section, feedMode]);
+  useEffect(() => { if (section === 'FOR_YOU') loadPosts(sharedPostId ? 'recent' : feedMode, sharedPostId); }, [section, feedMode, sharedPostId]);
 
   useEffect(() => {
     if (!photoFile) { setPhotoPreviewUrl(''); return; }
@@ -1351,6 +1365,33 @@ export const CampusLinkApp: React.FC = () => {
     finally { setPostSavingId(null); }
   };
 
+  const sharePost = async (post: SocialPost) => {
+    const link = new URL('/campuslink', window.location.origin);
+    link.searchParams.set('post', post.id);
+    const shareUrl = link.toString();
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: 'CampusLink', text: 'Publication sur CampusLink', url: shareUrl });
+        showToast('Publication partagée.', 'success');
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Lien de la publication copié.', 'success');
+        return;
+      }
+      window.prompt('Copiez le lien de cette publication :', shareUrl);
+    } catch (error: any) {
+      if (error?.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Lien de la publication copié.', 'success');
+      } catch {
+        showToast('Impossible de partager cette publication depuis ce navigateur.', 'error');
+      }
+    }
+  };
+
   const removePost = async (post: SocialPost) => {
     if (post.authorId !== user?.id) return;
     if (!window.confirm('Retirer cette publication de votre fil ?')) return;
@@ -1963,6 +2004,7 @@ export const CampusLinkApp: React.FC = () => {
                     <button type="button" onClick={() => setPostActionPostId(postActionPostId===post.id?null:post.id)} className="rounded-lg p-2 text-[#69766F] hover:bg-[#F4F7F4]" aria-label="Options de publication" aria-expanded={postActionPostId===post.id}><MoreHorizontal size={19}/></button>
                   </div>
                   {postActionPostId===post.id&&<div className="flex flex-wrap gap-2 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-2 sm:px-5"><button type="button" onClick={()=>savePostToCollection(post.id)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F]">Enregistrer</button>
+                    <button type="button" onClick={()=>sharePost(post)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F]">Partager</button>
                     {post.authorId===user?.id&&<button type="button" onClick={()=>{setEditingPostId(post.id);setEditPostDraft(post.content);setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5B]">Modifier le texte</button>}
                     {post.authorId===user?.id&&<button type="button" onClick={()=>removePost(post)} className="min-h-9 rounded-md border border-[#E8D9DC] px-3 text-xs font-semibold text-[#9A3D48]">Supprimer</button>}
                     <button type="button" onClick={()=>{setReportingPostId(post.id);setReportReason('');setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#69766F]">Signaler</button>
