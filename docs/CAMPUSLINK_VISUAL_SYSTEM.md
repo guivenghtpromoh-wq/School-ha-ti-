@@ -114,7 +114,8 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 - Les états vides expliquent comment commencer sans afficher de fausses publications.
 
 ### Groupes
-- Liste des groupes, recherche et filtres.
+- Liste des groupes, recherche locale sur les groupes déjà chargés (nom, description et établissement) et filtre de visibilité publique/privée.
+- Un état « aucun résultat » permet d'effacer les filtres sans perdre les groupes chargés.
 - Chaque groupe doit indiquer son nom, sa visibilité, son établissement et son état d'adhésion.
 - Les actions rejoindre, demander l'accès, quitter ou gérer dépendent des droits réels du membre.
 - Les groupes privés ne doivent jamais révéler leurs contenus à un non-membre.
