@@ -4914,7 +4914,7 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
     const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, groupId: posts.groupId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
       .from(posts)
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-       .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
+       .where(and(eq(posts.id, req.params.postId), eq(posts.organizationId, actor.organizationId!), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
       .limit(1);
     if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) {
       return res.status(404).json({ error: 'Vidéo introuvable.' });
