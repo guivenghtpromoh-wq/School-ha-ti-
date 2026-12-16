@@ -99,6 +99,7 @@ export interface CampusLinkDiscoverPerson {
   avatarUrl?: string | null;
   bio?: string | null;
   institution: string;
+  followerCount?: number;
   isFollowing: boolean;
 }
 
