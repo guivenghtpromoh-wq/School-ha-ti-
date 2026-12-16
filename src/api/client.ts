@@ -106,16 +106,22 @@ function getIndexedDB(): Promise<IDBDatabase | null> {
 }
 
 export async function computeFingerprint(jwkOrStr: string | object): Promise<string> {
+  let jwk: any;
   try {
-    const crypto = getWebCrypto();
-    const jwk = typeof jwkOrStr === 'string' ? JSON.parse(jwkOrStr) : jwkOrStr;
-    const str = `EC:P-256:${jwk.x}:${jwk.y}`;
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-    const bytes = new Uint8Array(hash);
-    return `SHA256:${Array.from(bytes.slice(0, 8)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(':')}`;
+    jwk = typeof jwkOrStr === 'string' ? JSON.parse(jwkOrStr) : jwkOrStr;
   } catch {
-    return 'SHA256:UNKNOWN';
+    throw new Error('La clé publique du contact est invalide.');
   }
+  if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' ||
+      typeof jwk.x !== 'string' || !jwk.x || typeof jwk.y !== 'string' || !jwk.y) {
+    throw new Error('La clé publique du contact n’est pas une clé ECDH P-256 valide.');
+  }
+  const crypto = getWebCrypto();
+  const canonical = `EC:P-256:${jwk.x}:${jwk.y}`;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  const bytes = new Uint8Array(hash);
+  // Display the complete 256-bit fingerprint; truncating it to 64 bits weakens manual key comparison.
+  return `SHA256:${Array.from(bytes).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(':')}`;
 }
 
 export async function generateE2EEKeyPair(): Promise<{ publicKeyJwk: string; privateKey: CryptoKey; fingerprint: string }> {
@@ -219,14 +225,8 @@ export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: 
     });
   }
   if (!prev) {
-    memFingerprints.set(peerId, fp);
-    if (db) {
-      try {
-        const tx = db.transaction(STORE_FINGERPRINTS, 'readwrite');
-        tx.objectStore(STORE_FINGERPRINTS).put(fp, peerId);
-      } catch {}
-    }
-    return { changed: false, currentFingerprint: fp };
+    // First contact is not trusted silently: require the member to compare and explicitly accept this fingerprint.
+    return { changed: true, currentFingerprint: fp };
   }
   if (prev === fp) {
     return { changed: false, currentFingerprint: fp };
