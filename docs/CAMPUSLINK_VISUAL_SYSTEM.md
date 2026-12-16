@@ -56,7 +56,8 @@ Les composants doivent utiliser les variables CSS `--cl-*` plutôt que créer un
 
 ## 3. Typographie
 
-- Famille prioritaire : Inter.
+- Titres et hiérarchie éditoriale : Poppins (graisses 500 à 800).
+- Corps, formulaires et métadonnées : Inter.
 - Repli : system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif.
 - Titres de page : 22 à 27 px, graisse 750–850, interlignage compact.
 - Titres de section : 15 à 18 px, graisse 650–750.
