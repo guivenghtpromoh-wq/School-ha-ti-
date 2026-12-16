@@ -128,6 +128,18 @@ describe('CampusLink core social journeys', () => {
       .set('Cookie', cookie(authorToken));
     expect(feed.status).toBe(200);
     expect(feed.body.items.some((item: any) => item.id === postId)).toBe(true);
+
+    const sharedLink = await request(app)
+      .get(`/api/social/posts?feed=recent&postId=${encodeURIComponent(postId)}`)
+      .set('Cookie', cookie(authorToken));
+    expect(sharedLink.status).toBe(200);
+    expect(sharedLink.body.items.map((item: any) => item.id)).toEqual([postId]);
+
+    const crossOrganizationLink = await request(app)
+      .get(`/api/social/posts?feed=recent&postId=${encodeURIComponent(postId)}`)
+      .set('Cookie', cookie(outsiderToken));
+    expect(crossOrganizationLink.status).toBe(200);
+    expect(crossOrganizationLink.body.items).toHaveLength(0);
   });
 
   it('serializes duplicate reports and limits report access to the platform moderation role', async () => {
