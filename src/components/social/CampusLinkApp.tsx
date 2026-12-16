@@ -443,6 +443,8 @@ export const CampusLinkApp: React.FC = () => {
   const activeConversationIdRef = React.useRef<string|null>(null);
   const conversationLoadSequenceRef = React.useRef(0);
   const memberSearchSequenceRef = React.useRef(0);
+  const discoverSearchSequenceRef = React.useRef(0);
+  const peopleSearchSequenceRef = React.useRef(0);
   activeConversationIdRef.current=activeConversationId;
   const peerConnectionRef = React.useRef<RTCPeerConnection|null>(null);
   const localStreamRef = React.useRef<MediaStream|null>(null);
@@ -805,13 +807,17 @@ export const CampusLinkApp: React.FC = () => {
   useEffect(() => { if (section === 'GROUPS') loadGroups(); }, [section]);
  
   const loadPeople = async (query = '') => {
+    const sequence = ++peopleSearchSequenceRef.current;
     setPeopleLoading(true);
     try {
       const result = await getCampusLinkPeople(query);
+      if (sequence !== peopleSearchSequenceRef.current) return;
       setPeople(Array.isArray(result) ? result : []);
     } catch (error: any) {
-      showToast(error?.message || 'Impossible de charger les membres.', 'error');
-    } finally { setPeopleLoading(false); }
+      if (sequence === peopleSearchSequenceRef.current) showToast(error?.message || 'Impossible de charger les membres.', 'error');
+    } finally {
+      if (sequence === peopleSearchSequenceRef.current) setPeopleLoading(false);
+    }
   };
 
   useEffect(() => { if (section === 'EXPLORE') { loadPeople(); loadDiscover(''); } }, [section]);
@@ -872,9 +878,11 @@ export const CampusLinkApp: React.FC = () => {
 
   const loadDiscover = async (query='', append=false, kindOverride?: CampusLinkDiscoverKind) => {
     if (append && (!discoverCursor || discoverMoreLoading)) return;
+    const sequence = ++discoverSearchSequenceRef.current;
     if (append) setDiscoverMoreLoading(true); else setDiscoverLoading(true);
     try {
       const result = await getCampusLinkDiscover({ query, kind: kindOverride || discoverKind, cursor: append ? discoverCursor : null, limit: 20 });
+      if (sequence !== discoverSearchSequenceRef.current) return;
       const nextItems = Array.isArray(result.items) ? result.items : [];
       setDiscoverResults(previous => append ? [...previous, ...nextItems] : nextItems);
       if (!append) setDiscoverPeople(Array.isArray(result.people) ? result.people : []);
@@ -888,10 +896,12 @@ export const CampusLinkApp: React.FC = () => {
       setDiscoverCursor(result.nextCursor || null);
       setDiscoverHasMore(Boolean(result.hasMore && result.nextCursor));
     } catch(error:any) {
-      showToast(error?.message || 'Recherche CampusLink indisponible.','error');
+      if (sequence === discoverSearchSequenceRef.current) showToast(error?.message || 'Recherche CampusLink indisponible.','error');
     } finally {
-      setDiscoverLoading(false);
-      setDiscoverMoreLoading(false);
+      if (sequence === discoverSearchSequenceRef.current) {
+        setDiscoverLoading(false);
+        setDiscoverMoreLoading(false);
+      }
     }
   };
 
