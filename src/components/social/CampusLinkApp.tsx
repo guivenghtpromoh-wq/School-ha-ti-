@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Bell, Download, ImagePlus, MessageCircle,
+  Bell, Download, ImagePlus, MessageCircle,
   MoreHorizontal, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Video, CalendarDays, ChevronLeft, ChevronRight, Sun, Moon
+  Heart, MessageSquare, X, GraduationCap, Video, CalendarDays, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
