@@ -108,8 +108,9 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onNavigate('EXPLORE')}
-          className="flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4] md:hidden"
-          aria-label="Filtrer les publications"
+          className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] md:hidden ${section === 'EXPLORE' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
+          aria-label="Ouvrir la recherche CampusLink"
+          aria-current={section === 'EXPLORE' ? 'page' : undefined}
           title="Rechercher"
         >
           <Search size={19} aria-hidden="true" />
