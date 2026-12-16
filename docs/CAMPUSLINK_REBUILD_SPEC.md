@@ -42,14 +42,16 @@ Découvrir, Vidéos, Événements et Notifications restent accessibles depuis l'
 
 ### Bureau
 Navigation latérale:
-- Fil
+- Accueil
 - Découvrir
-- Vidéos
-- Communautés
+- Clips
+- Événements
+- Créer
+- Groupes
 - Messages
 - Notifications
-- Enregistrés
-- Profil
+- Mon profil
+- Sécurité
 
 La navigation doit conserver la destination et l'état de consultation au retour arrière.
 
