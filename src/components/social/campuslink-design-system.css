@@ -284,6 +284,7 @@
 .campuslink[data-theme="dark"] main [class*="text-[#151"],
 .campuslink[data-theme="dark"] main [class*="text-[#171"],
 .campuslink[data-theme="dark"] main [class*="text-[#202"],
+.campuslink[data-theme="dark"] main [class*="text-[#303530]"],
 .campuslink[data-theme="dark"] main [class*="text-[#0A0"],
 .campuslink[data-theme="dark"] main [class*="text-[#344"] {
   color: var(--cl-ink) !important;
@@ -292,6 +293,7 @@
 .campuslink[data-theme="dark"] main [class*="text-[#697"],
 .campuslink[data-theme="dark"] main [class*="text-[#586"],
 .campuslink[data-theme="dark"] main [class*="text-[#626"],
+.campuslink[data-theme="dark"] main [class*="text-[#4B554E]"],
 .campuslink[data-theme="dark"] main [class*="text-[#514"],
 .campuslink[data-theme="dark"] main [class*="text-[#6F7"],
 .campuslink[data-theme="dark"] main [class*="text-[#7B8"],
