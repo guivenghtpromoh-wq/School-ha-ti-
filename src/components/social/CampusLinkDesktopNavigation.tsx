@@ -12,7 +12,7 @@ export type CampusLinkNavigationItem = {
 };
 
 export const campusLinkNavigation: CampusLinkNavigationItem[] = [
-  { id: 'FOR_YOU', label: 'Fil', icon: Home },
+  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
   { id: 'EXPLORE', label: 'Découvrir', icon: Compass },
   { id: 'VIDEOS', label: 'Clips', icon: Video },
   { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
