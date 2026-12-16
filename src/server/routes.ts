@@ -6876,10 +6876,10 @@ apiRouter.post('/social/studio/drafts', requireAuth, async (req: AuthenticatedRe
     }
     const created = await db.transaction(async tx => {
       // Serialize the per-owner quota check so simultaneous requests cannot exceed 30 saved drafts.
-      const locked = await tx.execute(sql`SELECT id FROM users
-        WHERE id = ${actor.id} AND organization_id = ${actor.organizationId} AND is_active = TRUE
-        FOR UPDATE`);
-      if (!rowsOf(locked).length) return null;
+      const locked = await tx.select({ id: users.id }).from(users).where(and(
+        eq(users.id, actor.id), eq(users.organizationId, actor.organizationId), eq(users.isActive, true),
+      )).for('update');
+      if (!locked.length) return null;
       const existing = await tx.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
         .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
       if (existing.length >= 30) return null;
