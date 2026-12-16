@@ -1198,6 +1198,12 @@ export const CampusLinkApp: React.FC = () => {
 
   const openNotification = async (notification: any) => {
     await markNotificationRead(notification);
+    if (notification.type === 'CAMPUSLINK_GROUP_INVITATION') {
+      setSection('GROUPS');
+      await loadGroupInvitations();
+    } else if (notification.type === 'CAMPUSLINK_STORY_REPLY') {
+      setSection('FOR_YOU');
+    }
     const target = typeof notification.link === 'string' ? notification.link.trim() : '';
     if (target.startsWith('/') && !target.startsWith('//')) navigate(target);
   };
