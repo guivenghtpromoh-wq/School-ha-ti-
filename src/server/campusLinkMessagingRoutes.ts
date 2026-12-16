@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import { Router, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
@@ -166,11 +166,17 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
 });
 
 // Intercepts the legacy direct-conversation route: only accepted contacts may start a 1:1 chat.
-campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversations'], requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversations'], requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
+    // Preserve the existing group-conversation workflow; intercept only direct-chat payloads.
+    if (req.body?.type === 'GROUP' || Array.isArray(req.body?.memberIds)) return next();
+    if (typeof req.body?.recipientId !== 'string') {
+      if (typeof req.body?.userId === 'string') return res.status(403).json({ error: 'Les conversations privées nécessitent une demande de contact acceptée.' });
+      return next();
+    }
     const actor = req.user!;
     const orgId = actor.organizationId;
-    const recipientId = req.body?.recipientId;
+    const recipientId = req.body.recipientId;
     if (actor.scope !== 'SCHOOL' || !orgId) return res.status(403).json({ error: 'Messagerie réservée aux membres d’un établissement.' });
     if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const peer = await activeMember(recipientId, orgId);
