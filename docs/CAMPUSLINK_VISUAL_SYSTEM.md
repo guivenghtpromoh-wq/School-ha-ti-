@@ -156,6 +156,12 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 - Actions destructrices avec confirmation et résultat explicite.
 - Ne jamais présenter les paramètres sociaux comme un système d'authentification séparé de School Haïti.
 
+### Structure commune des écrans
+- Chaque espace présente un fil d'Ariane, un titre explicite et une description liée à la tâche de l'écran.
+- L'action d'actualisation n'apparaît que dans les espaces de fil (accueil, clips, profil) et recharge la bonne source, pas un fil global depuis une autre rubrique.
+- Les écrans utilisent les mêmes tokens de surface, bordure, typographie, focus visible et zones tactiles.
+- Les scènes vidéo gardent une surface noire dédiée même lorsque le thème sombre est activé; elles ne sont pas recolorées comme des cartes de contenu.
+
 ## 7. Personnalisation selon le rôle
 
 La personnalisation change le contexte, les libellés et les actions réellement permises. Elle ne crée pas un deuxième système de rôles et ne remplace jamais l'autorisation serveur.
