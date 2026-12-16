@@ -72,7 +72,7 @@ Toutes les routes listées ci-dessous sont déclarées avec `requireAuth`. Les h
 | Studio | brouillon courant et bibliothèque : GET/PUT/DELETE, POST/PATCH/DELETE |
 | Notifications | préférences, liste, compteur non lu, lecture individuelle et lecture globale |
 | Messagerie | membres, conversations directes et de groupe, membres/roles, messages, pièces jointes, serveurs ICE et appels |
-| Modération plateforme | `/platform/campuslink/reports` et `/platform/campuslink/moderation/history`, protégées par `requirePlatformAdmin` |
+| Modération plateforme | Interface `CAMPUS_MODERATION` dans `src/components/platform/PlatformAdminLayout.tsx`; `/platform/campuslink/reports` et `/platform/campuslink/moderation/history`, protégées par `requirePlatformAdmin` |
 
 Les chemins exacts, contrats de réponse et contrôles doivent rester alignés sur les handlers dans `src/server/routes.ts`. Ne pas créer de routes concurrentes pour des opérations déjà couvertes.
 
@@ -87,6 +87,13 @@ Le fichier `campuslink-api.ts` centralise les contrats actuellement migrés :
 
 Les réponses de découverte et d'annuaire ont des interfaces alignées sur les champs réellement renvoyés par les handlers observés. Les fonctions utilisent `apiFetch` et les routes existantes. Elles ne contiennent aucune règle d'accès, aucun secret, aucune requête directe à PostgreSQL et aucune donnée de démonstration. Les autres opérations peuvent être migrées progressivement sans réécrire les handlers backend.
 
+## 6. Frontière entre espace scolaire et administration centrale
+
+- Les membres des établissements accèdent à CampusLink par `/campuslink/*`; l'application hôte vérifie un compte connecté, un périmètre non-plateforme et un `organizationId`.
+- Les identités de plateforme utilisent une session dédiée et accèdent à `/platform-admin/*`; elles ne doivent pas être introduites dans le contexte de membre scolaire.
+- La modération centrale CampusLink est déjà présente dans `PlatformAdminLayout.tsx` sous l'onglet `CAMPUS_MODERATION`. Elle affiche les signalements en attente, permet de classer ou retirer une publication et présente l'historique des décisions.
+- Les routes de modération vérifient l'identité plateforme côté serveur. La visibilité de l'onglet dans l'interface ne remplace pas cette vérification.
+
 ## 6. Découpage frontend et dette connue
 
 - `CampusLinkApp.tsx` demeure le contrôleur d'écran principal et contient encore une grande partie des états et interactions. Le découpage en composants doit se faire par parcours, sans remplacer les fonctionnalités existantes par des écrans factices.
@@ -95,7 +102,7 @@ Les réponses de découverte et d'annuaire ont des interfaces alignées sur les 
 - Les rôles et textes de contexte proviennent du compte School Haïti via `campuslink-role-context.ts`; ils ne donnent aucun droit supplémentaire.
 - Les appels et le temps réel dépendent d'un serveur persistant/WebSocket. Un handler HTTP serverless seul ne prouve pas que la signalisation sera disponible dans tous les environnements.
 
-## 7. Points de contrôle avant ouverture générale
+## 8. Points de contrôle avant ouverture générale
 
 | Contrôle | État de l'audit statique |
 |---|---|
@@ -112,7 +119,7 @@ Les réponses de découverte et d'annuaire ont des interfaces alignées sur les 
 | Recette complète par rôle | Non exécutée |
 | Tests automatisés et build de cette branche | Non exécutés dans cette étape |
 
-## 8. Règles de changement
+## 9. Règles de changement
 
 1. Préserver School Haïti comme application hôte et PostgreSQL comme persistance sociale existante.
 2. Réutiliser Firebase Auth et la session serveur déjà intégrées.
@@ -123,7 +130,7 @@ Les réponses de découverte et d'annuaire ont des interfaces alignées sur les 
 7. Conserver les endpoints existants et documenter tout nouveau contrat avant de le brancher.
 8. Les validations de cette phase restent statiques tant que l'exécution des tests et la recette ne sont pas autorisées.
 
-## 9. Critères de sortie des fondations
+## 10. Critères de sortie des fondations
 
 - Les couches frontend, API, persistance, identité et stockage sont cartographiées.
 - Les contrats frontend réutilisent les endpoints existants et sont typés.
