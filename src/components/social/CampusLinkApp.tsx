@@ -331,6 +331,7 @@ export const CampusLinkApp: React.FC = () => {
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollEndsAt, setPollEndsAt] = useState('');
   const [pollVotingPostId, setPollVotingPostId] = useState<string | null>(null);
+  const [reactionBusyPostId, setReactionBusyPostId] = useState<string | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
@@ -497,7 +498,7 @@ export const CampusLinkApp: React.FC = () => {
   const localVideoRef = React.useRef<HTMLVideoElement|null>(null);
 
 
-  const loadPosts = async (mode: 'recent' | 'following' = feedMode, postId: string | null = null) => {
+  const loadPosts = async (mode: 'recent' | 'following' = feedMode, postId: string | null = sharedPostId) => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ feed: postId ? 'recent' : mode });
@@ -525,7 +526,7 @@ export const CampusLinkApp: React.FC = () => {
       setEventsHasMore(!!result.nextCursor);
     } catch (error:any) {
       showToast(error?.message || 'Impossible de charger le calendrier CampusLink.', 'error');
-      setCampusEvents([]);
+      if (!append) setCampusEvents([]);
     } finally { if(append)setEventsMoreLoading(false);else setEventsLoading(false); }
   };
 
@@ -933,6 +934,17 @@ export const CampusLinkApp: React.FC = () => {
       setDiscoverCursor(result.nextCursor || null);
       setDiscoverHasMore(Boolean(result.hasMore && result.nextCursor));
     } catch(error:any) {
+      if (!append) {
+        setDiscoverResults([]);
+        setDiscoverPeople([]);
+        setDiscoverCommunities([]);
+        setDiscoverSchools([]);
+        setDiscoverEvents([]);
+        setDiscoverHashtags([]);
+        setDiscoverRecommended([]);
+        setDiscoverCursor(null);
+        setDiscoverHasMore(false);
+      }
       showToast(error?.message || 'Recherche CampusLink indisponible.','error');
     } finally {
       setDiscoverLoading(false);
@@ -1434,6 +1446,8 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   const toggleReaction = async (post: SocialPost, reactionType: 'LIKE' | 'LOVE' | 'APPLAUD') => {
+    if (reactionBusyPostId) return;
+    setReactionBusyPostId(post.id);
     try {
       const result = await apiFetch<{ liked: boolean; reactionType: 'LIKE' | 'LOVE' | 'APPLAUD' | null }>(`/social/posts/${encodeURIComponent(post.id)}/react`, {
         method: 'POST', body: JSON.stringify({ reactionType }),
@@ -1450,6 +1464,7 @@ export const CampusLinkApp: React.FC = () => {
       });
       setPosts(update); setGroupPosts(update);
     } catch (error: any) { showToast(error?.message || 'Réaction impossible.', 'error'); }
+    finally { setReactionBusyPostId(null); }
   };
 
   const toggleComments = async (postId: string) => {
@@ -1963,7 +1978,7 @@ export const CampusLinkApp: React.FC = () => {
                   {post.content && <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-5">{post.content}</p>}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      <button type="button" onClick={() => toggleReaction(post, 'LIKE')} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
+                      <button type="button" onClick={() => toggleReaction(post, 'LIKE')} disabled={reactionBusyPostId===post.id} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
                       <button type="button" onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-white"><MessageCircle size={19}/>Commenter</button>
                     </div>
                     <div className="flex items-center gap-2">
@@ -2054,7 +2069,7 @@ export const CampusLinkApp: React.FC = () => {
                     <span>{post.likesCount || 0} réactions · {post.commentsCount || 0} commentaire(s)</span><span>Publication institutionnelle</span>
                   </div>
                   <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1 sm:grid-cols-4">
-                    {([['LIKE','J’aime'],['LOVE','J’adore'],['APPLAUD','Bravo']] as const).map(([type,label])=><button key={type} type="button" onClick={()=>toggleReaction(post,type)} aria-pressed={post.myReaction===type} className={`flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.myReaction===type?'text-[#087F5B]':'text-[#69766F]'}`}>{label} <span className="ml-1 tabular-nums">{post.reactionCounts?.[type] || 0}</span></button>)}
+                    {([['LIKE','J’aime'],['LOVE','J’adore'],['APPLAUD','Bravo']] as const).map(([type,label])=><button key={type} type="button" onClick={()=>toggleReaction(post,type)} disabled={reactionBusyPostId===post.id} aria-pressed={post.myReaction===type} className={`flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.myReaction===type?'text-[#087F5B]':'text-[#69766F]'}`}>{label} <span className="ml-1 tabular-nums">{post.reactionCounts?.[type] || 0}</span></button>)}
                     <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#69766F] transition hover:bg-[#FCFDFC]"><MessageCircle size={16}/>Commenter</button>
                   </div>
                   {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-3 border-t border-[#F0EDF5] bg-[#FFFCFC] px-4 py-4 sm:px-5">
