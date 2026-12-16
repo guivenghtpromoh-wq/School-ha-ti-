@@ -407,7 +407,6 @@ export const conversations = pgTable('conversations', {
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   isGroup: boolean('is_group').default(false).notNull(),
   name: text('name').default(''),
-  groupId: text('group_id').references(() => groups.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
