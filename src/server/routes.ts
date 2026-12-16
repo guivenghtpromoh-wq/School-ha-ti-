@@ -519,9 +519,7 @@ apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: Authentica
     const actor = req.user!;
     const member = actor.scope === 'SCHOOL' ? await requireActiveCampusLinkMember(actor.id) : null;
     if (!member) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
-    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId }).from(campusLinkStories).where(and(
-      eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, member.organizationId),
-    )).limit(1);
+    const [story] = await db.select({ id: campusLinkStories.id, authorId: campusLinkStories.authorId, organizationId: campusLinkStories.organizationId }).from(campusLinkStories).where(eq(campusLinkStories.id, req.params.id)).limit(1);
     if (!story) return res.status(404).json({ error: 'Story introuvable.' });
     if (!await isCampusLinkStoryAuthorActive(story.id)) return res.status(404).json({ error: 'Story introuvable.' });
     if (story.authorId !== actor.id && await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable.' });
@@ -538,7 +536,7 @@ apiRouter.get('/social/stories/:id/replies', requireAuth, async (req: Authentica
       .where(condition).orderBy(asc(campusLinkStoryReplies.createdAt)).limit(100);
     if (story.authorId === actor.id) {
       await db.update(campusLinkStoryReplies).set({ isRead: true }).where(and(eq(campusLinkStoryReplies.storyId, story.id), eq(campusLinkStoryReplies.isRead, false)));
-      await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.userId, actor.id), eq(notifications.organizationId, member.organizationId), eq(notifications.type, 'CAMPUSLINK_STORY_REPLY'), eq(notifications.link, '/campuslink?section=FOR_YOU&story=' + story.id)));
+      await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.userId, actor.id), eq(notifications.organizationId, story.organizationId), eq(notifications.type, 'CAMPUSLINK_STORY_REPLY'), eq(notifications.link, '/campuslink?section=FOR_YOU&story=' + story.id)));
     }
     return res.json({ items });
   } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_REPLIES'); }
