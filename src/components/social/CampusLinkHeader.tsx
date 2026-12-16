@@ -66,8 +66,8 @@ export const CampusLinkHeader: React.FC<Props> = ({
           <input
             value={searchValue}
             onChange={event => onSearchChange(event.target.value)}
-            aria-label="Rechercher dans CampusLink"
-            placeholder="Rechercher dans CampusLink"
+            aria-label="Filtrer les publications"
+            placeholder="Filtrer les publications"
             className="w-full bg-transparent text-sm text-[#202522] outline-none placeholder:text-[#69766F]"
           />
         </label>
@@ -107,7 +107,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
           type="button"
           onClick={() => onNavigate('EXPLORE')}
           className="flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4] md:hidden"
-          aria-label="Rechercher dans CampusLink"
+          aria-label="Filtrer les publications"
           title="Rechercher"
         >
           <Search size={19} aria-hidden="true" />
