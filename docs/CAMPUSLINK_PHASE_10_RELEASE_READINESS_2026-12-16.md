@@ -49,6 +49,21 @@ Le contrôle séparé `Historical secret scan (read-only)` du commit phases 9/10
 - [ ] Démonstration en environnement de préproduction avec données synthétiques explicitement marquées, jamais sur les données réelles.
 - [ ] Autorisation explicite du propriétaire avant merge et déploiement.
 
+
+## Contrôles globaux complémentaires — HEAD courant
+Les corrections de sécurité et tests suivants ont été ajoutés après les entrées historiques ci-dessus :
+- Fil, annuaire, profils, abonnements, blocages, réactions, commentaires, sondages, signalements et lecture vidéo limités à l'établissement de l'utilisateur.
+- Communautés privées, demandes d'adhésion et fichiers privés protégés par organisation et adhésion ; les groupes publics demeurent explicitement inter-établissements.
+- Groupes de messagerie chiffrée limités à des membres du même établissement, y compris lors de l'ajout de participants.
+- Demandes réciproques et conversations directes simultanées couvertes par contraintes/transactions ; traitement concurrent des signalements protégé.
+- Quota de 30 brouillons sauvegardés sérialisé en transaction ; annuaire optimisé pour réduire les requêtes répétées.
+- Tests ajoutés pour l'isolation inter-établissements, fichiers privés et révocation après départ, vidéos, modération, quotas de brouillons, chiffrement client et création de groupes mixtes refusée.
+- Empreintes E2EE SHA-256 complètes et acceptation explicite de première clé. Le protocole reste non certifié : pas de forward secrecy ni de signature d'identité indépendante, et aucune revue crypto tierce.
+- Le PDF de charte graphique est disponible, mais aucune maquette écran de référence ni capture réelle de l'application Android n'est présente dans les fichiers accessibles. Le test visuel sur appareil et la comparaison pixel à pixel restent non exécutés.
+- Aucun test de charge, de coût réel de stockage, de durée effective des URL signées, ni de test physique Android n'a été exécuté.
+
+Le workflow de sécurité et la CI doivent être vérifiés sur le HEAD exact après le dernier commit documentaire. Les statuts de commits antérieurs ne certifient pas ce HEAD.
+
 ## Décision de release
 **NON PRÊT POUR UNE MISE EN PRODUCTION CERTIFIÉE à ce stade.**
 La base fonctionnelle est présente, mais plusieurs validations exigent des environnements, des comptes de test et des appareils physiques non disponibles dans cet audit. Les fonctions avancées listées comme non livrées ne doivent pas être présentées comme disponibles.
