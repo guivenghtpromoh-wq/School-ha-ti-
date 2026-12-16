@@ -1698,6 +1698,7 @@ export const CampusLinkApp: React.FC = () => {
   const campusRoleContext = getCampusLinkRoleContext(user?.role);
   const campusRoleLabel = campusRoleContext.label;
   const campusRoleMessage = campusRoleContext.homeMessage;
+  const campusComposerPlaceholder = campusRoleContext.composerPlaceholder;
   const campusSectionDescriptions: Record<SocialSection, string> = {
     FOR_YOU: campusRoleMessage,
     EXPLORE: 'Recherchez des membres, des publications, des groupes et des activités scolaires.',
@@ -1758,7 +1759,7 @@ export const CampusLinkApp: React.FC = () => {
               <div className="flex gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] font-bold text-[#087F5B]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
-                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder={user?.role === 'PROFESSEUR' ? 'Partagez une ressource, une idée ou un projet pédagogique…' : user?.role === 'ELEVE' ? 'Partagez une idée, un talent ou un moment de votre campus…' : user?.role === 'PARENT' ? 'Partagez une information utile à la communauté scolaire…' : 'Qu’avez-vous envie de partager avec la communauté ?'} className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F0F5F1] p-3 text-sm leading-6 text-[#202522] outline-none placeholder:text-[#69766F] focus:ring-2 focus:ring-[#087F5B]/20"/>
+                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder={campusComposerPlaceholder} className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F0F5F1] p-3 text-sm leading-6 text-[#202522] outline-none placeholder:text-[#69766F] focus:ring-2 focus:ring-[#087F5B]/20"/>
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E1E9E2] pt-3">
                     {([['TEXT','Texte'],['PHOTO','Photo'],['VIDEO','Vidéo'],['POLL','Sondage']] as const).map(([kind,label]) => <button key={kind} type="button" onClick={() => setPostKind(kind)} aria-pressed={postKind===kind} className={`min-h-9 rounded-lg border px-3 text-[11px] font-semibold ${postKind===kind?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#E1E8E2] text-[#69766F]'}`}>{label}</button>)}
                   </div>
