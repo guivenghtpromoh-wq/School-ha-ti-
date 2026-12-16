@@ -1,0 +1,155 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+
+type Story = {
+  id: string; authorId: string; authorName: string; authorAvatar?: string;
+  mediaType: 'PHOTO' | 'VIDEO'; caption: string; audience: 'SCHOOL' | 'PRIVATE';
+  createdAt: string; expiresAt: string; viewsCount: number; viewedByMe: boolean; isMine: boolean;
+};
+
+const readAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Lecture du fichier impossible.'));
+  reader.onerror = () => reject(new Error('Lecture du fichier impossible.'));
+  reader.readAsDataURL(file);
+});
+
+export default function CampusLinkStories() {
+  const { showToast } = useToast();
+  const [stories, setStories] = useState<Story[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Story | null>(null);
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [caption, setCaption] = useState('');
+  const [audience, setAudience] = useState<'SCHOOL'|'PRIVATE'>('SCHOOL');
+  const [file, setFile] = useState<File|null>(null);
+  const [creating, setCreating] = useState(false);
+  const [viewers, setViewers] = useState<any[]>([]);
+  const [showViewers, setShowViewers] = useState(false);
+
+  const loadStories = async () => {
+    try {
+      const result = await apiFetch<{items: Story[]}>('/social/stories');
+      setStories(Array.isArray(result.items) ? result.items : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les stories.', 'error');
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => { void loadStories(); }, []);
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, { author: Story; items: Story[] }>();
+    for (const story of stories) {
+      const current = map.get(story.authorId);
+      if (current) current.items.push(story);
+      else map.set(story.authorId, { author: story, items: [story] });
+    }
+    return [...map.values()];
+  }, [stories]);
+
+  const openStory = async (story: Story) => {
+    setSelected(story); setMediaUrl('/api/social/stories/' + encodeURIComponent(story.id) + '/media');
+    setShowViewers(false); setViewers([]);
+    try { await apiFetch('/social/stories/' + encodeURIComponent(story.id) + '/views', { method: 'POST', body: JSON.stringify({}) }); }
+    catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la vue.', 'error'); }
+    if (!story.isMine) setStories(previous => previous.map(item => item.id === story.id ? { ...item, viewedByMe: true } : item));
+    else {
+      try {
+        const result = await apiFetch<{items:any[]}>('/social/stories/' + encodeURIComponent(story.id) + '/views');
+        setViewers(result.items || []);
+      } catch { /* View count remains available even if viewer details cannot be loaded. */ }
+    }
+  };
+
+  const createStory = async () => {
+    if (!file || creating) return;
+    const photo = file.type.startsWith('image/');
+    if (photo && (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024)) {
+      showToast('Choisissez une image JPG, PNG ou WEBP de 8 Mo maximum.', 'error'); return;
+    }
+    if (!photo && (!['video/mp4','video/webm'].includes(file.type) || file.size > 100 * 1024 * 1024)) {
+      showToast('Choisissez une vidéo MP4 ou WebM de 100 Mo maximum.', 'error'); return;
+    }
+    setCreating(true);
+    try {
+      let payload: any = { mediaType: photo ? 'PHOTO' : 'VIDEO', caption: caption.trim(), audience };
+      if (photo) payload.imageDataUrl = await readAsDataUrl(file);
+      else {
+        const uploaded = await apiFetch<{storageKey:string}>('/social/videos/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) },
+          body: file,
+        });
+        payload.storageKey = uploaded.storageKey;
+      }
+      const created = await apiFetch<Story>('/social/stories', { method: 'POST', body: JSON.stringify(payload) });
+      setStories(previous => [...previous, created]);
+      setFile(null); setCaption(''); setAudience('SCHOOL');
+      const picker = document.getElementById('campuslink-story-file') as HTMLInputElement|null;
+      if (picker) picker.value = '';
+      showToast('Story publiée. Elle expirera dans 24 heures.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de publier cette story.', 'error');
+    } finally { setCreating(false); }
+  };
+
+  const deleteStory = async (story: Story) => {
+    if (!story.isMine) return;
+    try {
+      await apiFetch('/social/stories/' + encodeURIComponent(story.id), { method: 'DELETE', body: JSON.stringify({}) });
+      setStories(previous => previous.filter(item => item.id !== story.id));
+      setSelected(null); setMediaUrl('');
+      showToast('Story supprimée.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Impossible de supprimer cette story.', 'error'); }
+  };
+
+  return (
+    <section className="mb-5 border-y border-[#E7EAE8] bg-white py-4" aria-label="Stories CampusLink">
+      <div className="mb-3 flex items-center justify-between px-1">
+        <div><h2 className="text-sm font-semibold text-[#111111]">Stories</h2><p className="mt-0.5 text-[11px] text-[#626B66]">Photos et vidéos visibles pendant 24 heures.</p></div>
+        <button type="button" onClick={() => void loadStories()} className="text-xs font-semibold text-[#0F3D2E]">Actualiser</button>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        <label className="flex w-[76px] shrink-0 cursor-pointer flex-col items-center gap-1.5 text-center">
+          <span className="flex h-[62px] w-[62px] items-center justify-center rounded-full border-2 border-dashed border-[#0F3D2E] text-2xl font-light text-[#0F3D2E]">+</span>
+          <span className="text-[10px] font-medium text-[#333333]">Votre story</span>
+          <input id="campuslink-story-file" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event => setFile(event.target.files?.[0] || null)} />
+        </label>
+        {loading ? <p className="py-5 text-xs text-[#626B66]">Chargement des stories…</p> : grouped.map(group => (
+          <button key={group.author.authorId} type="button" onClick={() => void openStory(group.items[0])} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
+            <span className={'flex h-[62px] w-[62px] items-center justify-center overflow-hidden rounded-full border-[2px] p-[3px] ' + (group.items.some(item => !item.viewedByMe) ? 'border-[#F4C430]' : 'border-[#D8DED9]')}>
+              {group.author.authorAvatar ? <img src={group.author.authorAvatar} alt="" className="h-full w-full rounded-full object-cover" /> : <span className="flex h-full w-full items-center justify-center rounded-full bg-[#E8F1EC] text-lg font-semibold text-[#0F3D2E]">{group.author.authorName.slice(0,1).toUpperCase()}</span>}
+            </span>
+            <span className="max-w-full truncate text-[10px] font-medium text-[#333333]">{group.author.authorId === stories.find(item => item.isMine)?.authorId ? 'Votre story' : group.author.authorName}</span>
+          </button>
+        ))}
+        {!loading && grouped.length === 0 && <p className="py-5 text-xs text-[#626B66]">Aucune story pour le moment.</p>}
+      </div>
+      {file && <div className="mt-3 rounded-lg bg-[#F7F8F7] p-3">
+        <p className="truncate text-xs font-medium text-[#111111]">{file.name}</p>
+        <textarea value={caption} onChange={event => setCaption(event.target.value)} maxLength={500} rows={2} placeholder="Ajouter une légende…" className="mt-2 w-full resize-none border border-[#E7EAE8] bg-white p-2 text-xs outline-none focus:border-[#0F3D2E]" />
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <select value={audience} onChange={event => setAudience(event.target.value as 'SCHOOL'|'PRIVATE')} className="border border-[#E7EAE8] bg-white px-2 py-2 text-xs"><option value="SCHOOL">Membres de l’établissement</option><option value="PRIVATE">Moi uniquement</option></select>
+          <div className="flex gap-2"><button type="button" onClick={() => setFile(null)} className="px-3 py-2 text-xs text-[#626B66]">Annuler</button><button type="button" onClick={() => void createStory()} disabled={creating} className="bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{creating ? 'Publication…' : 'Publier'}</button></div>
+        </div>
+      </div>}
+      {selected && <div role="dialog" aria-modal="true" aria-label="Visionneuse de story" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3">
+        <div className="relative flex h-[min(82vh,760px)] w-full max-w-[430px] flex-col overflow-hidden bg-[#101713]">
+          <div className="absolute left-3 right-3 top-3 z-10 h-1 overflow-hidden rounded bg-white/30"><div className="h-full w-full bg-white" /></div>
+          <div className="z-10 flex items-center justify-between px-4 pb-3 pt-6 text-white"><span className="text-xs font-semibold">{selected.authorName}</span><button type="button" onClick={() => {setSelected(null);setMediaUrl('');}} aria-label="Fermer" className="text-2xl">×</button></div>
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            {selected.mediaType === 'VIDEO' ? <video src={mediaUrl} controls autoPlay playsInline className="max-h-full max-w-full" /> : <img src={mediaUrl} alt={selected.caption || 'Story'} className="max-h-full max-w-full object-contain" />}
+          </div>
+          {selected.caption && <p className="px-4 py-3 text-center text-sm text-white">{selected.caption}</p>}
+          <div className="flex items-center justify-between px-4 py-3 text-xs text-white">
+            {selected.isMine ? <button type="button" onClick={() => setShowViewers(value => !value)}>{selected.viewsCount} vue(s)</button> : <span>Expire dans 24 heures</span>}
+            {selected.isMine && <button type="button" onClick={() => void deleteStory(selected)} className="text-[#F4C430]">Supprimer</button>}
+          </div>
+          {showViewers && <div className="max-h-36 overflow-y-auto border-t border-white/20 px-4 py-2 text-xs text-white">{viewers.length ? viewers.map(viewer => <p key={viewer.id} className="py-1">{viewer.fullName}</p>) : <p>Aucune vue enregistrée.</p>}</div>}
+        </div>
+      </div>}
+    </section>
+  );
+}
