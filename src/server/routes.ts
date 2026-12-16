@@ -5374,6 +5374,11 @@ async function getCampusLinkGroupAccess(groupId: string, userId: string) {
     .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
     .where(eq(groups.id, groupId)).limit(1);
   if (!group) return null;
+  const [actor] = await db.select({ organizationId: users.organizationId, isActive: users.isActive })
+    .from(users).where(eq(users.id, userId)).limit(1);
+  if (!actor?.isActive) return null;
+  // Private communities are institution-scoped. Public communities may span schools.
+  if (group.visibility === 'PRIVATE' && actor.organizationId !== group.organizationId) return null;
   const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
     .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId))).limit(1);
@@ -5502,13 +5507,14 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
 
 async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
   try {
-    const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
-      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), ))
+    const members = await db.select({ userId: groupMembers.userId, recipientOrganizationId: users.organizationId }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groupMembers.groupId, groupId));
     const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
-      await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
-    const values = recipients.filter((userId): userId is string => !!userId).map(userId => ({
-      id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'SOCIAL_EVENT', title, body,
+      await isCampusLinkBlocked(actorId, member.userId) ? null : member));
+    const values = recipients.filter((member): member is NonNullable<typeof member> => !!member?.recipientOrganizationId).map(member => ({
+      id: 'ntf_' + crypto.randomUUID(), organizationId: member.recipientOrganizationId!, userId: member.userId, type: 'SOCIAL_EVENT', title, body,
       link: '/campuslink?section=EVENTS',
     }));
     if (values.length) await db.insert(notifications).values(values);
@@ -5542,7 +5548,7 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
       eq(groupEvents.status, 'ACTIVE'),
       gt(groupEvents.startsAt, new Date(start.getTime() - 1)),
       lt(groupEvents.startsAt, end),
-      or(eq(groups.visibility, 'PUBLIC'), eq(groupMembers.userId, actor.id)),
+      or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, actor.organizationId!), eq(groupMembers.userId, actor.id))),
     ];
     if (cursorCondition) filters.push(cursorCondition);
     const rows = await db.select({
@@ -5701,7 +5707,7 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
     const cursorValue=typeof req.query.cursor==='string'?req.query.cursor:'';
     let cursorCondition:any=undefined;
     if(cursorValue){const separator=cursorValue.indexOf('|');const date=separator>0?new Date(cursorValue.slice(0,separator)):new Date(NaN);const id=separator>0?cursorValue.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groups.createdAt,date),and(eq(groups.createdAt,date),lt(groups.id,id)));}
-    const visibilityCondition=or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`);
+    const visibilityCondition=or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, req.user!.organizationId!), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`));
     const rows = await db.select({
       id: groups.id,
       organizationId: groups.organizationId,
@@ -5815,6 +5821,9 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
     const group = rows[0];
     const membership = await db.select({ id: groupMembers.id, role: groupMembers.role })
       .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+    if (group.visibility === 'PRIVATE' && group.organizationId !== req.user!.organizationId) {
+      return res.status(404).json({ error: 'Communauté introuvable.' });
+    }
     if (group.visibility === 'PRIVATE' && !membership.length) {
       const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
       return res.json({ ...group, isMember:false, myRole:null, memberCount:null, members:[], membersNextCursor:null, requestStatus:request?.status||null });
@@ -6109,10 +6118,10 @@ apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: A
     const targetUserId = req.params.userId;
     const nextRole = typeof req.body?.role === 'string' ? req.body.role : '';
     if (!['ADMIN', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
-    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+    const [group] = await db.select({ creatorId: groups.creatorId, organizationId: groups.organizationId, visibility: groups.visibility }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
-    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    if (!group || (group.visibility === 'PRIVATE' && group.organizationId !== actor.organizationId)) return res.status(404).json({ error: 'Communauté introuvable.' });
     const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
     if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
@@ -6141,10 +6150,10 @@ apiRouter.delete('/social/groups/:id/members/:userId', requireAuth, async (req: 
     const groupId = req.params.id;
     const targetUserId = req.params.userId;
     if (targetUserId === actor.id) return res.status(409).json({ error: 'Utilisez la fonction Quitter la communauté pour votre propre compte.' });
-    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+    const [group] = await db.select({ creatorId: groups.creatorId, organizationId: groups.organizationId, visibility: groups.visibility }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
-    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    if (!group || (group.visibility === 'PRIVATE' && group.organizationId !== actor.organizationId)) return res.status(404).json({ error: 'Communauté introuvable.' });
     if (targetUserId === group.creatorId) return res.status(409).json({ error: 'Le créateur principal ne peut pas être retiré.' });
     const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
@@ -6686,7 +6695,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       hashtags = kind === 'ALL' || kind === 'HASHTAGS' ? [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
         .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count })) : [];
       if (kind === 'COMMUNITIES' || (kind === 'ALL' && q.length >= 2)) {
-        const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, actor.organizationId!), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`));
         communities = await db.select({
           id: groups.id, name: groups.name, description: groups.description,
           imageUrl: groups.imageUrl, visibility: groups.visibility, creatorId: users.id,
@@ -6706,7 +6715,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           .orderBy(organizations.name).limit(12);
       }
       if (kind === 'EVENTS' || (kind === 'ALL' && q.length >= 2)) {
-        const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, actor.organizationId!), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`));
         events = await db.select({
           id: groupEvents.id, title: groupEvents.title, description: groupEvents.description,
           location: groupEvents.location, startsAt: groupEvents.startsAt, endsAt: groupEvents.endsAt,
