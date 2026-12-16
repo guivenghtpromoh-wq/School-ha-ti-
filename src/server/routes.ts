@@ -5670,7 +5670,10 @@ apiRouter.get('/social/groups/:id/invite-candidates', requireAuth, async (req: A
     const existing = await db.select({ userId: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, req.params.id));
     const invited = await db.select({ inviteeId: groupInvitations.inviteeId }).from(groupInvitations)
       .where(and(eq(groupInvitations.groupId, req.params.id), eq(groupInvitations.status, 'PENDING')));
-    const excluded = [...new Set([actor.id, ...existing.map(row => row.userId), ...invited.map(row => row.inviteeId)])];
+    const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId })
+      .from(socialBlocks).where(or(eq(socialBlocks.blockerId, actor.id), eq(socialBlocks.blockedId, actor.id)));
+    const blockedIds = blockedRows.map(row => row.blockerId === actor.id ? row.blockedId : row.blockerId);
+    const excluded = [...new Set([actor.id, ...blockedIds, ...existing.map(row => row.userId), ...invited.map(row => row.inviteeId)])];
     const candidates = await db.select({
       id: users.id, name: users.fullName, role: users.role, avatarUrl: users.avatarUrl,
       institution: organizations.name,
@@ -5700,7 +5703,7 @@ apiRouter.post('/social/groups/:id/invitations', requireAuth, async (req: Authen
     const [invitee] = await db.select({ id: users.id }).from(users)
       .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(and(eq(users.id, input.inviteeId), eq(users.isActive, true))).limit(1);
-    if (!invitee) return res.status(404).json({ error: 'Membre introuvable ou inactif.' });
+    if (!invitee || await isCampusLinkBlocked(actor.id, input.inviteeId)) return res.status(404).json({ error: 'Membre introuvable ou indisponible.' });
     const [existingMember] = await db.select({ id: groupMembers.id }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, req.params.id), eq(groupMembers.userId, input.inviteeId))).limit(1);
     if (existingMember) return res.status(409).json({ error: 'Ce membre fait déjà partie de la communauté.' });
