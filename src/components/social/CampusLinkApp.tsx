@@ -322,7 +322,7 @@ export const CampusLinkApp: React.FC = () => {
   const [discoverCommunities, setDiscoverCommunities] = useState<any[]>([]);
   const [discoverSchools, setDiscoverSchools] = useState<any[]>([]);
   const [discoverEvents, setDiscoverEvents] = useState<any[]>([]);
-  const [discoverKind, setDiscoverKind] = useState<'ALL'|'POSTS'|'VIDEOS'|'PEOPLE'|'COMMUNITIES'|'SCHOOLS'|'EVENTS'|'HASHTAGS'>('ALL');
+  const [discoverKind, setDiscoverKind] = useState<CampusLinkDiscoverKind>('ALL');
   const [relationCursor, setRelationCursor] = useState<string | null>(null);
   const [relationTargetId, setRelationTargetId] = useState<string | null>(null);
   const [relationHasMore, setRelationHasMore] = useState(false);
@@ -868,7 +868,7 @@ export const CampusLinkApp: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
-  const loadDiscover = async (query='', append=false, kindOverride?: 'ALL'|'POSTS'|'VIDEOS'|'PEOPLE'|'COMMUNITIES'|'SCHOOLS'|'EVENTS'|'HASHTAGS') => {
+  const loadDiscover = async (query='', append=false, kindOverride?: CampusLinkDiscoverKind) => {
     if (append && (!discoverCursor || discoverMoreLoading)) return;
     if (append) setDiscoverMoreLoading(true); else setDiscoverLoading(true);
     try {
