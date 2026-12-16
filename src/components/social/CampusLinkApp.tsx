@@ -452,10 +452,10 @@ export const CampusLinkApp: React.FC = () => {
   const localVideoRef = React.useRef<HTMLVideoElement|null>(null);
 
 
-  const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
+  const loadPosts = async (mode: 'recent' | 'following' = feedMode, mediaType?: 'VIDEO') => {
     setLoading(true);
     try {
-      const result = await getCampusLinkFeed({ feed: mode });
+      const result = await getCampusLinkFeed({ feed: mode, mediaType });
       setPosts(Array.isArray(result.items) ? result.items : []);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -523,7 +523,7 @@ export const CampusLinkApp: React.FC = () => {
     setPostsMoreLoading(true);
     try {
       const activeFeed = section === 'PROFILE' ? 'recent' : feedMode;
-      const result = await getCampusLinkFeed({ feed: activeFeed, authorId: section === 'PROFILE' ? user?.id || undefined : undefined, cursor: postsCursor });
+      const result = await getCampusLinkFeed({ feed: activeFeed, authorId: section === 'PROFILE' ? user?.id || undefined : undefined, mediaType: section === 'VIDEOS' ? 'VIDEO' : undefined, cursor: postsCursor });
       setPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -531,7 +531,7 @@ export const CampusLinkApp: React.FC = () => {
     finally { setPostsMoreLoading(false); }
   };
 
-  useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); }, [section, feedMode]);
+  useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); else if (section === 'VIDEOS') loadPosts('recent', 'VIDEO'); }, [section, feedMode]);
 
   useEffect(() => {
     if (!photoFile) { setPhotoPreviewUrl(''); return; }
@@ -1748,7 +1748,7 @@ export const CampusLinkApp: React.FC = () => {
             title={section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Explorer CampusLink' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label || 'CampusLink'}
             description={campusSectionDescriptions[section]}
             action={isFeed ? (
-              <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full border border-[#E1E8E2] bg-white text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:w-auto sm:px-3 sm:py-2" title="Actualiser les publications"><RefreshCw size={14} aria-hidden="true"/><span className="hidden sm:inline">Actualiser</span></button>
+              <button type="button" onClick={() => section === 'PROFILE' ? loadProfile() : loadPosts(section === 'VIDEOS' ? 'recent' : feedMode, section === 'VIDEOS' ? 'VIDEO' : undefined)} disabled={loading || profileLoading} aria-label="Actualiser les publications affichées" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full border border-[#E1E8E2] bg-white text-xs font-semibold text-[#087F5B] hover:bg-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:w-auto sm:px-3 sm:py-2" title="Actualiser les publications"><RefreshCw size={14} aria-hidden="true"/><span className="hidden sm:inline">Actualiser</span></button>
             ) : undefined}
           />
 
