@@ -58,7 +58,7 @@ export const CampusLinkApp: React.FC = () => {
     const requested = new URLSearchParams(location.search).get('section');
     if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
   }, [location.search]);
-  const [campusEvents, setCampusEvents] = useState<any[]>([]);
+  const [campusEvents, setCampusEvents] = useState<CampusLinkDiscoverEvent[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsCursor, setEventsCursor] = useState<string|null>(null);
   const [eventsHasMore, setEventsHasMore] = useState(false);
