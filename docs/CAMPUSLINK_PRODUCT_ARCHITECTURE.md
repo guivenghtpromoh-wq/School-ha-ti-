@@ -1,3 +1,5 @@
+> **Statut documentaire — historique.** Cette version contient des règles de navigation, de palette et de visibilité qui ne sont plus la référence. Pour les décisions courantes, utiliser [l'architecture cible Phase 2](CAMPUSLINK_PHASE_2_TARGET_ARCHITECTURE_2026-12-15.md), [l'audit Phase 1](CAMPUSLINK_PHASE_1_REPOSITORY_AUDIT_2026-12-15.md) et le [registre de recherche](../research/CAMPUSLINK_RESEARCH_REGISTER_2026-12-15.md). La messagerie des élèves est limitée au même établissement et exige une demande de contact acceptée avant toute nouvelle conversation directe.
+
 # CampusLink — Architecture produit et exigences de qualité
 
 ## Positionnement

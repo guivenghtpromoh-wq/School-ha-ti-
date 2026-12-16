@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { MessageSquare, Heart, Share2, Send, Plus, Sparkles } from 'lucide-react';
+import { MessageSquare, Heart, Share2, Send, Plus, Sparkles } from '../../assets/icons/campuslink-icons';
 
 export const SocialFeed: React.FC = () => {
   const { user } = useAuth();

@@ -42,6 +42,7 @@ import {
   socialBlocks,
   socialCollections,
   socialCollectionPosts,
+  campusLinkStories,
   campusLinkStudioDrafts,
   campusLinkStudioSavedDrafts,
   campusLinkNotificationPreferences,
@@ -255,6 +256,14 @@ const passwordResetRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
+});
+
+const campusLinkStoryUploadRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de Stories publiées récemment. Réessayez plus tard.' },
 });
 
 
@@ -4713,14 +4722,21 @@ apiRouter.get('/social/posts', requireAuth, async (req: AuthenticatedRequest, re
       }
       cursorCondition = or(lt(posts.createdAt, cursorDate), and(eq(posts.createdAt, cursorDate), lt(posts.id, cursorId)));
     }
-    const postConditions: any[] = [eq(posts.status, 'ACTIVE'), isNull(posts.groupId)];
+    const postConditions: any[] = [eq(posts.status, 'ACTIVE'), eq(posts.organizationId, req.user!.organizationId!), isNull(posts.groupId)];
     const profileAuthorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
     if (profileAuthorId) {
       if (profileAuthorId !== req.user!.id) return res.status(403).json({ error: 'Vous ne pouvez consulter ici que vos propres publications.' });
       postConditions.push(eq(posts.authorId, req.user!.id));
     }
+    const requestedPostId = typeof req.query.postId === 'string' ? req.query.postId : '';
+    if (requestedPostId) {
+      if (requestedPostId.length > 128) return res.status(400).json({ error: 'Identifiant de publication invalide.' });
+      postConditions.push(eq(posts.id, requestedPostId));
+    }
     if (feedMode === 'following') {
-      const followed = await db.select({ userId: follows.followingId }).from(follows).where(eq(follows.followerId, req.user!.id));
+      const followed = await db.select({ userId: follows.followingId }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
+        .where(eq(follows.followerId, req.user!.id));
       const followedIds = followed.map(row => row.userId);
       if (!followedIds.length) return res.json({ items: [], nextCursor: null });
       postConditions.push(inArray(posts.authorId, followedIds));
@@ -4831,7 +4847,7 @@ apiRouter.post('/social/videos/upload-ticket', requireAuth, async (req: Authenti
       contentType: z.enum(['video/mp4', 'video/webm']),
       contentLength: z.number().int().min(1).max(100 * 1024 * 1024),
     }).parse(req.body);
-    const ticket = await createCampusLinkVideoUpload({ organizationId: actor.organizationId, ...input });
+    const ticket = await createCampusLinkVideoUpload({ organizationId: actor.organizationId, ownerId: actor.id, ...input });
     return res.status(201).json(ticket);
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_VIDEO_UPLOAD_TICKET');
@@ -4851,6 +4867,7 @@ apiRouter.post('/social/videos/upload', requireAuth, express.raw({ type: ['video
     const contentType = req.headers['content-type'] || '';
     const uploaded = await uploadCampusLinkVideo({
       organizationId: req.user!.organizationId,
+      ownerId: req.user!.id,
       fileName,
       contentType,
       buffer: req.body,
@@ -4871,7 +4888,7 @@ apiRouter.post('/social/posts/video', requireAuth, async (req: AuthenticatedRequ
       content: z.string().trim().max(5000).optional().default(''),
       storageKey: z.string().min(1).max(300),
     }).parse(req.body);
-    await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId);
+    await verifyCampusLinkVideo(input.storageKey, req.user!.organizationId, req.user!.id);
     const id = 'pst_' + crypto.randomUUID();
     await db.insert(posts).values({
       id,
@@ -4908,13 +4925,17 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
     if (actor.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(actor.id)) {
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
-    const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
+    const [post] = await db.select({ id: posts.id, authorId: posts.authorId, organizationId: posts.organizationId, groupId: posts.groupId, mediaUrl: posts.mediaUrl, mediaType: posts.mediaType })
       .from(posts)
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-       .where(and(eq(posts.id, req.params.postId), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
+       .where(and(eq(posts.id, req.params.postId), eq(posts.organizationId, actor.organizationId!), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'VIDEO')))
       .limit(1);
     if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) {
       return res.status(404).json({ error: 'Vidéo introuvable.' });
+    }
+    if (post.groupId) {
+      const groupAccess = await getCampusLinkGroupAccess(post.groupId, actor.id);
+      if (!groupAccess || !groupAccess.membership) return res.status(404).json({ error: 'Vidéo introuvable.' });
     }
     const verified = await verifyCampusLinkVideo(post.mediaUrl || '', post.organizationId);
     if (!verified.contentLength) return res.status(404).json({ error: 'Vidéo introuvable.' });
@@ -4928,6 +4949,90 @@ apiRouter.get('/social/videos/:postId', requireAuth, async (req: AuthenticatedRe
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_VIDEO_DELIVERY');
   }
+});
+
+// CampusLink Stories: 24-hour media, scoped to the authenticated member's active institution.
+apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const now = new Date();
+    const expired = await db.select({ id: campusLinkStories.id, mediaKey: campusLinkStories.mediaKey })
+      .from(campusLinkStories).where(and(eq(campusLinkStories.organizationId, actor.organizationId), lt(campusLinkStories.expiresAt, now))).limit(50);
+    for (const item of expired) {
+      try { await deleteFile(item.mediaKey); await db.delete(campusLinkStories).where(eq(campusLinkStories.id, item.id)); }
+      catch (cleanupError) { console.warn('CampusLink expired Story cleanup deferred:', cleanupError); }
+    }
+    const rows = await db.select({
+      id: campusLinkStories.id, authorId: campusLinkStories.authorId, authorName: users.fullName,
+      authorAvatar: users.avatarUrl, mediaType: campusLinkStories.mediaType, contentType: campusLinkStories.contentType,
+      caption: campusLinkStories.caption, createdAt: campusLinkStories.createdAt, expiresAt: campusLinkStories.expiresAt,
+    }).from(campusLinkStories)
+      .innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, campusLinkStories.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(campusLinkStories.organizationId, actor.organizationId), gt(campusLinkStories.expiresAt, new Date())))
+      .orderBy(desc(campusLinkStories.createdAt)).limit(100);
+    const items = [];
+    for (const story of rows) if (!await isCampusLinkBlocked(actor.id, story.authorId)) items.push({ ...story, mediaUrl: `/api/social/stories/${encodeURIComponent(story.id)}/media` });
+    return res.json({ items });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORIES_LIST'); }
+});
+
+apiRouter.post('/social/stories', requireAuth, campusLinkStoryUploadRateLimiter, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'], limit: '100mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  let uploadedKey: string | null = null;
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 4) return res.status(400).json({ error: 'Sélectionnez une photo ou une vidéo valide.' });
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    let fileName = 'campus-story';
+    try { fileName = decodeURIComponent(String(req.headers['x-file-name'] || 'campus-story').slice(0, 540)).slice(0, 180); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
+    let caption = '';
+    try { caption = decodeURIComponent(String(req.headers['x-story-caption'] || '')).trim(); } catch { return res.status(400).json({ error: 'Légende invalide.' }); }
+    if (caption.length > 500) return res.status(400).json({ error: 'La légende ne peut pas dépasser 500 caractères.' });
+    let mediaType: 'PHOTO' | 'VIDEO'; let verifiedType: string;
+    if (['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+      if (req.body.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'Une photo Story ne peut pas dépasser 10 Mo.' });
+      const checked = validateSchoolDocumentFile(fileName, req.body, contentType);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(checked.verifiedMime)) return res.status(400).json({ error: 'Le fichier ne contient pas une image autorisée.' });
+      const uploaded = await uploadFile({ fileName: checked.safeFileName, buffer: req.body, contentType: checked.verifiedMime, organizationId: actor.organizationId, category: 'campuslink-story' });
+      uploadedKey = uploaded.storageKey; verifiedType = checked.verifiedMime; mediaType = 'PHOTO';
+    } else if (['video/mp4', 'video/webm'].includes(contentType)) {
+      const uploaded = await uploadCampusLinkVideo({ organizationId: actor.organizationId, ownerId: actor.id, fileName, contentType, buffer: req.body });
+      uploadedKey = uploaded.storageKey; verifiedType = uploaded.contentType; mediaType = 'VIDEO';
+    } else return res.status(400).json({ error: 'Formats acceptés : JPG, PNG, WebP, MP4 ou WebM.' });
+    const id = 'story_' + crypto.randomUUID(); const createdAt = new Date(); const expiresAt = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000);
+    await db.insert(campusLinkStories).values({ id, organizationId: actor.organizationId, authorId: actor.id, mediaKey: uploadedKey, mediaType, contentType: verifiedType, caption, createdAt, expiresAt });
+    return res.status(201).json({ id, authorId: actor.id, authorName: actor.fullName, authorAvatar: actor.avatarUrl || '', mediaType, contentType: verifiedType, caption, createdAt, expiresAt, mediaUrl: `/api/social/stories/${encodeURIComponent(id)}/media` });
+  } catch (err: any) { if (uploadedKey) { try { await deleteFile(uploadedKey); } catch {} } return sendError(res, err, req, 'CAMPUSLINK_STORY_CREATE'); }
+});
+
+apiRouter.get('/social/stories/:id/media', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select({ authorId: campusLinkStories.authorId, mediaKey: campusLinkStories.mediaKey, contentType: campusLinkStories.contentType })
+      .from(campusLinkStories).innerJoin(users, and(eq(users.id, campusLinkStories.authorId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, campusLinkStories.organizationId), eq(organizations.status, 'ACTIVE')))
+      .where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.organizationId, actor.organizationId), gt(campusLinkStories.expiresAt, new Date()))).limit(1);
+    if (!story || await isCampusLinkBlocked(actor.id, story.authorId)) return res.status(404).json({ error: 'Story introuvable ou expirée.' });
+    const download = await getDocumentDownload(story.mediaKey);
+    res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Type', story.contentType);
+    if (download.type === 'REDIRECT') return res.redirect(302, download.target);
+    return res.sendFile(download.target);
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_MEDIA'); }
+});
+
+apiRouter.delete('/social/stories/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({ error: 'Accès réservé aux membres actifs de CampusLink.' });
+    const [story] = await db.select({ id: campusLinkStories.id, mediaKey: campusLinkStories.mediaKey }).from(campusLinkStories)
+      .where(and(eq(campusLinkStories.id, req.params.id), eq(campusLinkStories.authorId, actor.id), eq(campusLinkStories.organizationId, actor.organizationId))).limit(1);
+    if (!story) return res.status(404).json({ error: 'Story introuvable.' });
+    await db.delete(campusLinkStories).where(eq(campusLinkStories.id, story.id)); await deleteFile(story.mediaKey);
+    return res.json({ deleted: true });
+  } catch (err: any) { return sendError(res, err, req, 'CAMPUSLINK_STORY_DELETE'); }
 });
 
 // Publish one validated photo as a private CampusLink media object.
@@ -5069,7 +5174,7 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
       .limit(1);
     if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
-    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId!), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0 || await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) {
       return res.status(404).json({ error: 'Publication introuvable.' });
     }
@@ -5193,7 +5298,7 @@ apiRouter.post('/social/posts/:id/poll/vote', requireAuth, async (req: Authentic
     }
     const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
       .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, req.params.id), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'POLL'), isNull(posts.groupId))).limit(1);
+      .where(and(eq(posts.id, req.params.id), eq(posts.organizationId, actor.organizationId!), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'POLL'), isNull(posts.groupId))).limit(1);
     if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Sondage introuvable.' });
     const [poll] = await db.select().from(socialPolls).where(eq(socialPolls.postId, post.id)).limit(1);
     if (!poll) return res.status(404).json({ error: 'Sondage introuvable.' });
@@ -5236,22 +5341,35 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
     if (reason.length < 5 || reason.length > 500) {
       return res.status(400).json({ error: 'Expliquez le signalement en 5 à 500 caractères.' });
     }
-    const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
-      .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
-    if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
-    if (post.authorId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
-    const existing = await db.select({ id: socialReports.id }).from(socialReports)
-      .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
-    if (existing.length) return res.status(409).json({ error: 'Vous avez déjà signalé cette publication.' });
-    await db.insert(socialReports).values({
-      id: 'srep_' + crypto.randomUUID(),
-      organizationId: actor.organizationId!,
-      reporterId: actor.id,
-      postId,
-      reason,
-      status: 'PENDING',
+    const outcome = await db.transaction(async (tx) => {
+      // Serialize reports against the same post; this closes the check-then-insert race.
+      const locked = await tx.execute(sql`
+        SELECT p.id, p.author_id AS "authorId"
+        FROM posts p
+        INNER JOIN organizations o ON o.id = p.organization_id AND o.status = 'ACTIVE'
+        WHERE p.id = ${postId} AND p.organization_id = ${actor.organizationId} AND p.status = 'ACTIVE'
+        FOR UPDATE OF p
+      `);
+      const post = (locked as any)?.rows?.[0] || (Array.isArray(locked) ? locked[0] : null);
+      if (!post) return 'NOT_FOUND';
+      if (post.authorId === actor.id) return 'OWN_POST';
+      if (await isCampusLinkBlocked(actor.id, post.authorId, tx)) return 'NOT_FOUND';
+      const existing = await tx.select({ id: socialReports.id }).from(socialReports)
+        .where(and(eq(socialReports.reporterId, actor.id), eq(socialReports.postId, postId), eq(socialReports.status, 'PENDING'))).limit(1);
+      if (existing.length) return 'DUPLICATE';
+      await tx.insert(socialReports).values({
+        id: 'srep_' + crypto.randomUUID(),
+        organizationId: actor.organizationId!,
+        reporterId: actor.id,
+        postId,
+        reason,
+        status: 'PENDING',
+      });
+      return 'CREATED';
     });
+    if (outcome === 'NOT_FOUND') return res.status(404).json({ error: 'Publication introuvable.' });
+    if (outcome === 'OWN_POST') return res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre publication.' });
+    if (outcome === 'DUPLICATE') return res.status(409).json({ error: 'Vous avez déjà signalé cette publication.' });
     return res.status(201).json({ submitted: true });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_POST_REPORT');
@@ -5264,7 +5382,7 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
     const [postCheck] = await db.select({ id: posts.id, groupId: posts.groupId, authorId: posts.authorId }).from(posts)
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+      .where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId!), eq(posts.status, 'ACTIVE'))).limit(1);
     if (!postCheck || await isCampusLinkBlocked(req.user!.id, postCheck.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
     if (postCheck.groupId) {
       const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
@@ -5318,7 +5436,7 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
     }
 
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
-    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId!), eq(posts.status, 'ACTIVE'))).limit(1);
     if (!postCheck.length) return res.status(404).json({ error: 'Publication introuvable.' });
     if (postCheck[0].groupId) {
       const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
@@ -5361,6 +5479,11 @@ async function getCampusLinkGroupAccess(groupId: string, userId: string) {
     .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
     .where(eq(groups.id, groupId)).limit(1);
   if (!group) return null;
+  const [actor] = await db.select({ organizationId: users.organizationId, isActive: users.isActive })
+    .from(users).where(eq(users.id, userId)).limit(1);
+  if (!actor?.isActive) return null;
+  // Private communities are institution-scoped. Public communities may span schools.
+  if (group.visibility === 'PRIVATE' && actor.organizationId !== group.organizationId) return null;
   const [membership] = await db.select({ role: groupMembers.role }).from(groupMembers)
     .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId))).limit(1);
@@ -5412,6 +5535,11 @@ apiRouter.patch('/social/groups/:id/requests/:requestId', requireAuth, async (re
     if(!access.membership||(access.membership.role!=='ADMIN'&&access.creatorId!==actor.id)) return res.status(403).json({error:'Réservé aux responsables de la communauté.'});
     const [request]=await db.select().from(groupJoinRequests).where(and(eq(groupJoinRequests.id,req.params.requestId),eq(groupJoinRequests.groupId,req.params.id),eq(groupJoinRequests.status,'PENDING'))).limit(1);
     if(!request) return res.status(404).json({error:'Demande introuvable ou déjà traitée.'});
+    const [requester] = await db.select({ organizationId: users.organizationId, isActive: users.isActive })
+      .from(users).where(eq(users.id, request.userId)).limit(1);
+    if (!requester?.isActive || requester.organizationId !== access.organizationId) {
+      return res.status(409).json({error:'Cette demande ne provient pas d’un membre actif du même établissement.'});
+    }
     if(decision==='APPROVED'&&!await requireActiveCampusLinkMember(request.userId)) return res.status(409).json({error:'Ce compte n’est plus un membre actif de CampusLink.'});
     await db.transaction(async tx=>{
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.params.id+':'+request.userId}))`);
@@ -5434,7 +5562,7 @@ apiRouter.get('/social/groups/:id/files', requireAuth, async (req: Authenticated
     const cursor=typeof req.query.cursor==='string'?req.query.cursor:'';
     let cursorCondition:any=undefined;
     if(cursor){const separator=cursor.indexOf('|');const date=separator>0?new Date(cursor.slice(0,separator)):new Date(NaN);const id=separator>0?cursor.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groupFiles.createdAt,date),and(eq(groupFiles.createdAt,date),lt(groupFiles.id,id)));}
-    const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
+    const filters:any[]=[eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE')];if(cursorCondition)filters.push(cursorCondition);
     const rows=await db.select({id:groupFiles.id,fileName:groupFiles.fileName,contentType:groupFiles.contentType,sizeBytes:groupFiles.sizeBytes,uploadedByUserId:groupFiles.uploadedByUserId,createdAt:groupFiles.createdAt,uploaderName:users.fullName})
       .from(groupFiles).innerJoin(users,and(eq(users.id,groupFiles.uploadedByUserId),eq(users.isActive,true)))
       .where(and(...filters)).orderBy(desc(groupFiles.createdAt),desc(groupFiles.id)).limit(51);
@@ -5465,7 +5593,7 @@ apiRouter.get('/social/groups/:id/files/:fileId/download', requireAuth, async (r
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
-    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
     const target=await getDocumentDownload(file.storageKey,file.fileName);
     const downloadUrl=target.type==='REDIRECT'?target.target:`/api/documents/local/${encodeURIComponent(file.storageKey)}`;
@@ -5478,7 +5606,7 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const access=await getCampusLinkGroupAccess(req.params.id,actor.id);
     if(!access||!access.membership) return res.status(404).json({error:'Fichier introuvable.'});
-    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.status,'ACTIVE'))).limit(1);
+    const [file]=await db.select().from(groupFiles).where(and(eq(groupFiles.id,req.params.fileId),eq(groupFiles.groupId,req.params.id),eq(groupFiles.organizationId,access.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
     if(!file) return res.status(404).json({error:'Fichier introuvable.'});
     if(file.uploadedByUserId!==actor.id&&access.membership.role!=='ADMIN'&&access.creatorId!==actor.id) return res.status(403).json({error:'Seul l’auteur ou un responsable peut retirer ce fichier.'});
     await deleteFile(file.storageKey);
@@ -5487,15 +5615,16 @@ apiRouter.delete('/social/groups/:id/files/:fileId', requireAuth, async (req: Au
   }catch(err:any){return sendError(res,err,req,'CAMPUSLINK_GROUP_FILE_REMOVE');}
 });
 
-async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, organizationId: string, title: string, body: string) {
+async function notifyCampusLinkGroupMembers(groupId: string, actorId: string, _organizationId: string, title: string, body: string) {
   try {
-    const members = await db.select({ userId: groupMembers.userId }).from(groupMembers)
-      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true), ))
+    const members = await db.select({ userId: groupMembers.userId, recipientOrganizationId: users.organizationId }).from(groupMembers)
+      .innerJoin(users, and(eq(users.id, groupMembers.userId), eq(users.isActive, true)))
+      .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groupMembers.groupId, groupId));
     const recipients = await Promise.all(members.filter(member => member.userId !== actorId).map(async member =>
-      await isCampusLinkBlocked(actorId, member.userId) ? null : member.userId));
-    const values = recipients.filter((userId): userId is string => !!userId).map(userId => ({
-      id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'SOCIAL_EVENT', title, body,
+      await isCampusLinkBlocked(actorId, member.userId) ? null : member));
+    const values = recipients.filter((member): member is NonNullable<typeof member> => !!member?.recipientOrganizationId).map(member => ({
+      id: 'ntf_' + crypto.randomUUID(), organizationId: member.recipientOrganizationId!, userId: member.userId, type: 'SOCIAL_EVENT', title, body,
       link: '/campuslink?section=EVENTS',
     }));
     if (values.length) await db.insert(notifications).values(values);
@@ -5529,7 +5658,7 @@ apiRouter.get('/social/events', requireAuth, async (req: AuthenticatedRequest, r
       eq(groupEvents.status, 'ACTIVE'),
       gt(groupEvents.startsAt, new Date(start.getTime() - 1)),
       lt(groupEvents.startsAt, end),
-      or(eq(groups.visibility, 'PUBLIC'), eq(groupMembers.userId, actor.id)),
+      or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, actor.organizationId!), eq(groupMembers.userId, actor.id))),
     ];
     if (cursorCondition) filters.push(cursorCondition);
     const rows = await db.select({
@@ -5688,7 +5817,7 @@ apiRouter.get('/social/groups', requireAuth, async (req: AuthenticatedRequest, r
     const cursorValue=typeof req.query.cursor==='string'?req.query.cursor:'';
     let cursorCondition:any=undefined;
     if(cursorValue){const separator=cursorValue.indexOf('|');const date=separator>0?new Date(cursorValue.slice(0,separator)):new Date(NaN);const id=separator>0?cursorValue.slice(separator+1):'';if(!Number.isFinite(date.getTime())||!id||id.length>128)return res.status(400).json({error:'Curseur invalide.'});cursorCondition=or(lt(groups.createdAt,date),and(eq(groups.createdAt,date),lt(groups.id,id)));}
-    const visibilityCondition=or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`);
+    const visibilityCondition=or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, req.user!.organizationId!), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = groups.id AND gm.user_id = ${req.user!.id})`));
     const rows = await db.select({
       id: groups.id,
       organizationId: groups.organizationId,
@@ -5802,6 +5931,9 @@ apiRouter.get('/social/groups/:id/details', requireAuth, async (req: Authenticat
     const group = rows[0];
     const membership = await db.select({ id: groupMembers.id, role: groupMembers.role })
       .from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, req.user!.id))).limit(1);
+    if (group.visibility === 'PRIVATE' && group.organizationId !== req.user!.organizationId) {
+      return res.status(404).json({ error: 'Communauté introuvable.' });
+    }
     if (group.visibility === 'PRIVATE' && !membership.length) {
       const [request] = await db.select({status:groupJoinRequests.status}).from(groupJoinRequests).where(and(eq(groupJoinRequests.groupId,groupId),eq(groupJoinRequests.userId,req.user!.id))).limit(1);
       return res.json({ ...group, isMember:false, myRole:null, memberCount:null, members:[], membersNextCursor:null, requestStatus:request?.status||null });
@@ -6096,10 +6228,10 @@ apiRouter.patch('/social/groups/:id/members/:userId', requireAuth, async (req: A
     const targetUserId = req.params.userId;
     const nextRole = typeof req.body?.role === 'string' ? req.body.role : '';
     if (!['ADMIN', 'MEMBER'].includes(nextRole)) return res.status(400).json({ error: 'Rôle invalide.' });
-    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+    const [group] = await db.select({ creatorId: groups.creatorId, organizationId: groups.organizationId, visibility: groups.visibility }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
-    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    if (!group || (group.visibility === 'PRIVATE' && group.organizationId !== actor.organizationId)) return res.status(404).json({ error: 'Communauté introuvable.' });
     const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
     if (!actorMembership || (actorMembership.role !== 'ADMIN' && group.creatorId !== actor.id)) {
@@ -6128,10 +6260,10 @@ apiRouter.delete('/social/groups/:id/members/:userId', requireAuth, async (req: 
     const groupId = req.params.id;
     const targetUserId = req.params.userId;
     if (targetUserId === actor.id) return res.status(409).json({ error: 'Utilisez la fonction Quitter la communauté pour votre propre compte.' });
-    const [group] = await db.select({ creatorId: groups.creatorId }).from(groups)
+    const [group] = await db.select({ creatorId: groups.creatorId, organizationId: groups.organizationId, visibility: groups.visibility }).from(groups)
       .innerJoin(organizations, and(eq(organizations.id, groups.organizationId), eq(organizations.status, 'ACTIVE')))
       .where(eq(groups.id, groupId)).limit(1);
-    if (!group) return res.status(404).json({ error: 'Communauté introuvable.' });
+    if (!group || (group.visibility === 'PRIVATE' && group.organizationId !== actor.organizationId)) return res.status(404).json({ error: 'Communauté introuvable.' });
     if (targetUserId === group.creatorId) return res.status(409).json({ error: 'Le créateur principal ne peut pas être retiré.' });
     const [actorMembership] = await db.select({ role: groupMembers.role }).from(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, actor.id))).limit(1);
@@ -6252,11 +6384,14 @@ apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatform
     if (!report) return res.status(404).json({ error: 'Signalement introuvable.' });
     if (report.status !== 'PENDING') return res.status(409).json({ error: 'Ce signalement a déjà été traité.' });
 
-    await db.transaction(async tx => {
-      await tx.update(socialReports).set({ status: action === 'DISMISS' ? 'DISMISSED' : 'RESOLVED' })
-        .where(and(eq(socialReports.id, report.id), eq(socialReports.status, 'PENDING')));
+    const processed = await db.transaction(async tx => {
+      const claimed = await tx.update(socialReports)
+        .set({ status: action === 'DISMISS' ? 'DISMISSED' : 'RESOLVED' })
+        .where(and(eq(socialReports.id, report.id), eq(socialReports.status, 'PENDING')))
+        .returning({ id: socialReports.id });
+      if (!claimed.length) return false;
       if (action === 'REMOVE_POST') {
-        await tx.update(posts).set({ status: 'REMOVED' }).where(eq(posts.id, report.postId));
+        await tx.update(posts).set({ status: 'REMOVED' }).where(and(eq(posts.id, report.postId), eq(posts.status, 'ACTIVE')));
         await tx.update(socialReports).set({ status: 'RESOLVED' })
           .where(and(eq(socialReports.postId, report.postId), eq(socialReports.status, 'PENDING')));
       }
@@ -6270,7 +6405,9 @@ apiRouter.patch('/platform/campuslink/reports/:id', requireAuth, requirePlatform
         details: JSON.stringify({ postId: report.postId, note: decisionNote || null }),
         ip: req.ip || '',
       });
+      return true;
     });
+    if (!processed) return res.status(409).json({ error: 'Ce signalement vient d’être traité par un autre modérateur.' });
     return res.json({ processed: true, decision: action, note: decisionNote || null });
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_MODERATION_DECISION');
@@ -6289,7 +6426,7 @@ apiRouter.get('/social/blocks', requireAuth, async (req: AuthenticatedRequest, r
     }).from(socialBlocks)
       .innerJoin(users, eq(users.id, socialBlocks.blockedId))
       .leftJoin(organizations, eq(organizations.id, users.organizationId))
-      .where(eq(socialBlocks.blockerId, req.user!.id))
+      .where(and(eq(socialBlocks.blockerId, req.user!.id), eq(users.organizationId, req.user!.organizationId!)))
       .orderBy(desc(socialBlocks.createdAt)).limit(100);
     return res.json(rows);
   } catch (err: any) {
@@ -6306,7 +6443,7 @@ apiRouter.post('/social/users/:id/block', requireAuth, async (req: Authenticated
     const targetId = req.params.id;
     if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas bloquer ce profil.' });
     const target = await requireActiveCampusLinkMember(targetId);
-    if (!target) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    if (!target || target.organizationId !== actor.organizationId) return res.status(404).json({ error: 'Membre actif introuvable dans cet établissement.' });
     await db.transaction(async tx => {
       await tx.insert(socialBlocks).values({
         id: 'sblk_' + crypto.randomUUID(), blockerId: actor.id, blockedId: targetId,
@@ -6343,7 +6480,8 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
       return res.status(403).json({ error: 'Accès réservé aux membres actifs des établissements.' });
     }
     const targetId = req.params.id;
-    if (!await requireActiveCampusLinkMember(targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target || target.organizationId !== req.user!.organizationId) return res.status(404).json({ error: 'Profil introuvable.' });
     if (targetId !== req.user!.id && await isCampusLinkBlocked(req.user!.id, targetId)) return res.status(404).json({ error: 'Profil introuvable.' });
     const [profile] = await db.select({
       id: users.id, name: users.fullName, role: users.role,
@@ -6354,11 +6492,11 @@ apiRouter.get('/social/users/:id/profile', requireAuth, async (req: Authenticate
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     const [followers, following, publicationCount, relationship] = await Promise.all([
       db.select({ id: follows.id }).from(follows)
-        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(follows.followingId, targetId)),
       db.select({ id: follows.id }).from(follows)
-        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.isActive, true)))
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
         .innerJoin(organizations, and(eq(organizations.id, users.organizationId), eq(organizations.status, 'ACTIVE')))
         .where(eq(follows.followerId, targetId)),
       db.select({ id: posts.id }).from(posts).where(and(eq(posts.authorId, targetId), eq(posts.status, 'ACTIVE'), isNull(posts.groupId))),
@@ -6382,7 +6520,8 @@ apiRouter.get('/social/users/:id/posts', requireAuth, async (req: AuthenticatedR
       return res.status(403).json({ error: 'Accès réservé aux membres actifs.' });
     }
     const targetId = req.params.id;
-    if (!await requireActiveCampusLinkMember(targetId) || await isCampusLinkBlocked(actor.id, targetId)) {
+    const target = await requireActiveCampusLinkMember(targetId);
+    if (!target || target.organizationId !== actor.organizationId || await isCampusLinkBlocked(actor.id, targetId)) {
       return res.status(404).json({ error: 'Profil introuvable.' });
     }
     const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 15));
@@ -6668,7 +6807,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
       hashtags = kind === 'ALL' || kind === 'HASHTAGS' ? [...counts.entries()].filter(([tag]) => !q || tag.includes(q.toLocaleLowerCase()))
         .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, count]) => ({ tag, count })) : [];
       if (kind === 'COMMUNITIES' || (kind === 'ALL' && q.length >= 2)) {
-        const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        const visibilityCondition = or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, actor.organizationId!), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`));
         communities = await db.select({
           id: groups.id, name: groups.name, description: groups.description,
           imageUrl: groups.imageUrl, visibility: groups.visibility, creatorId: users.id,
@@ -6688,7 +6827,7 @@ apiRouter.get('/social/discover', requireAuth, async (req: AuthenticatedRequest,
           .orderBy(organizations.name).limit(12);
       }
       if (kind === 'EVENTS' || (kind === 'ALL' && q.length >= 2)) {
-        const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`);
+        const visibleGroups = or(eq(groups.visibility, 'PUBLIC'), and(eq(groups.organizationId, actor.organizationId!), sql`EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groups.id} AND gm.user_id = ${actor.id})`));
         events = await db.select({
           id: groupEvents.id, title: groupEvents.title, description: groupEvents.description,
           location: groupEvents.location, startsAt: groupEvents.startsAt, endsAt: groupEvents.endsAt,
@@ -6833,19 +6972,28 @@ apiRouter.post('/social/studio/drafts', requireAuth, async (req: AuthenticatedRe
     if (title.length < 1 || content === null || content.length > 100000 || !['TEXT', 'PHOTO', 'VIDEO'].includes(mediaKind)) {
       return res.status(400).json({ error: 'Titre, contenu ou type de brouillon invalide.' });
     }
-    const existing = await db.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
-      .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
-    if (existing.length >= 30) return res.status(409).json({ error: 'La bibliothèque Studio est limitée à 30 brouillons.' });
-    const now = new Date();
-    const id = 'clsdraft_' + crypto.randomUUID();
-    const [created] = await db.insert(campusLinkStudioSavedDrafts).values({
-      id, organizationId: actor.organizationId, ownerId: actor.id, title, content, mediaKind,
-      createdAt: now, updatedAt: now,
-    }).returning({
-      id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
-      content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
-      createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+    const created = await db.transaction(async tx => {
+      // Serialize the per-owner quota check so simultaneous requests cannot exceed 30 saved drafts.
+      const locked = await tx.select({ id: users.id }).from(users).where(and(
+        eq(users.id, actor.id), eq(users.organizationId, actor.organizationId), eq(users.isActive, true),
+      )).for('update');
+      if (!locked.length) return null;
+      const existing = await tx.select({ id: campusLinkStudioSavedDrafts.id }).from(campusLinkStudioSavedDrafts)
+        .where(and(eq(campusLinkStudioSavedDrafts.ownerId, actor.id), eq(campusLinkStudioSavedDrafts.organizationId, actor.organizationId)));
+      if (existing.length >= 30) return null;
+      const now = new Date();
+      const id = 'clsdraft_' + crypto.randomUUID();
+      const [saved] = await tx.insert(campusLinkStudioSavedDrafts).values({
+        id, organizationId: actor.organizationId, ownerId: actor.id, title, content, mediaKind,
+        createdAt: now, updatedAt: now,
+      }).returning({
+        id: campusLinkStudioSavedDrafts.id, title: campusLinkStudioSavedDrafts.title,
+        content: campusLinkStudioSavedDrafts.content, mediaKind: campusLinkStudioSavedDrafts.mediaKind,
+        createdAt: campusLinkStudioSavedDrafts.createdAt, updatedAt: campusLinkStudioSavedDrafts.updatedAt,
+      });
+      return saved;
     });
+    if (!created) return res.status(409).json({ error: 'La bibliothèque Studio est limitée à 30 brouillons ou le compte n’est plus actif.' });
     return res.status(201).json(created);
   } catch (err: any) {
     return sendError(res, err, req, 'CAMPUSLINK_STUDIO_DRAFT_CREATE');
@@ -7086,7 +7234,7 @@ apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, r
     }
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     if (q.length === 1) return res.status(400).json({ error: 'Saisissez au moins deux caractères pour rechercher.' });
-    const conditions = [eq(users.isActive, true), sql`${users.id} <> ${req.user!.id}`];
+    const conditions = [eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId!), sql`${users.id} <> ${req.user!.id}`];
     if (q.length >= 2) conditions.push(sql`(${users.fullName} ILIKE ${'%' + q + '%'} OR ${organizations.name} ILIKE ${'%' + q + '%'})`);
     const people = await db.select({
       id: users.id, name: users.fullName, role: users.role,
@@ -7097,13 +7245,27 @@ apiRouter.get('/social/people', requireAuth, async (req: AuthenticatedRequest, r
     const blockedRows = await db.select({ blockerId: socialBlocks.blockerId, blockedId: socialBlocks.blockedId }).from(socialBlocks)
       .where(or(eq(socialBlocks.blockerId, req.user!.id), eq(socialBlocks.blockedId, req.user!.id)));
     const blockedIds = new Set(blockedRows.map(row => row.blockerId === req.user!.id ? row.blockedId : row.blockerId));
-    const result = await Promise.all(people.filter(person => !blockedIds.has(person.id)).map(async person => {
-      const [following, followers, mine] = await Promise.all([
-        db.select({ id: follows.id }).from(follows).where(eq(follows.followerId, person.id)),
-        db.select({ id: follows.id }).from(follows).where(eq(follows.followingId, person.id)),
-        db.select({ id: follows.id }).from(follows).where(and(eq(follows.followerId, req.user!.id), eq(follows.followingId, person.id))).limit(1),
-      ]);
-      return { ...person, followingCount: following.length, followerCount: followers.length, isFollowing: mine.length > 0 };
+    const visiblePeople = people.filter(person => !blockedIds.has(person.id));
+    const visibleIds = visiblePeople.map(person => person.id);
+    if (!visibleIds.length) return res.json([]);
+    const [followingCounts, followerCounts, mine] = await Promise.all([
+      db.select({ userId: follows.followerId, total: count() }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followingId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
+        .where(inArray(follows.followerId, visibleIds)).groupBy(follows.followerId),
+      db.select({ userId: follows.followingId, total: count() }).from(follows)
+        .innerJoin(users, and(eq(users.id, follows.followerId), eq(users.organizationId, req.user!.organizationId!), eq(users.isActive, true)))
+        .where(inArray(follows.followingId, visibleIds)).groupBy(follows.followingId),
+      db.select({ userId: follows.followingId }).from(follows)
+        .where(and(eq(follows.followerId, req.user!.id), inArray(follows.followingId, visibleIds))),
+    ]);
+    const followingByUser = new Map(followingCounts.map(row => [row.userId, Number(row.total)]));
+    const followersByUser = new Map(followerCounts.map(row => [row.userId, Number(row.total)]));
+    const followingSet = new Set(mine.map(row => row.userId));
+    const result = visiblePeople.map(person => ({
+      ...person,
+      followingCount: followingByUser.get(person.id) || 0,
+      followerCount: followersByUser.get(person.id) || 0,
+      isFollowing: followingSet.has(person.id),
     }));
     return res.json(result);
   } catch (err: any) {
@@ -7120,7 +7282,7 @@ apiRouter.post('/social/users/:id/follow', requireAuth, async (req: Authenticate
     const targetId = req.params.id;
     if (!targetId || targetId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous suivre vous-même.' });
     const target = await requireActiveCampusLinkMember(targetId);
-    if (!target?.organizationId) return res.status(404).json({ error: 'Membre actif introuvable.' });
+    if (!target?.organizationId || target.organizationId !== actor.organizationId) return res.status(404).json({ error: 'Membre actif introuvable dans cet établissement.' });
     if (await isCampusLinkBlocked(actor.id, targetId)) return res.status(403).json({ error: 'Cette interaction n’est pas disponible.' });
     const created = await db.transaction(async tx => {
       const inserted = await tx.insert(follows).values({
@@ -7206,11 +7368,21 @@ apiRouter.post('/social/messages/conversations', requireAuth, async (req: Authen
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const type=req.body?.type==='GROUP'?'GROUP':'DIRECT';
     if(type==='DIRECT'){
-      const targetId=typeof req.body?.userId==='string'?req.body.userId.trim():'';
-      if(!targetId||targetId===actor.id)return res.status(400).json({error:'Destinataire invalide.'});
+      const targetId=typeof req.body?.recipientId==='string'
+        ? req.body.recipientId.trim()
+        : typeof req.body?.userId==='string' ? req.body.userId.trim() : '';
+      if(!targetId||targetId.length>160||targetId===actor.id)return res.status(400).json({error:'Destinataire invalide.'});
       const target=await requireActiveCampusLinkMember(targetId);
-      if(!target)return res.status(404).json({error:'Ce membre est introuvable ou inactif.'});
+      if(!target||target.organizationId!==actor.organizationId)return res.status(404).json({error:'Ce membre est introuvable ou indisponible dans votre établissement.'});
       if(await isCampusLinkBlocked(actor.id,targetId))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
+      const friendship=await db.execute(sql`
+        SELECT id FROM campuslink_friend_requests
+        WHERE status='ACCEPTED' AND organization_id=${actor.organizationId}
+          AND ((requester_id=${actor.id} AND recipient_id=${targetId})
+            OR (requester_id=${targetId} AND recipient_id=${actor.id}))
+        LIMIT 1
+      `);
+      if(!(friendship.rows||friendship).length)return res.status(403).json({error:'Une demande de contact doit être acceptée avant de démarrer une conversation.'});
       const [keys]=await db.select({own:users.publicKeyE2ee}).from(users).where(eq(users.id,actor.id)).limit(1);
       const [peer]=await db.select({key:users.publicKeyE2ee}).from(users).where(eq(users.id,targetId)).limit(1);
       if(!keys?.own||!peer?.key)return res.status(409).json({error:'Les deux membres doivent configurer leur chiffrement avant de démarrer une conversation.'});
@@ -7230,7 +7402,7 @@ apiRouter.post('/social/messages/conversations', requireAuth, async (req: Authen
     const memberIds=[...new Set(rawIds.filter((id:any)=>typeof id==='string'&&id!==actor.id))] as string[];
     if(title.length<3||title.length>80||memberIds.length<2||memberIds.length>19)return res.status(400).json({error:'Un groupe doit avoir un nom et au moins deux autres membres (20 participants maximum).'});
     const allIds=[actor.id,...memberIds];
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,allIds),eq(users.organizationId,actor.organizationId!),eq(users.isActive,true)));
     if(active.length!==allIds.length)return res.status(400).json({error:'Un ou plusieurs membres ne sont plus actifs.'});
     if(active.some(member=>!member.publicKeyE2ee))return res.status(409).json({error:'Tous les membres doivent configurer leur clé de chiffrement avant leur ajout au groupe.'});
     for(let i=0;i<allIds.length;i++)for(let j=i+1;j<allIds.length;j++)if(await isCampusLinkBlocked(allIds[i],allIds[j]))return res.status(403).json({error:'Ce groupe ne peut pas réunir des membres ayant bloqué la messagerie entre eux.'});
@@ -7270,7 +7442,7 @@ apiRouter.post('/social/messages/conversations/:id/members', requireAuth, async(
     const addIds=ids.filter(id=>!existingIds.has(id));
     if(!addIds.length)return res.json({added:0});
     if(existing.length+addIds.length>20)return res.status(400).json({error:'La conversation est limitée à 20 participants.'});
-    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.isActive,true)));
+    const active=await db.select({id:users.id,publicKeyE2ee:users.publicKeyE2ee}).from(users).innerJoin(organizations,and(eq(organizations.id,users.organizationId),eq(organizations.status,'ACTIVE'))).where(and(inArray(users.id,addIds),eq(users.organizationId,req.user!.organizationId!),eq(users.isActive,true)));
     if(active.length!==addIds.length||active.some(x=>!x.publicKeyE2ee))return res.status(409).json({error:'Chaque membre ajouté doit être actif et avoir configuré son chiffrement.'});
     const allMemberIds=[...existingIds,...addIds];for(let i=0;i<allMemberIds.length;i++)for(let j=i+1;j<allMemberIds.length;j++)if(await isCampusLinkBlocked(allMemberIds[i],allMemberIds[j]))return res.status(403).json({error:'Un blocage empêche de réunir ces membres.'});
     await db.transaction(async tx=>{for(const memberId of addIds)await tx.insert(socialConversationMembers).values({id:'scm_'+crypto.randomUUID(),conversationId:req.params.id,userId:memberId,role:'MEMBER'}).onConflictDoUpdate({target:[socialConversationMembers.conversationId,socialConversationMembers.userId],set:{leftAt:null,joinedAt:new Date(),role:'MEMBER'}});await tx.update(socialConversations).set({updatedAt:new Date()}).where(eq(socialConversations.id,req.params.id));});
@@ -8868,12 +9040,13 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
-      const [communityFile] = await db.select({id:groupFiles.id,groupId:groupFiles.groupId,organizationId:groupFiles.organizationId})
+      const [communityFile] = await db.select({id:groupFiles.id,groupId:groupFiles.groupId,organizationId:groupFiles.organizationId,groupVisibility:groups.visibility,groupOrganizationId:groups.organizationId})
         .from(groupFiles).innerJoin(groups,eq(groups.id,groupFiles.groupId))
         .innerJoin(organizations,and(eq(organizations.id,groups.organizationId),eq(organizations.status,'ACTIVE')))
-        .where(and(eq(groupFiles.storageKey,filename),eq(groupFiles.status,'ACTIVE'))).limit(1);
+        .where(and(eq(groupFiles.storageKey,filename),eq(groupFiles.organizationId,groups.organizationId),eq(groupFiles.status,'ACTIVE'))).limit(1);
       if (communityFile) {
         if (!await requireActiveCampusLinkMember(user.id)) return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
+        if (communityFile.groupVisibility === 'PRIVATE' && communityFile.groupOrganizationId !== orgId) return res.status(404).json({error:'Fichier introuvable.'});
         const [membership] = await db.select({id:groupMembers.id}).from(groupMembers)
           .where(and(eq(groupMembers.groupId,communityFile.groupId),eq(groupMembers.userId,user.id))).limit(1);
         if (!membership) return res.status(403).json({error:'Vous devez être membre de cette communauté pour télécharger ce fichier.'});

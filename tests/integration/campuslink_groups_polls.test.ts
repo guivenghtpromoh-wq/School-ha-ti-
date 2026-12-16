@@ -4,20 +4,26 @@ import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { deleteFile } from '../../src/server/storage.ts';
 import {
-  organizations, users, sessions, groups, groupMembers, groupJoinRequests,
+  auditLogs, organizations, users, sessions, groups, groupMembers, groupJoinRequests, groupFiles,
   posts, socialPolls, socialPollOptions, socialPollVotes,
 } from '../../src/db/schema.ts';
 
 describe('CampusLink groups and polls integration', () => {
   const organizationId = 'org_campuslink_collab_test';
+  const otherOrganizationId = 'org_campuslink_collab_other';
   const adminId = 'usr_campuslink_collab_admin';
   const memberId = 'usr_campuslink_collab_member';
+  const outsiderId = 'usr_campuslink_collab_outsider';
   const csrf = 'campuslink_collab_csrf_test';
   let app: any;
   let adminToken: string;
   let memberToken: string;
+  let outsiderToken: string;
   let groupId = '';
+  let groupFileId = '';
+  let privateVideoPostId = '';
   let postId = '';
   let pollId = '';
 
@@ -29,18 +35,19 @@ describe('CampusLink groups and polls integration', () => {
     patch: (path: string) => request(app).patch(path)
       .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf),
+    delete: (path: string) => request(app).delete(path)
+      .set('Cookie', [cookie(token), `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf),
   });
 
   beforeAll(async () => {
     await initDatabase();
     app = await createExpressApp();
 
-    await db.insert(organizations).values({
-      id: organizationId,
-      name: 'CampusLink Collaboration Integration',
-      code: 'CL-COLLAB-TEST',
-      status: 'ACTIVE',
-    }).onConflictDoNothing();
+    await db.insert(organizations).values([
+      { id: organizationId, name: 'CampusLink Collaboration Integration', code: 'CL-COLLAB-TEST', status: 'ACTIVE' },
+      { id: otherOrganizationId, name: 'CampusLink Other Collaboration', code: 'CL-COLLAB-OTHER', status: 'ACTIVE' },
+    ]).onConflictDoNothing();
 
     await db.insert(users).values([
       {
@@ -53,6 +60,11 @@ describe('CampusLink groups and polls integration', () => {
         email: 'campuslink.collab.member@test.invalid', passwordHash: 'test-only-hash',
         role: 'PROFESSEUR', fullName: 'CampusLink Member Test', phone: '', isActive: true,
       },
+      {
+        id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-COLLAB-OUTSIDER',
+        email: 'campuslink.collab.outsider@test.invalid', passwordHash: 'test-only-hash',
+        role: 'ELEVE', fullName: 'CampusLink Outsider Test', phone: '', isActive: true,
+      },
     ]).onConflictDoNothing();
 
     adminToken = await createSession({
@@ -64,6 +76,11 @@ describe('CampusLink groups and polls integration', () => {
       id: memberId, organizationId, institutionalId: 'CL-COLLAB-MEMBER',
       email: 'campuslink.collab.member@test.invalid', role: 'PROFESSEUR',
       fullName: 'CampusLink Member Test', phone: '', isActive: true,
+    } as any);
+    outsiderToken = await createSession({
+      id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-COLLAB-OUTSIDER',
+      email: 'campuslink.collab.outsider@test.invalid', role: 'ELEVE',
+      fullName: 'CampusLink Outsider Test', phone: '', isActive: true,
     } as any);
   });
 
@@ -100,6 +117,66 @@ describe('CampusLink groups and polls integration', () => {
       .set('Cookie', cookie(memberToken));
     expect(details.status).toBe(200);
     expect(details.body.isMember).toBe(true);
+  });
+
+  it('restricts private community files to current members, including after removal', async () => {
+    const bytes = Buffer.from('%PDF-1.4\\nCampusLink private class notes\\n%%EOF', 'utf8');
+    const uploaded = await request(app)
+      .post(`/api/social/groups/${groupId}/files`)
+      .set('Cookie', [cookie(adminToken), `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .set('Content-Type', 'application/pdf')
+      .set('X-File-Name', encodeURIComponent('class-notes.pdf'))
+      .send(bytes);
+    expect(uploaded.status).toBe(201);
+    groupFileId = uploaded.body.id;
+
+    const memberList = await request(app).get(`/api/social/groups/${groupId}/files`)
+      .set('Cookie', cookie(memberToken));
+    expect(memberList.status).toBe(200);
+    expect(memberList.body.items.some((item: any) => item.id === groupFileId)).toBe(true);
+
+    const memberDownload = await request(app).get(`/api/social/groups/${groupId}/files/${groupFileId}/download`)
+      .set('Cookie', cookie(memberToken));
+    expect(memberDownload.status).toBe(200);
+    expect(memberDownload.body.url).toBeTruthy();
+    if (typeof memberDownload.body.url === 'string' && memberDownload.body.url.startsWith('/api/documents/local/')) {
+      const memberLocalDownload = await request(app).get(memberDownload.body.url).set('Cookie', cookie(memberToken));
+      const outsiderLocalDownload = await request(app).get(memberDownload.body.url).set('Cookie', cookie(outsiderToken));
+      expect(memberLocalDownload.status).toBe(200);
+      expect([403, 404]).toContain(outsiderLocalDownload.status);
+    }
+
+    privateVideoPostId = 'pst_campuslink_private_group_video_test';
+    await db.insert(posts).values({
+      id: privateVideoPostId, organizationId, authorId: adminId, groupId,
+      content: 'Vidéo privée de test', mediaUrl: `organizations/${organizationId}/social/videos/private-test.mp4`,
+      mediaType: 'VIDEO', status: 'ACTIVE',
+    }).onConflictDoNothing();
+    const outsiderVideo = await request(app).get(`/api/social/videos/${privateVideoPostId}`)
+      .set('Cookie', cookie(outsiderToken));
+    expect(outsiderVideo.status).toBe(404);
+
+    const outsiderList = await request(app).get(`/api/social/groups/${groupId}/files`)
+      .set('Cookie', cookie(outsiderToken));
+    const outsiderDownload = await request(app).get(`/api/social/groups/${groupId}/files/${groupFileId}/download`)
+      .set('Cookie', cookie(outsiderToken));
+    expect(outsiderList.status).toBe(404);
+    expect(outsiderDownload.status).toBe(404);
+    const outsiderDetails = await request(app).get(`/api/social/groups/${groupId}/details`)
+      .set('Cookie', cookie(outsiderToken));
+    const outsiderRequest = await mutation(outsiderToken).post(`/api/social/groups/${groupId}/requests`).send({});
+    const outsiderMembers = await request(app).get(`/api/social/groups/${groupId}/members`)
+      .set('Cookie', cookie(outsiderToken));
+    expect(outsiderDetails.status).toBe(404);
+    expect(outsiderRequest.status).toBe(404);
+    expect(outsiderMembers.status).toBe(404);
+
+    const left = await mutation(memberToken).delete(`/api/social/groups/${groupId}/membership`);
+    expect(left.status).toBe(200);
+    const removedMemberDownload = await request(app).get(`/api/social/groups/${groupId}/files/${groupFileId}/download`)
+      .set('Cookie', cookie(memberToken));
+    expect(removedMemberDownload.status).toBe(404);
   });
 
   it('creates a poll and allows one vote per member with vote changes', async () => {
@@ -163,13 +240,26 @@ describe('CampusLink groups and polls integration', () => {
     if (pollId) await db.delete(socialPollOptions).where(eq(socialPollOptions.pollId, pollId));
     if (pollId) await db.delete(socialPolls).where(eq(socialPolls.id, pollId));
     if (postId) await db.delete(posts).where(eq(posts.id, postId));
+    if (privateVideoPostId) await db.delete(posts).where(eq(posts.id, privateVideoPostId));
+    if (groupFileId) {
+      const [file] = await db.select().from(groupFiles).where(eq(groupFiles.id, groupFileId));
+      if (file) await deleteFile(file.storageKey);
+      await db.delete(groupFiles).where(eq(groupFiles.id, groupFileId));
+    }
     if (groupId) await db.delete(groupJoinRequests).where(eq(groupJoinRequests.groupId, groupId));
     if (groupId) await db.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
     if (groupId) await db.delete(groups).where(eq(groups.id, groupId));
     await db.delete(sessions).where(eq(sessions.userId, adminId));
     await db.delete(sessions).where(eq(sessions.userId, memberId));
+    await db.delete(sessions).where(eq(sessions.userId, outsiderId));
+    // Audit rows reference users through a restrictive FK; remove only this suite's test-user rows.
+    await db.delete(auditLogs).where(eq(auditLogs.userId, adminId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, memberId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, outsiderId));
     await db.delete(users).where(eq(users.id, adminId));
     await db.delete(users).where(eq(users.id, memberId));
+    await db.delete(users).where(eq(users.id, outsiderId));
     await db.delete(organizations).where(eq(organizations.id, organizationId));
+    await db.delete(organizations).where(eq(organizations.id, otherOrganizationId));
   });
 });

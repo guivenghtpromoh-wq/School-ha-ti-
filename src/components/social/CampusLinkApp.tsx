@@ -3,12 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight
-} from 'lucide-react';
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight, Moon, Sun, Bookmark,
+} from '../../assets/icons/campuslink-icons';
+import './CampusLinkDesignSystem.css';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { CampusLinkVideoEditor } from './CampusLinkVideoEditor';
+import { CampusLinkStories } from './CampusLinkStories';
 
 function campusBytesToBase64(bytes: Uint8Array): string {
   let binary=''; const chunk=0x8000; for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,i+chunk)); return btoa(binary);
@@ -44,19 +46,28 @@ type SocialPost = {
 };
 
 type SocialGroup = { id: string; organizationId: string; institutionName?: string; name: string; description?: string; visibility?: 'PUBLIC'|'PRIVATE'; creatorId: string; creatorName?: string; memberCount: number | null; isMember: boolean; requestStatus?: string | null; };
-type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'PROFILE' | 'SECURITY';
+type SocialSection = 'FOR_YOU' | 'EXPLORE' | 'VIDEOS' | 'STORIES' | 'EVENTS' | 'CREATE' | 'GROUPS' | 'MESSAGES' | 'NOTIFICATIONS' | 'SAVED' | 'PROFILE' | 'SETTINGS';
 
 const navigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
-  { id: 'FOR_YOU', label: 'Fil', icon: Home },
-  { id: 'EXPLORE', label: 'Découvrir', icon: Compass },
-  { id: 'VIDEOS', label: 'Clips', icon: Video },
-  { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
-  { id: 'CREATE', label: 'Créer', icon: Plus },
+  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
+  { id: 'EXPLORE', label: 'Explorer', icon: Compass },
+  { id: 'STORIES', label: 'Stories', icon: ImagePlus },
   { id: 'GROUPS', label: 'Communautés', icon: Users },
+  { id: 'EVENTS', label: 'Événements', icon: CalendarDays },
   { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
   { id: 'NOTIFICATIONS', label: 'Notifications', icon: Bell },
-  { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
-  { id: 'SECURITY', label: 'Sécurité', icon: ShieldCheck },
+  { id: 'SAVED', label: 'Enregistrements', icon: Bookmark },
+  { id: 'PROFILE', label: 'Profil', icon: UserRound },
+  { id: 'CREATE', label: 'Studio', icon: Plus },
+  { id: 'SETTINGS', label: 'Paramètres', icon: ShieldCheck },
+];
+
+const mobileNavigation: { id: SocialSection; label: string; icon: React.ElementType }[] = [
+  { id: 'FOR_YOU', label: 'Accueil', icon: Home },
+  { id: 'EXPLORE', label: 'Explorer', icon: Compass },
+  { id: 'CREATE', label: 'Créer', icon: Plus },
+  { id: 'MESSAGES', label: 'Messages', icon: MessageCircle },
+  { id: 'PROFILE', label: 'Profil', icon: UserRound },
 ];
 
 const campusDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -71,9 +82,28 @@ export const CampusLinkApp: React.FC = () => {
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try { return window.localStorage.getItem('campuslink:theme') === 'dark' ? 'dark' : 'light'; }
+    catch { return 'light'; }
+  });
   useEffect(() => {
-    const requested = new URLSearchParams(location.search).get('section');
-    if (requested === 'EVENTS' || requested === 'PROFILE') setSection(requested);
+    try { window.localStorage.setItem('campuslink:theme', theme); } catch { /* Storage may be unavailable. */ }
+  }, [theme]);
+  const [sharedPostId, setSharedPostId] = useState<string | null>(() => {
+    const value = new URLSearchParams(location.search).get('post');
+    return value && value.length <= 128 ? value : null;
+  });
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const requested = params.get('section');
+    const postId = params.get('post');
+    if (postId && postId.length <= 128) {
+      setSharedPostId(postId);
+      setSection('FOR_YOU');
+    } else {
+      setSharedPostId(null);
+      if (requested === 'EVENTS' || requested === 'PROFILE' || requested === 'STORIES') setSection(requested);
+    }
   }, [location.search]);
   const [campusEvents, setCampusEvents] = useState<any[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
@@ -175,7 +205,7 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => {
-    if (section === 'SECURITY') void loadAccountSessions();
+    if (section === 'SETTINGS') void loadAccountSessions();
   }, [section, user?.id]);
 
   const revokeAccountSession = async (id: string) => {
@@ -303,6 +333,7 @@ export const CampusLinkApp: React.FC = () => {
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollEndsAt, setPollEndsAt] = useState('');
   const [pollVotingPostId, setPollVotingPostId] = useState<string | null>(null);
+  const [reactionBusyPostId, setReactionBusyPostId] = useState<string | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
@@ -418,6 +449,10 @@ export const CampusLinkApp: React.FC = () => {
   const [memberQuery, setMemberQuery] = useState('');
   const [memberResults, setMemberResults] = useState<any[]>([]);
   const [memberSearching, setMemberSearching] = useState(false);
+  const [friendRequests, setFriendRequests] = useState<any[]>([]);
+  const [sentFriendRequests, setSentFriendRequests] = useState<any[]>([]);
+  const [friendRequestsLoading, setFriendRequestsLoading] = useState(false);
+  const [friendRequestBusyId, setFriendRequestBusyId] = useState<string | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messageHistory, setMessageHistory] = useState<any[]>([]);
   const [messageCursor, setMessageCursor] = useState<string|null>(null);
@@ -465,10 +500,12 @@ export const CampusLinkApp: React.FC = () => {
   const localVideoRef = React.useRef<HTMLVideoElement|null>(null);
 
 
-  const loadPosts = async (mode: 'recent' | 'following' = feedMode) => {
+  const loadPosts = async (mode: 'recent' | 'following' = feedMode, postId: string | null = sharedPostId) => {
     setLoading(true);
     try {
-      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?feed=${mode}`);
+      const params = new URLSearchParams({ feed: postId ? 'recent' : mode });
+      if (postId) params.set('postId', postId);
+      const result = await apiFetch<{items:SocialPost[];nextCursor:string|null}>(`/social/posts?${params.toString()}`);
       setPosts(Array.isArray(result.items) ? result.items : []);
       setPostsCursor(result.nextCursor || null);
       setPostsHasMore(!!result.nextCursor);
@@ -491,7 +528,7 @@ export const CampusLinkApp: React.FC = () => {
       setEventsHasMore(!!result.nextCursor);
     } catch (error:any) {
       showToast(error?.message || 'Impossible de charger le calendrier CampusLink.', 'error');
-      setCampusEvents([]);
+      if (!append) setCampusEvents([]);
     } finally { if(append)setEventsMoreLoading(false);else setEventsLoading(false); }
   };
 
@@ -542,7 +579,7 @@ export const CampusLinkApp: React.FC = () => {
     finally { setPostsMoreLoading(false); }
   };
 
-  useEffect(() => { if (section === 'FOR_YOU') loadPosts(feedMode); }, [section, feedMode]);
+  useEffect(() => { if (section === 'FOR_YOU') loadPosts(sharedPostId ? 'recent' : feedMode, sharedPostId); }, [section, feedMode, sharedPostId]);
 
   useEffect(() => {
     if (!photoFile) { setPhotoPreviewUrl(''); return; }
@@ -899,6 +936,17 @@ export const CampusLinkApp: React.FC = () => {
       setDiscoverCursor(result.nextCursor || null);
       setDiscoverHasMore(Boolean(result.hasMore && result.nextCursor));
     } catch(error:any) {
+      if (!append) {
+        setDiscoverResults([]);
+        setDiscoverPeople([]);
+        setDiscoverCommunities([]);
+        setDiscoverSchools([]);
+        setDiscoverEvents([]);
+        setDiscoverHashtags([]);
+        setDiscoverRecommended([]);
+        setDiscoverCursor(null);
+        setDiscoverHasMore(false);
+      }
       showToast(error?.message || 'Recherche CampusLink indisponible.','error');
     } finally {
       setDiscoverLoading(false);
@@ -911,9 +959,24 @@ export const CampusLinkApp: React.FC = () => {
     catch(error:any){showToast(error?.message||'Impossible de charger cette collection.','error');}
   };
   const savePostToCollection = async (postId:string) => {
-    if(!selectedCollectionId){showToast('Choisissez une collection dans votre profil.','error');return;}
-    try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts',{method:'POST',body:JSON.stringify({postId})});showToast('Publication enregistrée.','success');loadCollections();}
-    catch(error:any){showToast(error?.message||'Impossible d’enregistrer la publication.','error');}
+    try {
+      let targetId = selectedCollectionId;
+      if (!targetId) {
+        const currentCollections = await apiFetch<any[]>('/social/collections');
+        const safeCollections = Array.isArray(currentCollections) ? currentCollections : [];
+        setCollections(safeCollections);
+        let defaultCollection = safeCollections.find((item:any) => item.name === 'Enregistrements' && item.visibility === 'PRIVATE');
+        if (!defaultCollection) {
+          defaultCollection = await apiFetch<any>('/social/collections', { method:'POST', body:JSON.stringify({ name:'Enregistrements', visibility:'PRIVATE' }) });
+        }
+        targetId = defaultCollection.id;
+        setSelectedCollectionId(targetId);
+        setCollections(previous => previous.some((item:any)=>item.id===targetId) ? previous : [defaultCollection, ...previous]);
+      }
+      await apiFetch('/social/collections/'+encodeURIComponent(targetId)+'/posts',{method:'POST',body:JSON.stringify({postId})});
+      showToast('Publication enregistrée dans vos collections.','success');
+      await loadCollections();
+    } catch(error:any) { showToast(error?.message||'Impossible d’enregistrer cette publication.','error'); }
   };
   const loadRelationPeople = async (relation:'followers'|'following', append=false, targetIdOverride?:string) => {
     const targetId = append ? relationTargetId : (targetIdOverride || publicProfileId || user?.id);
@@ -989,6 +1052,7 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   useEffect(() => { if (section === 'PROFILE') { loadProfile(); loadBlockedMembers(); loadCollections(); } }, [section, user?.id]);
+  useEffect(() => { if (section === 'SAVED') loadCollections(); }, [section, user?.id]);
 
 
   const loadUnreadNotificationCount = async () => {
@@ -1315,6 +1379,33 @@ export const CampusLinkApp: React.FC = () => {
     finally { setPostSavingId(null); }
   };
 
+  const sharePost = async (post: SocialPost) => {
+    const link = new URL('/campuslink', window.location.origin);
+    link.searchParams.set('post', post.id);
+    const shareUrl = link.toString();
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: 'CampusLink', text: 'Publication sur CampusLink', url: shareUrl });
+        showToast('Publication partagée.', 'success');
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Lien de la publication copié.', 'success');
+        return;
+      }
+      window.prompt('Copiez le lien de cette publication :', shareUrl);
+    } catch (error: any) {
+      if (error?.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Lien de la publication copié.', 'success');
+      } catch {
+        showToast('Impossible de partager cette publication depuis ce navigateur.', 'error');
+      }
+    }
+  };
+
   const removePost = async (post: SocialPost) => {
     if (post.authorId !== user?.id) return;
     if (!window.confirm('Retirer cette publication de votre fil ?')) return;
@@ -1357,6 +1448,8 @@ export const CampusLinkApp: React.FC = () => {
   };
 
   const toggleReaction = async (post: SocialPost, reactionType: 'LIKE' | 'LOVE' | 'APPLAUD') => {
+    if (reactionBusyPostId) return;
+    setReactionBusyPostId(post.id);
     try {
       const result = await apiFetch<{ liked: boolean; reactionType: 'LIKE' | 'LOVE' | 'APPLAUD' | null }>(`/social/posts/${encodeURIComponent(post.id)}/react`, {
         method: 'POST', body: JSON.stringify({ reactionType }),
@@ -1373,6 +1466,7 @@ export const CampusLinkApp: React.FC = () => {
       });
       setPosts(update); setGroupPosts(update);
     } catch (error: any) { showToast(error?.message || 'Réaction impossible.', 'error'); }
+    finally { setReactionBusyPostId(null); }
   };
 
   const toggleComments = async (postId: string) => {
@@ -1447,6 +1541,49 @@ export const CampusLinkApp: React.FC = () => {
     initializeE2EE();
     return () => { cancelled = true; };
   }, [user?.id]);
+  const loadFriendRequests = async () => {
+    setFriendRequestsLoading(true);
+    try {
+      const [received, sent] = await Promise.all([
+        apiFetch<{items:any[]}>('/social/friend-requests?direction=received'),
+        apiFetch<{items:any[]}>('/social/friend-requests?direction=sent'),
+      ]);
+      setFriendRequests(Array.isArray(received.items) ? received.items : []);
+      setSentFriendRequests(Array.isArray(sent.items) ? sent.items : []);
+    } catch (error:any) { showToast(error?.message || 'Impossible de charger les demandes de contact.', 'error'); }
+    finally { setFriendRequestsLoading(false); }
+  };
+
+  const sendFriendRequest = async (member:any) => {
+    if (!member?.id || friendRequestBusyId) return;
+    setFriendRequestBusyId(member.id);
+    try {
+      await apiFetch('/social/friend-requests/' + encodeURIComponent(member.id), { method:'POST', body:JSON.stringify({}) });
+      setMemberResults(previous => previous.map(item => item.id === member.id ? {...item, requestStatus:'PENDING'} : item));
+      await loadFriendRequests();
+      showToast('Demande de contact envoyée.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible d’envoyer la demande.', 'error'); }
+    finally { setFriendRequestBusyId(null); }
+  };
+
+  const respondFriendRequest = async (requestId:string, action:'ACCEPT'|'DECLINE'|'CANCEL') => {
+    if (friendRequestBusyId) return;
+    setFriendRequestBusyId(requestId);
+    try {
+      await apiFetch('/social/friend-requests/' + encodeURIComponent(requestId), { method:'PATCH', body:JSON.stringify({action}) });
+      await loadFriendRequests();
+      if (action === 'ACCEPT') await loadMemberDirectory(memberQuery);
+      showToast(action === 'ACCEPT' ? 'Demande acceptée.' : action === 'DECLINE' ? 'Demande refusée.' : 'Demande annulée.', 'success');
+    } catch (error:any) { showToast(error?.message || 'Impossible de traiter cette demande.', 'error'); }
+    finally { setFriendRequestBusyId(null); }
+  };
+
+  const loadMemberDirectory = async (query='') => {
+    const suffix = query.trim().length >= 2 ? '?q=' + encodeURIComponent(query.trim()) : '';
+    const result = await apiFetch<{items:any[]}>('/social/messages/members' + suffix);
+    setMemberResults(Array.isArray(result.items) ? result.items : []);
+  };
+
   const loadConversations = async () => {
     setConversationsLoading(true);
     try {
@@ -1462,8 +1599,7 @@ export const CampusLinkApp: React.FC = () => {
     if (value.trim().length < 2) { setMemberResults([]); return; }
     setMemberSearching(true);
     try {
-      const result = await apiFetch<any[]>(`/social/messages/members?q=${encodeURIComponent(value.trim())}`);
-      setMemberResults(Array.isArray(result) ? result : []);
+      await loadMemberDirectory(value.trim());
     } catch (error: any) {
       showToast(error?.message || 'Recherche des membres impossible.', 'error');
     } finally { setMemberSearching(false); }
@@ -1488,7 +1624,7 @@ export const CampusLinkApp: React.FC = () => {
         let changed:any=null;
         for(const member of (Array.isArray(members)?members:[])){if(member.id===user?.id||!member.publicKeyE2ee)continue;const trust=await checkPeerKeyFingerprint(member.id,member.publicKeyE2ee);if(trust.changed){changed={id:member.id,key:member.publicKeyE2ee,fingerprint:trust.currentFingerprint};break;}}
         if(sequence!==conversationLoadSequenceRef.current)return;
-        if(changed){setPendingPeerFingerprint(changed);setKeyWarning('La clé de sécurité d’un participant a changé. Vérifiez son empreinte avec lui par un autre canal avant de l’accepter.');setDecryptedMessages({});}
+        if(changed){setPendingPeerFingerprint(changed);setKeyWarning('Vérification requise : comparez cette empreinte avec le participant par un autre canal, lors du premier contact ou après un changement de clé.');setDecryptedMessages({});}
         else {
           const decoded:Record<string,string>={},attachments:Record<string,any[]>={};
           for(const item of result){
@@ -1573,13 +1709,14 @@ export const CampusLinkApp: React.FC = () => {
     try {
       if (!keyReady) throw new Error(keyWarning || 'Le chiffrement de ce compte n’est pas prêt.');
       if (!member.publicKeyE2ee) throw new Error('Ce membre n’a pas encore configuré sa clé de chiffrement.');
+      if (!member.isFriend) throw new Error('Cette personne doit accepter votre demande de contact avant toute conversation privée.');
       const result = await apiFetch<{ id: string }>('/social/messages/conversations', {
-        method: 'POST', body: JSON.stringify({ userId: member.id }),
+        method: 'POST', body: JSON.stringify({ recipientId: member.id }),
       });
       setMemberQuery('');
       setMemberResults([]);
       await loadConversations();
-      await openConversation(result.id, { id: member.id, fullName: member.name, organizationName: member.institution, publicKeyE2ee: member.publicKeyE2ee });
+      await openConversation(result.id, { id: member.id, fullName: member.fullName, organizationName: organization?.name, publicKeyE2ee: member.publicKeyE2ee });
     } catch (error: any) {
       showToast(error?.message || 'Impossible de créer la conversation.', 'error');
     }
@@ -1691,7 +1828,7 @@ export const CampusLinkApp: React.FC = () => {
   },[user?.id]);
   useEffect(()=>{if(remoteVideoRef.current)remoteVideoRef.current.srcObject=remoteStream;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=remoteStream;if(localVideoRef.current)localVideoRef.current.srcObject=localStream;},[remoteStream,localStream]);
 
-  useEffect(() => { if (section === 'MESSAGES') loadConversations(); }, [section]);
+  useEffect(() => { if (section === 'MESSAGES') { loadConversations(); loadFriendRequests(); loadMemberDirectory().catch(error => showToast(error?.message || 'Annuaire indisponible.', 'error')); } }, [section]);
   useEffect(() => { if (section === 'EVENTS') loadCampusEvents(); }, [section, eventsMonth]);
   useEffect(() => { if (section === 'EVENTS') loadGroups(); }, [section]);
 
@@ -1708,20 +1845,12 @@ export const CampusLinkApp: React.FC = () => {
     return map;
   },{} as Record<string,any[]>),[campusEvents]);
   const selectedDayEvents = eventsByDate[selectedEventDate] || [];
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
 
   return (
-    <div className="campuslink min-h-screen bg-[#F5F6F8] text-[#171923]">
-      <style>{`
-        .campuslink { background:#F5F6F8; color:#171923; }
-        .campuslink header { border-color:#E4E7EC; box-shadow:0 1px 2px rgba(16,24,40,.035); }
-        .campuslink main h1 { color:#171923; letter-spacing:-.035em; }
-        .campuslink main article, .campuslink main form { box-shadow:none; }
-        .campuslink textarea, .campuslink input { border-color:#DDE2E8; }
-        .campuslink button { transition:background-color .16s ease,border-color .16s ease,color .16s ease; }
-        .campuslink nav.fixed { border-color:#E4E7EC; box-shadow:0 -4px 18px rgba(16,24,40,.05); }
-        .campuslink nav.fixed button { min-height:54px; font-size:10px; letter-spacing:.01em; }
-      `}</style>
+    <div className="campuslink min-h-screen" data-theme={theme}>
+
 
       <header className="sticky top-0 z-40 border-b border-[#E7F2EB] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[68px] max-w-[1280px] items-center gap-4 px-4 sm:px-6">
@@ -1731,25 +1860,27 @@ export const CampusLinkApp: React.FC = () => {
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#111111]">
               <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true">
-                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#FFB703"/><stop offset=".48" stopColor="#E0B51B"/><stop offset="1" stopColor="#087F5B"/></linearGradient></defs>
+                <defs><linearGradient id="campuslink-mark" x1="4" y1="4" x2="36" y2="36"><stop stopColor="#F1D000"/><stop offset=".48" stopColor="#D5A600"/><stop offset="1" stopColor="#078C69"/></linearGradient></defs>
                 <path d="M19.5 8.5c-5.8-4.2-13.2.5-12 7.2.7 3.7 4.4 5.2 8.3 6.2 5.7 1.4 9.3 3.1 9.3 7.3 0 4.2-4.3 7-8.7 5.6-3.1-1-5.1-3.4-5.5-6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
                 <path d="M20.5 31.5c5.8 4.2 13.2-.5 12-7.2-.7-3.7-4.4-5.2-8.3-6.2-5.7-1.4-9.3-3.1-9.3-7.3 0-4.2 4.3-7 8.7-5.6 3.1 1 5.1 3.4 5.5 6.2" fill="none" stroke="url(#campuslink-mark)" strokeWidth="5.2" strokeLinecap="round"/>
                 <circle cx="10" cy="6" r="3.3" fill="#D9A900"/><circle cx="31" cy="5.5" r="3.3" fill="#E0B51B"/>
               </svg>
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[18px] font-extrabold tracking-[-.04em] text-[#111111]">Campus<span className="bg-gradient-to-r from-[#E0B51B] to-[#087F5B] bg-clip-text text-transparent">Link</span></p>
+              <p className="campuslink-brand-word truncate text-[18px] font-extrabold tracking-[-.04em]">Campus<span className="campuslink-brand-accent">Link</span></p>
               <p className="hidden text-[10px] font-semibold uppercase tracking-[.16em] text-[#69766F] sm:block">Connecter. Partager. Grandir.</p>
             </div>
           </div>
           <div className="mx-auto hidden max-w-[460px] flex-1 md:block">
             <label className="flex h-11 items-center gap-2 rounded-full bg-[#F4F7F4] px-4 text-[#69766F] focus-within:ring-2 focus-within:ring-[#087F5B]/20">
               <Search size={17}/>
-              <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher dans CampusLink" className="w-full bg-transparent text-sm text-[#202522] outline-none placeholder:text-[#69766F]"/>
+              <input aria-label="Rechercher dans CampusLink" value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher dans CampusLink" className="w-full bg-transparent text-sm text-[#202522] outline-none placeholder:text-[#69766F]"/>
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
+            <button type="button" onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')} className="flex h-10 w-10 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]" aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'} title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}><ThemeIcon size={18}/></button>
+            <button type="button" onClick={() => setSection('STORIES')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='STORIES'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir les Stories" title="Stories"><ImagePlus size={19}/></button>
+             <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
             <button type="button" onClick={() => setSection('NOTIFICATIONS')} className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]" aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`} title="Notifications"><Bell size={19}/>{unreadNotificationCount > 0 && <span className="absolute right-1 top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#087F5B] px-1 text-[9px] font-bold leading-none text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
             <button type="button" onClick={() => setSection('PROFILE')} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]" aria-label="Ouvrir mon profil" title="Mon profil">{(user?.name || 'M').slice(0, 1).toUpperCase()}</button>
@@ -1770,7 +1901,7 @@ export const CampusLinkApp: React.FC = () => {
                 {navigation.map(item => {
                   const Icon = item.icon;
                   const active = section === item.id;
-                  return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#E7F2EB] text-[#087F5B]' : 'text-[#58645C] hover:bg-[#FCFDFC] hover:text-[#202522]'}`}>
+                  return <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={active ? "page" : undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-semibold transition ${active ? 'bg-[#E7F2EB] text-[#087F5B]' : 'text-[#58645C] hover:bg-[#FCFDFC] hover:text-[#202522]'}`}>
                     <Icon size={18} strokeWidth={active ? 2.3 : 1.8}/>{item.label}
                     {item.id === 'NOTIFICATIONS' && unreadNotificationCount > 0 && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#087F5B] px-1 text-[10px] font-bold text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
                   </button>;
@@ -1791,7 +1922,7 @@ export const CampusLinkApp: React.FC = () => {
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#69766F]">CampusLink / {currentNav?.label || 'Accueil'}</p>
               <h1 className="mt-1 text-[25px] font-extrabold tracking-[-.04em] text-[#171A18]">{section === 'FOR_YOU' ? 'Le fil de votre communauté' : section === 'VIDEOS' ? 'Vidéos des membres' : section === 'EXPLORE' ? 'Découvrir les membres' : section === 'PROFILE' ? 'Mon profil' : currentNav?.label}</h1>
             </div>
-            <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>
+            {isFeed && <button onClick={() => loadPosts()} className="hidden rounded-full border border-[#E1E8E2] bg-white px-3 py-2 text-xs font-semibold text-[#087F5B] hover:bg-[#FCFDFC] sm:inline-flex">Actualiser le fil</button>}
           </div>
 
           {isFeed ? <>
@@ -1799,7 +1930,7 @@ export const CampusLinkApp: React.FC = () => {
               <div className="flex gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] font-bold text-[#087F5B]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
-                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F8F9FB] p-3 text-sm leading-6 text-[#202522] outline-none placeholder:text-[#69766F] focus:ring-2 focus:ring-[#087F5B]/20"/>
+                  <textarea aria-label="Texte de la publication" value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Qu’avez-vous envie de partager avec la communauté ?" className="min-h-[88px] w-full resize-y rounded-lg border border-[#ECEEF2] bg-[#F8F9FB] p-3 text-sm leading-6 text-[#202522] outline-none placeholder:text-[#69766F] focus:ring-2 focus:ring-[#087F5B]/20"/>
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-[#F0EDF5] pt-3">
                     {([['TEXT','Texte'],['PHOTO','Photo'],['VIDEO','Vidéo'],['POLL','Sondage']] as const).map(([kind,label]) => <button key={kind} type="button" onClick={() => setPostKind(kind)} aria-pressed={postKind===kind} className={`min-h-9 rounded-lg border px-3 text-[11px] font-semibold ${postKind===kind?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#E1E8E2] text-[#69766F]'}`}>{label}</button>)}
                   </div>
@@ -1813,10 +1944,10 @@ export const CampusLinkApp: React.FC = () => {
                     {videoFile && <button type="button" onClick={() => selectVideoFile(null)} className="text-[11px] font-semibold text-[#9A3D48]">Retirer</button>}
                   </div>}
                   {postKind === 'POLL' && <div className="mt-3 space-y-2 rounded-lg border border-[#E1E8E2] p-3">
-                    <input value={pollQuestion} onChange={event=>setPollQuestion(event.target.value)} maxLength={240} placeholder="Posez votre question…" className="min-h-10 w-full rounded-lg border border-[#E1E8E2] px-3 text-xs outline-none focus:border-[#087F5B]"/>
-                    {pollOptions.map((option,index)=><div key={index} className="flex gap-2"><input value={option} onChange={event=>setPollOptions(previous=>previous.map((value,i)=>i===index?event.target.value:value))} maxLength={80} placeholder={`Choix ${index+1}`} className="min-h-9 min-w-0 flex-1 rounded-lg border border-[#E1E8E2] px-3 text-xs outline-none focus:border-[#087F5B]"/>{pollOptions.length>2&&<button type="button" onClick={()=>setPollOptions(previous=>previous.filter((_,i)=>i!==index))} className="px-2 text-xs text-[#9A3D48]">Retirer</button>}</div>)}
+                    <input aria-label="Question du sondage" value={pollQuestion} onChange={event=>setPollQuestion(event.target.value)} maxLength={240} placeholder="Posez votre question…" className="min-h-10 w-full rounded-lg border border-[#E1E8E2] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                    {pollOptions.map((option,index)=><div key={index} className="flex gap-2"><input aria-label={`Choix ${index+1} du sondage`} value={option} onChange={event=>setPollOptions(previous=>previous.map((value,i)=>i===index?event.target.value:value))} maxLength={80} placeholder={`Choix ${index+1}`} className="min-h-9 min-w-0 flex-1 rounded-lg border border-[#E1E8E2] px-3 text-xs outline-none focus:border-[#087F5B]"/>{pollOptions.length>2&&<button type="button" onClick={()=>setPollOptions(previous=>previous.filter((_,i)=>i!==index))} className="px-2 text-xs text-[#9A3D48]">Retirer</button>}</div>)}
                     {pollOptions.length<6&&<button type="button" onClick={()=>setPollOptions(previous=>[...previous,''])} className="text-[11px] font-semibold text-[#087F5B]">+ Ajouter un choix</button>}
-                    <label className="block text-[11px] text-[#69766F]">Clôture facultative<input type="datetime-local" value={pollEndsAt} onChange={event=>setPollEndsAt(event.target.value)} className="mt-1 block min-h-9 w-full rounded-lg border border-[#E1E8E2] px-3 text-xs text-[#202522]"/></label>
+                    <label className="block text-[11px] text-[#69766F]">Clôture facultative<input aria-label="Date de clôture du sondage" type="datetime-local" value={pollEndsAt} onChange={event=>setPollEndsAt(event.target.value)} className="mt-1 block min-h-9 w-full rounded-lg border border-[#E1E8E2] px-3 text-xs text-[#202522]"/></label>
                   </div>}
                   <div className="mt-3 flex justify-end border-t border-[#F0EDF5] pt-3">
                     <button disabled={posting || (postKind==='TEXT'&&!draft.trim()) || (postKind==='PHOTO'&&!photoFile) || (postKind==='VIDEO'&&!videoFile) || (postKind==='POLL'&&(pollQuestion.trim().length<5||pollOptions.filter(value=>value.trim()).length<2))} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#066B4D] px-4 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"><Send size={14}/>{posting ? 'Envoi…' : 'Publier'}</button>
@@ -1834,7 +1965,7 @@ export const CampusLinkApp: React.FC = () => {
             {section === 'VIDEOS' && !loading && visiblePosts.length > 0 ? <div className="mx-auto h-[min(76vh,820px)] max-w-[620px] snap-y snap-mandatory space-y-4 overflow-y-auto overscroll-contain rounded-2xl" aria-label="Fil de vidéos Campus Clips">
               {visiblePosts.map(post => <article key={post.id} className="relative flex min-h-[min(76vh,820px)] snap-start flex-col overflow-hidden rounded-2xl bg-[#111111] text-white shadow-sm">
                 <div className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#066B4D] text-sm font-bold">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#066B4D] text-sm font-bold">{post.authorAvatar ? <img src={post.authorAvatar} alt="" loading="lazy" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{post.authorName || 'Membre CampusLink'}</p>
                     <p className="truncate text-[11px] text-white/60">{post.institutionName || 'Établissement membre'} · {post.createdAt ? new Date(post.createdAt).toLocaleDateString('fr-FR') : ''}</p>
@@ -1850,16 +1981,19 @@ export const CampusLinkApp: React.FC = () => {
                   {post.content && <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-5">{post.content}</p>}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      <button type="button" onClick={() => toggleReaction(post, 'LIKE')} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
+                      <button type="button" onClick={() => toggleReaction(post, 'LIKE')} disabled={reactionBusyPostId===post.id} className={`inline-flex min-h-10 items-center gap-2 text-xs font-semibold ${post.hasLiked ? 'text-[#E0B51B]' : 'text-white'}`}><Heart size={19} fill={post.hasLiked ? 'currentColor' : 'none'}/>{post.likesCount || 0}</button>
                       <button type="button" onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-white"><MessageCircle size={19}/>Commenter</button>
                     </div>
-                    <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => sharePost(post)} className="inline-flex min-h-10 items-center rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10">Partager</button>
+                      <a href={`/api/social/videos/${encodeURIComponent(post.id)}?download=1`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-white hover:bg-white/10" aria-label="Télécharger cette vidéo"><Download size={17}/> Télécharger</a>
+                    </div>
                   </div>
                   {openCommentsPostId === post.id && <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg bg-white/10 p-3">
                     {commentCursorsByPost[post.id] && <button type="button" onClick={() => loadMoreComments(post.id)} disabled={commentMoreLoadingPostId===post.id} className="text-[10px] font-semibold text-white underline disabled:opacity-50">{commentMoreLoadingPostId===post.id?'Chargement…':'Commentaires précédents'}</button>}
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-white/65">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="text-xs"><span className="font-bold">{comment.authorName || 'Membre'} </span><span className="text-white/85">{comment.content}</span></div>)}
                     <form onSubmit={event => submitComment(event, post.id)} className="flex gap-2">
-                      <input value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Ajouter un commentaire…" className="min-h-9 min-w-0 flex-1 rounded-lg border-0 bg-white px-3 text-xs text-[#202522] outline-none"/>
+                      <input aria-label="Votre commentaire" value={commentDrafts[post.id] || ''} onChange={event => setCommentDrafts(previous => ({ ...previous, [post.id]: event.target.value }))} maxLength={2000} placeholder="Ajouter un commentaire…" className="min-h-9 min-w-0 flex-1 rounded-lg border-0 bg-white px-3 text-xs text-[#202522] outline-none"/>
                       <button disabled={commentSendingPostId === post.id || !(commentDrafts[post.id] || '').trim()} className="rounded-lg bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-50">{commentSendingPostId === post.id ? '…' : 'Envoyer'}</button>
                     </form>
                   </div>}
@@ -1879,8 +2013,8 @@ export const CampusLinkApp: React.FC = () => {
                 </div> :
                 visiblePosts.map(post => <article key={post.id} className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
                   <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D8DDE5] bg-white p-[2px]">
-                      <div className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold text-[#087F5B]">{(post.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D8DDE5] bg-white p-[2px]">
+                      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-white text-xs font-bold text-[#087F5B]">{post.authorAvatar ? <img src={post.authorAvatar} alt="" loading="lazy" className="h-full w-full object-cover"/> : (post.authorName || 'M').slice(0,1).toUpperCase()}</div>
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-bold text-[#202522]">{post.authorName || 'Membre CampusLink'}</p>
@@ -1890,12 +2024,13 @@ export const CampusLinkApp: React.FC = () => {
                     </div>
                     <button type="button" onClick={() => setPostActionPostId(postActionPostId===post.id?null:post.id)} className="rounded-lg p-2 text-[#69766F] hover:bg-[#F4F7F4]" aria-label="Options de publication" aria-expanded={postActionPostId===post.id}><MoreHorizontal size={19}/></button>
                   </div>
-                  {postActionPostId===post.id&&<div className="flex flex-wrap gap-2 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-2 sm:px-5"><button type="button" onClick={()=>savePostToCollection(post.id)} disabled={!selectedCollectionId} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F] disabled:opacity-50">Enregistrer dans ma collection</button>
+                  {postActionPostId===post.id&&<div className="flex flex-wrap gap-2 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-2 sm:px-5"><button type="button" onClick={()=>savePostToCollection(post.id)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F]">Enregistrer</button>
+                    <button type="button" onClick={()=>sharePost(post)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5F]">Partager</button>
                     {post.authorId===user?.id&&<button type="button" onClick={()=>{setEditingPostId(post.id);setEditPostDraft(post.content);setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#087F5B]">Modifier le texte</button>}
                     {post.authorId===user?.id&&<button type="button" onClick={()=>removePost(post)} className="min-h-9 rounded-md border border-[#E8D9DC] px-3 text-xs font-semibold text-[#9A3D48]">Supprimer</button>}
                     <button type="button" onClick={()=>{setReportingPostId(post.id);setReportReason('');setPostActionPostId(null);}} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs font-semibold text-[#69766F]">Signaler</button>
                   </div>}
-                  {editingPostId===post.id?<div className="space-y-2 px-4 py-3 sm:px-5"><textarea value={editPostDraft} onChange={event=>setEditPostDraft(event.target.value)} maxLength={5000} rows={4} className="w-full rounded-lg border border-[#DDE5DE] bg-white p-3 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/><div className="flex justify-end gap-2"><button type="button" onClick={()=>setEditingPostId(null)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs">Annuler</button><button type="button" onClick={()=>savePostEdit(post.id)} disabled={postSavingId===post.id} className="min-h-9 rounded-md bg-[#087F5B] px-3 text-xs font-semibold text-white disabled:opacity-50">{postSavingId===post.id?'Enregistrement…':'Enregistrer'}</button></div></div>:<p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#303530] sm:px-5">{post.content}</p>}
+                  {editingPostId===post.id?<div className="space-y-2 px-4 py-3 sm:px-5"><textarea aria-label="Modifier le texte de la publication" value={editPostDraft} onChange={event=>setEditPostDraft(event.target.value)} maxLength={5000} rows={4} className="w-full rounded-lg border border-[#DDE5DE] bg-white p-3 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/><div className="flex justify-end gap-2"><button type="button" onClick={()=>setEditingPostId(null)} className="min-h-9 rounded-md border border-[#DDE5DE] px-3 text-xs">Annuler</button><button type="button" onClick={()=>savePostEdit(post.id)} disabled={postSavingId===post.id} className="min-h-9 rounded-md bg-[#087F5B] px-3 text-xs font-semibold text-white disabled:opacity-50">{postSavingId===post.id?'Enregistrement…':'Enregistrer'}</button></div></div>:<p className="whitespace-pre-wrap px-4 pb-4 pt-4 text-[13px] leading-6 text-[#303530] sm:px-5">{post.content}</p>}
                   {post.mediaType === 'VIDEO' && <div className="border-y border-[#F0EDF5] bg-black">
                     <video
                       className="max-h-[560px] w-full"
@@ -1937,7 +2072,7 @@ export const CampusLinkApp: React.FC = () => {
                     <span>{post.likesCount || 0} réactions · {post.commentsCount || 0} commentaire(s)</span><span>Publication institutionnelle</span>
                   </div>
                   <div className="grid grid-cols-2 border-t border-[#F0EDF5] px-2 py-1 sm:grid-cols-4">
-                    {([['LIKE','J’aime'],['LOVE','J’adore'],['APPLAUD','Bravo']] as const).map(([type,label])=><button key={type} type="button" onClick={()=>toggleReaction(post,type)} aria-pressed={post.myReaction===type} className={`flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.myReaction===type?'text-[#087F5B]':'text-[#69766F]'}`}>{label} <span className="ml-1 tabular-nums">{post.reactionCounts?.[type] || 0}</span></button>)}
+                    {([['LIKE','J’aime'],['LOVE','J’adore'],['APPLAUD','Bravo']] as const).map(([type,label])=><button key={type} type="button" onClick={()=>toggleReaction(post,type)} disabled={reactionBusyPostId===post.id} aria-pressed={post.myReaction===type} className={`flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold transition hover:bg-[#FCFDFC] ${post.myReaction===type?'text-[#087F5B]':'text-[#69766F]'}`}>{label} <span className="ml-1 tabular-nums">{post.reactionCounts?.[type] || 0}</span></button>)}
                     <button onClick={() => toggleComments(post.id)} aria-expanded={openCommentsPostId === post.id} className="flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold text-[#69766F] transition hover:bg-[#FCFDFC]"><MessageCircle size={16}/>Commenter</button>
                   </div>
                   {reportingPostId === post.id && <form onSubmit={event => submitPostReport(event, post.id)} className="space-y-3 border-t border-[#F0EDF5] bg-[#FFFCFC] px-4 py-4 sm:px-5">
@@ -1948,7 +2083,7 @@ export const CampusLinkApp: React.FC = () => {
                   {openCommentsPostId === post.id && <div className="space-y-3 border-t border-[#F0EDF5] bg-[#FCFDFC] px-4 py-4 sm:px-5">
                     {commentCursorsByPost[post.id] && <button type="button" onClick={() => loadMoreComments(post.id)} disabled={commentMoreLoadingPostId===post.id} className="text-[11px] font-semibold text-[#087F5B] disabled:opacity-50">{commentMoreLoadingPostId===post.id?'Chargement…':'Afficher les commentaires précédents'}</button>}
                     {(commentsByPost[post.id] || []).length === 0 ? <p className="text-xs text-[#69766F]">Aucun commentaire pour le moment.</p> : (commentsByPost[post.id] || []).map(comment => <div key={comment.id} className="flex gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-[10px] font-bold text-[#087F5B]">{(comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7F2EB] text-[10px] font-bold text-[#087F5B]">{comment.authorAvatar ? <img src={comment.authorAvatar} alt="" loading="lazy" className="h-full w-full object-cover"/> : (comment.authorName || 'M').slice(0,1).toUpperCase()}</div>
                       <div className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2">
                         <p className="text-[11px] font-bold text-[#303530]">{comment.authorName || 'Membre'}</p>
                         <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[#58645C]">{comment.content}</p>
@@ -1982,17 +2117,17 @@ export const CampusLinkApp: React.FC = () => {
             </div>
             <section className="border border-[#E4E7EC] bg-white p-4 sm:p-5"><div className="mb-4"><h3 className="text-sm font-extrabold text-[#202522]">Créer un événement</h3><p className="mt-1 text-xs text-[#69766F]">La création reste liée à une communauté dont vous êtes membre ou responsable.</p></div>
               <form onSubmit={createCampusEvent} className="grid gap-3 sm:grid-cols-2">
-                <label className="text-[11px] font-semibold text-[#58645C] sm:col-span-2">Communauté<select required value={globalEventGroupId} onChange={event=>setGlobalEventGroupId(event.target.value)} className="mt-1 min-h-10 w-full border border-[#DDE2E8] bg-white px-3 text-xs"><option value="">Choisir une communauté</option>{groupsList.filter(group=>group.isMember).map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
-                <input required minLength={3} maxLength={120} value={globalEventDraft.title} onChange={event=>setGlobalEventDraft(p=>({...p,title:event.target.value}))} placeholder="Titre de l’événement" className="min-h-10 border border-[#DDE2E8] px-3 text-xs"/>
-                <input maxLength={240} value={globalEventDraft.location} onChange={event=>setGlobalEventDraft(p=>({...p,location:event.target.value}))} placeholder="Lieu (facultatif)" className="min-h-10 border border-[#DDE2E8] px-3 text-xs"/>
-                <textarea maxLength={2000} value={globalEventDraft.description} onChange={event=>setGlobalEventDraft(p=>({...p,description:event.target.value}))} placeholder="Description (facultative)" className="min-h-20 border border-[#DDE2E8] p-3 text-xs sm:col-span-2"/>
-                <label className="text-[10px] text-[#69766F]">Début<input type="datetime-local" required value={globalEventDraft.startsAt} onChange={event=>setGlobalEventDraft(p=>({...p,startsAt:event.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE2E8] px-2 text-xs"/></label>
-                <label className="text-[10px] text-[#69766F]">Fin<input type="datetime-local" required value={globalEventDraft.endsAt} onChange={event=>setGlobalEventDraft(p=>({...p,endsAt:event.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE2E8] px-2 text-xs"/></label>
+                <label className="text-[11px] font-semibold text-[#58645C] sm:col-span-2">Communauté<select aria-label="Communauté organisatrice" required value={globalEventGroupId} onChange={event=>setGlobalEventGroupId(event.target.value)} className="mt-1 min-h-10 w-full border border-[#DDE2E8] bg-white px-3 text-xs"><option value="">Choisir une communauté</option>{groupsList.filter(group=>group.isMember).map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
+                <input aria-label="Titre de l’événement" required minLength={3} maxLength={120} value={globalEventDraft.title} onChange={event=>setGlobalEventDraft(p=>({...p,title:event.target.value}))} placeholder="Titre de l’événement" className="min-h-10 border border-[#DDE2E8] px-3 text-xs"/>
+                <input aria-label="Lieu de l’événement" maxLength={240} value={globalEventDraft.location} onChange={event=>setGlobalEventDraft(p=>({...p,location:event.target.value}))} placeholder="Lieu (facultatif)" className="min-h-10 border border-[#DDE2E8] px-3 text-xs"/>
+                <textarea aria-label="Description de l’événement" maxLength={2000} value={globalEventDraft.description} onChange={event=>setGlobalEventDraft(p=>({...p,description:event.target.value}))} placeholder="Description (facultative)" className="min-h-20 border border-[#DDE2E8] p-3 text-xs sm:col-span-2"/>
+                <label className="text-[10px] text-[#69766F]">Début<input aria-label="Début de l’événement" type="datetime-local" required value={globalEventDraft.startsAt} onChange={event=>setGlobalEventDraft(p=>({...p,startsAt:event.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE2E8] px-2 text-xs"/></label>
+                <label className="text-[10px] text-[#69766F]">Fin<input aria-label="Fin de l’événement" type="datetime-local" required value={globalEventDraft.endsAt} onChange={event=>setGlobalEventDraft(p=>({...p,endsAt:event.target.value}))} className="mt-1 min-h-10 w-full border border-[#DDE2E8] px-2 text-xs"/></label>
                 <button type="submit" disabled={globalEventCreating||!globalEventGroupId||globalEventDraft.title.trim().length<3||!globalEventDraft.startsAt||!globalEventDraft.endsAt} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40 sm:col-span-2">{globalEventCreating?'Création…':'Ajouter au calendrier'}</button>
               </form>
               {!groupsList.some(group=>group.isMember)&&<p className="mt-3 text-[11px] text-[#69766F]">Rejoignez une communauté pour pouvoir y créer un événement.</p>}
             </section>
-          </section> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
+          </section> : section === 'STORIES' ? <CampusLinkStories /> : section === 'CREATE' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">CampusLink Studio</p>
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Créer une publication</h2>
@@ -2002,14 +2137,14 @@ export const CampusLinkApp: React.FC = () => {
               <h3 className="text-sm font-bold text-[#202522]">Bibliothèque de brouillons</h3>
               <p className="mt-1 text-xs leading-5 text-[#69766F]">Enregistrez plusieurs versions et retrouvez-les sur vos appareils. Les fichiers photo et vidéo devront être ajoutés de nouveau avant publication.</p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <input value={studioDraftTitle} onChange={event=>setStudioDraftTitle(event.target.value)} maxLength={80} placeholder="Nom du brouillon" className="min-h-10 min-w-0 flex-1 border border-[#DDE2E8] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <input aria-label="Nom du brouillon" value={studioDraftTitle} onChange={event=>setStudioDraftTitle(event.target.value)} maxLength={80} placeholder="Nom du brouillon" className="min-h-10 min-w-0 flex-1 border border-[#DDE2E8] px-3 text-xs outline-none focus:border-[#087F5B]"/>
                 <button type="button" onClick={saveStudioDraftToLibrary} disabled={studioDraftSaving||!studioDraftTitle.trim()||!draft.trim()} className="min-h-10 bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40">{studioDraftSaving?'Enregistrement…':'Enregistrer le brouillon'}</button>
               </div>
               {studioSavedDraftsLoading ? <p className="mt-3 text-xs text-[#69766F]">Chargement de la bibliothèque…</p> :
                 studioSavedDrafts.length===0 ? <p className="mt-3 text-xs text-[#69766F]">Aucun brouillon enregistré.</p> :
                 <div className="mt-3 divide-y divide-[#E7F2EB]">{studioSavedDrafts.map(saved=><div key={saved.id} className="flex flex-wrap items-center gap-3 py-3">
                   {renamingStudioDraftId === saved.id ? <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-                    <input autoFocus value={renamingStudioDraftTitle} onChange={event=>setRenamingStudioDraftTitle(event.target.value)} maxLength={80} aria-label="Nouveau titre du brouillon" className="min-h-9 min-w-0 flex-1 border border-[#D7E6DB] px-2 text-xs"/>
+                    <input aria-label="Nouveau titre du brouillon" autoFocus value={renamingStudioDraftTitle} onChange={event=>setRenamingStudioDraftTitle(event.target.value)} maxLength={80} className="min-h-9 min-w-0 flex-1 border border-[#D7E6DB] px-2 text-xs"/>
                     <button type="button" onClick={()=>saveStudioDraftRename(saved.id)} className="min-h-9 bg-[#087F5B] px-3 text-[10px] font-semibold text-white">Enregistrer</button>
                     <button type="button" onClick={()=>setRenamingStudioDraftId(null)} className="min-h-9 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#69766F]">Annuler</button>
                   </div> : <>
@@ -2025,7 +2160,7 @@ export const CampusLinkApp: React.FC = () => {
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E7F2EB] text-sm font-bold text-[#066B4D]">{(user?.name || 'M').slice(0,1).toUpperCase()}</div>
                 <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#202522]">{user?.name || 'Votre profil'}</p><p className="text-xs text-[#69766F]">{organization?.name || 'Établissement vérifié'}</p></div>
               </div>
-              <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Écrivez une légende pour accompagner votre publication…" className="min-h-[130px] w-full resize-y border border-[#DDE2E8] bg-[#FCFDFC] p-4 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/>
+              <textarea aria-label="Texte de la publication" value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} rows={6} placeholder="Écrivez une légende pour accompagner votre publication…" className="min-h-[130px] w-full resize-y border border-[#DDE2E8] bg-[#FCFDFC] p-4 text-sm leading-6 text-[#202522] outline-none focus:border-[#087F5B]"/>
               <div className="flex flex-wrap gap-2">
                 {([['TEXT','Texte'],['PHOTO','Photo'],['VIDEO','Vidéo'],['POLL','Sondage']] as const).map(([kind,label])=><button key={kind} type="button" onClick={()=>setPostKind(kind)} aria-pressed={postKind===kind} className={`min-h-9 border px-3 text-xs font-semibold ${postKind===kind?'border-[#087F5B] bg-[#E7F2EB] text-[#066B4D]':'border-[#E1E8E2] text-[#69766F]'}`}>{label}</button>)}
               </div>
@@ -2099,16 +2234,41 @@ export const CampusLinkApp: React.FC = () => {
                 {publicProfileHasMore&&<button type="button" onClick={loadMorePublicProfilePosts} disabled={publicProfileLoading} className="mt-3 min-h-10 w-full border border-[#D7E6DB] text-xs font-semibold text-[#066B4D]">{publicProfileLoading?'Chargement…':'Charger plus de publications'}</button>}
               </>}
             </div>}
-          </section> : section === 'SECURITY' ? <section className="mx-auto max-w-2xl space-y-4">
+          </section> : section === 'SAVED' ? <section className="space-y-4">
+            <div className="campuslink-panel p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><p className="campuslink-section-kicker">Votre bibliothèque</p><h2 className="mt-1 text-lg font-bold">Enregistrements</h2><p className="mt-1 max-w-xl text-sm campuslink-muted">Retrouvez les publications que vous avez conservées. Les nouvelles collections sont privées par défaut.</p></div>
+                <Bookmark size={22} className="text-[#078C69]" aria-hidden="true"/>
+              </div>
+              <div className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_160px_auto]">
+                <label className="sr-only" htmlFor="campuslink-saved-collection-name">Nom de la collection</label>
+                <input id="campuslink-saved-collection-name" value={collectionName} onChange={event=>setCollectionName(event.target.value)} maxLength={60} placeholder="Nom de la collection" className="min-h-11 min-w-0 rounded-lg border border-[#D7E6DB] px-3 text-xs"/>
+                <label className="sr-only" htmlFor="campuslink-saved-collection-visibility">Visibilité de la collection</label>
+                <select id="campuslink-saved-collection-visibility" value={collectionVisibility} onChange={event=>setCollectionVisibility(event.target.value as 'PRIVATE'|'PUBLIC')} className="min-h-11 rounded-lg border border-[#D7E6DB] bg-white px-3 text-xs"><option value="PRIVATE">Privée</option><option value="PUBLIC">Publique</option></select>
+                <button type="button" onClick={createCollection} disabled={collectionBusy||!collectionName.trim()} className="min-h-11 rounded-lg bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{collectionBusy?'Création…':'Créer une collection'}</button>
+              </div>
+            </div>
+            {selectedCollectionId && <div className="campuslink-panel p-4">
+              <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold">Publications enregistrées</h3><button type="button" onClick={()=>{setSelectedCollectionId('');setSelectedCollectionItems([]);}} className="text-xs font-semibold campuslink-muted">Fermer</button></div>
+              {selectedCollectionItems.length===0 ? <p className="mt-3 text-sm campuslink-muted">Cette collection est vide.</p> : selectedCollectionItems.map((item:any)=><article key={item.id} className="border-t border-[#E7F2EB] py-3"><p className="whitespace-pre-wrap text-sm">{item.content}</p><button type="button" onClick={async()=>{try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts/'+encodeURIComponent(item.id),{method:'DELETE'});setSelectedCollectionItems(previous=>previous.filter(x=>x.id!==item.id));await loadCollections();}catch(error:any){showToast(error?.message||'Impossible de retirer cette publication.','error');}}} className="mt-2 text-xs font-semibold text-[#A3333D]">Retirer de la collection</button></article>)}
+            </div>}
+            <div className="campuslink-panel divide-y divide-[#E2E4DA] px-4">
+              {collections.length===0 ? <div className="py-10 text-center"><Bookmark size={24} className="mx-auto campuslink-muted"/><p className="mt-3 text-sm font-semibold">Aucune collection enregistrée</p><p className="mt-1 text-xs campuslink-muted">Créez une collection ou enregistrez une publication depuis le fil.</p></div> : collections.map((collection:any)=><div key={collection.id} className="flex flex-wrap items-center gap-3 py-4">
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{collection.name}</p><p className="mt-1 text-xs campuslink-muted">{collection.postCount} publication(s) · {collection.visibility==='PRIVATE'?'Privée':'Publique'}</p></div>
+                <button type="button" onClick={()=>loadCollectionPosts(collection.id)} className="min-h-9 rounded-lg border border-[#D7E6DB] px-3 text-xs font-semibold text-[#078C69]">Ouvrir</button>
+                <button type="button" onClick={async()=>{const next=collection.visibility==='PRIVATE'?'PUBLIC':'PRIVATE';try{const updated=await apiFetch<any>('/social/collections/'+encodeURIComponent(collection.id),{method:'PATCH',body:JSON.stringify({visibility:next})});setCollections(previous=>previous.map(item=>item.id===collection.id?{...item,...updated}:item));}catch(error:any){showToast(error?.message||'Impossible de modifier la visibilité.','error');}}} className="min-h-9 rounded-lg border border-[#D7E6DB] px-3 text-xs font-semibold text-[#078C69]">{collection.visibility==='PRIVATE'?'Rendre publique':'Rendre privée'}</button>
+              </div>)}
+            </div>
+          </section> : section === 'SETTINGS' ? <section className="mx-auto max-w-2xl space-y-4">
             <div className="border-b border-[#E4E7EC] pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#087F5B]">Compte CampusLink</p>
               <h2 className="mt-1 text-lg font-bold text-[#202522]">Sécurité du compte</h2>
               <p className="mt-1 text-sm leading-6 text-[#69766F]">Modifiez le mot de passe de votre compte School Haïti. Cette action ferme les autres sessions ouvertes sur vos appareils.</p>
             </div>
             <form onSubmit={changeCampusLinkPassword} className="space-y-3 border border-[#E4E7EC] bg-white p-4 sm:p-6">
-              <label className="block text-xs font-semibold text-[#303530]">Mot de passe actuel<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
-              <label className="block text-xs font-semibold text-[#303530]">Nouveau mot de passe<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={event=>setNewPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
-              <label className="block text-xs font-semibold text-[#303530]">Confirmer le nouveau mot de passe<input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={event=>setConfirmNewPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
+              <label className="block text-xs font-semibold text-[#303530]">Mot de passe actuel<input aria-label="Mot de passe actuel" type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
+              <label className="block text-xs font-semibold text-[#303530]">Nouveau mot de passe<input aria-label="Nouveau mot de passe" type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={event=>setNewPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
+              <label className="block text-xs font-semibold text-[#303530]">Confirmer le nouveau mot de passe<input aria-label="Confirmer le nouveau mot de passe" type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={event=>setConfirmNewPassword(event.target.value)} className="mt-2 min-h-11 w-full border border-[#DDE2E8] px-3 text-sm outline-none focus:border-[#087F5B]"/></label>
               <p className="text-[11px] leading-5 text-[#69766F]">Minimum 8 caractères. Le serveur vérifie le mot de passe actuel et révoque les sessions précédentes après modification.</p>
               <button type="submit" disabled={passwordChanging||!currentPassword||!newPassword||!confirmNewPassword} className="min-h-11 bg-[#087F5B] px-5 text-xs font-bold text-white disabled:opacity-40">{passwordChanging?'Modification…':'Modifier le mot de passe'}</button>
             </form>
@@ -2146,7 +2306,7 @@ export const CampusLinkApp: React.FC = () => {
                 </div>
                 <div className="mt-5 border-t border-[#E7F2EB] pt-4">
                   <h3 className="text-sm font-bold text-[#202522]">Mes collections</h3><p className="mt-1 text-xs text-[#69766F]">Organisez vos publications publiques enregistrées.</p>
-                  <div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={collectionName} onChange={event=>setCollectionName(event.target.value)} maxLength={60} placeholder="Nom de la collection" className="min-h-10 min-w-0 flex-1 border border-[#D7E6DB] px-3 text-xs outline-none focus:border-[#087F5B]"/><select value={collectionVisibility} onChange={event=>setCollectionVisibility(event.target.value as "PRIVATE"|"PUBLIC")} className="min-h-10 border border-[#D7E6DB] bg-white px-3 text-xs"><option value="PRIVATE">Privée</option><option value="PUBLIC">Publique</option></select><button type="button" onClick={createCollection} disabled={collectionBusy||!collectionName.trim()} className="min-h-10 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">{collectionBusy?"Création…":"Créer"}</button></div>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row"><input aria-label="Nom de la collection" value={collectionName} onChange={event=>setCollectionName(event.target.value)} maxLength={60} placeholder="Nom de la collection" className="min-h-10 min-w-0 flex-1 border border-[#D7E6DB] px-3 text-xs outline-none focus:border-[#087F5B]"/><select aria-label="Visibilité de la collection" value={collectionVisibility} onChange={event=>setCollectionVisibility(event.target.value as "PRIVATE"|"PUBLIC")} className="min-h-10 border border-[#D7E6DB] bg-white px-3 text-xs"><option value="PRIVATE">Privée</option><option value="PUBLIC">Publique</option></select><button type="button" onClick={createCollection} disabled={collectionBusy||!collectionName.trim()} className="min-h-10 bg-[#066B4D] px-4 text-xs font-bold text-white disabled:opacity-50">{collectionBusy?"Création…":"Créer"}</button></div>
                   {selectedCollectionId&&<div className="mt-3 border border-[#D7E6DB] p-3"><div className="flex items-center justify-between"><p className="text-xs font-bold text-[#202522]">Publications enregistrées</p><button type="button" onClick={()=>{setSelectedCollectionId('');setSelectedCollectionItems([]);}} className="text-xs text-[#69766F]">Fermer</button></div>{selectedCollectionItems.length===0?<p className="mt-2 text-xs text-[#69766F]">Cette collection est vide.</p>:selectedCollectionItems.map((item:any)=><div key={item.id} className="flex items-start justify-between gap-3 border-t border-[#E7F2EB] py-3"><p className="min-w-0 whitespace-pre-wrap text-xs text-[#303530]">{item.content}</p><button type="button" onClick={async()=>{try{await apiFetch('/social/collections/'+encodeURIComponent(selectedCollectionId)+'/posts/'+encodeURIComponent(item.id),{method:'DELETE'});setSelectedCollectionItems(p=>p.filter(x=>x.id!==item.id));loadCollections();}catch(e:any){showToast(e?.message||'Retrait impossible.','error');}}} className="shrink-0 text-xs text-[#9A3D48]">Retirer</button></div>)}</div>}
                   {collections.length===0?<p className="mt-3 text-xs text-[#69766F]">Aucune collection créée.</p>:<div className="mt-3 divide-y divide-[#E7F2EB]">{collections.map((collection:any)=><div key={collection.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-xs font-semibold text-[#202522]">{collection.name}</p><p className="mt-1 text-[10px] text-[#69766F]">{collection.postCount} publication(s) · {collection.visibility==="PRIVATE"?"Privée":"Publique"}</p></div><div className="flex gap-3"><button type="button" onClick={async()=>{const nextName=window.prompt("Nouveau nom de la collection",collection.name);if(nextName===null||!nextName.trim())return;try{const updated=await apiFetch<any>("/social/collections/"+encodeURIComponent(collection.id),{method:"PATCH",body:JSON.stringify({name:nextName.trim()})});setCollections(p=>p.map(x=>x.id===collection.id?{...x,...updated}:x));showToast("Collection renommée.","success");}catch(e:any){showToast(e?.message||"Renommage impossible.","error");}}} className="text-xs font-semibold text-[#066B4D]">Renommer</button><button type="button" onClick={async()=>{const visibility=collection.visibility==="PRIVATE"?"PUBLIC":"PRIVATE";try{const updated=await apiFetch<any>("/social/collections/"+encodeURIComponent(collection.id),{method:"PATCH",body:JSON.stringify({visibility})});setCollections(p=>p.map(x=>x.id===collection.id?{...x,...updated}:x));showToast(visibility==="PUBLIC"?"Collection rendue publique.":"Collection rendue privée.","success");}catch(e:any){showToast(e?.message||"Impossible de modifier la visibilité.","error");}}} className="text-xs font-semibold text-[#066B4D]">{collection.visibility==="PRIVATE"?"Rendre publique":"Rendre privée"}</button><button type="button" onClick={()=>loadCollectionPosts(collection.id)} className="text-xs font-semibold text-[#066B4D]">Ouvrir</button><button type="button" onClick={async()=>{if(!window.confirm("Supprimer cette collection ?"))return;try{await apiFetch("/social/collections/"+encodeURIComponent(collection.id),{method:"DELETE"});setCollections(p=>p.filter(x=>x.id!==collection.id));if(selectedCollectionId===collection.id){setSelectedCollectionId("");setSelectedCollectionItems([]);}}catch(e:any){showToast(e?.message||"Suppression impossible.","error");}}} className="text-xs font-semibold text-[#9A3D48]">Supprimer</button></div></div>)}</div>}
                 </div>
@@ -2290,8 +2450,8 @@ export const CampusLinkApp: React.FC = () => {
             <form onSubmit={createGroup} className="border border-[#E5E7EB] bg-white p-5">
               <div className="mb-4"><h2 className="text-sm font-extrabold text-[#202522]">Créer une communauté</h2><p className="mt-1 text-xs text-[#69766F]">Choisissez une communauté publique ou privée. Les communautés privées ne sont pas visibles dans les résultats des non-membres.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
-                <input value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <input aria-label="Nom de la communauté" value={groupName} onChange={event => setGroupName(event.target.value)} minLength={3} maxLength={80} required placeholder="Nom du groupe" className="min-h-11 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <input aria-label="Description de la communauté" value={groupDescription} onChange={event => setGroupDescription(event.target.value)} maxLength={500} placeholder="Description (facultative)" className="min-h-11 border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs outline-none focus:border-[#087F5B]"/>
                 <select value={groupVisibility} onChange={event=>setGroupVisibility(event.target.value as 'PUBLIC'|'PRIVATE')} className="min-h-11 border border-[#E7F2EB] bg-[#FCFDFC] px-3 text-xs"><option value="PUBLIC">Publique — adhésion directe</option><option value="PRIVATE">Privée — demande à approuver</option></select>
               </div>
               <div className="mt-3 flex justify-end"><button disabled={groupCreating || groupName.trim().length < 3} className="min-h-10 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-50">{groupCreating ? 'Création…' : 'Créer le groupe'}</button></div>
@@ -2309,20 +2469,26 @@ export const CampusLinkApp: React.FC = () => {
           </div> : section === 'MESSAGES' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
             <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
               <h2 className="text-sm font-extrabold text-[#202522]">Nouvelle conversation</h2>
-              <p className="mt-1 text-xs leading-5 text-[#69766F]">Recherchez un membre actif de n’importe quel établissement inscrit.</p>
+              <p className="mt-1 text-xs leading-5 text-[#69766F]">L’annuaire est limité aux membres actifs de votre établissement. Envoyez une demande de contact avant de démarrer une conversation privée.</p>
               <div className="relative mt-3">
                 <Search size={15} className="absolute left-3 top-3 text-[#69766F]"/>
-                <input value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] pl-9 pr-3 text-xs outline-none focus:border-[#087F5B]"/>
+                <input aria-label="Rechercher un membre pour une conversation" value={memberQuery} onChange={event => searchMembers(event.target.value)} placeholder="Nom ou établissement…" className="h-10 w-full rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] pl-9 pr-3 text-xs outline-none focus:border-[#087F5B]"/>
               </div>
               {memberSearching && <p className="py-3 text-xs text-[#69766F]">Recherche…</p>}
               {memberResults.map(member => <div key={member.id} className="mt-2 flex items-center gap-3 rounded-xl border border-[#F0EDF5] p-3">
-                <button type="button" disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="flex min-w-0 flex-1 items-center justify-between text-left disabled:opacity-50">
-                  <span className="min-w-0"><span className="block truncate text-xs font-bold text-[#202522]">{member.name}</span><span className="mt-1 block truncate text-[10px] text-[#69766F]">{member.role} · {member.institution}</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span><MessageCircle size={16} className="shrink-0 text-[#087F5B]"/>
-                </button>
-                <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#69766F]"><input type="checkbox" disabled={!member.publicKeyE2ee||!keyReady} checked={selectedGroupMemberIds.includes(member.id)} onChange={event=>setSelectedGroupMemberIds(current=>event.target.checked?[...current,member.id]:current.filter(id=>id!==member.id))}/> Groupe</label>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]">{(member.fullName||'M').slice(0,1).toUpperCase()}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#202522]">{member.fullName}</span><span className="mt-1 block truncate text-[10px] text-[#69766F]">{member.role} · Même établissement</span>{!member.publicKeyE2ee && <span className="mt-1 block text-[10px] text-[#A16A24]">Clé de chiffrement non configurée</span>}</span>
+                {member.isFriend ? <button type="button" disabled={!member.publicKeyE2ee || !keyReady} onClick={() => startConversation(member)} className="min-h-8 border border-[#D7E6DB] px-2 text-[10px] font-bold text-[#087F5B] disabled:opacity-40">Message</button> : friendRequests.some(request=>request.userId===member.id) ? <button type="button" disabled={friendRequestBusyId!==null} onClick={() => respondFriendRequest(friendRequests.find(request=>request.userId===member.id)!.id,'ACCEPT')} className="min-h-8 bg-[#087F5B] px-2 text-[10px] font-bold text-white disabled:opacity-40">Accepter</button> : <button type="button" disabled={friendRequestBusyId===member.id || (member.requestStatus==='PENDING'||member.hasPendingRequest)} onClick={() => sendFriendRequest(member)} className="min-h-8 bg-[#087F5B] px-2 text-[10px] font-bold text-white disabled:opacity-40">{friendRequestBusyId===member.id?'Envoi…':(member.requestStatus==='PENDING'||member.hasPendingRequest)?'Demande envoyée':'Ajouter'}</button>}
+                {member.isFriend && <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#69766F]"><input type="checkbox" disabled={!member.publicKeyE2ee||!keyReady} checked={selectedGroupMemberIds.includes(member.id)} onChange={event=>setSelectedGroupMemberIds(current=>event.target.checked?[...current,member.id]:current.filter(id=>id!==member.id))}/> Groupe</label>}
               </div>)}
+              <div className="mt-4 border-t border-[#F0EDF5] pt-3">
+                <div className="flex items-center justify-between"><h3 className="text-xs font-extrabold text-[#202522]">Demandes de contact reçues</h3><button type="button" onClick={loadFriendRequests} className="text-[10px] font-semibold text-[#087F5B]">Actualiser</button></div>
+                {friendRequestsLoading ? <p className="py-2 text-[10px] text-[#69766F]">Chargement des demandes…</p> : friendRequests.length===0 ? <p className="py-2 text-[10px] text-[#69766F]">Aucune demande reçue.</p> : friendRequests.map(request=><div key={request.id} className="mt-2 flex items-center gap-2 border border-[#E7F2EB] p-2"><span className="min-w-0 flex-1"><strong className="block truncate text-[11px] text-[#202522]">{request.fullName}</strong><span className="text-[10px] text-[#69766F]">{request.role}</span></span><button type="button" disabled={friendRequestBusyId===request.id} onClick={()=>respondFriendRequest(request.id,'ACCEPT')} className="min-h-8 bg-[#087F5B] px-2 text-[10px] font-bold text-white">Accepter</button><button type="button" disabled={friendRequestBusyId===request.id} onClick={()=>respondFriendRequest(request.id,'DECLINE')} className="min-h-8 border border-[#E5D5D5] px-2 text-[10px] font-bold text-[#8A3030]">Refuser</button></div>)}
+                <h3 className="mt-3 text-xs font-extrabold text-[#202522]">Demandes envoyées</h3>
+                {sentFriendRequests.length===0 ? <p className="py-2 text-[10px] text-[#69766F]">Aucune demande en attente.</p> : sentFriendRequests.map(request=><div key={request.id} className="mt-2 flex items-center gap-2 border border-[#E7F2EB] p-2"><span className="min-w-0 flex-1 truncate text-[11px] text-[#202522]">{request.fullName}</span><span className="text-[9px] text-[#A16A24]">En attente</span><button type="button" disabled={friendRequestBusyId===request.id} onClick={()=>respondFriendRequest(request.id,'CANCEL')} className="min-h-8 border border-[#E5D5D5] px-2 text-[10px] font-bold text-[#8A3030]">Annuler</button></div>)}
+              </div>
               <div className="mt-3 border-t border-[#F0EDF5] pt-3">{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'&&['OWNER','ADMIN'].includes(conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole)&&<button type="button" onClick={addSelectedMembersToConversation} disabled={!selectedGroupMemberIds.length} className="mb-3 min-h-9 w-full border border-[#D7E6DB] px-3 text-[10px] font-bold text-[#066B4D] disabled:opacity-40">Ajouter les membres sélectionnés à ce groupe</button>}<p className="text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Créer une conversation de groupe</p>
-                <input value={groupTitle} onChange={event=>setGroupTitle(event.target.value)} maxLength={80} placeholder="Nom du groupe" className="mt-2 h-10 w-full rounded-lg border border-[#E7F2EB] px-3 text-xs"/>
+                <input aria-label="Nom du groupe de discussion" value={groupTitle} onChange={event=>setGroupTitle(event.target.value)} maxLength={80} placeholder="Nom du groupe" className="mt-2 h-10 w-full rounded-lg border border-[#E7F2EB] px-3 text-xs"/>
                 <p className="mt-1 text-[10px] text-[#69766F]">{selectedGroupMemberIds.length} membre(s) sélectionné(s) · 2 minimum, 19 maximum</p>
                 <button type="button" onClick={createGroupConversation} disabled={groupCreating||!keyReady||groupTitle.trim().length<3||selectedGroupMemberIds.length<2} className="mt-2 min-h-10 w-full bg-[#087F5B] px-3 text-xs font-bold text-white disabled:opacity-40">{groupCreating?'Création…':'Créer le groupe'}</button></div>
               {memberQuery.trim().length >= 2 && !memberSearching && memberResults.length === 0 && <p className="py-3 text-xs text-[#69766F]">Aucun membre actif trouvé.</p>}
@@ -2335,11 +2501,11 @@ export const CampusLinkApp: React.FC = () => {
               </button>)}
             </section>
             <section className="flex min-h-[420px] flex-col rounded-2xl border border-[#E7F2EB] bg-white p-4">
-              <div className="flex items-center justify-between gap-2"><div><h2 className="text-sm font-extrabold text-[#202522]">{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'?(conversations.find(item=>item.id===activeConversationId)?.title||'Groupe'):'Conversation privée'}</h2>{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'&&<><p className="mt-1 text-[10px] text-[#69766F]">{conversationMembers.length} participants · messages chiffrés individuellement</p><div className="mt-2 flex flex-wrap gap-2">{conversationMembers.map((member:any)=><span key={member.id} className="inline-flex items-center gap-1 border border-[#E7F2EB] px-2 py-1 text-[9px] text-[#69766F]">{member.name}{member.memberRole==='OWNER'?' · propriétaire':''}{member.id!==user?.id&&member.memberRole!=='OWNER'&&['OWNER','ADMIN'].includes(conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole)&&<>{conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole==='OWNER'&&<button type="button" onClick={()=>changeGroupMemberRole(member.id,member.memberRole==='ADMIN'?'MEMBER':'ADMIN')} className="ml-1 font-semibold text-[#066B4D]">{member.memberRole==='ADMIN'?'Retirer admin':'Nommer admin'}</button>}<button type="button" onClick={()=>removeGroupMember(member.id)} className="ml-1 font-bold text-[#8A3030]">Retirer</button></>}</span>)}</div><button type="button" onClick={leaveGroupConversation} className="mt-2 text-[10px] font-semibold text-[#8A3030]">Quitter le groupe</button></>}</div>{activeConversationId&&conversations.find(item=>item.id===activeConversationId)?.type==='DIRECT'&&<div className="flex gap-1"><button type="button" onClick={()=>startCampusCall('AUDIO')} disabled={callStatus!=='idle'} className="min-h-9 border border-[#D7E6DB] px-2 text-[10px] font-bold text-[#066B4D]">Appel audio</button><button type="button" onClick={()=>startCampusCall('VIDEO')} disabled={callStatus!=='idle'} className="min-h-9 border border-[#D7E6DB] px-2 text-[10px] font-bold text-[#066B4D]">Vidéo</button></div>}</div><details className="mt-3 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] p-3"><summary className="cursor-pointer text-[11px] font-bold text-[#087F5B]">Sauvegarde et récupération de la clé privée</summary><p className="mt-2 text-[10px] leading-5 text-[#69766F]">La sauvegarde est chiffrée localement avec une phrase secrète. Ne partagez ni le fichier ni cette phrase. Sans sauvegarde, la perte de cet appareil peut rendre les anciens messages illisibles.</p><input type="password" value={recoveryPassphrase} onChange={event => setRecoveryPassphrase(event.target.value)} placeholder="Phrase secrète (12 caractères minimum)" className="mt-2 h-9 w-full rounded-lg border border-[#E7F2EB] bg-white px-3 text-xs"/><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={createKeyBackup} disabled={!keyReady || recoveryBusy || recoveryPassphrase.length < 12} className="rounded-lg bg-[#087F5B] px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">Télécharger la sauvegarde</button></div><textarea value={recoveryBackup} onChange={event => setRecoveryBackup(event.target.value)} rows={3} placeholder="Coller ici le contenu du fichier de sauvegarde pour restaurer…" className="mt-3 w-full rounded-lg border border-[#E7F2EB] bg-white p-2 text-[10px]"/><button type="button" onClick={restoreKeyBackup} disabled={!recoveryBackup.trim() || recoveryBusy || recoveryPassphrase.length < 12} className="mt-2 rounded-lg border border-[#D7E6DB] px-3 py-2 text-[10px] font-bold text-[#087F5B] disabled:opacity-40">Restaurer cette clé sur cet appareil</button></details>
+              <div className="flex items-center justify-between gap-2"><div><h2 className="text-sm font-extrabold text-[#202522]">{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'?(conversations.find(item=>item.id===activeConversationId)?.title||'Groupe'):'Conversation privée'}</h2>{conversations.find(item=>item.id===activeConversationId)?.type==='GROUP'&&<><p className="mt-1 text-[10px] text-[#69766F]">{conversationMembers.length} participants · messages chiffrés individuellement</p><div className="mt-2 flex flex-wrap gap-2">{conversationMembers.map((member:any)=><span key={member.id} className="inline-flex items-center gap-1 border border-[#E7F2EB] px-2 py-1 text-[9px] text-[#69766F]">{member.name}{member.memberRole==='OWNER'?' · propriétaire':''}{member.id!==user?.id&&member.memberRole!=='OWNER'&&['OWNER','ADMIN'].includes(conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole)&&<>{conversationMembers.find((x:any)=>x.id===user?.id)?.memberRole==='OWNER'&&<button type="button" onClick={()=>changeGroupMemberRole(member.id,member.memberRole==='ADMIN'?'MEMBER':'ADMIN')} className="ml-1 font-semibold text-[#066B4D]">{member.memberRole==='ADMIN'?'Retirer admin':'Nommer admin'}</button>}<button type="button" onClick={()=>removeGroupMember(member.id)} className="ml-1 font-bold text-[#8A3030]">Retirer</button></>}</span>)}</div><button type="button" onClick={leaveGroupConversation} className="mt-2 text-[10px] font-semibold text-[#8A3030]">Quitter le groupe</button></>}</div>{activeConversationId&&conversations.find(item=>item.id===activeConversationId)?.type==='DIRECT'&&<div className="flex gap-1"><button type="button" onClick={()=>startCampusCall('AUDIO')} disabled={callStatus!=='idle'} className="min-h-9 border border-[#D7E6DB] px-2 text-[10px] font-bold text-[#066B4D]">Appel audio</button><button type="button" onClick={()=>startCampusCall('VIDEO')} disabled={callStatus!=='idle'} className="min-h-9 border border-[#D7E6DB] px-2 text-[10px] font-bold text-[#066B4D]">Vidéo</button></div>}</div><details className="mt-3 rounded-xl border border-[#E7F2EB] bg-[#FCFDFC] p-3"><summary className="cursor-pointer text-[11px] font-bold text-[#087F5B]">Sauvegarde et récupération de la clé privée</summary><p className="mt-2 text-[10px] leading-5 text-[#69766F]">La sauvegarde est chiffrée localement avec une phrase secrète. Ne partagez ni le fichier ni cette phrase. Sans sauvegarde, la perte de cet appareil peut rendre les anciens messages illisibles.</p><input aria-label="Phrase secrète de récupération" type="password" value={recoveryPassphrase} onChange={event => setRecoveryPassphrase(event.target.value)} placeholder="Phrase secrète (12 caractères minimum)" className="mt-2 h-9 w-full rounded-lg border border-[#E7F2EB] bg-white px-3 text-xs"/><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={createKeyBackup} disabled={!keyReady || recoveryBusy || recoveryPassphrase.length < 12} className="rounded-lg bg-[#087F5B] px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">Télécharger la sauvegarde</button></div><textarea aria-label="Contenu de la sauvegarde de clé" value={recoveryBackup} onChange={event => setRecoveryBackup(event.target.value)} rows={3} placeholder="Coller ici le contenu du fichier de sauvegarde pour restaurer…" className="mt-3 w-full rounded-lg border border-[#E7F2EB] bg-white p-2 text-[10px]"/><button type="button" onClick={restoreKeyBackup} disabled={!recoveryBackup.trim() || recoveryBusy || recoveryPassphrase.length < 12} className="mt-2 rounded-lg border border-[#D7E6DB] px-3 py-2 text-[10px] font-bold text-[#087F5B] disabled:opacity-40">Restaurer cette clé sur cet appareil</button></details>
               {!activeConversationId ? <div className="flex flex-1 flex-col items-center justify-center text-center"><MessageCircle size={28} className="text-[#A8D5BA]"/><p className="mt-3 text-xs text-[#69766F]">Sélectionnez une conversation ou recherchez un membre.</p></div> :
                 historyLoading ? <p className="flex-1 py-10 text-center text-xs text-[#69766F]">Chargement des messages…</p> :
                 <div className="mt-4 flex-1 space-y-3 overflow-y-auto">{messageHasMore&&<div className="text-center"><button type="button" onClick={loadOlderCampusMessages} disabled={messageMoreLoading} className="min-h-8 border border-[#D7E6DB] px-3 text-[10px] font-semibold text-[#066B4D]">{messageMoreLoading?'Chargement…':'Afficher les messages précédents'}</button></div>}{messageHistory.length === 0 ? <p className="py-10 text-center text-xs text-[#69766F]">Cette conversation est vide.</p> : messageHistory.map(message => <div key={message.id} className={`max-w-[88%] rounded-xl p-3 text-xs ${message.senderId === user?.id ? 'ml-auto bg-[#E7F2EB] text-[#066B4D]' : 'bg-[#F4F7F4] text-[#514C61]'}`}><p className="whitespace-pre-wrap font-semibold">{decryptedMessages[message.id] || "[Message chiffré]"}</p>{(decryptedAttachments[message.id]||[]).map((attachment:any)=><div key={attachment.id} className="mt-2 flex items-center justify-between gap-2 border-t border-current/10 pt-2"><span className="min-w-0 truncate text-[10px]">{attachment.name} · {Math.ceil(attachment.size/1024)} Ko</span><button type="button" onClick={()=>downloadMessageAttachment(attachment)} className="shrink-0 text-[10px] font-bold underline">Déchiffrer et télécharger</button></div>)}<p className="mt-1 text-[10px] opacity-70">{new Date(message.createdAt).toLocaleString('fr-FR')}</p></div>)}</div>}
-              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}{pendingPeerFingerprint && <><p className="mt-2 break-all font-mono text-[10px]">{pendingPeerFingerprint.fingerprint}</p><button type="button" onClick={async () => { await acceptPeerKeyFingerprint(pendingPeerFingerprint.id, pendingPeerFingerprint.key); setPendingPeerFingerprint(null); setKeyWarning(""); if (activeConversationId) await openConversation(activeConversationId); }} className="mt-2 rounded-lg bg-[#087F5B] px-3 py-2 text-[10px] font-bold text-white">J’ai vérifié et j’accepte cette clé</button></>}</div>}{callHistory.length>0&&<div className="mt-3 border-t border-[#EEF3EF] pt-2"><p className="text-[10px] font-bold text-[#69766F]">Appels récents</p>{callHistory.slice(0,3).map((call:any)=><p key={call.id} className="mt-1 text-[10px] text-[#69766F]">{call.callType==='VIDEO'?'Vidéo':'Audio'} · {call.status} · {new Date(call.startedAt).toLocaleString('fr-FR')}</p>)}</div>}{callStatus!=='idle'&&<div className="mt-3 rounded-xl border border-[#D7E6DB] bg-[#FCFDFC] p-3"><p className="text-xs font-bold text-[#066B4D]">{callStatus==='incoming'?'Appel entrant':callStatus==='calling'?'Appel en cours de sonnerie':callStatus==='connected'?'Appel connecté':'Connexion à l’appel…'}</p>{incomingCall&&<div className="mt-2 flex gap-2"><button type="button" onClick={acceptCampusCall} className="min-h-9 bg-[#087F5B] px-3 text-xs font-bold text-white">Accepter</button><button type="button" onClick={declineCampusCall} className="min-h-9 border border-[#D7E6DB] px-3 text-xs font-bold text-[#8A3030]">Refuser</button></div>}{activeCall&&<div className="mt-2 space-y-2">{activeCall.callType==='VIDEO'&&<video ref={localVideoRef} autoPlay muted playsInline className="max-h-28 w-full bg-black object-cover"/>}{activeCall.callType==='VIDEO'?<video ref={remoteVideoRef} autoPlay playsInline className="max-h-40 w-full bg-black object-cover"/>:<audio ref={remoteAudioRef} autoPlay/>}<button type="button" onClick={endCampusCall} className="min-h-9 bg-[#8A3030] px-4 text-xs font-bold text-white">Terminer l’appel</button></div>}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 space-y-2 border-t border-[#F0EDF5] pt-3"><div className="flex gap-2"><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E7F2EB] px-3 text-xs outline-none focus:border-[#087F5B]"/><button type="submit" disabled={(!messageDraft.trim()&&!attachmentFiles.length) || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></div><div className="flex flex-wrap items-center gap-2"><label className="cursor-pointer text-[10px] font-semibold text-[#066B4D]"><input type="file" multiple className="hidden" accept="image/*,application/pdf,audio/*,video/*" onChange={event=>{const chosen=Array.from(event.target.files||[]);if(chosen.length>5){showToast('Cinq pièces jointes maximum par message.','error');event.currentTarget.value='';return;}const oversized=chosen.find(file=>file.size>1_572_848);if(oversized){showToast(`${oversized.name} dépasse la limite de 1,5 Mo.`,'error');event.currentTarget.value='';return;}setAttachmentFiles(chosen);event.currentTarget.value='';}}/>Joindre des fichiers</label>{attachmentFiles.map((file,index)=><span key={`${file.name}-${file.lastModified}-${index}`} className="max-w-[220px] truncate text-[10px] text-[#69766F]">{file.name} · {Math.ceil(file.size/1024)} Ko <button type="button" onClick={()=>setAttachmentFiles(previous=>previous.filter((_,i)=>i!==index))} className="ml-1 font-bold text-[#8A3030]">Retirer</button></span>)}<span className="text-[10px] text-[#69766F]">Jusqu’à 5 fichiers chiffrés avant envoi · 1,5 Mo chacun</span></div></form>}
+              {keyWarning && <div className="mt-4 rounded-xl border border-[#F0DDB8] bg-[#FFFAF0] p-3 text-[11px] leading-5 text-[#795B25]"><ShieldCheck size={14} className="mr-1 inline"/>{keyWarning}{pendingPeerFingerprint && <><p className="mt-2 break-all font-mono text-[10px]">{pendingPeerFingerprint.fingerprint}</p><button type="button" onClick={async () => { await acceptPeerKeyFingerprint(pendingPeerFingerprint.id, pendingPeerFingerprint.key); setPendingPeerFingerprint(null); setKeyWarning(""); if (activeConversationId) await openConversation(activeConversationId); }} className="mt-2 rounded-lg bg-[#087F5B] px-3 py-2 text-[10px] font-bold text-white">J’ai vérifié et j’accepte cette clé</button></>}</div>}{callHistory.length>0&&<div className="mt-3 border-t border-[#EEF3EF] pt-2"><p className="text-[10px] font-bold text-[#69766F]">Appels récents</p>{callHistory.slice(0,3).map((call:any)=><p key={call.id} className="mt-1 text-[10px] text-[#69766F]">{call.callType==='VIDEO'?'Vidéo':'Audio'} · {call.status} · {new Date(call.startedAt).toLocaleString('fr-FR')}</p>)}</div>}{callStatus!=='idle'&&<div className="mt-3 rounded-xl border border-[#D7E6DB] bg-[#FCFDFC] p-3"><p className="text-xs font-bold text-[#066B4D]">{callStatus==='incoming'?'Appel entrant':callStatus==='calling'?'Appel en cours de sonnerie':callStatus==='connected'?'Appel connecté':'Connexion à l’appel…'}</p>{incomingCall&&<div className="mt-2 flex gap-2"><button type="button" onClick={acceptCampusCall} className="min-h-9 bg-[#087F5B] px-3 text-xs font-bold text-white">Accepter</button><button type="button" onClick={declineCampusCall} className="min-h-9 border border-[#D7E6DB] px-3 text-xs font-bold text-[#8A3030]">Refuser</button></div>}{activeCall&&<div className="mt-2 space-y-2">{activeCall.callType==='VIDEO'&&<video ref={localVideoRef} autoPlay muted playsInline className="max-h-28 w-full bg-black object-cover"/>}{activeCall.callType==='VIDEO'?<video ref={remoteVideoRef} autoPlay playsInline className="max-h-40 w-full bg-black object-cover"/>:<audio ref={remoteAudioRef} autoPlay/>}<button type="button" onClick={endCampusCall} className="min-h-9 bg-[#8A3030] px-4 text-xs font-bold text-white">Terminer l’appel</button></div>}</div>}{!keyWarning && <form onSubmit={sendCampusMessage} className="mt-4 space-y-2 border-t border-[#F0EDF5] pt-3"><div className="flex gap-2"><input aria-label="Message à envoyer" value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={4000} placeholder={keyReady ? "Écrire un message chiffré…" : "Initialisation des clés…"} disabled={!keyReady || messageSending} className="h-10 min-w-0 flex-1 rounded-xl border border-[#E7F2EB] px-3 text-xs outline-none focus:border-[#087F5B]"/><button type="submit" disabled={(!messageDraft.trim()&&!attachmentFiles.length) || !keyReady || messageSending} className="flex h-10 items-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white disabled:opacity-40"><Send size={14}/>{messageSending ? "Envoi…" : "Envoyer"}</button></div><div className="flex flex-wrap items-center gap-2"><label className="cursor-pointer text-[10px] font-semibold text-[#066B4D]"><input type="file" multiple className="hidden" accept="image/*,application/pdf,audio/*,video/*" onChange={event=>{const chosen=Array.from(event.target.files||[]);if(chosen.length>5){showToast('Cinq pièces jointes maximum par message.','error');event.currentTarget.value='';return;}const oversized=chosen.find(file=>file.size>1_572_848);if(oversized){showToast(`${oversized.name} dépasse la limite de 1,5 Mo.`,'error');event.currentTarget.value='';return;}setAttachmentFiles(chosen);event.currentTarget.value='';}}/>Joindre des fichiers</label>{attachmentFiles.map((file,index)=><span key={`${file.name}-${file.lastModified}-${index}`} className="max-w-[220px] truncate text-[10px] text-[#69766F]">{file.name} · {Math.ceil(file.size/1024)} Ko <button type="button" onClick={()=>setAttachmentFiles(previous=>previous.filter((_,i)=>i!==index))} className="ml-1 font-bold text-[#8A3030]">Retirer</button></span>)}<span className="text-[10px] text-[#69766F]">Jusqu’à 5 fichiers chiffrés avant envoi · 1,5 Mo chacun</span></div></form>}
             </section>
           </div> : <div className="rounded-xl border border-[#E4E7EC] bg-white px-6 py-12 text-center"><p className="text-sm font-semibold text-[#303530]">Cette rubrique n’est pas disponible.</p></div>}
         </main>
@@ -2360,11 +2526,12 @@ export const CampusLinkApp: React.FC = () => {
         </aside>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
-          {navigation.filter(item => ['FOR_YOU','EXPLORE','CREATE','GROUPS','MESSAGES'].includes(item.id)).map(item => {
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7F2EB] bg-white/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Navigation principale">
+        <div className="mx-auto grid max-w-xl grid-cols-5 items-end gap-1">
+          {mobileNavigation.map(item => {
             const Icon = item.icon; const active = section === item.id;
-            return <button key={item.id} onClick={() => setSection(item.id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-semibold ${active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={18}/><span>{item.label}</span></button>;
+            const isCreate = item.id === 'CREATE';
+            return <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold ${isCreate ? 'campuslink-mobile-create' : active ? 'text-[#087F5B]' : 'text-[#69766F]'}`}><Icon size={isCreate ? 21 : 18} strokeWidth={isCreate ? 2.5 : 2}/><span>{item.label}</span></button>;
           })}
         </div>
       </nav>

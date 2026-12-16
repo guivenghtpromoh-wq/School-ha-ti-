@@ -491,6 +491,23 @@ export const socialBlocks = pgTable('social_blocks', {
   noSelfBlock: check('social_blocks_not_self', sql`${table.blockerId} <> ${table.blockedId}`),
 }));
 
+// CampusLink Stories: short-lived media visible only to active members of the author's school.
+export const campusLinkStories = pgTable('campuslink_stories', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id, { onDelete: 'cascade' }).notNull(),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  mediaKey: text('media_key').notNull(),
+  mediaType: text('media_type').notNull(),
+  contentType: text('content_type').notNull(),
+  caption: text('caption').default('').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  organizationExpiry: index('campuslink_stories_org_expiry_idx').on(table.organizationId, table.expiresAt),
+  authorCreated: index('campuslink_stories_author_created_idx').on(table.authorId, table.createdAt),
+  mediaTypeCheck: check('campuslink_stories_media_type_check', sql`${table.mediaType} in ('PHOTO','VIDEO')`),
+}));
+
 export const socialCollections = pgTable('social_collections', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
