@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { uploadFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference } from '../../src/server/storage.ts';
+import {
+  uploadFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference,
+  createCampusLinkVideoUpload, uploadCampusLinkVideo,
+} from '../../src/server/storage.ts';
 
 describe('Resilient Storage Subsystem', () => {
   it('should upload a buffer file and return a valid access URL', async () => {
@@ -39,6 +42,29 @@ describe('Resilient Storage Subsystem', () => {
     })).rejects.toThrow('La taille du fichier');
   });
 
+
+  it('enforces CampusLink video extension, declared size and real container signature', async () => {
+    await expect(createCampusLinkVideoUpload({
+      fileName: 'payload.exe',
+      contentType: 'video/mp4',
+      organizationId: 'org_test_123',
+      contentLength: 1024,
+    })).rejects.toThrow('Format vidéo non autorisé');
+
+    await expect(createCampusLinkVideoUpload({
+      fileName: 'large.mp4',
+      contentType: 'video/mp4',
+      organizationId: 'org_test_123',
+      contentLength: 100 * 1024 * 1024 + 1,
+    })).rejects.toThrow('100 Mo');
+
+    await expect(uploadCampusLinkVideo({
+      fileName: 'fake.mp4',
+      contentType: 'video/mp4',
+      organizationId: 'org_test_123',
+      buffer: Buffer.from('not a valid MP4 container'),
+    })).rejects.toThrow('ne correspond pas à une vidéo MP4 ou WebM valide');
+  });
 
   it('classifies local fallback references separately from S3 object keys', () => {
     expect(isLocalStorageReference('/api/documents/local/org_1_report-123.pdf')).toBe(true);
