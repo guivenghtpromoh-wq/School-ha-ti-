@@ -157,11 +157,13 @@ export const getCampusLinkFeed = (options: {
   feed?: CampusLinkFeedMode;
   cursor?: string | null;
   authorId?: string;
+  mediaType?: 'VIDEO';
 } = {}) => apiFetch<CampusLinkPage<CampusLinkPost>>(
   '/social/posts' + toQuery({
     feed: options.feed || 'recent',
     cursor: options.cursor || undefined,
     authorId: options.authorId,
+    mediaType: options.mediaType,
   }),
 );
 
