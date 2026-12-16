@@ -522,7 +522,7 @@ export const CampusLinkApp: React.FC = () => {
     if (!postsCursor || postsMoreLoading) return;
     setPostsMoreLoading(true);
     try {
-      const activeFeed = section === 'PROFILE' ? 'recent' : feedMode;
+      const activeFeed = section === 'PROFILE' || section === 'VIDEOS' ? 'recent' : feedMode;
       const result = await getCampusLinkFeed({ feed: activeFeed, authorId: section === 'PROFILE' ? user?.id || undefined : undefined, mediaType: section === 'VIDEOS' ? 'VIDEO' : undefined, cursor: postsCursor });
       setPosts(previous => [...previous, ...(Array.isArray(result.items) ? result.items : [])]);
       setPostsCursor(result.nextCursor || null);
