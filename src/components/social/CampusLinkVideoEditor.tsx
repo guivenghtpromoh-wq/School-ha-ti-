@@ -89,6 +89,18 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
     onVideoReady(null);
   };
 
+  const moveClip = (id: string, direction: -1 | 1) => {
+    setClips(previous => {
+      const index = previous.findIndex(clip => clip.id === id);
+      const nextIndex = index + direction;
+      if (index < 0 || nextIndex < 0 || nextIndex >= previous.length) return previous;
+      const reordered = [...previous];
+      [reordered[index], reordered[nextIndex]] = [reordered[nextIndex], reordered[index]];
+      return reordered;
+    });
+    onVideoReady(null);
+  };
+
   const totalDuration = clips.reduce((sum, clip) => sum + Math.max(0, clip.end - clip.start), 0);
 
   const exportSequence = async () => {
@@ -216,7 +228,7 @@ export const CampusLinkVideoEditor: React.FC<Props> = ({ onVideoReady }) => {
     </div>
     {clips.length === 0 ? <button type="button" onClick={() => inputRef.current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 border border-dashed border-[#D7E6DB] bg-[#FCFDFC] text-[#69766F]"><Film size={25}/><span className="text-sm font-semibold">Ajouter la première séquence</span><span className="text-xs">MP4 ou WebM · 100 Mo maximum par clip</span></button> : <div className="space-y-3">
       {clips.map((clip, index) => <article key={clip.id} className="border border-[#E7F2EB] p-3">
-        <div className="mb-2 flex items-center justify-between gap-2"><div className="text-xs font-semibold text-[#202522]">Séquence {index + 1} <span className="font-normal text-[#69766F]">· {clip.file.name}</span></div><button type="button" onClick={() => removeClip(clip.id)} disabled={exporting} aria-label="Retirer cette séquence" className="p-2 text-[#9A3D48]"><Trash2 size={15}/></button></div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="text-xs font-semibold text-[#202522]">Séquence {index + 1} <span className="font-normal text-[#69766F]">· {clip.file.name}</span></div><div className="flex items-center gap-1"><button type="button" onClick={() => moveClip(clip.id, -1)} disabled={exporting || index === 0} aria-label={`Déplacer la séquence ${index + 1} vers le haut`} className="min-h-9 border border-[#D7E6DB] px-2 text-xs font-semibold text-[#066B4D] disabled:opacity-30">Monter</button><button type="button" onClick={() => moveClip(clip.id, 1)} disabled={exporting || index === clips.length - 1} aria-label={`Déplacer la séquence ${index + 1} vers le bas`} className="min-h-9 border border-[#D7E6DB] px-2 text-xs font-semibold text-[#066B4D] disabled:opacity-30">Descendre</button><button type="button" onClick={() => removeClip(clip.id)} disabled={exporting} aria-label="Retirer cette séquence" className="min-h-9 border border-[#E8D7D9] px-2 text-xs text-[#9A3D48]">Retirer</button></div></div>
         <video src={clip.url} controls playsInline preload="metadata" onLoadedMetadata={event => updateClip(clip.id, { duration: event.currentTarget.duration, end: event.currentTarget.duration })} className="max-h-52 w-full bg-black"/>
         {clip.duration > 0 && <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="text-[11px] font-medium text-[#69766F]">Début (secondes)<input type="number" min="0" max={Math.max(0, clip.end - 0.1)} step="0.1" value={clip.start} disabled={exporting} onChange={event => updateClip(clip.id, { start: Math.min(Number(event.target.value), clip.end - 0.1) })} className="mt-1 min-h-10 w-full border border-[#E1E8E2] px-2 text-sm text-[#202522]"/></label>
