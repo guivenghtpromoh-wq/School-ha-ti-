@@ -162,7 +162,7 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
 });
 
 // Intercepts the legacy direct-conversation route: only accepted contacts may start a 1:1 chat.
-campusLinkMessagingRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversations'], requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
     const orgId = actor.organizationId;
