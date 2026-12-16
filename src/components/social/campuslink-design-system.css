@@ -412,3 +412,16 @@
     transition-duration: .01ms !important;
   }
 }
+
+@media (max-width: 639px) {
+  .campuslink header > div > div:nth-child(2) {
+    max-width: 128px;
+  }
+  .campuslink header > div > div:last-child {
+    gap: 4px;
+  }
+  .campuslink header > div > div:last-child button {
+    width: 34px;
+    height: 34px;
+  }
+}
