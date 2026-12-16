@@ -446,6 +446,7 @@ export const CampusLinkApp: React.FC = () => {
   const discoverSearchSequenceRef = React.useRef(0);
   const peopleSearchSequenceRef = React.useRef(0);
   const postsRequestSequenceRef = React.useRef(0);
+  const eventsRequestSequenceRef = React.useRef(0);
   activeConversationIdRef.current=activeConversationId;
   const peerConnectionRef = React.useRef<RTCPeerConnection|null>(null);
   const localStreamRef = React.useRef<MediaStream|null>(null);
@@ -476,19 +477,27 @@ export const CampusLinkApp: React.FC = () => {
 
   const loadCampusEvents = async (append=false) => {
     if(append&&(!eventsCursor||eventsMoreLoading))return;
-    if(append)setEventsMoreLoading(true);else setEventsLoading(true);
+    const sequence = append ? eventsRequestSequenceRef.current : ++eventsRequestSequenceRef.current;
+    if(append)setEventsMoreLoading(true);else { setEventsMoreLoading(false); setEventsLoading(true); }
     try {
       const start = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth(), 1);
       const end = new Date(eventsMonth.getFullYear(), eventsMonth.getMonth()+1, 1);
       const result = await getCampusLinkEvents({ start, end, cursor: append ? eventsCursor : null });
+      if (sequence !== eventsRequestSequenceRef.current) return;
       const items=Array.isArray(result.items)?result.items:[];
       setCampusEvents(previous=>append?[...previous,...items]:items);
       setEventsCursor(result.nextCursor||null);
       setEventsHasMore(!!result.nextCursor);
     } catch (error:any) {
-      showToast(error?.message || 'Impossible de charger le calendrier CampusLink.', 'error');
-      setCampusEvents([]);
-    } finally { if(append)setEventsMoreLoading(false);else setEventsLoading(false); }
+      if (sequence === eventsRequestSequenceRef.current) {
+        showToast(error?.message || 'Impossible de charger le calendrier CampusLink.', 'error');
+        if (!append) setCampusEvents([]);
+      }
+    } finally {
+      if (sequence === eventsRequestSequenceRef.current) {
+        if(append)setEventsMoreLoading(false);else setEventsLoading(false);
+      }
+    }
   };
 
   const createCampusEvent = async (event: React.FormEvent) => {
