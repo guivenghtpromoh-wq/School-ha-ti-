@@ -639,6 +639,77 @@ export const CampusLinkApp: React.FC = () => {
     }
   };
 
+  const loadGroupInvitations = async () => {
+    setGroupInvitationsLoading(true);
+    try {
+      const result = await apiFetch<{items:any[]}>('/social/groups/invitations/me');
+      setGroupInvitations(Array.isArray(result.items) ? result.items : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de charger les invitations.', 'error');
+    } finally { setGroupInvitationsLoading(false); }
+  };
+
+  const searchGroupInviteCandidates = async () => {
+    if (!selectedGroup?.id || groupInviteQuery.trim().length < 2) return;
+    setGroupInviteLoading(true);
+    try {
+      const result = await apiFetch<{items:any[]}>(`/social/groups/${encodeURIComponent(selectedGroup.id)}/invite-candidates?q=${encodeURIComponent(groupInviteQuery.trim())}`);
+      setGroupInviteResults(Array.isArray(result.items) ? result.items : []);
+    } catch (error: any) {
+      showToast(error?.message || 'Recherche de membres impossible.', 'error');
+    } finally { setGroupInviteLoading(false); }
+  };
+
+  const inviteGroupMember = async (candidate: any) => {
+    if (!selectedGroup?.id || groupInviteSendingId) return;
+    setGroupInviteSendingId(candidate.id);
+    try {
+      await apiFetch(`/social/groups/${encodeURIComponent(selectedGroup.id)}/invitations`, {
+        method: 'POST', body: JSON.stringify({ inviteeId: candidate.id }),
+      });
+      setGroupInviteResults(previous => previous.filter(item => item.id !== candidate.id));
+      showToast('Invitation envoyée à ' + candidate.name + '.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible d’envoyer cette invitation.', 'error');
+    } finally { setGroupInviteSendingId(null); }
+  };
+
+  const respondGroupInvitation = async (invitationId: string, decision: 'ACCEPT'|'DECLINE') => {
+    try {
+      await apiFetch(`/social/groups/invitations/${encodeURIComponent(invitationId)}/respond`, {
+        method: 'POST', body: JSON.stringify({ decision }),
+      });
+      setGroupInvitations(previous => previous.filter(item => item.id !== invitationId));
+      if (decision === 'ACCEPT') {
+        await loadGroups();
+        showToast('Vous avez rejoint la communauté.', 'success');
+      } else showToast('Invitation refusée.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible de traiter cette invitation.', 'error');
+    }
+  };
+
+  const saveGroupSettings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedGroup?.id || groupSettingsSaving) return;
+    setGroupSettingsSaving(true);
+    try {
+      const updated = await apiFetch<any>(`/social/groups/${encodeURIComponent(selectedGroup.id)}`, {
+        method: 'PATCH', body: JSON.stringify({
+          name: groupSettingsDraft.name.trim(),
+          description: groupSettingsDraft.description.trim(),
+          visibility: groupSettingsDraft.visibility,
+        }),
+      });
+      setSelectedGroup((current: any) => current?.id !== selectedGroup.id ? current : { ...current, ...updated });
+      setGroupsList(previous => previous.map(item => item.id === selectedGroup.id ? { ...item, ...updated } : item));
+      setGroupSettingsOpen(false);
+      showToast('Paramètres de la communauté enregistrés.', 'success');
+    } catch (error: any) {
+      showToast(error?.message || 'Impossible d’enregistrer les paramètres.', 'error');
+    } finally { setGroupSettingsSaving(false); }
+  };
+
   const loadGroupResources = async (groupId: string) => {
     setGroupResourcesLoading(true);
     try {
@@ -828,6 +899,8 @@ export const CampusLinkApp: React.FC = () => {
     try {
       const result = await apiFetch<any>(`/social/groups/${encodeURIComponent(group.id)}/details`);
       setSelectedGroup(result);
+      setGroupSettingsDraft({ name: result.name || '', description: result.description || '', visibility: result.visibility || 'PUBLIC' });
+      setGroupSettingsOpen(false); setGroupInviteQuery(''); setGroupInviteResults([]);
       setGroupMembersCursor(result.membersNextCursor || null);
       setGroupMembersHasMore(!!result.membersNextCursor);
     } catch (error: any) {
@@ -837,7 +910,7 @@ export const CampusLinkApp: React.FC = () => {
     }
   };
 
-  useEffect(() => { if (section === 'GROUPS') loadGroups(); }, [section]);
+  useEffect(() => { if (section === 'GROUPS') { loadGroups(); loadGroupInvitations(); } }, [section]);
  
   const loadPeople = async (query = '') => {
     const sequence = ++peopleSearchSequenceRef.current;
