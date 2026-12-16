@@ -5076,7 +5076,7 @@ apiRouter.post('/social/posts/:id/react', requireAuth, async (req: Authenticated
       .where(and(eq(users.id, req.user!.id), eq(users.isActive, true), eq(users.organizationId, req.user!.organizationId)))
       .limit(1);
     if (!activeMember.length) return res.status(403).json({ error: 'Votre accès institutionnel n’est plus actif.' });
-    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId!), eq(posts.status, 'ACTIVE'))).limit(1);
     if (postCheck.length === 0 || await isCampusLinkBlocked(req.user!.id, postCheck[0].authorId)) {
       return res.status(404).json({ error: 'Publication introuvable.' });
     }
@@ -5200,7 +5200,7 @@ apiRouter.post('/social/posts/:id/poll/vote', requireAuth, async (req: Authentic
     }
     const [post] = await db.select({ id: posts.id, authorId: posts.authorId })
       .from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, req.params.id), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'POLL'), isNull(posts.groupId))).limit(1);
+      .where(and(eq(posts.id, req.params.id), eq(posts.organizationId, actor.organizationId!), eq(posts.status, 'ACTIVE'), eq(posts.mediaType, 'POLL'), isNull(posts.groupId))).limit(1);
     if (!post || await isCampusLinkBlocked(actor.id, post.authorId)) return res.status(404).json({ error: 'Sondage introuvable.' });
     const [poll] = await db.select().from(socialPolls).where(eq(socialPolls.postId, post.id)).limit(1);
     if (!poll) return res.status(404).json({ error: 'Sondage introuvable.' });
@@ -5249,7 +5249,7 @@ apiRouter.post('/social/posts/:id/report', requireAuth, async (req: Authenticate
         SELECT p.id, p.author_id AS "authorId"
         FROM posts p
         INNER JOIN organizations o ON o.id = p.organization_id AND o.status = 'ACTIVE'
-        WHERE p.id = ${postId} AND p.status = 'ACTIVE'
+        WHERE p.id = ${postId} AND p.organization_id = ${actor.organizationId} AND p.status = 'ACTIVE'
         FOR UPDATE OF p
       `);
       const post = (locked as any)?.rows?.[0] || (Array.isArray(locked) ? locked[0] : null);
@@ -5284,7 +5284,7 @@ apiRouter.get('/social/posts/:id/comments', requireAuth, async (req: Authenticat
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
     const [postCheck] = await db.select({ id: posts.id, groupId: posts.groupId, authorId: posts.authorId }).from(posts)
       .innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE')))
-      .where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+      .where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId!), eq(posts.status, 'ACTIVE'))).limit(1);
     if (!postCheck || await isCampusLinkBlocked(req.user!.id, postCheck.authorId)) return res.status(404).json({ error: 'Publication introuvable.' });
     if (postCheck.groupId) {
       const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
@@ -5338,7 +5338,7 @@ apiRouter.post('/social/posts/:id/comments', requireAuth, async (req: Authentica
     }
 
     if (req.user!.scope !== 'SCHOOL' || !await requireActiveCampusLinkMember(req.user!.id)) return res.status(403).json({ error: 'Accès réservé aux membres des établissements.' });
-    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.status, 'ACTIVE'))).limit(1);
+    const postCheck = await db.select({ id: posts.id, authorId: posts.authorId, groupId: posts.groupId }).from(posts).innerJoin(organizations, and(eq(organizations.id, posts.organizationId), eq(organizations.status, 'ACTIVE'))).where(and(eq(posts.id, postId), eq(posts.organizationId, req.user!.organizationId!), eq(posts.status, 'ACTIVE'))).limit(1);
     if (!postCheck.length) return res.status(404).json({ error: 'Publication introuvable.' });
     if (postCheck[0].groupId) {
       const membership = await db.select({ id: groupMembers.id }).from(groupMembers)
