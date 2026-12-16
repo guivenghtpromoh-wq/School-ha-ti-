@@ -249,8 +249,14 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
       .where(and(eq(campusLinkStories.organizationId, member.organizationId), eq(campusLinkStories.status, 'ACTIVE'), lt(campusLinkStories.expiresAt, now)))
       .limit(100);
     if (expired.length) {
-      await Promise.all(expired.map(item => deleteFile(item.storageKey).catch((error: any) => console.warn('[CAMPUSLINK_STORY_EXPIRY] Storage cleanup deferred:', error?.message || error))));
-      await db.delete(campusLinkStories).where(inArray(campusLinkStories.id, expired.map(item => item.id)));
+      const cleanedIds = (await Promise.all(expired.map(async item => {
+        try { await deleteFile(item.storageKey); return item.id; }
+        catch (error: any) {
+          console.warn('[CAMPUSLINK_STORY_EXPIRY] Storage cleanup deferred:', error?.message || error);
+          return null;
+        }
+      }))).filter((id): id is string => Boolean(id));
+      if (cleanedIds.length) await db.delete(campusLinkStories).where(inArray(campusLinkStories.id, cleanedIds));
     }
     const rows = await db.select({
       id: campusLinkStories.id, authorId: campusLinkStories.authorId,
