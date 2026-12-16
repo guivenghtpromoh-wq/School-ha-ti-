@@ -142,6 +142,34 @@ describe('CampusLink core social journeys', () => {
     expect(crossOrganizationLink.body.items).toHaveLength(0);
   });
 
+  it('allows authors to edit and remove only their own publications', async () => {
+    const created = await mutation(authorToken)
+      .post('/api/social/posts')
+      .send({ content: 'Publication temporaire à modifier.' });
+    expect(created.status).toBe(201);
+    const temporaryPostId = created.body.id;
+
+    const forbiddenEdit = await mutation(readerToken)
+      .patch(`/api/social/posts/${temporaryPostId}`)
+      .send({ content: 'Modification non autorisée.' });
+    expect(forbiddenEdit.status).toBe(404);
+
+    const edited = await mutation(authorToken)
+      .patch(`/api/social/posts/${temporaryPostId}`)
+      .send({ content: 'Publication temporaire modifiée.' });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ updated: true, content: 'Publication temporaire modifiée.' });
+
+    const forbiddenRemoval = await mutation(readerToken)
+      .delete(`/api/social/posts/${temporaryPostId}`);
+    expect(forbiddenRemoval.status).toBe(404);
+
+    const removed = await mutation(authorToken)
+      .delete(`/api/social/posts/${temporaryPostId}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.removed).toBe(true);
+  });
+
   it('serializes duplicate reports and limits report access to the platform moderation role', async () => {
     // PGlite uses one in-process database connection and cannot faithfully execute
     // overlapping FOR UPDATE transactions. Exercise duplicate/idempotent behavior
