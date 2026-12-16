@@ -25,7 +25,12 @@ Le workflow `.github/workflows/ci.yml` exécute :
 - build frontend `npm run build`,
 - build Docker du conteneur persistant.
 
-Le run `49682328318` sur le lot précédent (phases 5/6) est terminé avec succès pour ces étapes. Ce résultat ne certifie pas les commits ultérieurs des phases 7/8/9/10. La CI du présent commit doit être verte avant toute demande de revue finale.
+Vérifications observées sur les commits exacts :
+- Phases 5/6 (`444e85553332e19ede0491e19c96e8ea7b6f2a1d`) : run `49682596844`, toutes les étapes du job `verify` terminées avec succès.
+- Phases 7/8 (`be818ba6e4e3709f0e4bf805e6267387ddfef1f9`) : run `49683413656`, toutes les étapes du job `verify` terminées avec succès.
+- Phases 9/10 (`76ec2fc4383bf5414d67a26c36f617fa513f5725`) : run `49683487770`, toutes les étapes du job `verify` terminées avec succès.
+
+Le contrôle séparé `Historical secret scan (read-only)` du commit phases 9/10 (`49683487726`) est encore indiqué `pending` et ne possède pas de job retourné au moment de cette vérification. Les succès CI ne remplacent pas les tests Android, l'audit cryptographique, les tests de charge ni la validation de confidentialité.
 
 ## Checklist avant ouverture publique
 - [ ] CI verte sur le commit exact proposé.
