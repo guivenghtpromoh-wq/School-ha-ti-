@@ -213,6 +213,7 @@ Le shell de présentation est séparé de la logique métier principale :
 - `CampusLinkDesktopNavigation.tsx` : navigation latérale, état actif et compteur de notifications.
 - `CampusLinkMobileNavigation.tsx` : cinq destinations mobiles fixes, accessibles et adaptées aux zones sûres.
 - `CampusLinkGroupFilters.tsx` : recherche et filtre de visibilité des communautés, sans déplacer les données ni les permissions hors du composant applicatif.
+- `CampusLinkScreenHeading.tsx` : hiérarchie de titre, fil d'Ariane, description et action contextuelle commune aux écrans.
 - `campuslink-api.ts` : contrats TypeScript et fonctions d'accès aux routes existantes du fil, des groupes, des événements et de la découverte.
 - `campuslink-role-context.ts` : libellés et textes de contexte associés aux rôles déjà fournis par School Haïti.
 - `campuslink-design-system.css` : tokens et règles responsives limitées au conteneur CampusLink.
