@@ -26,19 +26,19 @@ Aucun compte fictif, publication de démonstration, compteur inventé ou faux co
 5. Les états chargement, vide, erreur, succès et hors connexion doivent être explicites.
 6. Les contenus et recommandations doivent être réels; aucun faux nombre de vues, likes ou membres.
 7. Respect de la vie privée des élèves, contrôle des interactions, signalement, blocage et modération.
-8. Identité graphique propre à CampusLink: violet profond, surfaces neutres, accent limité; pas de dégradés décoratifs systématiques, halos, ombres lourdes ou cartes imbriquées.
+8. Identité graphique propre à CampusLink: vert profond, jaune lumineux, noir, blanc et surfaces neutres; le vert structure l'interface, le jaune souligne les actions importantes et le noir renforce le contraste. Pas de dégradés décoratifs systématiques, halos, ombres lourdes ou cartes imbriquées.
 
 ## 3. Architecture de navigation cible
 
 ### Mobile
 Barre basse à cinq destinations:
-- Fil
-- Découvrir
+- Accueil
+- Groupes
 - Créer
-- Communautés
 - Messages
+- Profil
 
-Notifications et profil sont accessibles depuis l'en-tête et l'avatar. Les vidéos ont une destination dédiée depuis Découvrir et des accès directs depuis le fil.
+Découvrir, Vidéos, Événements et Notifications restent accessibles depuis l'en-tête ou les parcours internes. Le profil est une destination de premier plan dans la navigation mobile.
 
 ### Bureau
 Navigation latérale:
@@ -142,7 +142,7 @@ Ces fonctionnalités sont proposées au cahier des charges; elles ne doivent pas
 - Profils qui racontent l'identité du membre et ses créations.
 - Communautés avec identité, règles et activité compréhensibles.
 - Messagerie séparée du fil public.
-- Navigation adaptée aux petits écrans, zones tactiles confortables, clavier et zones sûres.
+- Navigation mobile fixe à cinq destinations — Accueil, Groupes, Créer, Messages et Profil — avec zones tactiles confortables, clavier et zones sûres.
 - Accessibilité: contrastes, focus, libellés, sous-titres et alternatives textuelles.
 
 ## 7. Ordre de réalisation
