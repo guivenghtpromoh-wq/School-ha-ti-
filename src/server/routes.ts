@@ -7224,11 +7224,21 @@ apiRouter.post('/social/messages/conversations', requireAuth, async (req: Authen
     if(actor.scope!=='SCHOOL'||!await requireActiveCampusLinkMember(actor.id))return res.status(403).json({error:'Accès réservé aux membres actifs de CampusLink.'});
     const type=req.body?.type==='GROUP'?'GROUP':'DIRECT';
     if(type==='DIRECT'){
-      const targetId=typeof req.body?.userId==='string'?req.body.userId.trim():'';
-      if(!targetId||targetId===actor.id)return res.status(400).json({error:'Destinataire invalide.'});
+      const targetId=typeof req.body?.recipientId==='string'
+        ? req.body.recipientId.trim()
+        : typeof req.body?.userId==='string' ? req.body.userId.trim() : '';
+      if(!targetId||targetId.length>160||targetId===actor.id)return res.status(400).json({error:'Destinataire invalide.'});
       const target=await requireActiveCampusLinkMember(targetId);
-      if(!target)return res.status(404).json({error:'Ce membre est introuvable ou inactif.'});
+      if(!target||target.organizationId!==actor.organizationId)return res.status(404).json({error:'Ce membre est introuvable ou indisponible dans votre établissement.'});
       if(await isCampusLinkBlocked(actor.id,targetId))return res.status(403).json({error:'La messagerie entre ces membres est indisponible.'});
+      const friendship=await db.execute(sql`
+        SELECT id FROM campuslink_friend_requests
+        WHERE status='ACCEPTED' AND organization_id=${actor.organizationId}
+          AND ((requester_id=${actor.id} AND recipient_id=${targetId})
+            OR (requester_id=${targetId} AND recipient_id=${actor.id}))
+        LIMIT 1
+      `);
+      if(!(friendship.rows||friendship).length)return res.status(403).json({error:'Une demande de contact doit être acceptée avant de démarrer une conversation.'});
       const [keys]=await db.select({own:users.publicKeyE2ee}).from(users).where(eq(users.id,actor.id)).limit(1);
       const [peer]=await db.select({key:users.publicKeyE2ee}).from(users).where(eq(users.id,targetId)).limit(1);
       if(!keys?.own||!peer?.key)return res.status(409).json({error:'Les deux membres doivent configurer leur chiffrement avant de démarrer une conversation.'});
