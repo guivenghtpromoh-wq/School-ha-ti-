@@ -305,6 +305,18 @@ describe('CampusLink core social journeys', () => {
     expect(removed.body.deleted).toBe(true);
     storyId = '';
     await db.delete(campusLinkStories).where(eq(campusLinkStories.id, 'story_campuslink_core_expired'));
+    await db.insert(campusLinkStories).values({
+      id: 'story_campuslink_other_school', organizationId: otherOrganizationId, authorId: outsiderId,
+      mediaKey: 'other-school-story', mediaType: 'PHOTO', contentType: 'image/jpeg', caption: 'Autre établissement',
+      createdAt: now, expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
+    });
+    const isolated = await request(app).get('/api/social/stories').set('Cookie', cookie(readerToken));
+    expect(isolated.body.items.some((item: any) => item.id === 'story_campuslink_other_school')).toBe(false);
+    const crossSchoolMedia = await request(app).get('/api/social/stories/story_campuslink_other_school/media').set('Cookie', cookie(readerToken));
+    expect(crossSchoolMedia.status).toBe(404);
+    const otherFeed = await request(app).get('/api/social/stories').set('Cookie', cookie(outsiderToken));
+    expect(otherFeed.status).toBe(200);
+    expect(otherFeed.body.items.some((item: any) => item.id === 'story_campuslink_other_school')).toBe(true);
   });
   it('persists one follow edge and supports unfollow', async () => {
     const followed = await mutation(readerToken)
@@ -560,6 +572,7 @@ describe('CampusLink core social journeys', () => {
       await db.delete(socialCollectionPosts).where(eq(socialCollectionPosts.postId, postId));
       await db.delete(posts).where(eq(posts.id, postId));
     }
+    await db.delete(campusLinkStories).where(or(eq(campusLinkStories.id, 'story_campuslink_other_school'), eq(campusLinkStories.id, 'story_campuslink_core_expired')));
     await db.delete(notifications).where(eq(notifications.userId, authorId));
     await db.delete(follows).where(eq(follows.followerId, readerId));
     await db.delete(sessions).where(eq(sessions.userId, authorId));
