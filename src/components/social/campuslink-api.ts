@@ -71,7 +71,7 @@ export interface CampusLinkEvent {
   groupName?: string | null;
   institution?: string | null;
   organizationName?: string | null;
-  timezone?: string | null;
+  timezone?: string;
   creatorName?: string | null;
   canManage?: boolean;
   canRSVP?: boolean;
