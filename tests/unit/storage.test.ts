@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   uploadFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference,
-  createCampusLinkVideoUpload, uploadCampusLinkVideo, isCampusLinkVideoOwnedBy,
+  createCampusLinkVideoUpload, uploadCampusLinkVideo, isCampusLinkVideoOwnedBy, isCampusLinkVideoHeaderValid,
 } from '../../src/server/storage.ts';
 
 describe('Resilient Storage Subsystem', () => {
@@ -67,6 +67,16 @@ describe('Resilient Storage Subsystem', () => {
       organizationId: 'org_test_123',
       buffer: Buffer.from('not a valid MP4 container'),
     })).rejects.toThrow('ne correspond pas à une vidéo MP4 ou WebM valide');
+  });
+
+  it('validates actual MP4 and WebM container signatures, not just MIME labels', () => {
+    const mp4 = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
+    const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x93, 0x42]);
+    expect(isCampusLinkVideoHeaderValid('video/mp4', mp4)).toBe(true);
+    expect(isCampusLinkVideoHeaderValid('video/webm', webm)).toBe(true);
+    expect(isCampusLinkVideoHeaderValid('video/mp4', Buffer.from('not mp4 file'))).toBe(false);
+    expect(isCampusLinkVideoHeaderValid('video/webm', mp4)).toBe(false);
+    expect(isCampusLinkVideoHeaderValid('application/pdf', mp4)).toBe(false);
   });
 
   it('binds pending video objects to the exact school member who uploaded them', () => {
