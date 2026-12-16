@@ -198,22 +198,34 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
       LIMIT 1
     `);
     if (!rowsOf(friendship).length) return res.status(403).json({ error: 'Envoyez une demande de contact et attendez son acceptation avant de démarrer une conversation.' });
-    const existing = await db.execute(sql`
-      SELECT c.id FROM conversations c
-      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ${actor.id}
-      JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ${recipientId}
-      WHERE c.organization_id = ${orgId} AND c.is_group = FALSE
-      LIMIT 1
-    `);
-    const found = rowsOf(existing)[0];
-    if (found) return res.json({ id: found.id, organizationId: orgId, isGroup: false, name: '', members: [{ id: actor.id, fullName: actor.fullName, role: actor.role, publicKeyE2ee: actor.publicKeyE2ee }, peer] });
-    const conversationId = 'cnv_' + crypto.randomUUID();
-    await db.execute(sql`INSERT INTO conversations (id, organization_id, is_group, name) VALUES (${conversationId}, ${orgId}, FALSE, '')`);
-    await db.execute(sql`INSERT INTO conversation_members (id, conversation_id, user_id) VALUES
-      (${'cm_' + crypto.randomUUID()}, ${conversationId}, ${actor.id}),
-      (${'cm_' + crypto.randomUUID()}, ${conversationId}, ${recipientId})`);
-    await logAudit({ organizationId: orgId, userId: actor.id, action: 'CAMPUSLINK_DIRECT_CONVERSATION_CREATED', entity: 'CONVERSATION', entityId: conversationId, details: 'Conversation directe créée entre contacts acceptés.' });
-    return res.status(201).json({ id: conversationId, organizationId: orgId, isGroup: false, name: '', members: [{ id: actor.id, fullName: actor.fullName, role: actor.role, publicKeyE2ee: actor.publicKeyE2ee }, peer] });
+    // Lock both participant rows in a stable order so simultaneous requests cannot create duplicate 1:1 conversations.
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        SELECT id FROM users
+        WHERE id IN (${actor.id}, ${recipientId})
+        ORDER BY id
+        FOR UPDATE
+      `);
+      const existing = await tx.execute(sql`
+        SELECT c.id FROM conversations c
+        JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ${actor.id}
+        JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ${recipientId}
+        WHERE c.organization_id = ${orgId} AND c.is_group = FALSE
+        LIMIT 1
+      `);
+      const found = rowsOf(existing)[0];
+      if (found) return { id: found.id, created: false };
+      const id = 'cnv_' + crypto.randomUUID();
+      await tx.execute(sql`INSERT INTO conversations (id, organization_id, is_group, name) VALUES (${id}, ${orgId}, FALSE, '')`);
+      await tx.execute(sql`INSERT INTO conversation_members (id, conversation_id, user_id) VALUES
+        (${'cm_' + crypto.randomUUID()}, ${id}, ${actor.id}),
+        (${'cm_' + crypto.randomUUID()}, ${id}, ${recipientId})`);
+      return { id, created: true };
+    });
+    if (outcome.created) {
+      await logAudit({ organizationId: orgId, userId: actor.id, action: 'CAMPUSLINK_DIRECT_CONVERSATION_CREATED', entity: 'CONVERSATION', entityId: outcome.id, details: 'Conversation directe créée entre contacts acceptés.' });
+    }
+    return res.status(outcome.created ? 201 : 200).json({ id: outcome.id, organizationId: orgId, isGroup: false, name: '', members: [{ id: actor.id, fullName: actor.fullName, role: actor.role, publicKeyE2ee: actor.publicKeyE2ee }, peer] });
   } catch (error: any) {
     console.error('CampusLink conversation creation failed:', error);
     return res.status(500).json({ error: 'Impossible de créer la conversation.' });
