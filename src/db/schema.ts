@@ -1346,6 +1346,30 @@ export const campusLinkStoryViews = pgTable('campuslink_story_views', {
   storyViewerUnique: unique('campuslink_story_views_story_viewer_unique').on(table.storyId, table.viewerId),
   storyViewedIndex: index('campuslink_story_views_story_viewed_idx').on(table.storyId, table.viewedAt),
 }));
+export const campusLinkStoryReactions = pgTable('campuslink_story_reactions', {
+  id: text('id').primaryKey(),
+  storyId: text('story_id').references(() => campusLinkStories.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  reactionType: text('reaction_type').notNull(), // 'LIKE' | 'LOVE' | 'APPLAUD'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  storyUserUnique: unique('campuslink_story_reactions_story_user_unique').on(table.storyId, table.userId),
+  storyReactionIndex: index('campuslink_story_reactions_story_idx').on(table.storyId, table.reactionType),
+}));
+
+export const campusLinkStoryReplies = pgTable('campuslink_story_replies', {
+  id: text('id').primaryKey(),
+  storyId: text('story_id').references(() => campusLinkStories.id, { onDelete: 'cascade' }).notNull(),
+  senderId: text('sender_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  content: text('content').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  isRead: boolean('is_read').default(false).notNull(),
+}, (table) => ({
+  storyReplyIndex: index('campuslink_story_replies_story_idx').on(table.storyId, table.createdAt),
+  senderReplyIndex: index('campuslink_story_replies_sender_idx').on(table.senderId, table.createdAt),
+}));
+
 
 export const groupEventRsvps = pgTable('group_event_rsvps', {
   id: text('id').primaryKey(),
