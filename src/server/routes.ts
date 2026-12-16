@@ -276,7 +276,7 @@ apiRouter.get('/social/stories', requireAuth, async (req: AuthenticatedRequest, 
           eq(campusLinkStories.authorId, actor.id),
         ),
         blockedAuthorIds.length ? notInArray(campusLinkStories.authorId, blockedAuthorIds) : undefined,
-      )).orderBy(asc(campusLinkStories.createdAt)).limit(300);
+      )).orderBy(desc(campusLinkStories.createdAt)).limit(300);
     if (!rows.length) return res.json({ items: [] });
     const ids = rows.map(row => row.id);
     const [views, reactions, replies] = await Promise.all([
