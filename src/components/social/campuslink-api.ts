@@ -72,14 +72,53 @@ export interface CampusLinkEvent {
   [key: string]: unknown;
 }
 
+export interface CampusLinkDiscoverPost {
+  id: string;
+  content: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  createdAt: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string | null;
+  institution: string;
+}
+
+export interface CampusLinkDiscoverPerson {
+  id: string;
+  name: string;
+  role: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  institution: string;
+  isFollowing: boolean;
+}
+
+export interface CampusLinkDiscoverCommunity {
+  id: string;
+  name: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  visibility: 'PUBLIC' | 'PRIVATE';
+  creatorId: string;
+  institution: string;
+  creatorName: string;
+}
+
+export interface CampusLinkDiscoverSchool {
+  id: string;
+  name: string;
+  address?: string | null;
+}
+
 export interface CampusLinkDiscoverResponse {
-  items: CampusLinkPost[];
-  people: Array<Record<string, unknown>>;
-  communities: Array<Record<string, unknown>>;
-  schools: Array<Record<string, unknown>>;
+  items: CampusLinkDiscoverPost[];
+  people: CampusLinkDiscoverPerson[];
+  communities: CampusLinkDiscoverCommunity[];
+  schools: CampusLinkDiscoverSchool[];
   events: CampusLinkEvent[];
   hashtags: Array<{ tag: string; count: number }>;
-  recommended: CampusLinkPost[];
+  recommended: CampusLinkDiscoverPost[];
   hasMore: boolean;
   nextCursor: string | null;
 }
