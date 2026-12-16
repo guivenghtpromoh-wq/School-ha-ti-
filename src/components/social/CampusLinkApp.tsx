@@ -1663,7 +1663,7 @@ export const CampusLinkApp: React.FC = () => {
 
   const leaveGroupConversation = async () => {
     if(!activeConversationId||!window.confirm('Quitter cette conversation de groupe ?'))return;
-    try{await apiFetch('/social/messages/conversations/'+encodeURIComponent(activeConversationId)+'/members/me',{method:'DELETE'});setActiveConversationId(null);setMessageHistory([]);setConversationMembers([]);await loadConversations();showToast('Vous avez quitté le groupe.','success');}
+    try{await apiFetch('/social/messages/conversations/'+encodeURIComponent(activeConversationId)+'/members/me',{method:'DELETE'});setActiveConversationId(null);setMobileConversationView(false);setMessageHistory([]);setConversationMembers([]);await loadConversations();showToast('Vous avez quitté le groupe.','success');}
     catch(error:any){showToast(error?.message||'Impossible de quitter le groupe.','error');}
   };
 
