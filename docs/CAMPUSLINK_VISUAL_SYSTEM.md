@@ -120,6 +120,12 @@ La navigation latérale expose les destinations de premier plan : Accueil, Déco
 - Les actions rejoindre, demander l'accès, quitter ou gérer dépendent des droits réels du membre.
 - Les groupes privés ne doivent jamais révéler leurs contenus à un non-membre.
 
+### Événements
+- Calendrier mensuel avec sélection d'une date et agenda correspondant.
+- Les événements affichent leur communauté, leur établissement, leur horaire et les réponses disponibles.
+- La fin doit être postérieure au début; le champ de fin est également contraint par le début choisi.
+- La création reste liée à une communauté dont le membre possède l'accès requis.
+
 ### Créer / Studio
 - Choix du format avant composition.
 - Aperçu média et validation des limites.
