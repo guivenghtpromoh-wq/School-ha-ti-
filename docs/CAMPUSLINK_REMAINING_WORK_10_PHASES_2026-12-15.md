@@ -5,7 +5,7 @@ Branche de travail : `feat/campuslink-phases-9-10-dec-2026`
 Référence de départ : `d6cc87ba5fe748986332bdc6bba2dd7cff06db72`
 
 ## Règle d'exécution
-Le travail restant est réparti en dix phases. Une seule phase est exécutée par GO. Le GO suivant n'est traité qu'après clôture complète de la phase courante. La phase n'est close que lorsque son périmètre, ses corrections, ses tests et ses preuves sont enregistrés. Aucun résultat ancien ne certifie un nouveau SHA. À chaque clôture de phase, exécuter les tests pertinents puis la suite complète disponible, typecheck, build frontend, build Docker et scan de secrets sur le SHA exact. Si une vérification échoue, corriger et recommencer jusqu'à obtenir un résultat vérifiable ou documenter précisément un blocage externe impossible à lever dans le dépôt.
+Le travail restant est réparti en dix phases, exécutées par groupes de deux phases à chaque GO : GO 1 = phases 1–2, GO 2 = phases 3–4, GO 3 = phases 5–6, GO 4 = phases 7–8 et GO 5 = phases 9–10. Chaque GO doit clôturer ses deux phases, effectuer les tests complets et corriger les échecs avant de s'arrêter. Le GO suivant ne commence qu'après clôture du groupe courant. La phase n'est close que lorsque son périmètre, ses corrections, ses tests et ses preuves sont enregistrés. Aucun résultat ancien ne certifie un nouveau SHA. À chaque clôture de phase, exécuter les tests pertinents puis la suite complète disponible, typecheck, build frontend, build Docker et scan de secrets sur le SHA exact. Si une vérification échoue, corriger et recommencer jusqu'à obtenir un résultat vérifiable ou documenter précisément un blocage externe impossible à lever dans le dépôt.
 
 Aucune fusion de PR, migration de production, modification de secrets, ni aucun déploiement n'est autorisé sans demande explicite du propriétaire.
 
@@ -19,6 +19,13 @@ Aucune fusion de PR, migration de production, modification de secrets, ni aucun 
 - Le document de release existant reconnaît des validations non exécutées : appareil Android physique, comparaison visuelle avec les maquettes, test de charge, coûts et expiration réelle du stockage, revue cryptographique indépendante, politique de confidentialité des mineurs, sauvegarde/restauration et rollback.
 - E2EE ne doit pas être présenté comme certifié : forward secrecy, preuve indépendante d'identité et audit cryptographique externe manquent.
 - Les fonctionnalités avancées de collaboration éducative ne sont pas toutes livrées ; elles ne doivent pas être annoncées comme disponibles sans preuve dans le code et les tests.
+
+## Progression vérifiée au 2026-12-16
+
+- GO 1 (phases 1–2) : clôturé sur le commit `3f54f8ff16a569a11135aa0449380b643fa24755`. TypeScript, 250 tests, build frontend, build Docker et scan de secrets réussis sur le SHA exact.
+- GO 2 (phases 3–4) : corrections et audit technique enregistrés dans `docs/CAMPUSLINK_GO2_PHASES_3_4_2026-12-16.md`. La CI finale doit être relancée sur le commit documentaire final avant clôture définitive.
+- Aucun merge et aucun déploiement ne sont autorisés sans instruction explicite.
+- La comparaison pixel/visuelle avec les références et les essais sur appareil Android réel restent des validations externes non réalisées ; elles ne sont pas déclarées réussies.
 
 ## Inventaire du travail restant et découpage
 
