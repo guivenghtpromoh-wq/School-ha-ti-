@@ -38,7 +38,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
       <button
         type="button"
         onClick={onBack}
-        className="flex h-10 w-10 items-center justify-center rounded-xl text-[#69766F] transition hover:bg-[#F0F5F1]"
+        className="flex h-11 w-11 items-center justify-center rounded-xl text-[#69766F] transition hover:bg-[#F0F5F1]"
         aria-label="Retour à School Haïti"
         title="Retour à School Haïti"
       >
@@ -78,7 +78,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="flex h-10 w-10 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]"
           aria-label={theme === 'light' ? 'Activer le thème sombre' : 'Activer le thème clair'}
           aria-pressed={theme === 'dark'}
           title={theme === 'light' ? 'Thème sombre' : 'Thème clair'}
@@ -88,7 +88,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onNavigate('VIDEOS')}
-          className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section === 'VIDEOS' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
+          className={`flex h-11 w-11 items-center justify-center hover:bg-[#F4F7F4] ${section === 'VIDEOS' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
           aria-label="Ouvrir Campus Clips"
           aria-current={section === 'VIDEOS' ? 'page' : undefined}
           title="Campus Clips"
@@ -98,7 +98,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onNavigate('EVENTS')}
-          className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section === 'EVENTS' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
+          className={`flex h-11 w-11 items-center justify-center hover:bg-[#F4F7F4] ${section === 'EVENTS' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
           aria-label="Ouvrir le calendrier des événements"
           aria-current={section === 'EVENTS' ? 'page' : undefined}
           title="Événements"
@@ -108,7 +108,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onNavigate('EXPLORE')}
-          className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] md:hidden ${section === 'EXPLORE' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
+          className={`flex h-11 w-11 items-center justify-center hover:bg-[#F4F7F4] md:hidden ${section === 'EXPLORE' ? 'text-[#087F5B]' : 'text-[#58645C]'}`}
           aria-label="Ouvrir la recherche CampusLink"
           aria-current={section === 'EXPLORE' ? 'page' : undefined}
           title="Rechercher"
@@ -118,7 +118,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onNavigate('NOTIFICATIONS')}
-          className="relative flex h-10 w-10 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]"
+          className="relative flex h-11 w-11 items-center justify-center text-[#58645C] hover:bg-[#F4F7F4]"
           aria-label={`Ouvrir les notifications${unreadNotificationCount ? `, ${unreadNotificationCount} non lues` : ''}`}
           title="Notifications"
           aria-current={section === 'NOTIFICATIONS' ? 'page' : undefined}
@@ -133,7 +133,7 @@ export const CampusLinkHeader: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onNavigate('PROFILE')}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E7F2EB] text-xs font-bold text-[#087F5B]"
           aria-label="Ouvrir mon profil"
           title="Mon profil"
           aria-current={section === 'PROFILE' ? 'page' : undefined}
