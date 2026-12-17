@@ -9,7 +9,7 @@ export function TopBar({ title, back = true, right, onBack }: { title?: React.Re
   return (
     <header className="cl-topbar">
       {back ? (
-        <button className="cl-iconbtn" aria-label={t('app.back')} onClick={() => (onBack ? onBack() : window.history.length > 1 ? nav(-1) : nav('/campuslink'))}>
+        <button className="cl-iconbtn" aria-label={t('app.back')} onClick={() => (onBack ? onBack() : Number.isInteger(window.history.state?.idx) && window.history.state.idx > 0 ? nav(-1) : nav('/campuslink'))}>
           <Icon name="navigation/back" />
         </button>
       ) : <span style={{ width: 8 }} />}
