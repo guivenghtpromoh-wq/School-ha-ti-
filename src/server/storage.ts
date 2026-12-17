@@ -10,6 +10,14 @@ const region = process.env.S3_REGION || (endpoint?.includes('s3.filebase.io') ? 
 const bucket = process.env.S3_BUCKET || (isProduction ? '' : 'school-haiti-bucket');
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+const forcePathStyle = process.env.S3_FORCE_PATH_STYLE !== 'false';
+const getObjectBaseUrl = () => {
+  if (!endpoint) return '';
+  const base = endpoint.replace(/\\/$/, '');
+  if (forcePathStyle) return `${base}/${bucket}`;
+  const parsed = new URL(base);
+  return `${parsed.protocol}//${bucket}.${parsed.host}`;
+};
 
 if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
   throw new Error('[STORAGE_ERROR] En production, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY sont obligatoires. Le serveur ne peut pas démarrer avec un stockage vidéo non configuré.');
@@ -26,7 +34,7 @@ if (endpoint && accessKeyId && secretAccessKey) {
         accessKeyId,
         secretAccessKey,
       },
-      forcePathStyle: true,
+      forcePathStyle,
     });
   } catch (err) {
     console.error('Failed to initialize S3Client:', err);
@@ -88,7 +96,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
       );
 
       // Return direct URL or presigned URL
-      const fileUrl = `${endpoint?.replace(/\/$/, '')}/${bucket}/${storageKey}`;
+      const fileUrl = `${getObjectBaseUrl()}/${storageKey}`;
       return {
         fileUrl,
         storageKey,
