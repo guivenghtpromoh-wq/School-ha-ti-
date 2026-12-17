@@ -16,11 +16,23 @@ import {
 
 export interface MessagePermission { allowed: boolean; mode?: 'DIRECT' | 'REQUEST'; code?: string; message?: string }
 
+const CAMPUSLINK_SCHOOL_ROLES = new Set([
+  'DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH',
+  'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT',
+]);
+
+function isKnownSchoolRole(role: unknown): role is string {
+  return typeof role === 'string' && CAMPUSLINK_SCHOOL_ROLES.has(role);
+}
+
 /** Règles d'accès à la messagerie (source unique, réutilisée par les tests). */
 export async function messagePermission(v: Viewer, targetId: string): Promise<MessagePermission> {
   if (targetId === v.id) return { allowed: false, code: 'SELF', message: 'Tu ne peux pas t’écrire à toi-même.' };
   const target = await loadTargetUser(targetId);
   if (!target || !(await canSeeUser(v, target))) return { allowed: false, code: 'NOT_FOUND', message: 'Utilisateur introuvable.' };
+  if (!isKnownSchoolRole(v.schoolRole) || !isKnownSchoolRole(target.role) || ((v.schoolRole === 'ELEVE') !== (target.role === 'ELEVE'))) {
+    return { allowed: false, code: 'ROLE_BOUNDARY', message: 'Les messages privés entre élèves et adultes ne sont pas autorisés.' };
+  }
   if (target.account_status !== 'ACTIVE') return { allowed: false, code: 'UNAVAILABLE', message: 'Ce compte ne peut pas recevoir de messages.' };
   const settings = await q1(sql`SELECT who_can_message, allow_message_requests FROM cl_settings WHERE user_id = ${targetId}`);
   const iFollow = (await followStatus(v.id, targetId)) === 'ACCEPTED';
@@ -45,11 +57,13 @@ async function loadMembership(v: Viewer, conversationId: string) {
   const me = await q1(sql`SELECT * FROM cl_conversation_members WHERE conversation_id = ${conversationId} AND user_id = ${v.id}`);
   if (!me) fail(404, 'Conversation introuvable.', 'NOT_FOUND');
   const peer = await q1(sql`
-    SELECT m.*, p.handle, p.display_name, p.avatar_media_id, p.is_verified, p.account_status, u.public_key_e2ee
+    SELECT m.*, p.handle, p.display_name, p.avatar_media_id, p.is_verified, p.account_status, u.public_key_e2ee, u.role AS school_role
     FROM cl_conversation_members m JOIN cl_profiles p ON p.user_id = m.user_id JOIN users u ON u.id = m.user_id
     WHERE m.conversation_id = ${conversationId} AND m.user_id <> ${v.id} LIMIT 1
   `);
-  if (!peer) fail(404, 'Conversation introuvable.', 'NOT_FOUND');
+  if (!peer || !isKnownSchoolRole(v.schoolRole) || !isKnownSchoolRole(peer.school_role) || ((v.schoolRole === 'ELEVE') !== (peer.school_role === 'ELEVE'))) {
+    fail(404, 'Conversation introuvable.', 'NOT_FOUND');
+  }
   return { me, peer };
 }
 
@@ -74,6 +88,11 @@ export function messagingRouter(): Router {
   r.get('/conversations', requireMember, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
     const state = ['ACTIVE', 'REQUEST', 'ARCHIVED'].includes(String(req.query.state)) ? String(req.query.state) : 'ACTIVE';
+    const roleBoundary = !isKnownSchoolRole(v.schoolRole)
+      ? sql`FALSE`
+      : v.schoolRole === 'ELEVE'
+        ? sql`peer_user.role = 'ELEVE'`
+        : sql`peer_user.role IN ('DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'PARENT')`;
     const rows = await q(sql`
       SELECT c.id, c.last_message_at, me.state, me.last_read_at,
         p.user_id AS peer_id, p.handle, p.display_name, p.avatar_media_id, p.is_verified,
@@ -85,9 +104,11 @@ export function messagingRouter(): Router {
       JOIN cl_conversations c ON c.id = me.conversation_id
       JOIN cl_conversation_members pm ON pm.conversation_id = c.id AND pm.user_id <> ${v.id}
       JOIN cl_profiles p ON p.user_id = pm.user_id
+      JOIN users peer_user ON peer_user.id = pm.user_id
       LEFT JOIN LATERAL (SELECT * FROM cl_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE
       WHERE me.user_id = ${v.id} AND me.state = ${state}
         AND NOT EXISTS (SELECT 1 FROM cl_blocks b WHERE b.blocker_id = ${v.id} AND b.blocked_id = p.user_id)
+        AND ${roleBoundary}
       ORDER BY c.last_message_at DESC LIMIT 100
     `);
     res.json({

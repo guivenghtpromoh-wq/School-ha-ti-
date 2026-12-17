@@ -273,11 +273,12 @@ export interface TargetUser {
   is_private: boolean;
   account_status: string;
   is_active: boolean;
+  role?: string | null;
 }
 
 export async function loadTargetUser(userId: string): Promise<TargetUser | undefined> {
   return q1<TargetUser>(sql`
-    SELECT p.user_id AS id, p.organization_id, p.is_minor, p.is_private, p.account_status, u.is_active
+    SELECT p.user_id AS id, p.organization_id, p.is_minor, p.is_private, p.account_status, u.is_active, u.role
     FROM cl_profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ${userId}
   `);
 }

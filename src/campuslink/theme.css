@@ -1,9 +1,9 @@
 /* CampusLink — thème sombre unique (aucun mode clair). Portée limitée à .cl-root. */
 .cl-root {
-  --cl-bg: #090D0B;
-  --cl-bg2: #121A15;
-  --cl-surface: #1B2520;
-  --cl-border: #29342D;
+  --cl-bg: #000000;
+  --cl-bg2: #0A0A0A;
+  --cl-surface: #141414;
+  --cl-border: #262626;
   --cl-green: #27B765;
   --cl-yellow: #F2D34F;
   --cl-text: #F1F4F1;
@@ -149,7 +149,7 @@
 
 /* Toast */
 .cl-toast-wrap { position: fixed; left: 0; right: 0; bottom: calc(var(--cl-nav-h) + 14px); z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; padding: 0 16px; }
-.cl-toast { pointer-events: auto; width: fit-content; max-width: min(460px, 100%); background: #202522; color: #F7F9F7; border: 1px solid #39423D; box-shadow: 0 8px 28px #0005; border-radius: 8px; padding: 11px 15px; font-size: 14px; line-height: 1.45; }
+.cl-toast { pointer-events: auto; width: fit-content; max-width: min(460px, 100%); background: #0A0A0A; color: #F7F9F7; border: 1px solid #262626; box-shadow: 0 8px 28px #0005; border-radius: 8px; padding: 11px 15px; font-size: 14px; line-height: 1.45; }
 .cl-toast.is-error { border-color: #76504D; }
 .cl-toast.is-warning { border-color: #756343; }
 
@@ -169,7 +169,7 @@
 .cl-switch[aria-checked=true] { background: var(--cl-green); }
 .cl-switch[aria-checked=true]::after { left: 21px; background: #06110B; }
 .cl-bubble { max-width: 78%; padding: 10px 12px; border-radius: 10px; font-size: 15px; white-space: pre-wrap; word-break: break-word; }
-.cl-bubble.mine { align-self: flex-end; background: #1f3b2b; border: 1px solid #2c5a40; }
+.cl-bubble.mine { align-self: flex-end; background: #171717; border: 1px solid #303030; }
 .cl-bubble.theirs { align-self: flex-start; background: var(--cl-surface); border: 1px solid var(--cl-border); }
 .cl-stat { background: var(--cl-bg2); border: 1px solid var(--cl-border); border-radius: 6px; padding: 12px; }
 .cl-stat b { display: block; font-size: 22px; }

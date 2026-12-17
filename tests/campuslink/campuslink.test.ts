@@ -51,6 +51,7 @@ describe('CampusLink', () => {
     await exec(sql`INSERT INTO organizations (id, name, code, status) VALUES (${ORG_B}, 'Collège CampusLink B', 'CLB', 'ACTIVE') ON CONFLICT DO NOTHING`);
     await makeUser('cl_teacher_a', ORG_A, 'PROFESSEUR', 'Prof Jean');
     await makeUser('cl_director_a', ORG_A, 'DIRECTION', 'Directrice Marie');
+    await makeUser('cl_parent_a', ORG_A, 'PARENT', 'Parent Jean');
     await makeUser('cl_student_a', ORG_A, 'ELEVE', 'Élève Paul');
     await makeUser('cl_student_a2', ORG_A, 'ELEVE', 'Élève Rose');
     await makeUser('cl_adult_b', ORG_B, 'PROFESSEUR', 'Prof Luc');
@@ -211,6 +212,61 @@ describe('CampusLink', () => {
     });
     expect(sent.status).toBe(403);
     expect(sent.body.code).toBe('CLOSED');
+  });
+
+  it('bloque les contacts privés élève-adulte et masque les anciennes conversations mixtes', async () => {
+    await exec(sql`UPDATE cl_settings SET who_can_message = 'EVERYONE', allow_message_requests = TRUE WHERE user_id = 'cl_teacher_a'`);
+    await exec(sql`INSERT INTO cl_follows (follower_id, following_id, status) VALUES
+      ('cl_teacher_a', 'cl_student_a', 'ACCEPTED'), ('cl_student_a', 'cl_teacher_a', 'ACCEPTED')
+      ON CONFLICT (follower_id, following_id) DO UPDATE SET status = 'ACCEPTED'`);
+    const adultPermission = await api('cl_teacher_a').get('/messages/permission/cl_student_a');
+    const studentPermission = await api('cl_student_a').get('/messages/permission/cl_teacher_a');
+    expect(adultPermission.body).toMatchObject({ allowed: false, code: 'ROLE_BOUNDARY' });
+    expect(studentPermission.body).toMatchObject({ allowed: false, code: 'ROLE_BOUNDARY' });
+    expect((await api('cl_teacher_a').post('/conversations', { userId: 'cl_student_a' })).status).toBe(403);
+    expect((await api('cl_student_a').post('/conversations', { userId: 'cl_teacher_a' })).status).toBe(403);
+
+    await exec(sql`INSERT INTO cl_conversations (id, created_by) VALUES ('cl_legacy_mixed', 'cl_teacher_a') ON CONFLICT DO NOTHING`);
+    await exec(sql`INSERT INTO cl_conversation_members (conversation_id, user_id, state) VALUES
+      ('cl_legacy_mixed', 'cl_teacher_a', 'ACTIVE'), ('cl_legacy_mixed', 'cl_student_a', 'ACTIVE')
+      ON CONFLICT DO NOTHING`);
+    expect((await api('cl_teacher_a').get('/conversations/cl_legacy_mixed')).status).toBe(404);
+    const inbox = await api('cl_teacher_a').get('/conversations');
+    expect(inbox.body.items.some((item: any) => item.peer.id === 'cl_student_a')).toBe(false);
+  });
+
+  it('applique la frontière élève-adulte aux comptes parents dans les deux sens', async () => {
+    const parentPermission = await api('cl_parent_a').get('/messages/permission/cl_student_a');
+    const studentPermission = await api('cl_student_a').get('/messages/permission/cl_parent_a');
+    expect(parentPermission.body).toMatchObject({ allowed: false, code: 'ROLE_BOUNDARY' });
+    expect(studentPermission.body).toMatchObject({ allowed: false, code: 'ROLE_BOUNDARY' });
+    expect((await api('cl_parent_a').post('/conversations', { userId: 'cl_student_a' })).status).toBe(403);
+    expect((await api('cl_student_a').post('/conversations', { userId: 'cl_parent_a' })).status).toBe(403);
+  });
+
+  it('refuse une demande de suivi si le demandeur est désactivé avant acceptation', async () => {
+    await exec(sql`DELETE FROM cl_follows WHERE follower_id = 'cl_student_a2' AND following_id = 'cl_student_a'`);
+    const requestFollow = await api('cl_student_a2').post('/users/cl_student_a/follow');
+    expect(requestFollow.body.followStatus).toBe('PENDING');
+    await exec(sql`UPDATE users SET is_active = FALSE WHERE id = 'cl_student_a2'`);
+    const denied = await api('cl_student_a').post('/follow-requests/cl_student_a2/accept');
+    expect(denied.status).toBe(404);
+    await exec(sql`UPDATE users SET is_active = TRUE WHERE id = 'cl_student_a2'`);
+    const accepted = await api('cl_student_a').post('/follow-requests/cl_student_a2/accept');
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.status).toBe('ACCEPTED');
+  });
+
+  it('permet à un professeur de créer et administrer une communauté privée pédagogique', async () => {
+    const created = await api('cl_teacher_a').post('/communities', {
+      kind: 'COMMUNITY', name: 'Groupe pédagogique du professeur', description: 'Espace privé de classe.',
+      visibility: 'PRIVATE', joinPolicy: 'INVITE',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.community.viewer).toMatchObject({ role: 'OWNER', canManage: true, status: 'ACTIVE' });
+    const details = await api('cl_teacher_a').get('/communities/' + created.body.community.slug);
+    expect(details.status).toBe(200);
+    expect(details.body.community.viewer.role).toBe('OWNER');
   });
 
   it('ne donne aucun droit de modération à un enseignant ou une direction', async () => {
