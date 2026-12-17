@@ -3,6 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { deleteRemoteObject, getRemoteDownload, getSelectedStorageProvider, parseStorageReference, persistStorageMetadata, putRemoteObject, readRemoteObject, type StorageProvider } from './storage-providers.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const endpoint = process.env.S3_ENDPOINT;
@@ -11,7 +12,7 @@ const bucket = process.env.S3_BUCKET || (isProduction ? '' : 'school-haiti-bucke
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 
-if (isProduction && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
+if (isProduction && getSelectedStorageProvider() === 'S3' && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
   throw new Error('[STORAGE_ERROR] En production, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY sont obligatoires. Le serveur ne peut pas démarrer avec un stockage vidéo non configuré.');
 }
 
@@ -55,7 +56,7 @@ export interface UploadOptions {
 export interface UploadResult {
   fileUrl: string;
   storageKey: string;
-  storageType: 'S3' | 'LOCAL';
+  storageType: StorageProvider;
 }
 
 /**
@@ -70,8 +71,22 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
   if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide pour le stockage.');
   const storageKey = `organizations/${options.organizationId}/files/${uniqueId}/${sanitizedBaseName}-${randomSuffix}${fileExt}`;
 
-  // Production must never silently downgrade private document storage to local disk.
-  if (isProduction && (!s3Client || !bucket)) {
+  // Explicit provider selection: a missing credential is a hard error, never a fallback.
+  const selectedProvider = getSelectedStorageProvider();
+  if (['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(selectedProvider)) {
+    const stored = await putRemoteObject(storageKey, options.buffer, options.contentType, options.organizationId);
+    try {
+      await persistStorageMetadata({ provider: stored.provider, bucket: stored.bucket, key: stored.key, contentType: options.contentType, isPrivate: true, organizationId: options.organizationId });
+    } catch (metadataError) {
+      await deleteRemoteObject(stored.provider, stored.key).catch(() => undefined);
+      throw metadataError;
+    }
+    return { fileUrl: stored.fileUrl, storageKey: stored.key, storageType: stored.provider };
+  }
+  if (isProduction && selectedProvider === 'LOCAL') {
+    throw new Error('Le stockage local est interdit en production. Configurez un fournisseur distant explicitement.');
+  }
+  if (selectedProvider === 'S3' && isProduction && (!s3Client || !bucket)) {
     throw new Error('Stockage S3 obligatoire en production; configuration S3 indisponible.');
   }
 
@@ -137,6 +152,11 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
  * Delete a file from S3 or local storage
  */
 export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
+  const remoteRef = parseStorageReference(storageKeyOrUrl);
+  if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
+    await deleteRemoteObject(remoteRef.provider, remoteRef.key);
+    return;
+  }
   if (s3Client && bucket && !isLocalStorageReference(storageKeyOrUrl)) {
     let key = storageKeyOrUrl;
     if (storageKeyOrUrl.startsWith('http')) {
@@ -183,6 +203,10 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
 export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName?: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+  const remoteRef = parseStorageReference(fileUrlOrKey);
+  if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
+    return getRemoteDownload(remoteRef.provider, remoteRef.key, downloadFileName);
+  }
   // If it's an S3 file or contains bucket/key
   if (s3Client && bucket && !isLocalStorageReference(fileUrlOrKey)) {
     let key = fileUrlOrKey;
@@ -231,7 +255,10 @@ export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName
  * Generate a download/view URL for an existing file
  */
 /** Read a private stored object for an authenticated, server-authorized download. */
-export async function readStoredFile(storageKey: string, storageType: 'S3' | 'LOCAL'): Promise<Buffer> {
+export async function readStoredFile(storageKey: string, storageType: StorageProvider): Promise<Buffer> {
+  const remoteRef = parseStorageReference(storageKey);
+  if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) return readRemoteObject(remoteRef.provider, remoteRef.key);
+  if (storageType === 'APPWRITE' || storageType === 'SUPABASE' || storageType === 'UPSTASH') return readRemoteObject(storageType, storageKey);
   if (storageType === 'LOCAL') {
     if (isProduction) throw new Error('Le stockage local privé est désactivé en production.');
     const filePath = getLocalFilePath(storageKey);
@@ -249,6 +276,11 @@ export async function readStoredFile(storageKey: string, storageType: 'S3' | 'LO
 }
 
 export async function getFileUrl(storageKey: string): Promise<string> {
+  const remoteRef = parseStorageReference(storageKey);
+  if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
+    const result = await getRemoteDownload(remoteRef.provider, remoteRef.key);
+    return result.target;
+  }
   if (s3Client && bucket && storageKey.includes('/')) {
     try {
       const command = new GetObjectCommand({
@@ -386,7 +418,7 @@ export async function getPresignedUploadUrl(options: {
   organizationId: string;
   category?: string;
   contentLength: number;
-}): Promise<{ uploadUrl: string; storageKey: string; fileUrl: string; method: 'PUT'; storageType: 'S3' | 'LOCAL' }> {
+}): Promise<{ uploadUrl: string; storageKey: string; fileUrl: string; method: 'PUT'; storageType: StorageProvider }> {
   const fileExt = path.extname(options.fileName || '').toLowerCase();
   const allowedMimeByExtension: Record<string, string> = {
     '.pdf': 'application/pdf',
@@ -410,6 +442,10 @@ export async function getPresignedUploadUrl(options: {
   const randomSuffix = crypto.randomBytes(4).toString('hex');
   if (!/^[a-zA-Z0-9_-]+$/.test(options.organizationId)) throw new Error('Identifiant d’établissement invalide pour le stockage.');
   const storageKey = `organizations/${options.organizationId}/files/${uniqueId}/${sanitizedBase}-${randomSuffix}${fileExt}`;
+
+  if (['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(getSelectedStorageProvider())) {
+    throw new Error('Le téléversement direct est disponible uniquement via un flux serveur validé; utilisez uploadFile.');
+  }
 
   if (s3Client && bucket) {
     const command = new PutObjectCommand({
