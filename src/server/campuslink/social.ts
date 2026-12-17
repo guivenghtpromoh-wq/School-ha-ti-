@@ -169,7 +169,7 @@ export function socialRouter(): Router {
       assertCleanText(body.handle, v);
     }
     if (body.avatarMediaId) {
-      const m = await q1(sql`SELECT id FROM cl_media WHERE id = ${body.avatarMediaId} AND owner_id = ${v.id} AND kind = 'IMAGE' AND status <> 'DELETED'`);
+      const m = await q1(sql`SELECT id FROM cl_media WHERE id = ${body.avatarMediaId} AND owner_id = ${v.id} AND kind = 'IMAGE' AND purpose = 'AVATAR' AND status IN ('UPLOADED', 'READY')`);
       if (!m) fail(400, 'Photo invalide.', 'BAD_MEDIA');
       await q(sql`UPDATE cl_media SET purpose = 'AVATAR', status = 'READY' WHERE id = ${m.id}`);
     }
