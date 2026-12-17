@@ -78,7 +78,7 @@ export function uploadMedia(
     xhr.withCredentials = true;
     const csrf = csrfToken();
     if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
-    xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('X-CL-Purpose', purpose);
     if (meta.durationMs) xhr.setRequestHeader('X-CL-Duration', String(Math.round(meta.durationMs)));
     if (meta.width) xhr.setRequestHeader('X-CL-Width', String(Math.round(meta.width)));
@@ -90,7 +90,11 @@ export function uploadMedia(
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
       else {
         if (xhr.status === 401) emitUnauthorized();
-        reject(new ApiError(xhr.status, data?.error || 'Erreur', data?.code));
+        const message = data?.error
+          || (xhr.status === 413 ? 'Fichier trop volumineux. La limite actuelle est de 80 Mo.' : null)
+          || (xhr.status === 0 ? 'Envoi interrompu. Vérifiez votre connexion puis réessayez.' : null)
+          || 'Le serveur n’a pas pu recevoir ce fichier. Réessayez avec une vidéo MP4 ou WebM.';
+        reject(new ApiError(xhr.status, message, data?.code || (xhr.status === 413 ? 'TOO_LARGE' : undefined)));
       }
     };
     xhr.onerror = () => reject(new ApiError(0, 'NETWORK', 'NETWORK'));
