@@ -96,6 +96,34 @@ describe('CampusLink', () => {
     expect(res.status).toBe(415);
   });
 
+  it('accepte un conteneur vidéo MP4 envoyé en binaire et publie le média', async () => {
+    // En-tête MP4 minimal : ce test vérifie le transport binaire et le flux API, pas le décodage codec.
+    const mp4 = Buffer.alloc(32);
+    mp4.writeUInt32BE(24, 0);
+    mp4.write('ftyp', 4, 'ascii');
+    mp4.write('isom', 8, 'ascii');
+    mp4.write('isom', 12, 'ascii');
+    mp4.writeUInt32BE(0x200, 16);
+    mp4.write('avc1', 20, 'ascii');
+
+    const upload = await request(app).post('/api/campuslink/media')
+      .set('Authorization', `Bearer ${tokens.cl_teacher_a}`)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-CL-Purpose', 'POST')
+      .set('X-CL-Duration', '5000')
+      .send(mp4);
+    expect(upload.status).toBe(201);
+    expect(upload.body.kind).toBe('VIDEO');
+
+    const published = await api('cl_teacher_a').post('/posts', {
+      kind: 'VIDEO', mediaId: upload.body.id, durationMs: 5000,
+      description: 'Présentation du cours', category: 'EDUCATION', visibility: 'PUBLIC', publish: true,
+    });
+    expect(published.status).toBe(201);
+    expect(published.body.post.kind).toBe('VIDEO');
+    expect(published.body.post.status).toBe('AVAILABLE');
+  });
+
   it('publie réellement, rend le J’aime idempotent et respecte la visibilité', async () => {
     const { res, mediaId } = await publishImage('cl_teacher_a', 'PUBLIC');
     expect(res.status).toBe(201);
