@@ -230,6 +230,14 @@ export const PlatformAdminLayout: React.FC = () => {
             <ShieldAlert className="w-4 h-4" />
             <span>Audit Système ({auditLogs.length})</span>
           </button>
+
+          <button
+            onClick={() => navigate('/campuslink/admin')}
+            className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer text-[#69736D] hover:bg-[#F7F8F7]"
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span>CampusLink</span>
+          </button>
         </div>
 
         <button

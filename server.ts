@@ -60,7 +60,7 @@ export async function createExpressApp() {
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         connectSrc: ["'self'", 'ws:', 'wss:', 'https:'],
-        mediaSrc: ["'self'", 'blob:', 'data:'],
+        mediaSrc: ["'self'", 'blob:', 'data:', 'https:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'self'", 'https://*.google.com', 'https://*.run.app'],
       },

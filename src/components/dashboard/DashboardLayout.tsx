@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch } from '../../api/client';
@@ -33,11 +34,11 @@ const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManag
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
-const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
+  const navigate = useNavigate();
   const { language, setLanguage, t } = useLanguage();
 
   const role = user?.role || 'ELEVE';
@@ -69,7 +70,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'FINANCE', label: t('cash_finance'), icon: Banknote },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
-          { id: 'SOCIAL', label: t('social_network'), icon: Globe },
+          { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe },
           { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
         ];
       case 'PROFESSEUR':
@@ -81,7 +82,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
-          { id: 'SOCIAL', label: t('social_network'), icon: Globe },
+          { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe },
         ];
       case 'PARENT':
         return [
@@ -92,7 +93,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'FINANCE', label: language === 'ht' ? 'Peman & Fakti' : 'Frais de Scolarité', icon: Banknote },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
-          { id: 'SOCIAL', label: t('social_network'), icon: Globe },
+          { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe },
         ];
       default:
         return [
@@ -103,7 +104,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
           { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
-          { id: 'SOCIAL', label: t('social_network'), icon: Globe },
+          { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe },
         ];
     }
   };
@@ -186,7 +187,7 @@ export const DashboardLayout: React.FC = () => {
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => (item.id === 'CAMPUSLINK' ? navigate('/campuslink') : setActiveTab(item.id))}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   isActive
                     ? 'bg-[#0B3D2E] text-white shadow-xs'
@@ -210,8 +211,9 @@ export const DashboardLayout: React.FC = () => {
                 <button
                   key={item.id}
                   onClick={() => {
-                    setActiveTab(item.id);
                     setMobileMenuOpen(false);
+                    if (item.id === 'CAMPUSLINK') navigate('/campuslink');
+                    else setActiveTab(item.id);
                   }}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                     isActive ? 'bg-[#0B3D2E] text-white' : 'text-[#69736D] hover:bg-[#F7F8F7]'
@@ -309,7 +311,6 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
             {activeTab === 'MESSAGES' && <MessagingCenter />}
-            {activeTab === 'SOCIAL' && <SocialFeed />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
         </main>

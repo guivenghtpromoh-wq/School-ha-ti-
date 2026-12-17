@@ -132,6 +132,7 @@ import {
 import { platformRouter } from './platformRoutes.ts';
 import { personnelRouter } from './personnelRoutes.ts';
 import { schoolOperationsRouter } from './schoolOperationsRoutes.ts';
+import { createCampusLinkRouter } from './campuslink/index.ts';
 import {
   requireStudentAccess,
   requireParentChildAccess,
@@ -191,6 +192,9 @@ export const apiRouter = Router();
 apiRouter.use(platformRouter);
 apiRouter.use(personnelRouter);
 apiRouter.use(schoolOperationsRouter);
+
+// CampusLink — réseau social éducatif intégré (authentification School Haïti partagée)
+apiRouter.use('/campuslink', (req, res, next) => requireAuth(req as AuthenticatedRequest, res, next), createCampusLinkRouter());
 
 // ============================================================
 // 1. AUTHENTICATION & INSTITUTIONAL AUTHORIZATION
