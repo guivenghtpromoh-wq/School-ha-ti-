@@ -3,10 +3,12 @@
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(status: number, message: string, code?: string) {
+  requestId?: string;
+  constructor(status: number, message: string, code?: string, requestId?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.requestId = requestId;
   }
 }
 
@@ -45,7 +47,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   try { data = await res.json(); } catch { data = null; }
   if (!res.ok) {
     if (res.status === 401) emitUnauthorized();
-    throw new ApiError(res.status, data?.error || data?.message || 'Erreur', data?.code);
+    throw new ApiError(res.status, data?.error || data?.message || 'Erreur', data?.code, data?.requestId);
   }
   return data as T;
 }
@@ -94,7 +96,7 @@ export function uploadMedia(
           || (xhr.status === 413 ? 'Fichier trop volumineux. La limite actuelle est de 80 Mo.' : null)
           || (xhr.status === 0 ? 'Envoi interrompu. Vérifiez votre connexion puis réessayez.' : null)
           || 'Le serveur n’a pas pu recevoir ce fichier. Réessayez avec une vidéo MP4 ou WebM.';
-        reject(new ApiError(xhr.status, message, data?.code || (xhr.status === 413 ? 'TOO_LARGE' : undefined)));
+        reject(new ApiError(xhr.status, message, data?.code || (xhr.status === 413 ? 'TOO_LARGE' : undefined), data?.requestId));
       }
     };
     xhr.onerror = () => reject(new ApiError(0, 'NETWORK', 'NETWORK'));
