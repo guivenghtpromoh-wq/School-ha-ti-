@@ -91,6 +91,24 @@ describe('CampusLink', () => {
     expect(res.status).toBe(403);
   });
 
+  it('téléverse, enregistre et affiche une photo de profil avec le même flux binaire que le mobile', async () => {
+    const upload = await request(app).post('/api/campuslink/media')
+      .set('Authorization', `Bearer ${tokens.cl_teacher_a}`)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-CL-Purpose', 'AVATAR')
+      .send(PNG);
+    expect(upload.status).toBe(201);
+    expect(upload.body.kind).toBe('IMAGE');
+    const saved = await api('cl_teacher_a').patch('/me/profile', { avatarMediaId: upload.body.id });
+    expect(saved.status).toBe(200);
+    expect(saved.body.profile.avatarUrl).toBe(`/api/campuslink/media/${upload.body.id}`);
+    const image = await api('cl_teacher_a').get(`/media/${upload.body.id}`);
+    expect(image.status).toBe(200);
+    const cleared = await api('cl_teacher_a').patch('/me/profile', { avatarMediaId: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.profile.avatarUrl).toBeNull();
+  });
+
   it('rejette un fichier dont le contenu ne correspond pas au type', async () => {
     const res = await request(app).post('/api/campuslink/media').set('Authorization', `Bearer ${tokens.cl_teacher_a}`)
       .set('Content-Type', 'video/mp4').send(Buffer.from('<html><script>alert(1)</script></html>'));
