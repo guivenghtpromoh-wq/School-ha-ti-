@@ -169,7 +169,7 @@ export function socialRouter(): Router {
       assertCleanText(body.handle, v);
     }
     if (body.avatarMediaId) {
-      const m = await q1(sql`SELECT id FROM cl_media WHERE id = ${body.avatarMediaId} AND owner_id = ${v.id} AND kind = 'IMAGE' AND status <> 'DELETED'`);
+      const m = await q1(sql`SELECT id FROM cl_media WHERE id = ${body.avatarMediaId} AND owner_id = ${v.id} AND kind = 'IMAGE' AND purpose = 'AVATAR' AND status IN ('UPLOADED', 'READY')`);
       if (!m) fail(400, 'Photo invalide.', 'BAD_MEDIA');
       await q(sql`UPDATE cl_media SET purpose = 'AVATAR', status = 'READY' WHERE id = ${m.id}`);
     }
@@ -310,10 +310,30 @@ export function socialRouter(): Router {
     const v = req.viewer!;
     const decision = req.params.decision === 'accept' ? 'ACCEPTED' : req.params.decision === 'reject' ? 'REJECTED' : null;
     if (!decision) fail(400, 'Décision invalide.', 'BAD_DECISION');
-    const updated = await q(sql`
-      UPDATE cl_follows SET status = ${decision}, updated_at = NOW()
-      WHERE follower_id = ${req.params.followerId} AND following_id = ${v.id} AND status = 'PENDING' RETURNING follower_id
-    `);
+    const updated = decision === 'ACCEPTED'
+      ? await q(sql`
+          UPDATE cl_follows AS f SET status = ${decision}, updated_at = NOW()
+          FROM users requester, users recipient, organizations org
+          WHERE f.follower_id = ${req.params.followerId}
+            AND f.following_id = ${v.id} AND f.status = 'PENDING'
+            AND requester.id = f.follower_id AND requester.is_active = TRUE
+            AND requester.organization_id = ${v.organizationId}
+            AND recipient.id = f.following_id AND recipient.is_active = TRUE
+            AND recipient.organization_id = ${v.organizationId}
+            AND org.id = ${v.organizationId} AND org.status = 'ACTIVE'
+            AND NOT EXISTS (
+              SELECT 1 FROM cl_blocks b
+              WHERE (b.blocker_id = f.follower_id AND b.blocked_id = f.following_id)
+                 OR (b.blocker_id = f.following_id AND b.blocked_id = f.follower_id)
+            )
+          RETURNING f.follower_id
+        `)
+      : await q(sql`
+          UPDATE cl_follows SET status = ${decision}, updated_at = NOW()
+          WHERE follower_id = ${req.params.followerId}
+            AND following_id = ${v.id} AND status = 'PENDING'
+          RETURNING follower_id
+        `);
     if (!updated.length) fail(404, 'Demande introuvable.', 'NOT_FOUND');
     if (decision === 'ACCEPTED') await notify({ userId: String(req.params.followerId), actorId: v.id, type: 'FOLLOW_ACCEPTED', entityType: 'USER', entityId: v.id });
     await q(sql`UPDATE cl_notifications SET is_read = TRUE WHERE user_id = ${v.id} AND type = 'FOLLOW_REQUEST' AND actor_id = ${req.params.followerId}`);
