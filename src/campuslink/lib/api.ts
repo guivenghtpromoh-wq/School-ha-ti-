@@ -78,6 +78,7 @@ export function uploadMedia(
   const promise = new Promise<UploadedMedia>((resolve, reject) => {
     xhr.open('POST', `${BASE}/media`);
     xhr.withCredentials = true;
+    xhr.timeout = 180000;
     const csrf = csrfToken();
     if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -99,7 +100,8 @@ export function uploadMedia(
         reject(new ApiError(xhr.status, message, data?.code || (xhr.status === 413 ? 'TOO_LARGE' : undefined), data?.requestId));
       }
     };
-    xhr.onerror = () => reject(new ApiError(0, 'NETWORK', 'NETWORK'));
+    xhr.onerror = () => reject(new ApiError(0, 'Connexion interrompue pendant le transfert. Vérifiez le réseau et réessayez.', 'NETWORK'));
+    xhr.ontimeout = () => reject(new ApiError(0, 'Le transfert a dépassé le délai autorisé. Réessayez avec un fichier plus léger ou une connexion plus stable.', 'UPLOAD_TIMEOUT'));
     xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'ABORTED'));
     xhr.send(blob);
   });
