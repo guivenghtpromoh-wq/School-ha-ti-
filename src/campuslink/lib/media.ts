@@ -82,6 +82,35 @@ export async function probeImage(src: Blob): Promise<{ width: number; height: nu
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** Normalise les photos issues des téléphones avant envoi (dimensions et poids maîtrisés). */
+export async function prepareImageUpload(file: File, maxBytes = MAX_IMAGE_BYTES): Promise<{ blob: Blob; width: number; height: number }> {
+  if (!file || file.size === 0) throw new Error('empty_image');
+  if (file.size > 32 * 1024 * 1024) throw new Error('image_source_too_large');
+  let bitmap: ImageBitmap | null = null;
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('image_canvas_unavailable');
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('image_encode_failed')), 'image/jpeg', 0.88));
+      if (blob.size > maxBytes) {
+        const smaller = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('image_encode_failed')), 'image/jpeg', 0.72));
+        if (smaller.size > maxBytes) throw new Error('image_too_large_after_compression');
+        return { blob: smaller, width, height };
+      }
+      return { blob, width, height };
+    }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > maxBytes) throw new Error('image_format_not_supported');
+    const info = await probeImage(file);
+    return { blob: file, ...info };
+  } finally { bitmap?.close(); }
+}
+
 function cropRect(w: number, h: number, mode: CropMode) {
   if (mode === 'original') return { x: 0, y: 0, w, h };
   const [a, b] = mode.split(':').map(Number);
