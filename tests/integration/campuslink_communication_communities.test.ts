@@ -27,6 +27,7 @@ describe('CampusLink communication, relationships, communities and events', () =
   let fourthToken = '';
   let outsiderToken = '';
   let directConversationId = '';
+  let legacyMixedConversationId = '';
   let groupConversationId = '';
   let communityId = '';
   let eventId = '';
@@ -90,17 +91,26 @@ describe('CampusLink communication, relationships, communities and events', () =
   it('enforces the full contact-request lifecycle before opening a direct conversation', async () => {
     const directory = await request(app).get('/api/social/messages/members').set('Cookie', cookie(adminToken));
     expect(directory.status).toBe(200);
-    expect(directory.body.items.some((person: any) => person.id === memberId)).toBe(true);
+    expect(directory.body.items.some((person: any) => person.id === thirdId)).toBe(true);
+    expect(directory.body.items.some((person: any) => person.id === memberId)).toBe(false);
     expect(directory.body.items.some((person: any) => person.id === outsiderId)).toBe(false);
-    expect(directory.body.items.find((person: any) => person.id === memberId)).not.toHaveProperty('email');
+    expect(directory.body.items.find((person: any) => person.id === thirdId)).not.toHaveProperty('email');
 
-    const sent = await mutate(adminToken, 'post', `/api/social/friend-requests/${memberId}`).send({});
+    const studentToTeacher = await mutate(adminToken, 'post', `/api/social/friend-requests/${memberId}`).send({});
+    expect(studentToTeacher.status).toBe(403);
+    const parentToStudent = await mutate(fourthToken, 'post', `/api/social/friend-requests/${thirdId}`).send({});
+    expect(parentToStudent.status).toBe(403);
+    const studentToTeacherChat = await mutate(adminToken, 'post', '/api/social/messages/conversations')
+      .send({ type: 'DIRECT', recipientId: memberId });
+    expect(studentToTeacherChat.status).toBe(403);
+
+    const sent = await mutate(adminToken, 'post', `/api/social/friend-requests/${thirdId}`).send({});
     expect(sent.status).toBe(201);
     friendRequestId = sent.body.id;
     expect(sent.body.status).toBe('PENDING');
 
     const received = await request(app).get('/api/social/friend-requests?direction=received')
-      .set('Cookie', cookie(memberToken));
+      .set('Cookie', cookie(thirdToken));
     expect(received.status).toBe(200);
     expect(received.body.items.some((item: any) => item.id === friendRequestId)).toBe(true);
 
@@ -111,15 +121,15 @@ describe('CampusLink communication, relationships, communities and events', () =
       .send({ type: 'DIRECT', recipientId: memberId });
     expect(beforeAcceptance.status).toBe(403);
 
-    const accepted = await mutate(memberToken, 'patch', `/api/social/friend-requests/${friendRequestId}`).send({ action: 'ACCEPT' });
+    const accepted = await mutate(thirdToken, 'patch', `/api/social/friend-requests/${friendRequestId}`).send({ action: 'ACCEPT' });
     expect(accepted.status).toBe(200);
     expect(accepted.body.status).toBe('ACCEPTED');
 
     const opened = await mutate(adminToken, 'post', '/api/social/messages/conversations')
-      .send({ type: 'DIRECT', recipientId: memberId });
+      .send({ type: 'DIRECT', recipientId: thirdId });
     expect(opened.status).toBe(201);
     directConversationId = opened.body.id;
-    const reopened = await mutate(memberToken, 'post', '/api/social/messages/conversations')
+    const reopened = await mutate(thirdToken, 'post', '/api/social/messages/conversations')
       .send({ type: 'DIRECT', recipientId: adminId });
     expect(reopened.status).toBe(201);
     expect(reopened.body.id).toBe(directConversationId);
@@ -128,13 +138,29 @@ describe('CampusLink communication, relationships, communities and events', () =
       .set('Cookie', cookie(outsiderToken));
     expect(outsiderHistory.status).toBe(404);
 
-    const staleRequest = await mutate(thirdToken, 'post', `/api/social/friend-requests/${fourthId}`).send({});
+    legacyMixedConversationId = 'scv_campuslink_legacy_mixed_roles';
+    await db.insert(socialConversations).values({
+      id: legacyMixedConversationId, directKey: 'legacy-mixed:' + organizationId,
+      conversationType: 'DIRECT', title: '', createdByUserId: adminId,
+    });
+    await db.insert(socialConversationMembers).values([
+      { id: 'scm_campuslink_legacy_mixed_student', conversationId: legacyMixedConversationId, userId: adminId, role: 'OWNER' },
+      { id: 'scm_campuslink_legacy_mixed_teacher', conversationId: legacyMixedConversationId, userId: memberId, role: 'MEMBER' },
+    ]);
+    const legacyMixedHistory = await request(app).get(`/api/social/messages/conversations/${legacyMixedConversationId}`)
+      .set('Cookie', cookie(adminToken));
+    expect(legacyMixedHistory.status).toBe(404);
+    const legacyMixedSend = await mutate(adminToken, 'post', `/api/social/messages/conversations/${legacyMixedConversationId}`)
+      .send({ ciphertext: 'ciphertext', iv: 'iv', senderPublicKey: publicKey });
+    expect(legacyMixedSend.status).toBe(404);
+
+    const staleRequest = await mutate(memberToken, 'post', `/api/social/friend-requests/${fourthId}`).send({});
     expect(staleRequest.status).toBe(201);
-    await db.update(users).set({ isActive: false }).where(eq(users.id, thirdId));
+    await db.update(users).set({ isActive: false }).where(eq(users.id, memberId));
     const staleAcceptance = await mutate(fourthToken, 'patch', `/api/social/friend-requests/${staleRequest.body.id}`)
       .send({ action: 'ACCEPT' });
     expect(staleAcceptance.status).toBe(409);
-    await db.update(users).set({ isActive: true }).where(eq(users.id, thirdId));
+    await db.update(users).set({ isActive: true }).where(eq(users.id, memberId));
   });
 
   it('keeps group conversations within active members and enforces owner permissions', async () => {
@@ -233,8 +259,10 @@ describe('CampusLink communication, relationships, communities and events', () =
     if (communityId) await db.delete(groups).where(eq(groups.id, communityId));
     if (groupConversationId) await db.delete(socialConversationMembers).where(eq(socialConversationMembers.conversationId, groupConversationId));
     if (directConversationId) await db.delete(socialConversationMembers).where(eq(socialConversationMembers.conversationId, directConversationId));
+    if (legacyMixedConversationId) await db.delete(socialConversationMembers).where(eq(socialConversationMembers.conversationId, legacyMixedConversationId));
     if (groupConversationId) await db.delete(socialConversations).where(eq(socialConversations.id, groupConversationId));
     if (directConversationId) await db.delete(socialConversations).where(eq(socialConversations.id, directConversationId));
+    if (legacyMixedConversationId) await db.delete(socialConversations).where(eq(socialConversations.id, legacyMixedConversationId));
     await db.execute(sql`DELETE FROM campuslink_friend_requests WHERE organization_id = ${organizationId} AND (requester_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}) OR recipient_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}))`);
     await db.delete(socialBlocks).where(sql`blocker_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}, ${outsiderId}) OR blocked_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}, ${outsiderId})`);
     await db.delete(notifications).where(sql`user_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}, ${outsiderId})`);
