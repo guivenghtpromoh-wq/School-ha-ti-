@@ -7,7 +7,7 @@ import { useCl } from '../context';
 import { get, patch, post } from '../lib/api';
 import { uploadMedia } from '../lib/api';
 import type { Post } from '../lib/types';
-import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, probeImage, probeVideo } from '../lib/media';
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, prepareImageUpload, probeVideo } from '../lib/media';
 import { Camera } from './create/Camera';
 import { Editor, EditResult, SourceVideo } from './create/Editor';
 
@@ -59,13 +59,13 @@ export default function Create() {
 
   const openImage = async (file: File) => {
     setFileError('');
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setFileError(t('create.badFile')); return; }
-    if (file.size > MAX_IMAGE_BYTES) { setFileError(t('create.tooBig', { mb: 8 })); return; }
     try {
-      const info = await probeImage(file);
-      setPrepared({ kind: 'IMAGE', image: { blob: file, url: URL.createObjectURL(file), ...info } });
+      const image = await prepareImageUpload(file);
+      setPrepared({ kind: 'IMAGE', image: { blob: image.blob, url: URL.createObjectURL(image.blob), width: image.width, height: image.height } });
       setStep('publish');
-    } catch { setFileError(t('create.badFile')); }
+    } catch (err: any) {
+      setFileError(err?.message === 'image_source_too_large' ? t('create.tooBig', { mb: 32 }) : err?.message === 'image_too_large_after_compression' ? t('create.tooBig', { mb: 8 }) : t('create.badFile'));
+    }
   };
 
   const reset = () => {
@@ -106,7 +106,7 @@ export default function Create() {
         </label>
         <label className="cl-item" style={{ cursor: 'pointer' }}>
           <Icon name="media/image" /><span className="cl-grow"><strong>{t('create.importImage')}</strong><br /><span className="cl-small">JPEG, PNG, WebP — 8 Mo</span></span><Icon name="system/chevron-right" />
-          <input type="file" accept="image/jpeg,image/png,image/webp" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openImage(f); }} />
+          <input type="file" accept="image/*" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openImage(f); }} />
         </label>
         <button className="cl-item" onClick={() => { setPrepared({ kind: 'TEXT' }); setStep('publish'); }}>
           <Icon name="creation/text" /><span className="cl-grow"><strong>{t('publish.textPost')}</strong></span><Icon name="system/chevron-right" />
@@ -146,7 +146,7 @@ type Phase =
   | { s: 'uploading'; label: string; pct: number | null }
   | { s: 'processing' }
   | { s: 'done'; post: Post; status: string; reason?: string }
-  | { s: 'error'; message: string };
+  | { s: 'error'; message: string; requestId?: string; code?: string };
 
 function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: () => void; onNew: () => void }) {
   const { t } = useT();
@@ -236,7 +236,7 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
       setPhase({ s: 'done', post: res.post, status: publish ? res.outcome.status : 'DRAFT', reason: res.outcome.reason });
     } catch (err: any) {
       if (err?.name === 'AbortError' || err?.code === 'ABORTED') { setPhase({ s: 'form' }); return; }
-      setPhase({ s: 'error', message: errorMessage(err, t) });
+      setPhase({ s: 'error', message: errorMessage(err, t), requestId: err?.requestId, code: err?.code });
     }
   };
 
@@ -267,9 +267,9 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
   return (
     <div className="cl-main">
       <TopBar title={t('publish.title')} onBack={busy ? () => {} : onBack} />
-      <div className="cl-page cl-col">
+      <div className="cl-page cl-col cl-publish-page">
         {preview && (
-          <div className="cl-row" style={{ alignItems: 'flex-start' }}>
+          <div className="cl-publish-preview">
             <img src={preview} alt="" style={{ width: 96, height: 128, objectFit: 'cover', background: 'var(--cl-surface)', borderRadius: 4 }} />
             <div className="cl-col" style={{ gap: 4 }}>
                             {prepared.edit && <span className="cl-small">{formatDuration(prepared.edit.durationMs)} · {prepared.edit.width}×{prepared.edit.height}</span>}
@@ -296,7 +296,7 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
             {['fr', 'ht', 'en'].map((l) => <option key={l} value={l}>{t(`lang.${l}`)}</option>)}
           </select>
         </Field>
-        <fieldset className="cl-field" style={{ border: 0, padding: 0, margin: 0 }}>
+        <fieldset className="cl-field cl-publish-visibility" style={{ margin: 0 }}>
           <legend style={{ marginBottom: 8 }}>{t('publish.visibility')}</legend>
           <div className="cl-chips" style={{ flexWrap: 'wrap' }}>
             {VISIBILITIES.filter((v) => !(v === 'PUBLIC' && noPublic)).map((v) => (
@@ -326,9 +326,9 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
           </div>
         )}
         {phase.s === 'processing' && <div className="cl-info-box" role="status"><Spinner /> {t('publish.processing')}</div>}
-        {phase.s === 'error' && <div className="cl-error-box" role="alert">{phase.message}</div>}
+        {phase.s === 'error' && <div className="cl-error-box" role="alert"><p>{phase.message}</p>{(phase.code || phase.requestId) && <p className="cl-xs cl-error-reference">Référence : {phase.code || 'UPLOAD_ERROR'}{phase.requestId ? ` · ${phase.requestId}` : ''}</p>}</div>}
 
-        <div className="cl-row" style={{ paddingBottom: 24 }}>
+        <div className="cl-row cl-publish-actions" style={{ paddingBottom: 24 }}>
           <button className="cl-btn cl-btn-secondary cl-grow" onClick={() => submit(false)} disabled={busy || !canSubmit}><Icon name="creation/draft" size={20} />{t('publish.saveDraft')}</button>
           <button className="cl-btn cl-btn-primary cl-grow" onClick={() => submit(true)} disabled={busy || !canSubmit}>{phase.s === 'error' ? t('publish.retry') : t('publish.publish')}</button>
         </div>
