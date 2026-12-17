@@ -4,8 +4,38 @@ import { sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { AuthenticatedRequest, requireAuth } from './auth.ts';
 import { logAudit } from './audit.ts';
+import { canCampusLinkDirectContact } from './campusLinkContactPolicy.ts';
 
 export const campusLinkMessagingRouter = Router();
+
+campusLinkMessagingRouter.use('/social/messages/conversations/:conversationId', requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const actor = req.user!;
+    if (actor.scope !== 'SCHOOL') return next();
+    const result = await db.execute(sql`
+      SELECT u.id, u.role
+      FROM social_conversations c
+      JOIN social_conversation_members mine
+        ON mine.conversation_id = c.id AND mine.user_id = ${actor.id} AND mine.left_at IS NULL
+      JOIN social_conversation_members member
+        ON member.conversation_id = c.id AND member.left_at IS NULL
+      JOIN users u ON u.id = member.user_id AND u.is_active = TRUE
+      JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
+      WHERE c.id = ${req.params.conversationId} AND c.conversation_type = 'DIRECT'
+    `);
+    const participants = rowsOf(result);
+    if (participants.length) {
+      const own = participants.find((person: any) => person.id === actor.id);
+      if (!own || participants.length !== 2 || !canCampusLinkDirectContact(own.role, participants.find((person: any) => person.id !== actor.id)?.role)) {
+        return res.status(404).json({ error: 'Conversation introuvable.' });
+      }
+    }
+    return next();
+  } catch (error) {
+    console.error('CampusLink direct conversation policy check failed:', error);
+    return res.status(503).json({ error: 'La vérification de confidentialité est temporairement indisponible.' });
+  }
+});
 
 function rowsOf(result: any): any[] {
   return result?.rows || result || [];
@@ -38,7 +68,8 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
   try {
     const actor = req.user!;
     const orgId = actor.organizationId;
-    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
+    const actorMember = orgId ? await activeMember(actor.id, orgId) : null;
+    if (actor.scope !== 'SCHOOL' || !orgId || !actorMember?.role) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     const result = await db.execute(sql`
       SELECT u.id, u.full_name AS "fullName", u.role, u.avatar_url AS "avatarUrl",
@@ -57,6 +88,7 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
       JOIN organizations o ON o.id = u.organization_id AND o.status = 'ACTIVE'
       WHERE u.organization_id = ${orgId} AND u.is_active = TRUE AND u.id <> ${actor.id}
         AND (${q} = '' OR u.full_name ILIKE ${'%' + q + '%'})
+        AND ((${actorMember.role} = 'ELEVE' AND u.role = 'ELEVE') OR (${actorMember.role} <> 'ELEVE' AND u.role IS NOT NULL AND u.role <> 'ELEVE'))
         AND NOT EXISTS (
           SELECT 1 FROM social_blocks b
           WHERE (b.blocker_id = ${actor.id} AND b.blocked_id = u.id)
@@ -76,7 +108,8 @@ campusLinkMessagingRouter.get('/social/messages/members', requireAuth, async (re
 campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
-    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !await activeMember(actor.id, actor.organizationId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
+    const actorMember = actor.organizationId ? await activeMember(actor.id, actor.organizationId) : null;
+    if (actor.scope !== 'SCHOOL' || !actor.organizationId || !actorMember?.role) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     const direction = req.query.direction === 'sent' ? 'sent' : 'received';
     const ownerColumn = direction === 'sent' ? 'requester_id' : 'recipient_id';
     const peerColumn = direction === 'sent' ? 'recipient_id' : 'requester_id';
@@ -92,7 +125,7 @@ campusLinkMessagingRouter.get('/social/friend-requests', requireAuth, async (req
       ORDER BY fr.created_at DESC
       LIMIT 50
     `);
-    return res.json({ items: rowsOf(result) });
+    return res.json({ items: rowsOf(result).filter((item: any) => canCampusLinkDirectContact(actorMember.role, item.role)) });
   } catch (error: any) {
     console.error('CampusLink friend request list failed:', error);
     return res.status(500).json({ error: 'Impossible de charger les demandes.' });
@@ -104,10 +137,12 @@ campusLinkMessagingRouter.post('/social/friend-requests/:userId', requireAuth, a
     const actor = req.user!;
     const orgId = actor.organizationId;
     const targetId = req.params.userId;
-    if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
+    const actorMember = orgId ? await activeMember(actor.id, orgId) : null;
+    if (actor.scope !== 'SCHOOL' || !orgId || !actorMember?.role) return res.status(403).json({ error: 'Accès réservé aux membres actifs d’un établissement.' });
     if (!targetId || targetId.length > 160 || targetId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
     const target = await activeMember(targetId, orgId);
     if (!target || await isBlocked(actor.id, targetId)) return res.status(404).json({ error: 'Membre introuvable ou indisponible.' });
+    if (!canCampusLinkDirectContact(actorMember.role, target.role)) return res.status(403).json({ error: 'Les demandes de contact privées entre élèves et adultes ne sont pas autorisées.' });
     const existing = await db.execute(sql`
       SELECT id, status FROM campuslink_friend_requests
       WHERE organization_id = ${orgId} AND requester_id = ${actor.id} AND recipient_id = ${targetId}
@@ -178,6 +213,14 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
                 AND recipient.organization_id = fr.organization_id
                 AND recipient.is_active = TRUE AND recipient_org.status = 'ACTIVE'
             )
+            AND EXISTS (
+              SELECT 1 FROM users requester_role
+              JOIN users recipient_role ON recipient_role.id = fr.recipient_id
+              WHERE requester_role.id = fr.requester_id
+                AND ((requester_role.role = 'ELEVE' AND recipient_role.role = 'ELEVE')
+                  OR (requester_role.role <> 'ELEVE' AND requester_role.role IS NOT NULL
+                    AND recipient_role.role <> 'ELEVE' AND recipient_role.role IS NOT NULL))
+            )
             AND NOT EXISTS (
               SELECT 1 FROM social_blocks b
               WHERE (b.blocker_id = fr.requester_id AND b.blocked_id = fr.recipient_id)
@@ -214,8 +257,10 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
       const orgId = actor.organizationId;
       if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Messagerie réservée aux membres actifs d’un établissement.' });
       if (recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
+      const actorMember = await activeMember(actor.id, orgId);
       const peer = await activeMember(recipientId, orgId);
       if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
+      if (!canCampusLinkDirectContact(actorMember?.role, peer.role)) return res.status(403).json({ error: 'Les conversations privées entre élèves et adultes ne sont pas autorisées.' });
       const friendship = await db.execute(sql`
         SELECT id FROM campuslink_friend_requests
         WHERE status = 'ACCEPTED' AND organization_id = ${orgId}
@@ -238,8 +283,10 @@ campusLinkMessagingRouter.post(['/conversations', '/social/messages/conversation
     const recipientId = req.body.recipientId;
     if (actor.scope !== 'SCHOOL' || !orgId || !await activeMember(actor.id, orgId)) return res.status(403).json({ error: 'Messagerie réservée aux membres actifs d’un établissement.' });
     if (!recipientId || recipientId.length > 160 || recipientId === actor.id) return res.status(400).json({ error: 'Destinataire invalide.' });
+    const actorMember = await activeMember(actor.id, orgId);
     const peer = await activeMember(recipientId, orgId);
     if (!peer || await isBlocked(actor.id, recipientId)) return res.status(404).json({ error: 'Destinataire introuvable ou indisponible.' });
+    if (!canCampusLinkDirectContact(actorMember?.role, peer.role)) return res.status(403).json({ error: 'Les conversations privées entre élèves et adultes ne sont pas autorisées.' });
     const friendship = await db.execute(sql`
       SELECT id FROM campuslink_friend_requests
       WHERE status = 'ACCEPTED' AND organization_id = ${orgId}
