@@ -230,6 +230,7 @@ const fr = {
   'editor.crop45': 'Portrait 4:5',
   'editor.render': 'Appliquer les modifications',
   'editor.rendering': 'Application des modifications… {p} %',
+  'editor.processingFailed': 'Le traitement vidéo a échoué sur cet appareil. La vidéo originale est conservée ; réessaie sans modification ou avec un fichier MP4.',
   'editor.renderHint': 'Les modifications sont appliquées directement sur la vidéo dans ton appareil avant l’envoi.',
   'editor.renderUnsupported': 'Ton navigateur ne permet pas d’appliquer les modifications vidéo. La vidéo originale sera envoyée sans découpe ni texte incrusté.',
   'editor.next': 'Suivant',

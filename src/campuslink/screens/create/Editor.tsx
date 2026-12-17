@@ -69,7 +69,12 @@ export function Editor({ source, onNext, onCancel }: { source: SourceVideo; onNe
       onNext({ blob, width, height, durationMs, cover, captions, spec, rendered });
     } catch (err: any) {
       setRendering(null);
-      if (err?.message !== 'cancelled') setError(t('app.error'));
+      if (err?.message !== 'cancelled') {
+        // Keep the original file available; explain that local editing failed instead of showing a generic error.
+        const reason = typeof err?.message === 'string' ? err.message : 'unknown';
+        console.error('[CampusLink editor] local video processing failed', { reason, name: err?.name });
+        setError(t('editor.processingFailed'));
+      }
     }
   };
 

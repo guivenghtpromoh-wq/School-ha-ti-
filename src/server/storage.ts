@@ -95,11 +95,25 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         storageType: 'S3',
       };
     } catch (s3Err: any) {
+      // Keep credentials and signed headers out of logs; record only actionable S3 diagnostics.
+      const s3Details = {
+        operation: 'PutObject',
+        errorName: s3Err?.name || 'UnknownError',
+        errorMessage: typeof s3Err?.message === 'string' ? s3Err.message.slice(0, 500) : 'No message',
+        errorCode: s3Err?.Code || s3Err?.code || s3Err?.name || null,
+        httpStatusCode: s3Err?.$metadata?.httpStatusCode || null,
+        requestId: s3Err?.$metadata?.requestId || null,
+        extendedRequestId: s3Err?.$metadata?.extendedRequestId || null,
+        endpointHost: (() => { try { return endpoint ? new URL(endpoint).host : null; } catch { return 'invalid-endpoint'; } })(),
+        bucketConfigured: Boolean(bucket),
+        region,
+      };
+      console.error('[STORAGE] S3 PutObject failed', s3Details);
       if (isProduction) {
         // Never write student records or documents to local disk as an implicit production fallback.
-        throw new Error('Échec de l’upload S3 en production; aucun repli local autorisé.');
+        throw new Error('Échec de l’upload S3 en production; aucun repli local autorisé.', { cause: s3Err });
       }
-      console.warn('S3 upload unavailable, falling back to local storage in development/test:', s3Err?.message || s3Err);
+      console.warn('S3 upload unavailable, falling back to local storage in development/test:', s3Details);
     }
   }
 
