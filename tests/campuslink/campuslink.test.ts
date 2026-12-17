@@ -115,6 +115,16 @@ describe('CampusLink', () => {
     expect(media.status).toBe(200);
   });
 
+  it('ne permet plus à l’auteur de consulter une publication retirée par son lien direct', async () => {
+    const { res } = await publishImage('cl_teacher_a', 'PUBLIC');
+    expect(res.status).toBe(201);
+    const postId = res.body.post.id;
+    expect((await api('cl_teacher_a').get(`/posts/${postId}`)).status).toBe(200);
+    expect((await api('cl_teacher_a').del(`/posts/${postId}`)).status).toBe(200);
+    expect((await api('cl_teacher_a').get(`/posts/${postId}`)).status).toBe(404);
+    expect((await api('cl_adult_b').get(`/posts/${postId}`)).status).toBe(404);
+  });
+
   it('protège les publications FOLLOWERS, PRIVATE et INSTITUTION par lien direct et média', async () => {
     const followers = (await publishImage('cl_teacher_a', 'FOLLOWERS')).res.body.post;
     const priv = await publishImage('cl_teacher_a', 'PRIVATE');
