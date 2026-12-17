@@ -106,7 +106,7 @@ export default function Create() {
         </label>
         <label className="cl-item" style={{ cursor: 'pointer' }}>
           <Icon name="media/image" /><span className="cl-grow"><strong>{t('create.importImage')}</strong><br /><span className="cl-small">JPEG, PNG, WebP — 8 Mo</span></span><Icon name="system/chevron-right" />
-          <input type="file" accept="image/jpeg,image/png,image/webp" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openImage(f); }} />
+          <input type="file" accept="image/*" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openImage(f); }} />
         </label>
         <button className="cl-item" onClick={() => { setPrepared({ kind: 'TEXT' }); setStep('publish'); }}>
           <Icon name="creation/text" /><span className="cl-grow"><strong>{t('publish.textPost')}</strong></span><Icon name="system/chevron-right" />
