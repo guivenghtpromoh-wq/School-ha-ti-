@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Compass, Download, Home, ImagePlus, MessageCircle,
   MoreHorizontal, Plus, Search, Send, ShieldCheck, Users, UserPlus, UserCheck, Ban,
-  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight, Moon, Sun, Bookmark,
+  Heart, MessageSquare, X, GraduationCap, Building2, UserRound, Video, CalendarDays, ChevronLeft, ChevronRight, Bookmark,
 } from '../../assets/icons/campuslink-icons';
 import './CampusLinkDesignSystem.css';
 import { apiFetch, getPrivateKey, storePrivateKey, generateE2EEKeyPair, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, exportE2EERecoveryBackup, restoreE2EERecoveryBackup } from '../../api/client';
@@ -82,13 +82,7 @@ export const CampusLinkApp: React.FC = () => {
   const { user, organization } = useAuth();
   const { showToast } = useToast();
   const [section, setSection] = useState<SocialSection>('FOR_YOU');
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try { return window.localStorage.getItem('campuslink:theme') === 'dark' ? 'dark' : 'light'; }
-    catch { return 'light'; }
-  });
-  useEffect(() => {
-    try { window.localStorage.setItem('campuslink:theme', theme); } catch { /* Storage may be unavailable. */ }
-  }, [theme]);
+  const theme: 'dark' = 'dark';
   const [sharedPostId, setSharedPostId] = useState<string | null>(() => {
     const value = new URLSearchParams(location.search).get('post');
     return value && value.length <= 128 ? value : null;
@@ -1845,7 +1839,6 @@ export const CampusLinkApp: React.FC = () => {
     return map;
   },{} as Record<string,any[]>),[campusEvents]);
   const selectedDayEvents = eventsByDate[selectedEventDate] || [];
-  const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
 
   return (
@@ -1878,7 +1871,6 @@ export const CampusLinkApp: React.FC = () => {
             </label>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')} className="flex h-10 w-10 items-center justify-center rounded-full text-[#58645C] hover:bg-[#F4F7F4]" aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'} title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}><ThemeIcon size={18}/></button>
             <button type="button" onClick={() => setSection('STORIES')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='STORIES'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir les Stories" title="Stories"><ImagePlus size={19}/></button>
              <button type="button" onClick={() => setSection('VIDEOS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='VIDEOS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir Campus Clips" title="Campus Clips"><Video size={19}/></button>
             <button type="button" onClick={() => setSection('EVENTS')} className={`flex h-10 w-10 items-center justify-center hover:bg-[#F4F7F4] ${section==='EVENTS'?'text-[#087F5B]':'text-[#58645C]'}`} aria-label="Ouvrir le calendrier des événements" title="Événements"><CalendarDays size={19}/></button>
