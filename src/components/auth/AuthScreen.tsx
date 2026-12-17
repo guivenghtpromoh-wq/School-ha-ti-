@@ -122,7 +122,7 @@ export const AuthScreen: React.FC = () => {
         recoveryCode: useRecovery ? recoveryCode.trim() : undefined,
       });
       showToast('Authentification MFA réussie !', 'success');
-      navigate('/');
+      navigate(window.location.pathname.startsWith('/campuslink') ? window.location.pathname : '/');
     } catch (err: any) {
       showToast(err.message || 'Code de vérification invalide.', 'error');
     } finally {

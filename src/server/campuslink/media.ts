@@ -1,0 +1,198 @@
+/**
+ * CampusLink — médias.
+ * - Téléversement binaire vérifié (taille, type déclaré, signature binaire réelle).
+ * - Stockage via le service existant de School Haïti (S3 en production, local en dev/test).
+ * - Lecture uniquement via /api/campuslink/media/:id après contrôle d'accès côté serveur:
+ *   un lien direct ne contourne jamais la visibilité de la publication.
+ */
+import express, { Router } from 'express';
+import { sql } from 'drizzle-orm';
+import { uploadFile, getDocumentDownload } from '../storage.ts';
+import {
+  ClRequest, handler, q, q1, fail, newId, requireMember, assertCanAct, visiblePostSql,
+  canSeeUser, loadTargetUser, canModerateOrg, clAudit, Viewer,
+} from './core.ts';
+
+export const MEDIA_LIMITS = {
+  VIDEO: 80 * 1024 * 1024,
+  IMAGE: 8 * 1024 * 1024,
+  CAPTIONS: 200 * 1024,
+};
+export const MAX_VIDEO_DURATION_MS = 3 * 60 * 1000;
+
+const PURPOSES = ['POST', 'COVER', 'CAPTIONS', 'AVATAR', 'COMMUNITY', 'EVENT', 'INSTITUTION', 'DRAFT_SOURCE'] as const;
+
+export interface DetectedMedia { kind: 'VIDEO' | 'IMAGE' | 'CAPTIONS'; mime: string; ext: string }
+
+/** Identifie le média à partir de sa signature binaire, indépendamment du nom ou du type déclaré. */
+export function detectMedia(buf: Buffer): DetectedMedia | null {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    return { kind: 'VIDEO', mime: 'video/webm', ext: '.webm' };
+  }
+  if (buf.slice(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buf.slice(8, 12).toString('ascii');
+    if (brand.startsWith('qt')) return { kind: 'VIDEO', mime: 'video/quicktime', ext: '.mov' };
+    if (/^(M4A |M4B |F4A )/.test(brand)) return null; // audio seul: non pris en charge
+    return { kind: 'VIDEO', mime: 'video/mp4', ext: '.mp4' };
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { kind: 'IMAGE', mime: 'image/jpeg', ext: '.jpg' };
+  if (buf[0] === 0x89 && buf.slice(1, 4).toString('ascii') === 'PNG') return { kind: 'IMAGE', mime: 'image/png', ext: '.png' };
+  if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') {
+    return { kind: 'IMAGE', mime: 'image/webp', ext: '.webp' };
+  }
+  const head = buf.slice(0, 16).toString('utf8').replace(/^\uFEFF/, '');
+  if (head.startsWith('WEBVTT') && !buf.includes(0x00)) return { kind: 'CAPTIONS', mime: 'text/vtt', ext: '.vtt' };
+  return null;
+}
+
+/** Validation structurelle minimale d'un fichier de sous-titres WebVTT (pas de balises actives). */
+export function validateVtt(text: string): boolean {
+  if (/<\s*(script|iframe|img|a)\b/i.test(text)) return false;
+  return /-->/.test(text);
+}
+
+async function canViewMedia(v: Viewer, mediaId: string): Promise<{ allowed: boolean; media?: any; viaModeration?: boolean }> {
+  const media = await q1(sql`SELECT * FROM cl_media WHERE id = ${mediaId} AND status <> 'DELETED'`);
+  if (!media) return { allowed: false };
+  if (media.owner_id === v.id) return { allowed: true, media };
+
+  if (v.scope === 'SCHOOL') {
+    if (media.purpose === 'AVATAR') {
+      const owner = await loadTargetUser(media.owner_id);
+      return { allowed: await canSeeUser(v, owner), media };
+    }
+    if (media.purpose === 'INSTITUTION') return { allowed: true, media };
+    if (media.purpose === 'COMMUNITY') {
+      const c = await q1(sql`
+        SELECT 1 FROM cl_communities c WHERE c.cover_media_id = ${mediaId} AND c.status <> 'ARCHIVED' AND (
+          c.visibility = 'PUBLIC' OR (c.visibility = 'INSTITUTION' AND c.organization_id = ${v.organizationId})
+          OR EXISTS (SELECT 1 FROM cl_community_members cm WHERE cm.community_id = c.id AND cm.user_id = ${v.id} AND cm.status = 'ACTIVE')
+        ) LIMIT 1
+      `);
+      if (c) return { allowed: true, media };
+    }
+    if (media.purpose === 'EVENT') {
+      const e = await q1(sql`
+        SELECT 1 FROM cl_events e WHERE e.cover_media_id = ${mediaId} AND e.status <> 'REMOVED' AND (
+          e.visibility = 'PUBLIC' OR (e.visibility = 'INSTITUTION' AND e.organization_id = ${v.organizationId})
+          OR (e.visibility = 'COMMUNITY' AND EXISTS (SELECT 1 FROM cl_community_members cm WHERE cm.community_id = e.community_id AND cm.user_id = ${v.id} AND cm.status = 'ACTIVE'))
+        ) LIMIT 1
+      `);
+      if (e) return { allowed: true, media };
+    }
+    const post = await q1(sql`
+      SELECT 1 FROM cl_posts p JOIN cl_profiles ap ON ap.user_id = p.author_id
+      WHERE (p.media_id = ${mediaId} OR p.cover_media_id = ${mediaId} OR p.captions_media_id = ${mediaId})
+        AND p.status = 'AVAILABLE' AND ${visiblePostSql(v)}
+      LIMIT 1
+    `);
+    if (post) return { allowed: true, media };
+  }
+  // Modération: accès limité aux modérateurs explicitement habilités, et journalisé.
+  if (canModerateOrg(v, media.organization_id)) {
+    const reported = await q1(sql`
+      SELECT 1 FROM cl_reports r
+      LEFT JOIN cl_posts p ON r.target_type = 'POST' AND p.id = r.target_id
+      WHERE (p.media_id = ${mediaId} OR p.cover_media_id = ${mediaId} OR p.captions_media_id = ${mediaId}
+             OR (r.target_type = 'PROFILE' AND r.target_id = ${media.owner_id} AND ${media.purpose} = 'AVATAR'))
+      LIMIT 1
+    `);
+    if (reported) return { allowed: true, media, viaModeration: true };
+  }
+  return { allowed: false, media };
+}
+
+export function mediaRouter(): Router {
+  const r = Router();
+
+  r.post(
+    '/media',
+    requireMember,
+    express.raw({ type: () => true, limit: MEDIA_LIMITS.VIDEO }),
+    handler(async (req: ClRequest, res) => {
+      const v = req.viewer!;
+      assertCanAct(v, 'POST');
+      const buf = req.body as Buffer;
+      if (!Buffer.isBuffer(buf) || buf.length === 0) fail(400, 'Fichier vide ou manquant.', 'EMPTY_FILE');
+
+      const purpose = String(req.headers['x-cl-purpose'] || 'POST').toUpperCase();
+      if (!PURPOSES.includes(purpose as any)) fail(400, 'Usage du média invalide.', 'BAD_PURPOSE');
+
+      const detected = detectMedia(buf);
+      if (!detected) fail(415, 'Format non pris en charge. Formats acceptés: MP4, WebM, MOV, JPEG, PNG, WebP et sous-titres WebVTT.', 'UNSUPPORTED_FORMAT');
+      const declared = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (declared && declared !== 'application/octet-stream' && !declared.startsWith(detected.kind === 'CAPTIONS' ? 'text/' : detected.kind === 'VIDEO' ? 'video/' : 'image/')) {
+        fail(415, 'Le type déclaré ne correspond pas au contenu réel du fichier.', 'MIME_MISMATCH');
+      }
+      if (buf.length > MEDIA_LIMITS[detected.kind]) {
+        fail(413, `Fichier trop volumineux (maximum ${Math.round(MEDIA_LIMITS[detected.kind] / (1024 * 1024)) || 1} Mo).`, 'TOO_LARGE');
+      }
+      const purposeKind: Record<string, string[]> = {
+        POST: ['VIDEO', 'IMAGE'], DRAFT_SOURCE: ['VIDEO', 'IMAGE'], COVER: ['IMAGE'], CAPTIONS: ['CAPTIONS'],
+        AVATAR: ['IMAGE'], COMMUNITY: ['IMAGE'], EVENT: ['IMAGE'], INSTITUTION: ['IMAGE'],
+      };
+      if (!purposeKind[purpose].includes(detected.kind)) fail(415, 'Ce type de fichier ne convient pas à cet usage.', 'WRONG_KIND');
+      if (detected.kind === 'CAPTIONS' && !validateVtt(buf.toString('utf8'))) fail(422, 'Fichier de sous-titres invalide.', 'BAD_VTT');
+
+      const durationMs = Number.parseInt(String(req.headers['x-cl-duration'] || ''), 10);
+      if (detected.kind === 'VIDEO' && Number.isFinite(durationMs) && durationMs > MAX_VIDEO_DURATION_MS + 1500) {
+        fail(422, 'La vidéo dépasse la durée maximale de 3 minutes.', 'TOO_LONG');
+      }
+      const width = Number.parseInt(String(req.headers['x-cl-width'] || ''), 10);
+      const height = Number.parseInt(String(req.headers['x-cl-height'] || ''), 10);
+
+      const recent = await q1<{ n: number }>(sql`
+        SELECT COUNT(*)::int AS n FROM cl_media WHERE owner_id = ${v.id} AND created_at > NOW() - INTERVAL '1 hour'
+      `);
+      if ((recent?.n || 0) >= 80) fail(429, 'Trop de fichiers envoyés en peu de temps. Réessaie plus tard.', 'RATE_LIMIT');
+
+      const stored = await uploadFile({
+        fileName: `campuslink${detected.ext}`,
+        buffer: buf,
+        contentType: detected.mime,
+        organizationId: v.organizationId!,
+        category: 'campuslink',
+      });
+      const id = newId('clm');
+      await q(sql`
+        INSERT INTO cl_media (id, owner_id, organization_id, kind, purpose, storage_ref, mime, size_bytes, width, height, duration_ms, status)
+        VALUES (${id}, ${v.id}, ${v.organizationId}, ${detected.kind}, ${purpose}, ${stored.fileUrl}, ${detected.mime}, ${buf.length},
+                ${Number.isFinite(width) ? width : null}, ${Number.isFinite(height) ? height : null},
+                ${Number.isFinite(durationMs) ? durationMs : null}, 'UPLOADED')
+      `);
+      res.status(201).json({ id, kind: detected.kind, mime: detected.mime, sizeBytes: buf.length, url: `/api/campuslink/media/${id}` });
+    })
+  );
+
+  r.get('/media/:id', handler(async (req: ClRequest, res) => {
+    const v = req.viewer!;
+    const id = String(req.params.id || '');
+    if (!/^clm_[a-f0-9]{32}$/.test(id)) fail(404, 'Média introuvable.', 'NOT_FOUND');
+    const access = await canViewMedia(v, id);
+    if (!access.allowed || !access.media) fail(404, 'Média introuvable ou non autorisé.', 'NOT_FOUND');
+    if (access.viaModeration) {
+      await clAudit(req, { action: 'MEDIA_VIEWED_FOR_MODERATION', entityType: 'MEDIA', entityId: id });
+    }
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const download = await getDocumentDownload(access.media.storage_ref);
+    if (download.type === 'REDIRECT') return res.redirect(302, download.target);
+    res.type(access.media.mime);
+    return res.sendFile(download.target, { acceptRanges: true, headers: { 'Content-Type': access.media.mime } });
+  }));
+
+  r.delete('/media/:id', requireMember, handler(async (req: ClRequest, res) => {
+    const v = req.viewer!;
+    const media = await q1(sql`SELECT id, owner_id FROM cl_media WHERE id = ${req.params.id}`);
+    if (!media || media.owner_id !== v.id) fail(404, 'Média introuvable.', 'NOT_FOUND');
+    const inUse = await q1(sql`
+      SELECT 1 FROM cl_posts WHERE (media_id = ${media.id} OR cover_media_id = ${media.id} OR captions_media_id = ${media.id}) AND status <> 'REMOVED' LIMIT 1
+    `);
+    if (inUse) fail(409, 'Ce média est utilisé par une publication.', 'IN_USE');
+    await q(sql`UPDATE cl_media SET status = 'DELETED' WHERE id = ${media.id}`);
+    res.json({ ok: true });
+  }));
+
+  return r;
+}

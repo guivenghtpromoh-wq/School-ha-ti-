@@ -12,6 +12,8 @@ import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
 
+const CampusLinkApp = React.lazy(() => import('./campuslink/CampusLinkApp'));
+
 const SecureBootstrapRoute: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   return <SecureBootstrapScreen token={token || ''} />;
@@ -59,6 +61,19 @@ const MainRoutes: React.FC = () => {
             <PlatformAdminLayout />
           ) : (
             <Navigate to="/auth/personnel" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/campuslink/*"
+        element={
+          user ? (
+            <React.Suspense fallback={<div style={{ minHeight: '100vh', background: '#090D0B' }} />}>
+              <CampusLinkApp />
+            </React.Suspense>
+          ) : (
+            <AuthScreen />
           )
         }
       />
