@@ -67,6 +67,7 @@ function Shell() {
   const { me } = useCl();
   const { t } = useT();
   const nav = useNavigate();
+  const location = useLocation();
 
   if (me.scope !== 'SCHOOL') {
     // Compte plateforme: aucune identité sociale; accès seulement aux espaces explicitement autorisés.
@@ -95,6 +96,7 @@ function Shell() {
     <>
       <main className="cl-main" id="cl-main">
         <AccountBanner />
+        <div className="cl-route-stage" key={location.pathname}>
         <Suspense fallback={<Spinner />}>
           <Routes>
             <Route index element={<Feed />} />
@@ -123,6 +125,7 @@ function Shell() {
             <Route path="*" element={<ErrorState error={{ status: 404 }} />} />
           </Routes>
         </Suspense>
+        </div>
       </main>
       <BottomNav />
     </>
