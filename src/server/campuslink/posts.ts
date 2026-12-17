@@ -103,7 +103,7 @@ function safeJson(value: string, fallback: any) {
 }
 
 export async function loadVisiblePost(v: Viewer, postId: string) {
-  const row = await q1(sql`${postSelect(v)} WHERE p.id = ${postId} AND ${visiblePostSql(v)}`);
+  const row = await q1(sql`${postSelect(v)} WHERE p.id = ${postId} AND p.status = 'AVAILABLE' AND ${visiblePostSql(v)}`);
   return row;
 }
 
