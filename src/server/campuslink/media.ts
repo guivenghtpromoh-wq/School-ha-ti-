@@ -7,7 +7,7 @@
  */
 import express, { Router } from 'express';
 import { sql } from 'drizzle-orm';
-import { uploadFile, getDocumentDownload } from '../storage.ts';
+import { uploadFile, getDocumentDownload, deleteFile } from '../storage.ts';
 import {
   ClRequest, handler, q, q1, fail, newId, requireMember, assertCanAct, visiblePostSql,
   canSeeUser, loadTargetUser, canModerateOrg, clAudit, Viewer,
@@ -147,20 +147,32 @@ export function mediaRouter(): Router {
       `);
       if ((recent?.n || 0) >= 80) fail(429, 'Trop de fichiers envoyés en peu de temps. Réessaie plus tard.', 'RATE_LIMIT');
 
-      const stored = await uploadFile({
-        fileName: `campuslink${detected.ext}`,
-        buffer: buf,
-        contentType: detected.mime,
-        organizationId: v.organizationId!,
-        category: 'campuslink',
-      });
+      if (!v.organizationId) fail(403, 'Ton compte doit être rattaché à un établissement pour envoyer des médias.', 'MEMBER_ONLY');
+      let stored: Awaited<ReturnType<typeof uploadFile>>;
+      try {
+        stored = await uploadFile({
+          fileName: `campuslink${detected.ext}`,
+          buffer: buf,
+          contentType: detected.mime,
+          organizationId: v.organizationId,
+          category: 'campuslink',
+        });
+      } catch (err) {
+        console.error('[CAMPUSLINK] media storage upload failed', { userId: v.id, organizationId: v.organizationId, purpose, kind: detected.kind, size: buf.length, error: err });
+        fail(503, 'Le stockage des médias est temporairement indisponible. Réessaie dans quelques instants.', 'MEDIA_STORAGE_UNAVAILABLE');
+      }
       const id = newId('clm');
-      await q(sql`
-        INSERT INTO cl_media (id, owner_id, organization_id, kind, purpose, storage_ref, mime, size_bytes, width, height, duration_ms, status)
-        VALUES (${id}, ${v.id}, ${v.organizationId}, ${detected.kind}, ${purpose}, ${stored.fileUrl}, ${detected.mime}, ${buf.length},
-                ${Number.isFinite(width) ? width : null}, ${Number.isFinite(height) ? height : null},
-                ${Number.isFinite(durationMs) ? durationMs : null}, 'UPLOADED')
-      `);
+      try {
+        await q(sql`
+          INSERT INTO cl_media (id, owner_id, organization_id, kind, purpose, storage_ref, mime, size_bytes, width, height, duration_ms, status)
+          VALUES (${id}, ${v.id}, ${v.organizationId}, ${detected.kind}, ${purpose}, ${stored.fileUrl}, ${detected.mime}, ${buf.length},
+                  ${Number.isFinite(width) ? width : null}, ${Number.isFinite(height) ? height : null},
+                  ${Number.isFinite(durationMs) ? durationMs : null}, 'UPLOADED')
+        `);
+      } catch (err) {
+        await deleteFile(stored.fileUrl).catch((cleanupError) => console.error('[CAMPUSLINK] orphan media cleanup failed', cleanupError));
+        throw err;
+      }
       res.status(201).json({ id, kind: detected.kind, mime: detected.mime, sizeBytes: buf.length, url: `/api/campuslink/media/${id}` });
     })
   );
