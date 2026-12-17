@@ -570,3 +570,36 @@
   .cl-feed-tabs { padding-left: 8px; padding-right: 50px; }
   .cl-feed-tabs .cl-tab { padding-inline: 8px; font-size: 12px; }
 }
+
+/* CampusLink motion system: subtle, fast and disabled for reduced-motion users. */
+@keyframes cl-route-enter {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes cl-nav-indicator-in {
+  from { transform: scaleX(.25); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+.cl-route-stage { min-height: 100%; animation: cl-route-enter 220ms cubic-bezier(.2,.75,.25,1) both; }
+.cl-nav a::after {
+  content: ''; position: absolute; top: 0; left: 30%; right: 30%; height: 2px;
+  border-radius: 0 0 2px 2px; background: var(--cl-green); opacity: 0; transform: scaleX(.25);
+}
+.cl-nav a[aria-current=page]::after { opacity: 1; transform: scaleX(1); animation: cl-nav-indicator-in 180ms ease-out both; }
+.cl-nav a > svg, .cl-nav .cl-create { transition: transform 180ms cubic-bezier(.2,.75,.25,1), background-color 180ms ease; }
+.cl-nav a:active > svg { transform: scale(.88); }
+.cl-nav a:active .cl-create { transform: scale(.92); }
+.cl-nav .cl-create svg { transition: transform 180ms ease; }
+.cl-nav a:active .cl-create svg { transform: rotate(45deg); }
+.cl-root .cl-btn, .cl-root .cl-chip, .cl-root .cl-iconbtn, .cl-root .cl-item {
+  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.cl-root .cl-btn:active:not(:disabled), .cl-root .cl-chip:active:not(:disabled), .cl-root .cl-iconbtn:active:not(:disabled) { transform: scale(.975); }
+.cl-root .cl-item:active { background-color: rgba(255,255,255,.025); }
+.cl-root .cl-error-reference { margin: 8px 0 0; opacity: .8; overflow-wrap: anywhere; }
+.cl-reduce-motion .cl-route-stage, .cl-reduce-motion .cl-nav a[aria-current=page]::after { animation: none !important; }
+.cl-reduce-motion *, .cl-reduce-motion *::before, .cl-reduce-motion *::after { transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) {
+  .cl-route-stage, .cl-nav a[aria-current=page]::after { animation: none !important; }
+  .cl-root *, .cl-root *::before, .cl-root *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
