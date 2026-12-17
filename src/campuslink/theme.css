@@ -188,3 +188,55 @@
   .cl-toast-wrap { bottom: 24px; }
   .cl-feed .cl-slide video, .cl-feed .cl-slide > img.cl-media { max-width: calc(100vh * 9 / 16); }
 }
+
+/* Harmonisation de l'interface : typographie, alignement des icônes et zones tactiles. */
+.cl-root {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.cl-root h1, .cl-root h2, .cl-root h3, .cl-root p { overflow-wrap: anywhere; }
+.cl-root h1, .cl-root h2, .cl-root h3 { line-height: 1.25; letter-spacing: -0.015em; }
+.cl-root p { line-height: 1.5; }
+.cl-root svg { display: block; flex: 0 0 auto; }
+.cl-row { min-width: 0; }
+.cl-row > * { min-width: 0; }
+.cl-topbar { gap: 10px; padding-inline: max(12px, env(safe-area-inset-left)); }
+.cl-topbar h1 { line-height: 1.25; }
+.cl-iconbtn { width: 44px; height: 44px; min-width: 44px; border-radius: 8px; }
+.cl-btn { line-height: 1.2; white-space: normal; text-align: center; }
+.cl-btn svg { width: 20px; height: 20px; }
+.cl-item > button { min-width: 0; }
+.cl-item b, .cl-item span { min-width: 0; }
+.cl-field { gap: 8px; }
+.cl-field label, .cl-label { line-height: 1.35; }
+.cl-hint { line-height: 1.45; }
+.cl-root input, .cl-root textarea, .cl-root select { line-height: 1.4; }
+.cl-switch-row > span:first-child { min-width: 0; line-height: 1.4; }
+.cl-switch-row .cl-hint { margin-top: 3px; }
+.cl-nav { min-height: calc(var(--cl-nav-h) + env(safe-area-inset-bottom)); height: calc(var(--cl-nav-h) + env(safe-area-inset-bottom)); padding: 4px 0 env(safe-area-inset-bottom); }
+.cl-nav a { min-height: 52px; gap: 4px; line-height: 1.15; text-align: center; }
+.cl-nav a > svg { width: 23px; height: 23px; }
+.cl-nav a > span:not(.cl-create):not(.cl-badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
+.cl-nav .cl-create { width: 42px; height: 32px; }
+.cl-actions { gap: 8px; }
+.cl-action { line-height: 1.15; }
+.cl-action svg { width: 26px; height: 26px; }
+.cl-thumb-meta { line-height: 1.2; }
+.cl-stats { align-items: stretch; }
+.cl-stat { min-width: 0; }
+.cl-stat b { line-height: 1.2; overflow-wrap: anywhere; }
+.cl-toast { line-height: 1.45; }
+.cl-menu-item { gap: 12px; line-height: 1.35; }
+.cl-menu-item svg { width: 21px; height: 21px; }
+.cl-root button:focus-visible, .cl-root a:focus-visible, .cl-root input:focus-visible, .cl-root textarea:focus-visible, .cl-root select:focus-visible { outline-offset: 3px; }
+@media (max-width: 360px) {
+  .cl-page { padding-inline: 12px; }
+  .cl-nav a { font-size: 10px; }
+  .cl-nav a > svg { width: 21px; height: 21px; }
+  .cl-action { width: 56px; }
+}
+@media (min-width: 900px) {
+  .cl-nav { min-height: 100%; height: auto; padding: 12px 0; }
+  .cl-nav a { min-height: 72px; }
+}
