@@ -155,6 +155,26 @@ describe('CampusLink', () => {
     expect(perm2.body.allowed).toBe(true);
   });
 
+  it('respecte le réglage de fermeture des messages même dans une conversation déjà acceptée', async () => {
+    const keyA = 'cl-public-key-a-0123456789';
+    const keyB = 'cl-public-key-b-0123456789';
+    await exec(sql`UPDATE users SET public_key_e2ee = ${keyA} WHERE id = 'cl_teacher_a'`);
+    await exec(sql`UPDATE users SET public_key_e2ee = ${keyB} WHERE id = 'cl_adult_b'`);
+    await exec(sql`UPDATE cl_settings SET who_can_message = 'FOLLOWERS', allow_message_requests = TRUE WHERE user_id = 'cl_adult_b'`);
+    await exec(sql`INSERT INTO cl_follows (follower_id, following_id, status) VALUES
+      ('cl_teacher_a', 'cl_adult_b', 'ACCEPTED'), ('cl_adult_b', 'cl_teacher_a', 'ACCEPTED')
+      ON CONFLICT (follower_id, following_id) DO UPDATE SET status = 'ACCEPTED'`);
+    const created = await api('cl_teacher_a').post('/conversations', { userId: 'cl_adult_b' });
+    expect(created.status).toBe(201);
+    await exec(sql`UPDATE cl_settings SET who_can_message = 'NOBODY', allow_message_requests = FALSE WHERE user_id = 'cl_adult_b'`);
+    const sent = await api('cl_teacher_a').post(`/conversations/${created.body.id}/messages`, {
+      ciphertext: 'ciphertext-valid-length', iv: 'iv-valid-length',
+      senderPublicKey: keyA, recipientPublicKey: keyB,
+    });
+    expect(sent.status).toBe(403);
+    expect(sent.body.code).toBe('CLOSED');
+  });
+
   it('ne donne aucun droit de modération à un enseignant ou une direction', async () => {
     expect((await api('cl_teacher_a').get('/moderation/reports')).status).toBe(403);
     expect((await api('cl_director_a').get('/moderation/reports')).status).toBe(403);
