@@ -42,8 +42,10 @@ export function pickRecorderMime(): string {
 }
 
 function waitEvent(el: HTMLMediaElement, ev: string, timeoutMs = 15000): Promise<void> {
+  // Android/Chrome may have completed metadata loading before a listener is attached.
+  if (ev === 'loadedmetadata' && el.readyState >= HTMLMediaElement.HAVE_METADATA) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => { cleanup(); reject(new Error('timeout')); }, timeoutMs);
+    const timer = window.setTimeout(() => { cleanup(); reject(new Error(`media_${ev}_timeout`)); }, timeoutMs);
     const ok = () => { cleanup(); resolve(); };
     const ko = () => { cleanup(); reject(new Error('media_error')); };
     const cleanup = () => { window.clearTimeout(timer); el.removeEventListener(ev, ok); el.removeEventListener('error', ko); };
@@ -52,11 +54,22 @@ function waitEvent(el: HTMLMediaElement, ev: string, timeoutMs = 15000): Promise
   });
 }
 
+async function seekVideo(video: HTMLVideoElement, time: number): Promise<void> {
+  const target = Math.max(0, Math.min(time, Number.isFinite(video.duration) ? video.duration : time));
+  if (video.seeking) await waitEvent(video, 'seeked');
+  if (Math.abs(video.currentTime - target) < 0.04) return;
+  const seeked = waitEvent(video, 'seeked');
+  video.currentTime = target;
+  await seeked;
+}
+
 async function loadVideo(src: Blob | string): Promise<{ video: HTMLVideoElement; url: string; revoke: boolean }> {
   const url = typeof src === 'string' ? src : URL.createObjectURL(src);
   const video = document.createElement('video');
-  video.preload = 'auto'; video.playsInline = true; video.muted = true; video.src = url;
-  await waitEvent(video, 'loadedmetadata');
+  video.preload = 'auto'; video.playsInline = true; video.muted = true;
+  const metadata = waitEvent(video, 'loadedmetadata');
+  video.src = url;
+  await metadata;
   // Les fichiers WebM issus de MediaRecorder n'ont pas toujours de durée: on force son calcul.
   if (!Number.isFinite(video.duration)) {
     video.currentTime = 1e7;
@@ -188,8 +201,7 @@ export async function renderVideo(
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
 
-    video.currentTime = spec.trimStart;
-    await waitEvent(video, 'seeked');
+    await seekVideo(video, spec.trimStart);
     if (ac.state === 'suspended') await ac.resume();
     const total = Math.max(0.1, spec.trimEnd - spec.trimStart);
 
@@ -233,8 +245,8 @@ export async function renderVideo(
 export async function captureFrame(src: Blob, time: number, crop: CropMode = 'original'): Promise<Blob> {
   const { video, url } = await loadVideo(src);
   try {
-    video.currentTime = Math.max(0, Math.min(time, (video.duration || time) - 0.05));
-    await waitEvent(video, 'seeked');
+    const target = Math.max(0, Math.min(time, Math.max(0, (video.duration || time) - 0.05)));
+    await seekVideo(video, target);
     const rect = cropRect(video.videoWidth, video.videoHeight, crop);
     const out = outputSize(rect.w, rect.h, 720);
     const canvas = document.createElement('canvas'); canvas.width = out.w; canvas.height = out.h;
