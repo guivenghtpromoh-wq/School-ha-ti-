@@ -3,10 +3,12 @@
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(status: number, message: string, code?: string) {
+  requestId?: string;
+  constructor(status: number, message: string, code?: string, requestId?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.requestId = requestId;
   }
 }
 
@@ -45,7 +47,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   try { data = await res.json(); } catch { data = null; }
   if (!res.ok) {
     if (res.status === 401) emitUnauthorized();
-    throw new ApiError(res.status, data?.error || data?.message || 'Erreur', data?.code);
+    throw new ApiError(res.status, data?.error || data?.message || 'Erreur', data?.code, data?.requestId);
   }
   return data as T;
 }
@@ -76,9 +78,10 @@ export function uploadMedia(
   const promise = new Promise<UploadedMedia>((resolve, reject) => {
     xhr.open('POST', `${BASE}/media`);
     xhr.withCredentials = true;
+    xhr.timeout = 180000;
     const csrf = csrfToken();
     if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
-    xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('X-CL-Purpose', purpose);
     if (meta.durationMs) xhr.setRequestHeader('X-CL-Duration', String(Math.round(meta.durationMs)));
     if (meta.width) xhr.setRequestHeader('X-CL-Width', String(Math.round(meta.width)));
@@ -90,10 +93,15 @@ export function uploadMedia(
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
       else {
         if (xhr.status === 401) emitUnauthorized();
-        reject(new ApiError(xhr.status, data?.error || 'Erreur', data?.code));
+        const message = data?.error
+          || (xhr.status === 413 ? 'Fichier trop volumineux. La limite actuelle est de 80 Mo.' : null)
+          || (xhr.status === 0 ? 'Envoi interrompu. Vérifiez votre connexion puis réessayez.' : null)
+          || 'Le serveur n’a pas pu recevoir ce fichier. Réessayez avec une vidéo MP4 ou WebM.';
+        reject(new ApiError(xhr.status, message, data?.code || (xhr.status === 413 ? 'TOO_LARGE' : undefined), data?.requestId));
       }
     };
-    xhr.onerror = () => reject(new ApiError(0, 'NETWORK', 'NETWORK'));
+    xhr.onerror = () => reject(new ApiError(0, 'Connexion interrompue pendant le transfert. Vérifiez le réseau et réessayez.', 'NETWORK'));
+    xhr.ontimeout = () => reject(new ApiError(0, 'Le transfert a dépassé le délai autorisé. Réessayez avec un fichier plus léger ou une connexion plus stable.', 'UPLOAD_TIMEOUT'));
     xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'ABORTED'));
     xhr.send(blob);
   });
