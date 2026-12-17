@@ -146,7 +146,7 @@ type Phase =
   | { s: 'uploading'; label: string; pct: number | null }
   | { s: 'processing' }
   | { s: 'done'; post: Post; status: string; reason?: string }
-  | { s: 'error'; message: string };
+  | { s: 'error'; message: string; requestId?: string; code?: string };
 
 function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: () => void; onNew: () => void }) {
   const { t } = useT();
@@ -236,7 +236,7 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
       setPhase({ s: 'done', post: res.post, status: publish ? res.outcome.status : 'DRAFT', reason: res.outcome.reason });
     } catch (err: any) {
       if (err?.name === 'AbortError' || err?.code === 'ABORTED') { setPhase({ s: 'form' }); return; }
-      setPhase({ s: 'error', message: errorMessage(err, t) });
+      setPhase({ s: 'error', message: errorMessage(err, t), requestId: err?.requestId, code: err?.code });
     }
   };
 
@@ -326,7 +326,7 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
           </div>
         )}
         {phase.s === 'processing' && <div className="cl-info-box" role="status"><Spinner /> {t('publish.processing')}</div>}
-        {phase.s === 'error' && <div className="cl-error-box" role="alert">{phase.message}</div>}
+        {phase.s === 'error' && <div className="cl-error-box" role="alert"><p>{phase.message}</p>{(phase.code || phase.requestId) && <p className="cl-xs cl-error-reference">Référence : {phase.code || 'UPLOAD_ERROR'}{phase.requestId ? ` · ${phase.requestId}` : ''}</p>}</div>}
 
         <div className="cl-row cl-publish-actions" style={{ paddingBottom: 24 }}>
           <button className="cl-btn cl-btn-secondary cl-grow" onClick={() => submit(false)} disabled={busy || !canSubmit}><Icon name="creation/draft" size={20} />{t('publish.saveDraft')}</button>
