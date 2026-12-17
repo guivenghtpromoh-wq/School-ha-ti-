@@ -23,6 +23,7 @@ export const AuthScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [formFeedback, setFormFeedback] = useState<{ kind: 'error' | 'info'; message: string } | null>(null);
 
   // MFA Challenge state
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
@@ -78,6 +79,7 @@ export const AuthScreen: React.FC = () => {
   const handleSpaceChange = (newSpace: 'PERSONNEL' | 'STUDENT_GUARDIAN') => {
     setSpace(newSpace);
     setAuthMode('LOGIN');
+    setFormFeedback(null);
     if (typeof window !== 'undefined') {
       const target = newSpace === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent';
       if (window.location.pathname !== target) {
@@ -88,6 +90,7 @@ export const AuthScreen: React.FC = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormFeedback(null);
     setLoading(true);
     try {
       const res = await login({
@@ -99,13 +102,14 @@ export const AuthScreen: React.FC = () => {
 
       if (res && res.mfaRequired && res.mfaChallengeToken) {
         setMfaChallengeToken(res.mfaChallengeToken);
+        setFormFeedback({ kind: 'info', message: 'Une vérification supplémentaire est nécessaire pour ce compte.' });
         setAuthMode('MFA_CHALLENGE');
-        showToast('Vérification MFA requise.', 'info');
-      } else {
-        showToast('Connexion réussie !', 'success');
       }
     } catch (err: any) {
-      showToast(err.message || 'Identifiants invalides ou école introuvable.', 'error');
+      const message = err?.message === 'Failed to fetch'
+        ? 'Connexion impossible pour le moment. Vérifiez votre connexion Internet puis réessayez.'
+        : 'Identifiant, mot de passe ou code établissement incorrect.';
+      setFormFeedback({ kind: 'error', message });
     } finally {
       setLoading(false);
     }
@@ -121,10 +125,10 @@ export const AuthScreen: React.FC = () => {
         code: useRecovery ? '' : totpCode.trim(),
         recoveryCode: useRecovery ? recoveryCode.trim() : undefined,
       });
-      showToast('Authentification MFA réussie !', 'success');
+      setFormFeedback(null);
       navigate(window.location.pathname.startsWith('/campuslink') ? window.location.pathname : '/');
-    } catch (err: any) {
-      showToast(err.message || 'Code de vérification invalide.', 'error');
+    } catch {
+      setFormFeedback({ kind: 'error', message: 'Code de vérification incorrect ou expiré. Réessayez.' });
     } finally {
       setLoading(false);
     }
@@ -297,6 +301,16 @@ export const AuthScreen: React.FC = () => {
                   </div>
                 </div>
 
+                {formFeedback && authMode === 'LOGIN' && (
+                  <div
+                    role={formFeedback.kind === 'error' ? 'alert' : 'status'}
+                    className={formFeedback.kind === 'error'
+                      ? 'rounded-md border border-[#E5C4C1] bg-[#FFF7F6] px-3 py-2.5 text-xs leading-5 text-[#7A302B]'
+                      : 'rounded-md border border-[#D8E3DC] bg-[#F5F8F6] px-3 py-2.5 text-xs leading-5 text-[#355443]'}
+                  >
+                    {formFeedback.message}
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={loading}
@@ -333,6 +347,11 @@ export const AuthScreen: React.FC = () => {
                 </div>
               </div>
 
+              {formFeedback && authMode === 'MFA_CHALLENGE' && (
+                <div role="alert" className="rounded-md border border-[#E5C4C1] bg-[#FFF7F6] px-3 py-2.5 text-xs leading-5 text-[#7A302B]">
+                  {formFeedback.message}
+                </div>
+              )}
               <form onSubmit={handleMfaVerify} className="space-y-4">
                 {!useRecovery ? (
                   <div>
