@@ -47,17 +47,24 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
     return jsonError('L’origine du navigateur est obligatoire.', 403);
   }
 
+  const sessionCookie = (request.headers.get('cookie') || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('sh_session='));
+  if (!sessionCookie) {
+    return jsonError('Une session authentifiée est obligatoire.', 401);
+  }
+
   const headers = new Headers({
     Upgrade: 'websocket',
     Origin: origin,
+    Cookie: sessionCookie,
     'x-forwarded-host': new URL(request.url).host,
     'x-forwarded-proto': 'https',
   });
-  const cookie = request.headers.get('cookie');
-  if (cookie) headers.set('Cookie', cookie);
 
   // Cloudflare's outbound WebSocket fetch creates the handshake key/version
-  // itself. Only forward the trusted browser Origin and HttpOnly session cookie.
+  // itself. Only forward the browser Origin and the HttpOnly sh_session cookie.
   const upstreamRequest = new Request(backend.toString(), {
     method: 'GET',
     headers,
