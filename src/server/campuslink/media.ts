@@ -194,5 +194,16 @@ export function mediaRouter(): Router {
     res.json({ ok: true });
   }));
 
+  // Convert body-parser failures (notably the raw upload size limit) into stable JSON errors.
+  r.use((err: any, _req: ClRequest, res: any, next: (error?: any) => void) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({ error: 'Fichier trop volumineux. La limite actuelle est de 80 Mo.', code: 'TOO_LARGE' });
+    }
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Le fichier transmis est illisible.', code: 'BAD_UPLOAD' });
+    }
+    return next(err);
+  });
+
   return r;
 }
