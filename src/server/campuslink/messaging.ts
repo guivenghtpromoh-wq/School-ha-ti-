@@ -173,7 +173,7 @@ export function messagingRouter(): Router {
     // Les règles mineurs et confidentialité sont réévaluées à chaque envoi.
     const perm = await messagePermission(v, peer.user_id);
     const peerAccepted = peer.state === 'ACTIVE' || peer.state === 'ARCHIVED';
-    if (!perm.allowed && (!peerAccepted || perm.code === 'MINOR_PROTECTION' || perm.code === 'NOT_FOUND')) fail(403, perm.message || 'Action non autorisée.', perm.code);
+    if (!perm.allowed && (!peerAccepted || perm.code !== 'NOT_ALLOWED')) fail(403, perm.message || 'Action non autorisée.', perm.code);
     if (peer.state === 'DECLINED') fail(403, 'Cette personne n’accepte pas de messages.', 'NOT_ALLOWED');
     if (peer.state === 'REQUEST') {
       const sent = await q1(sql`SELECT COUNT(*)::int AS n FROM cl_messages WHERE conversation_id = ${me.conversation_id} AND sender_id = ${v.id}`);
