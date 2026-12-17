@@ -1,4 +1,4 @@
--- Permanently remove CampusLink-owned data while retaining immutable historical migration files.
+-- Remove retired social-network tables from databases that previously hosted the optional social module.
 DROP TABLE IF EXISTS campuslink_friend_requests CASCADE;
 DROP TABLE IF EXISTS campuslink_notification_preferences CASCADE;
 DROP TABLE IF EXISTS campuslink_studio_saved_drafts CASCADE;
