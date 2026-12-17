@@ -80,7 +80,7 @@ export default function ProfileScreen() {
       ) : (
         <button className="cl-iconbtn" aria-label={t('app.more')} onClick={() => setMenu(true)}><Icon name="navigation/more-vertical" /></button>
       )} />
-      <section className="cl-page cl-col" style={{ alignItems: 'center', textAlign: 'center', gap: 8 }}>
+      <section className="cl-page cl-col cl-profile-head" style={{ alignItems: 'center', textAlign: 'center', gap: 8 }}>
         <Avatar url={p.avatarUrl} name={p.displayName} size={88} />
         <h2 className="cl-h2 cl-row" style={{ gap: 6, justifyContent: 'center' }}>{p.displayName}{p.isVerified && <Verified size={18} />}{p.isPrivate && <Icon name="profile/lock" size={16} label={t('edit.private')} />}</h2>
         <div className="cl-row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
