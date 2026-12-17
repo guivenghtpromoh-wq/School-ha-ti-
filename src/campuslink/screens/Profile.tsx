@@ -80,10 +80,20 @@ export default function ProfileScreen() {
       ) : (
         <button className="cl-iconbtn" aria-label={t('app.more')} onClick={() => setMenu(true)}><Icon name="navigation/more-vertical" /></button>
       )} />
-      <section className="cl-page cl-col" style={{ alignItems: 'center', textAlign: 'center', gap: 8 }}>
-        <Avatar url={p.avatarUrl} name={p.displayName} size={88} />
-        <h2 className="cl-h2 cl-row" style={{ gap: 6, justifyContent: 'center' }}>{p.displayName}{p.isVerified && <Verified size={18} />}{p.isPrivate && <Icon name="profile/lock" size={16} label={t('edit.private')} />}</h2>
-        <div className="cl-row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <section className="cl-profile-head">
+        <div className="cl-profile-identity">
+          <Avatar url={p.avatarUrl} name={p.displayName} size={104} />
+          <div className="cl-profile-names">
+            <h2 className="cl-h2 cl-profile-name">{p.displayName}{p.isVerified && <Verified size={18} />}{p.isPrivate && <Icon name="profile/lock" size={16} label={t('edit.private')} />}</h2>
+            <span className="cl-profile-handle">@{p.handle}</span>
+          </div>
+        </div>
+        <div className="cl-profile-stats" role="list">
+          <Stat n={p.counts.posts} label={t('profile.posts')} lang={lang} />
+          <Stat n={p.counts.followers} label={t('profile.followers')} to={p.viewer.locked ? undefined : `/campuslink/u/${p.handle}/followers`} lang={lang} />
+          <Stat n={p.counts.following} label={t('profile.following')} to={p.viewer.locked ? undefined : `/campuslink/u/${p.handle}/following`} lang={lang} />
+        </div>
+        <div className="cl-profile-tags">
           {p.roleLabel && <span className="cl-tag">{p.roleLabel}</span>}
           {p.institution && (
             <Link to={`/campuslink/institution/${p.institution.id}`} className="cl-tag" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
@@ -93,18 +103,13 @@ export default function ProfileScreen() {
           {self && p.institution?.hiddenFromOthers && <span className="cl-xs">({t('profile.hiddenInstitution')})</span>}
           {!self && p.viewer.followsMe && <span className="cl-tag cl-tag-green">{t('profile.followsYou')}</span>}
         </div>
-        <div className="cl-stats" role="list">
-          <Stat n={p.counts.following} label={t('profile.following')} to={p.viewer.locked ? undefined : `/campuslink/u/${p.handle}/following`} lang={lang} />
-          <Stat n={p.counts.followers} label={t('profile.followers')} to={p.viewer.locked ? undefined : `/campuslink/u/${p.handle}/followers`} lang={lang} />
-          <Stat n={p.counts.posts} label={t('profile.posts')} lang={lang} />
-        </div>
-        {p.bio && <p style={{ margin: 0, whiteSpace: 'pre-wrap', maxWidth: 520 }}>{p.bio}</p>}
+        {p.bio && <p className="cl-profile-bio">{p.bio}</p>}
         {p.links?.length > 0 && (
-          <div className="cl-row" style={{ gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {p.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow" className="cl-row cl-small" style={{ gap: 4, color: 'var(--cl-green)' }}><Icon name="engagement/link" size={14} />{l.label || new URL(l.url).hostname}</a>)}
+          <div className="cl-profile-links">
+            {p.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow" className="cl-row cl-small"><Icon name="engagement/link" size={14} />{l.label || new URL(l.url).hostname}</a>)}
           </div>
         )}
-        <div className="cl-row" style={{ gap: 8, width: '100%', maxWidth: 420 }}>
+        <div className="cl-profile-actions">
           {self ? (
             <>
               <Link to="/campuslink/me/edit" className="cl-btn cl-btn-secondary cl-grow"><Icon name="profile/edit" size={18} />{t('profile.edit')}</Link>
