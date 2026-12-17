@@ -194,17 +194,18 @@ export const DashboardLayout: React.FC = () => {
     }
   };
 
-  const menuItems = getMenuItems();
+  // CampusLink est un espace intégré, accessible sous son propre nom.
+  const menuItems = [...getMenuItems(), { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS'],
-    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES'],
-    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES'],
-    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES'],
-    PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE', 'CAMPUSLINK'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'CAMPUSLINK'],
+    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'CAMPUSLINK'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES', 'CAMPUSLINK'],
+    PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE', 'CAMPUSLINK'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
@@ -305,7 +306,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -379,13 +380,13 @@ export const DashboardLayout: React.FC = () => {
         </main>
       </div>
       <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
           {mobileNavItems.map((item) => {
             if (!item) return null;
             const Icon = item.icon;
             const selected = activeTab === item.id;
             return (
-              <button key={item.id} type="button" onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
+              <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }}
                 aria-current={selected ? 'page' : undefined}
                 className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
                 <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
