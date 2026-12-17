@@ -68,7 +68,25 @@ describe('Cloudflare Pages WebSocket signaling proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('forwards the origin, session cookie and query to the Railway signaling endpoint', async () => {
+  it('rejects requests without the HttpOnly session cookie', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await onRequest({
+      request: new Request('https://school-haiti-git.pages.dev/ws/signaling', {
+        headers: {
+          Upgrade: 'websocket',
+          Origin: 'https://school-haiti-git.pages.dev',
+        },
+      }),
+      env: { BACKEND_ORIGIN: 'https://school-haiti-api-production.up.railway.app' },
+    });
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('forwards only the session cookie, the browser Origin and the query to Railway', async () => {
     const upstream = new Response('not upgraded', { status: 426 });
     const fetchMock = vi.fn().mockResolvedValue(upstream);
     vi.stubGlobal('fetch', fetchMock);
@@ -79,7 +97,7 @@ describe('Cloudflare Pages WebSocket signaling proxy', () => {
           Upgrade: 'websocket',
           Connection: 'Upgrade',
           Origin: 'https://school-haiti-git.pages.dev',
-          Cookie: 'sh_session=opaque-session-token',
+          Cookie: 'analytics=ignored; sh_session=opaque-session-token; other=ignored',
         },
       }),
       env: { BACKEND_ORIGIN: 'https://school-haiti-api-production.up.railway.app/' },
