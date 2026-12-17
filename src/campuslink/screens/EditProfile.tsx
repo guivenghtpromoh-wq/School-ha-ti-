@@ -62,9 +62,10 @@ export default function EditProfile() {
           <Avatar url={avatarUrl} name={displayName} size={80} />
           <div className="cl-col" style={{ gap: 8 }}>
             <label className="cl-btn cl-btn-secondary cl-btn-sm" style={{ cursor: 'pointer' }}>
-              {uploading ? <span className="cl-spinner" /> : <Icon name="media/upload" size={18} />}{t('edit.photo')}
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickAvatar(f); }} />
+              {uploading ? <span className="cl-spinner" /> : <Icon name="media/upload" size={18} />}{uploading ? 'Téléversement…' : t('edit.photo')}
+              <input type="file" accept="image/*" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickAvatar(f); }} />
             </label>
+            {avatar !== undefined && <span className="cl-xs" role="status">Photo sélectionnée. Appuie sur « Enregistrer » pour l’appliquer.</span>}
             {avatarUrl && <button className="cl-btn cl-btn-ghost cl-btn-sm" onClick={() => setAvatar({ id: null, url: null })}>{t('edit.removePhoto')}</button>}
           </div>
         </div>
