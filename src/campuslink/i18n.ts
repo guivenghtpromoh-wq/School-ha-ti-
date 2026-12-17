@@ -43,7 +43,7 @@ const fr = {
   'feed.foryou': 'Pour toi',
   'feed.following': 'Abonnements',
   'feed.institutions': 'Établissements',
-  'feed.community': 'Communauté',
+  'feed.community': 'Communautés',
   'feed.empty.foryou.title': 'Aucune vidéo disponible pour le moment',
   'feed.empty.foryou.body': 'Les vidéos publiées par les membres de School Haïti apparaîtront ici. Tu peux être parmi les premiers à publier.',
   'feed.empty.following.title': 'Tu ne suis encore personne',
@@ -275,7 +275,8 @@ const fr = {
   'inbox.cat.INSTITUTIONS': 'Établissements',
   'inbox.cat.SECURITY': 'Sécurité',
   'inbox.markAllRead': 'Tout marquer comme lu',
-  'inbox.noNotifications': 'Aucune notification.',
+  'inbox.noNotifications': 'Aucune notification pour le moment',
+  'inbox.noNotificationsBody': 'Les alertes concernant tes publications, tes abonnements, tes communautés et ton établissement apparaîtront ici.',
   'inbox.noConversations': 'Aucune conversation. Les messages privés sont chiffrés et visibles uniquement par les participants.',
   'inbox.noRequests': 'Aucune demande en attente.',
   'inbox.followRequests': 'Demandes d’abonnement',
@@ -1051,81 +1052,4 @@ const ht: Partial<Dict> = {
   'inbox.noArchived': 'Pa gen konvèsasyon achive.',
   'inbox.requestHint': 'Moun sa yo poko nan kontak ou. Yo pa konnen si ou li demann yo.',
   'inbox.unread': 'Pa li',
-  'inbox.unreadCount': '{n} pa li',
-  'inst.locationHint': 'Vil oswa komin',
-  'inst.logo': 'Logo',
-  'inst.noClubs': 'Poko gen klib.',
-  'inst.noPresentation': 'Pa gen prezantasyon pibliye.',
-  'inst.noPublishers': 'Pa gen piblikatè deziyen.',
-  'inst.searchStaff': 'Chèche yon manm pèsonèl',
-  'inst.statsLine': '{p} piblikasyon ofisyèl · {c} klib · {e} evènman k ap vini',
-  'modc.actionsTaken': 'Desizyon ki pran',
-  'modc.appealHint': 'Se yon lòt moun ki pa t pran desizyon an ki egzamine rekou a.',
-  'modc.initialReason': 'Rezon inisyal',
-  'modc.open': 'Pou trete',
-  'modc.openPost': 'Louvri piblikasyon an',
-  'modc.reasonHint': 'Omwen 5 karaktè. Yo voye rezon an bay moun nan epi yo anrejistre l.',
-  'profile.hidden': 'Kontni sa a pa disponib.',
-  'profile.removeFollowerConfirm': 'Retire {name} nan moun k ap swiv ou ?',
-  'report.continue': 'Kontinye',
-  'settings.allowRequestsHint': 'Moun ou pa swiv ap ka voye yon demann ba ou.',
-  'settings.hideLockscreenHint': 'Kontni mesaj yo pa parèt nan notifikasyon yo.',
-  'settings.languageHint': 'Lang lan pataje ak School Haïti.',
-  'settings.pushUnavailable': 'Notifikasyon push poko disponib. Notifikasyon yo parèt nan CampusLink.',
-  'settings.qualityHint': 'Mòd ekonomi done diminye prechajman videyo yo.',
-  'settings.recoExplain': 'Rekòmandasyon yo baze sou moun ou swiv, lekòl ou, kominote ou ak sa ou gade. Okenn done prive oswa mesaj pa itilize.',
-  'settings.securityAlways': 'Alèt sekirite ak moderasyon toujou voye.',
-  'settings.showActivityHint': 'Montre moun w ap pale avè yo kilè ou te aktif.',
-  'settings.textScale': 'Gwosè tèks',
-  'settings.until': 'jiska {d}',
-  'settings.updated': 'Mete ajou {d}',
-  'settings.status.ACTIVE': 'Aktif',
-  'settings.status.RESTRICTED': 'Limite',
-  'settings.status.SUSPENDED': 'Sispann',
-};
-
-export const LOCALES: Record<string, Partial<Dict>> = { fr, ht };
-
-export function translate(lang: string, key: TKey | string, vars?: Record<string, string | number>): string {
-  const dict = LOCALES[lang] || fr;
-  let s: string = (dict as any)[key] ?? (fr as any)[key] ?? String(key);
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
-  return s;
-}
-
-export function useT() {
-  const { language } = useLanguage();
-  const t = useCallback((key: TKey | string, vars?: Record<string, string | number>) => translate(language, key, vars), [language]);
-  return { t, lang: language as string };
-}
-
-export function formatCount(n: number | null | undefined, lang: string): string {
-  const v = Number(n || 0);
-  const locale = lang === 'ht' ? 'fr-HT' : lang;
-  if (v < 1000) return String(v);
-  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(v);
-}
-
-export function formatDate(iso: string | null | undefined, lang: string, withTime = false): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const locale = lang === 'ht' ? 'fr-HT' : lang;
-  return d.toLocaleDateString(locale, withTime ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-export function timeAgo(iso: string | null | undefined, lang: string): string {
-  if (!iso) return '';
-  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
-  const locale = lang === 'ht' ? 'fr' : lang;
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
-  if (diff < 60) return rtf.format(-Math.max(1, Math.round(diff)), 'second');
-  if (diff < 3600) return rtf.format(-Math.round(diff / 60), 'minute');
-  if (diff < 86400) return rtf.format(-Math.round(diff / 3600), 'hour');
-  if (diff < 86400 * 7) return rtf.format(-Math.round(diff / 86400), 'day');
-  return formatDate(iso, lang);
-}
-
-export function formatDuration(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
+  'inbox.unreadCou

@@ -267,9 +267,9 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
   return (
     <div className="cl-main">
       <TopBar title={t('publish.title')} onBack={busy ? () => {} : onBack} />
-      <div className="cl-page cl-col">
+      <div className="cl-page cl-col cl-publish-page">
         {preview && (
-          <div className="cl-row" style={{ alignItems: 'flex-start' }}>
+          <div className="cl-publish-preview">
             <img src={preview} alt="" style={{ width: 96, height: 128, objectFit: 'cover', background: 'var(--cl-surface)', borderRadius: 4 }} />
             <div className="cl-col" style={{ gap: 4 }}>
                             {prepared.edit && <span className="cl-small">{formatDuration(prepared.edit.durationMs)} · {prepared.edit.width}×{prepared.edit.height}</span>}
@@ -296,7 +296,7 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
             {['fr', 'ht', 'en'].map((l) => <option key={l} value={l}>{t(`lang.${l}`)}</option>)}
           </select>
         </Field>
-        <fieldset className="cl-field" style={{ border: 0, padding: 0, margin: 0 }}>
+        <fieldset className="cl-field cl-publish-visibility" style={{ margin: 0 }}>
           <legend style={{ marginBottom: 8 }}>{t('publish.visibility')}</legend>
           <div className="cl-chips" style={{ flexWrap: 'wrap' }}>
             {VISIBILITIES.filter((v) => !(v === 'PUBLIC' && noPublic)).map((v) => (
@@ -328,7 +328,7 @@ function PublishForm({ prepared, onBack, onNew }: { prepared: Prepared; onBack: 
         {phase.s === 'processing' && <div className="cl-info-box" role="status"><Spinner /> {t('publish.processing')}</div>}
         {phase.s === 'error' && <div className="cl-error-box" role="alert">{phase.message}</div>}
 
-        <div className="cl-row" style={{ paddingBottom: 24 }}>
+        <div className="cl-row cl-publish-actions" style={{ paddingBottom: 24 }}>
           <button className="cl-btn cl-btn-secondary cl-grow" onClick={() => submit(false)} disabled={busy || !canSubmit}><Icon name="creation/draft" size={20} />{t('publish.saveDraft')}</button>
           <button className="cl-btn cl-btn-primary cl-grow" onClick={() => submit(true)} disabled={busy || !canSubmit}>{phase.s === 'error' ? t('publish.retry') : t('publish.publish')}</button>
         </div>

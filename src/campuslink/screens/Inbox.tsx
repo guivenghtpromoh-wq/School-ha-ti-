@@ -107,7 +107,7 @@ function Notifications() {
         </div>
       )}
       {items === null ? <Spinner /> : error ? <ErrorState error={error} onRetry={() => load(false)} /> : items.length === 0 ? (
-        <Empty icon="system/bell" title={t('inbox.noNotifications')} />
+        <Empty icon="system/bell" title={t('inbox.noNotifications')} body={t('inbox.noNotificationsBody')} />
       ) : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {items.map((n) => (
