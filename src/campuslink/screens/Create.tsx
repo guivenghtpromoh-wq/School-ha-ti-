@@ -7,7 +7,7 @@ import { useCl } from '../context';
 import { get, patch, post } from '../lib/api';
 import { uploadMedia } from '../lib/api';
 import type { Post } from '../lib/types';
-import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, probeImage, probeVideo } from '../lib/media';
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, prepareImageUpload, probeVideo } from '../lib/media';
 import { Camera } from './create/Camera';
 import { Editor, EditResult, SourceVideo } from './create/Editor';
 
@@ -59,13 +59,13 @@ export default function Create() {
 
   const openImage = async (file: File) => {
     setFileError('');
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setFileError(t('create.badFile')); return; }
-    if (file.size > MAX_IMAGE_BYTES) { setFileError(t('create.tooBig', { mb: 8 })); return; }
     try {
-      const info = await probeImage(file);
-      setPrepared({ kind: 'IMAGE', image: { blob: file, url: URL.createObjectURL(file), ...info } });
+      const image = await prepareImageUpload(file);
+      setPrepared({ kind: 'IMAGE', image: { blob: image.blob, url: URL.createObjectURL(image.blob), width: image.width, height: image.height } });
       setStep('publish');
-    } catch { setFileError(t('create.badFile')); }
+    } catch (err: any) {
+      setFileError(err?.message === 'image_source_too_large' ? t('create.tooBig', { mb: 32 }) : err?.message === 'image_too_large_after_compression' ? t('create.tooBig', { mb: 8 }) : t('create.badFile'));
+    }
   };
 
   const reset = () => {
