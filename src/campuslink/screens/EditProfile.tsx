@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icon';
 import { Avatar, Field, Spinner, Switch, TopBar, errorMessage } from '../ui/kit';
 import { useCl } from '../context';
 import { patch, uploadMedia } from '../lib/api';
-import { MAX_IMAGE_BYTES } from '../lib/media';
+import { prepareImageUpload } from '../lib/media';
 
 export default function EditProfile() {
   const { t } = useT();
@@ -30,11 +30,14 @@ export default function EditProfile() {
 
   const pickAvatar = async (file: File) => {
     setError('');
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError(t('create.badFile')); return; }
-    if (file.size > MAX_IMAGE_BYTES) { setError(t('create.tooBig', { mb: 8 })); return; }
     setUploading(true);
-    try { const m = await uploadMedia(file, 'AVATAR').promise; setAvatar({ id: m.id, url: m.url }); }
-    catch (err) { setError(errorMessage(err, t)); } finally { setUploading(false); }
+    try {
+      const image = await prepareImageUpload(file);
+      const m = await uploadMedia(image.blob, 'AVATAR', { width: image.width, height: image.height }).promise;
+      setAvatar({ id: m.id, url: m.url });
+    } catch (err: any) {
+      setError(err?.message === 'image_source_too_large' ? t('create.tooBig', { mb: 32 }) : err?.message === 'image_too_large_after_compression' ? t('create.tooBig', { mb: 8 }) : errorMessage(err, t));
+    } finally { setUploading(false); }
   };
 
   const save = async () => {
@@ -59,9 +62,10 @@ export default function EditProfile() {
           <Avatar url={avatarUrl} name={displayName} size={80} />
           <div className="cl-col" style={{ gap: 8 }}>
             <label className="cl-btn cl-btn-secondary cl-btn-sm" style={{ cursor: 'pointer' }}>
-              {uploading ? <span className="cl-spinner" /> : <Icon name="media/upload" size={18} />}{t('edit.photo')}
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickAvatar(f); }} />
+              {uploading ? <span className="cl-spinner" /> : <Icon name="media/upload" size={18} />}{uploading ? 'Téléversement…' : t('edit.photo')}
+              <input type="file" accept="image/*" className="cl-sr" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickAvatar(f); }} />
             </label>
+            {avatar !== undefined && <span className="cl-xs" role="status">Photo sélectionnée. Appuie sur « Enregistrer » pour l’appliquer.</span>}
             {avatarUrl && <button className="cl-btn cl-btn-ghost cl-btn-sm" onClick={() => setAvatar({ id: null, url: null })}>{t('edit.removePhoto')}</button>}
           </div>
         </div>
