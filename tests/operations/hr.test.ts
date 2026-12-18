@@ -19,6 +19,9 @@ describe('School HR workflows (Phase 5 N05)', () => {
   const reviewerId = 'usr_hr_p5_reviewer';
   const employeeUserId = 'usr_hr_p5_employee';
   const secondEmployeeUserId = 'usr_hr_p5_employee_2';
+  const thirdEmployeeUserId = 'usr_hr_p5_employee_3';
+  const fourthEmployeeUserId = 'usr_hr_p5_employee_4';
+  const fifthEmployeeUserId = 'usr_hr_p5_employee_5';
   const csrf = 'csrf_hr_p5_test';
 
   const auth = (token: string) => {
@@ -44,6 +47,9 @@ describe('School HR workflows (Phase 5 N05)', () => {
       { id: reviewerId, organizationId: orgA, institutionalId: 'RH-HRA', email: 'reviewer.hr.p5@test.ht', passwordHash: 'test', role: 'RH', fullName: 'Responsable RH A', isActive: true },
       { id: employeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-1', email: 'employee.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Employé RH A', isActive: true },
       { id: secondEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-2', email: 'employee2.hr.p5@test.ht', passwordHash: 'test', role: 'ADMINISTRATION', fullName: 'Deuxième employé RH A', isActive: true },
+      { id: thirdEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-3', email: 'employee3.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Troisième employé RH A', isActive: true },
+      { id: fourthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-4', email: 'employee4.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Quatrième employé RH A', isActive: true },
+      { id: fifthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-5', email: 'employee5.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Cinquième employé RH A', isActive: true },
     ]).onConflictDoNothing();
     await db.insert(personnel).values([
       { id: 'personnel_hr_p5_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-HRA', firstName: 'Direction', lastName: 'RH', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
@@ -86,6 +92,9 @@ describe('School HR workflows (Phase 5 N05)', () => {
     await db.delete(users).where(eq(users.id, reviewerId));
     await db.delete(users).where(eq(users.id, employeeUserId));
     await db.delete(users).where(eq(users.id, secondEmployeeUserId));
+    await db.delete(users).where(eq(users.id, thirdEmployeeUserId));
+    await db.delete(users).where(eq(users.id, fourthEmployeeUserId));
+    await db.delete(users).where(eq(users.id, fifthEmployeeUserId));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
   });
@@ -106,7 +115,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
   });
 
   it('enforces employee lifecycle and keeps ended records terminal', async () => {
-    const created = await createEmployee();
+    const created = await createEmployee(secondEmployeeUserId, 'EMP-002');
     expect(created.status).toBe(201);
     const suspended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'SUSPENDED' });
     expect(suspended.status).toBe(200);
@@ -119,7 +128,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
   });
 
   it('rejects overlapping active contracts and supports terminal contract closure', async () => {
-    const employee = await createEmployee();
+    const employee = await createEmployee(thirdEmployeeUserId, 'EMP-003');
     expect(employee.status).toBe(201);
     const first = await direction().post('/api/operations/hr/contracts', {
       employeeId: employee.body.id, contractType: 'CDD', startDate: '2026-01-01', endDate: '2026-06-30',
@@ -140,7 +149,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
   });
 
   it('rejects overlapping pending or approved leave requests', async () => {
-    const employee = await createEmployee();
+    const employee = await createEmployee(fourthEmployeeUserId, 'EMP-004');
     expect(employee.status).toBe(201);
     const first = await direction().post('/api/operations/hr/leaves', {
       employeeId: employee.body.id, leaveType: 'ANNUAL',
@@ -155,7 +164,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
   });
 
   it('requires independent payroll approval before payment and records the payment date', async () => {
-    const employee = await createEmployee();
+    const employee = await createEmployee(fifthEmployeeUserId, 'EMP-005');
     expect(employee.status).toBe(201);
     const payroll = await direction().post('/api/operations/hr/payroll', {
       employeeId: employee.body.id, period: '2026-09', baseSalary: 45000, allowances: 1500, deductions: 500,
