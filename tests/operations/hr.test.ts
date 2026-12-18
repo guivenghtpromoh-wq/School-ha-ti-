@@ -148,6 +148,15 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     expect(activeUser.isActive).toBe(true);
     const afterReactivation = await direction().get('/api/operations/hr/employees');
     expect(afterReactivation.body.find((row: any) => row.id === created.body.id)?.status).toBe('ACTIVE');
+    const contract = await direction().post('/api/operations/hr/contracts', {
+      employeeId: created.body.id, contractType: 'CDI', startDate: '2026-01-01',
+    });
+    expect(contract.status).toBe(201);
+    const leave = await direction().post('/api/operations/hr/leaves', {
+      employeeId: created.body.id, leaveType: 'ANNUAL',
+      startDate: '2026-11-01', endDate: '2026-11-05', reason: 'Congé avant fin de contrat',
+    });
+    expect(leave.status).toBe(201);
     const ended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ENDED' });
     expect(ended.status).toBe(200);
     const [archivedStaff] = await db.select({ status: personnel.status }).from(personnel)
@@ -156,6 +165,12 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       .where(eq(users.id, secondEmployeeUserId));
     expect(archivedStaff.status).toBe('ARCHIVED');
     expect(disabledUser.isActive).toBe(false);
+    const [closedContract] = await db.select({ status: hrContracts.status }).from(hrContracts)
+      .where(eq(hrContracts.id, contract.body.id));
+    const [rejectedLeave] = await db.select({ status: hrLeaves.status }).from(hrLeaves)
+      .where(eq(hrLeaves.id, leave.body.id));
+    expect(closedContract.status).toBe('TERMINATED');
+    expect(rejectedLeave.status).toBe('REJECTED');
     const reopened = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
     expect(reopened.status).toBe(409);
   });
