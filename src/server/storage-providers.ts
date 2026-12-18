@@ -142,12 +142,7 @@ export async function getRemoteDownload(provider: StorageProvider, key: string, 
 
 export async function persistStorageMetadata(record: StoredObject): Promise<void> {
   const { client } = await import('../db/index.ts');
-  await client.exec(`CREATE TABLE IF NOT EXISTS storage_objects (
-    id TEXT PRIMARY KEY, provider TEXT NOT NULL, bucket TEXT NOT NULL, object_key TEXT NOT NULL,
-    content_type TEXT NOT NULL, is_private BOOLEAN NOT NULL DEFAULT TRUE,
-    organization_id TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(provider, bucket, object_key)
-  )`);
+  // The versioned migration owns the schema; uploads must never execute DDL.
   await client.query(`INSERT INTO storage_objects (id, provider, bucket, object_key, content_type, is_private, organization_id)
     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (provider,bucket,object_key) DO NOTHING`,
     [crypto.randomUUID(), record.provider, record.bucket, record.key, record.contentType, record.isPrivate, record.organizationId]);
