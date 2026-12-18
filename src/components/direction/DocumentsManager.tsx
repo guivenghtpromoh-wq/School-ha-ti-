@@ -222,7 +222,7 @@ export const DocumentsManager: React.FC = () => {
                 className="min-h-12 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white"
               />
               <p id="school-document-file-help" className="text-xs text-[#69736D]">
-                {ht ? '2 Mo maksimòm pour ce parcours. PDF, imaj, Word, Excel, TXT ak CSV.' : '2 Mo maximum pour ce parcours. PDF, images, Word, Excel, TXT et CSV.'}
+                {ht ? '2 Mo maksimòm pou voye dokiman sa a. PDF, imaj, Word, Excel, TXT ak CSV.' : '2 Mo maximum pour ce parcours. PDF, images, Word, Excel, TXT et CSV.'}
               </p>
               {fileError && (
                 <p role="alert" aria-live="polite" className="text-xs font-medium text-red-700">
