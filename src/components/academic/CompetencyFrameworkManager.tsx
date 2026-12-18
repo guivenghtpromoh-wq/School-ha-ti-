@@ -145,7 +145,7 @@ const CompetencyFrameworkManager: React.FC = () => {
   const title = ht ? 'Referans konpetans' : 'Référentiel de compétences';
   const field = 'block w-full min-h-11 border border-[#D8E1DA] bg-white px-3 text-sm text-[#14251C]';
   const label = 'block text-xs font-semibold text-[#46534B]';
-  return <main className="mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
+  return <main className="n10-screen mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
     <header className="border-b border-[#DCE5DF] pb-4">
       <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64736A]">{ht ? 'Swivi pedagojik' : 'Suivi pédagogique'}</p>
       <h1 className="mt-1 text-2xl font-bold text-[#14251C]">{title}</h1>
