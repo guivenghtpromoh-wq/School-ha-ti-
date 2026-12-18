@@ -15,6 +15,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   let reviewerToken: string;
   let employeeToken: string;
   let lateAccountToken: string;
+  let secondEmployeeToken: string;
   const orgA = 'org_hr_p5_a';
   const orgB = 'org_hr_p5_b';
   const directionId = 'usr_hr_p5_direction';
@@ -101,12 +102,18 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       email: 'employee.hr.p5@test.ht', role: 'PROFESSEUR', fullName: 'Employé RH A',
       phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
     } as any);
+    secondEmployeeToken = await createSession({
+      id: secondEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-2',
+      email: 'employee2.hr.p5@test.ht', role: 'ADMINISTRATION', fullName: 'Deuxième employé RH A',
+      phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
+    } as any);
   });
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
     await db.delete(sessions).where(eq(sessions.userId, reviewerId));
     await db.delete(sessions).where(eq(sessions.userId, employeeUserId));
+    await db.delete(sessions).where(eq(sessions.userId, secondEmployeeUserId));
     await db.delete(sessions).where(eq(sessions.userId, lateAccountUserId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, reviewerId));
@@ -174,6 +181,9 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       .where(eq(users.id, secondEmployeeUserId));
     expect(suspendedStaff.status).toBe('SUSPENDED');
     expect(suspendedUser.isActive).toBe(false);
+    const [revokedSession] = await db.select({ isRevoked: sessions.isRevoked }).from(sessions)
+      .where(eq(sessions.userId, secondEmployeeUserId));
+    expect(revokedSession.isRevoked).toBe(true);
     const reactivated = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
     expect(reactivated.status).toBe(200);
     const [activeStaff] = await db.select({ status: personnel.status }).from(personnel)
