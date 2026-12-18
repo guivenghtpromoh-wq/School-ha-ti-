@@ -6118,7 +6118,7 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
     if (download.type === 'REDIRECT') {
       return res.redirect(download.target);
     } else if (download.type === 'FILE') {
-      return res.sendFile(download.target, (error) => { void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
+      return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     }
 
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
