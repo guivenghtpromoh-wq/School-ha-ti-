@@ -43,6 +43,7 @@ describe('Competency framework foundation (N03)', () => {
     await db.delete(competencyMasteryLevels).where(eq(competencyMasteryLevels.organizationId, orgA));
     await db.delete(competencyDomains).where(eq(competencyDomains.organizationId, orgA));
     await db.delete(competencyFrameworks).where(eq(competencyFrameworks.organizationId, orgA));
+    await db.delete(auditLogs).where(eq(auditLogs.organizationId, orgA));
     await db.delete(users).where(eq(users.organizationId, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
