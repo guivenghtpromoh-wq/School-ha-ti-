@@ -195,6 +195,12 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       employeeId: employee.body.id, contractType: 'CDD', startDate: '2026-07-01', endDate: '2026-12-31',
     });
     expect(second.status).toBe(201);
+    const future = await direction().post('/api/operations/hr/contracts', {
+      employeeId: employee.body.id, contractType: 'CDD', startDate: '2027-01-01', endDate: '2027-12-31',
+    });
+    expect(future.status).toBe(201);
+    const prematureExpiry = await direction().patch(`/api/operations/hr/contracts/${future.body.id}/status`, { status: 'EXPIRED' });
+    expect(prematureExpiry.status).toBe(400);
     const reopen = await direction().patch(`/api/operations/hr/contracts/${first.body.id}/status`, { status: 'EXPIRED' });
     expect(reopen.status).toBe(409);
   });
