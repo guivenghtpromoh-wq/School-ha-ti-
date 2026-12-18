@@ -56,5 +56,13 @@ describe('mobile accessibility foundations', () => {
     expect(finance).toContain('data-print-root="receipt"');
     expect(css).toContain('@page report-cards');
     expect(css).toContain('@page receipt');
+    expect(css).toContain('body[data-print-target="report-cards"] *');
+    expect(css).toContain('body[data-print-target="receipt"] *');
+
+    const print = readProjectFile('../../src/utils/print.ts');
+    expect(print).toContain("body.dataset.printTarget = section");
+    expect(print).toContain("window.addEventListener('afterprint', cleanup)");
+    expect(reportCards).toContain("printSection('report-cards')");
+    expect(finance).toContain("printSection('receipt')");
   });
 });
