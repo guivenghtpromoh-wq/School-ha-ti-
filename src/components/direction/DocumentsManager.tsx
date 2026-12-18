@@ -243,8 +243,8 @@ export const DocumentsManager: React.FC = () => {
 
       <section className="bg-white border border-[#E8ECEA] p-4 md:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ht ? 'Chèche yon dokiman...' : 'Rechercher un document...'} className="min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] outline-none focus:border-[#18A66A]" />
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white sm:w-56">
+          <input aria-label={ht ? 'Chèche yon dokiman' : 'Rechercher un document'} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ht ? 'Chèche yon dokiman...' : 'Rechercher un document...'} className="min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] outline-none focus:border-[#18A66A]" />
+          <select aria-label={ht ? 'Filtre selon kategori dokiman' : 'Filtrer par catégorie de document'} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white sm:w-56">
             <option value="">{ht ? 'Tout kategori yo' : 'Toutes les catégories'}</option>
             {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
