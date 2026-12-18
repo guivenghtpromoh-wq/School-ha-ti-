@@ -33,7 +33,7 @@ export default function Chat() {
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
-  const decryptAll = useCallback(async (items: Msg[], key: CryptoKey | null) => Promise.all(items.map(async (m) => ({ ...m, text: await decryptMessage(m, key) }))), []);
+  const decryptAll = useCallback(async (items: Msg[], key: CryptoKey | null) => Promise.all(items.map(async (m) => ({ ...m, text: await decryptMessage(m, key, user?.id) }))), [user?.id]);
 
   const loadConv = useCallback(async () => {
     setError(null);
