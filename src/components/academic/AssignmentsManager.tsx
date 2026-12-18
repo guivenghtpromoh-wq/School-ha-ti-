@@ -172,7 +172,7 @@ export const AssignmentsManager: React.FC = () => {
 
       <AnimatedModal isOpen={modalOpen} onClose={() => setModalOpen(false)} ariaLabel="Publier un devoir" className="max-w-xl">
           <div className="max-h-[min(92dvh,900px)] overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
-            <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#69736D]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69736D]">×</button></div>
+            <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#69736D]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div></div>
             <form onSubmit={createAssignment} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold">Classe *
