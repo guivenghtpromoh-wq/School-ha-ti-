@@ -7,7 +7,7 @@ type IconName =
   | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
   | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
   | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
-  | 'scroll' | 'more' | 'sun' | 'moon';
+  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
@@ -47,6 +47,16 @@ const paths: Record<IconName, React.ReactNode> = {
   more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></>,
   moon: <><path d="M20.9 13A8.5 8.5 0 0 1 11 3.1 8.5 8.5 0 1 0 20.9 13Z"/></>,
+  'alert-circle': <><circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4h.01"/></>,
+  info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>,
+  'arrow-left': <><path d="M19 12H5m7 7-7-7 7-7"/></>,
+  'arrow-right': <><path d="M5 12h14m-7-7 7 7-7 7"/></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
+  'help-circle': <><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.2 1.8c-1.1 1-1.8 1.3-1.8 3m0 3h.01"/></>,
+  sparkles: <><path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></>,
+  copy: <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>,
+  'alert-triangle': <><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></>,
+  send: <><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></>,
 };
 
 export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
@@ -100,3 +110,15 @@ export const MoreHorizontal = makeIcon('more');
 
 export const Sun = makeIcon('sun');
 export const Moon = makeIcon('moon');
+
+export const AlertCircle = makeIcon('alert-circle');
+export const Info = makeIcon('info');
+export const ArrowLeft = makeIcon('arrow-left');
+export const ArrowRight = makeIcon('arrow-right');
+export const Mail = makeIcon('mail');
+export const HelpCircle = makeIcon('help-circle');
+export const Sparkles = makeIcon('sparkles');
+export const Key = makeIcon('key');
+export const Copy = makeIcon('copy');
+export const AlertTriangle = makeIcon('alert-triangle');
+export const Send = makeIcon('send');
