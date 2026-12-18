@@ -7,7 +7,7 @@ type IconName =
   | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
   | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
   | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
-  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left';
+  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left' | 'calculator' | 'trophy' | 'clipboard-list' | 'calendar-days';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
@@ -68,6 +68,10 @@ const paths: Record<IconName, React.ReactNode> = {
   phone: <><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.4 2.8a2 2 0 0 1-.6 1.7L7.6 9.5a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.7-.6l2.8.4a2 2 0 0 1 1.6 1.9Z"/></>,
   video: <><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></>,
   'chevron-left': <><path d="m15 18-6-6 6-6"/></>,
+  calculator: <><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2m4 0h2M8 15h2m4 0h2M8 19h2m4 0h2"/></>,
+  trophy: <><path d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4"/></>,
+  'clipboard-list': <><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2M9 10h6m-6 4h6m-6 4h3"/></>,
+  'calendar-days': <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></>,
 };
 
 export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
@@ -144,3 +148,7 @@ export const History = makeIcon('history');
 export const Phone = makeIcon('phone');
 export const Video = makeIcon('video');
 export const ChevronLeft = makeIcon('chevron-left');
+export const Calculator = makeIcon('calculator');
+export const Trophy = makeIcon('trophy');
+export const ClipboardList = makeIcon('clipboard-list');
+export const CalendarDays = makeIcon('calendar-days');
