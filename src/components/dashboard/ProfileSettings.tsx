@@ -10,11 +10,14 @@ type Profile = {
   birthDate: string;
   gender: string;
   address: string;
+  city: string;
+  country: string;
+  emergencyContact: string;
   institutionalId: string;
 };
 
 const emptyProfile: Profile = {
-  fullName: '', email: '', phone: '', bio: '', birthDate: '', gender: '', address: '', institutionalId: '',
+  fullName: '', email: '', phone: '', bio: '', birthDate: '', gender: '', address: '', city: '', country: '', emergencyContact: '', institutionalId: '',
 };
 
 export const ProfileSettings: React.FC = () => {
@@ -33,7 +36,8 @@ export const ProfileSettings: React.FC = () => {
         setProfile({
           fullName: user.fullName || '', email: user.email || '', phone: user.phone || '',
           bio: user.bio || '', birthDate: user.birthDate || '', gender: user.gender || '',
-          address: user.address || '', institutionalId: user.institutionalId || '',
+          address: user.address || '', city: user.city || '', country: user.country || '',
+          emergencyContact: user.emergencyContact || '', institutionalId: user.institutionalId || '',
         });
       })
       .catch((err) => active && setError(err.message || 'Impossible de charger le profil.'))
@@ -55,6 +59,7 @@ export const ProfileSettings: React.FC = () => {
         body: JSON.stringify({
           fullName: profile.fullName, phone: profile.phone, bio: profile.bio,
           birthDate: profile.birthDate || null, gender: profile.gender || null, address: profile.address,
+          city: profile.city, country: profile.country, emergencyContact: profile.emergencyContact,
         }),
       });
       await refreshUser();
@@ -98,6 +103,15 @@ export const ProfileSettings: React.FC = () => {
           </label>
           <label className="text-sm font-medium text-[#26352E] sm:col-span-2">Adresse
             <input maxLength={240} value={profile.address} onChange={(e) => update('address', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          </label>
+          <label className="text-sm font-medium text-[#26352E]">Ville
+            <input maxLength={120} value={profile.city} onChange={(e) => update('city', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          </label>
+          <label className="text-sm font-medium text-[#26352E]">Pays
+            <input maxLength={120} value={profile.country} onChange={(e) => update('country', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          </label>
+          <label className="text-sm font-medium text-[#26352E] sm:col-span-2">Contact d’urgence
+            <input type="tel" maxLength={40} value={profile.emergencyContact} onChange={(e) => update('emergencyContact', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
           </label>
           <label className="text-sm font-medium text-[#26352E] sm:col-span-2">Présentation
             <textarea rows={4} maxLength={300} value={profile.bio} onChange={(e) => update('bio', e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E2DC] px-3 py-2 text-sm" />
