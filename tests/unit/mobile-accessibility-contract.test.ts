@@ -48,5 +48,13 @@ describe('mobile accessibility foundations', () => {
     expect(css).toContain(':focus-visible');
     expect(css).toContain('outline: 3px solid var(--sh-focus');
     expect(css).toContain('outline-offset: 3px');
+
+    const reportCards = readProjectFile('../../src/components/academic/ReportCardsManager.tsx');
+    const finance = readProjectFile('../../src/components/finance/CashFinance.tsx');
+    expect(reportCards).toContain('data-print-root="report-cards"');
+    expect(reportCards).toContain('n10-report-table');
+    expect(finance).toContain('data-print-root="receipt"');
+    expect(css).toContain('@page report-cards');
+    expect(css).toContain('@page receipt');
   });
 });
