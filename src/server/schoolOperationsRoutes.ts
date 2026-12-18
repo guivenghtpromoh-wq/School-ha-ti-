@@ -64,6 +64,20 @@ function positiveInt(value: unknown, label: string, max = 100000): number {
   return n;
 }
 
+function moneyToCents(value: unknown, label: string): number {
+  if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`${label} invalide.`);
+  const raw = String(value).trim();
+  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(raw)) throw new Error(`${label} doit être un montant positif avec au plus deux décimales.`);
+  const [whole, fraction = ''] = raw.split('.');
+  const cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
+  if (!Number.isSafeInteger(cents) || cents > 999999999999) throw new Error(`${label} dépasse la limite autorisée.`);
+  return cents;
+}
+
+function centsToMoney(cents: number): string {
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+}
+
 function validDate(value: unknown, label: string): string {
   const v = requiredText(value, label, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
@@ -963,8 +977,7 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
     const requestedPersonnelId = b.personnelId ? requiredText(b.personnelId, 'Dossier administratif', 100) : null;
     const requestedUserId = b.userId ? requiredText(b.userId, 'Compte utilisateur', 100) : null;
     if (!requestedPersonnelId && !requestedUserId) throw new Error('Sélectionnez un dossier administratif du personnel.');
-    const salary = Number(b.baseSalary);
-    if (!Number.isFinite(salary) || salary < 0 || salary > 100000000) throw new Error('Salaire de base invalide.');
+    const salaryCents = moneyToCents(b.baseSalary, 'Salaire de base');
     const hireDate = validDate(b.hireDate, 'Date d’embauche');
     const result = await db.transaction(async (tx: any) => {
       const linkedRows = requestedPersonnelId
@@ -1006,7 +1019,7 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
       const id = 'hr_' + crypto.randomUUID();
       const [row] = await tx.insert(hrEmployees).values({
         id, organizationId: org, userId, personnelId: staff.id, matricule: suppliedMatricule,
-        department, position, hireDate, baseSalary: salary.toFixed(2), status: 'ACTIVE',
+        department, position, hireDate, baseSalary: centsToMoney(salaryCents), status: 'ACTIVE',
       }).returning();
       return row;
     });
@@ -1219,8 +1232,10 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
     if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer une fiche de paie.');
     const period = requiredText(b.period, 'Période', 7);
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('La période doit être un mois valide au format AAAA-MM.');
-    const base = Number(b.baseSalary ?? employee.baseSalary), deductions = Number(b.deductions || 0), allowances = Number(b.allowances || 0);
-    if (![base, deductions, allowances].every(n => Number.isFinite(n) && n >= 0) || deductions > base + allowances) throw new Error('Montants de paie invalides.');
+    const baseCents = moneyToCents(b.baseSalary ?? employee.baseSalary, 'Salaire de base');
+    const deductionsCents = moneyToCents(b.deductions ?? '0', 'Déductions');
+    const allowancesCents = moneyToCents(b.allowances ?? '0', 'Indemnités');
+    if (deductionsCents > baseCents + allowancesCents) throw new Error('Les déductions ne peuvent pas dépasser le salaire et les indemnités.');
     // Serialize payroll creation for this employee and period so concurrent requests
     // cannot create duplicate salary lines.
     const result = await db.transaction(async (tx: any) => {
@@ -1238,9 +1253,9 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
       const id = 'payroll_' + crypto.randomUUID();
       const [row] = await tx.insert(hrPayroll).values({
         id, organizationId: org, employeeId, period,
-        baseSalary: base.toFixed(2), deductions: deductions.toFixed(2),
-        allowances: allowances.toFixed(2),
-        netSalary: (base + allowances - deductions).toFixed(2),
+        baseSalary: centsToMoney(baseCents), deductions: centsToMoney(deductionsCents),
+        allowances: centsToMoney(allowancesCents),
+        netSalary: centsToMoney(baseCents + allowancesCents - deductionsCents),
         status: 'DRAFT',
         createdByUserId: req.user!.id,
       }).returning();
