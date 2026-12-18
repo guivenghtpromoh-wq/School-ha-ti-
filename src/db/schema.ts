@@ -737,6 +737,7 @@ export const canteenMenus = pgTable('canteen_menus', {
   dayOfWeek: integer('day_of_week').notNull(), // 1=Lundi .. 5=Vendredi
   mealDescription: text('meal_description').notNull(),
   allergens: text('allergens').default(''),
+  status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
