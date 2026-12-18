@@ -1623,10 +1623,22 @@ apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), async (req: 
 // Get Subjects
 apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const orgId = req.user!.organizationId;
+    const conditions = [eq(subjects.organizationId, orgId)];
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId })
+        .from(teacherAssignments)
+        .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id)));
+      const assignedSubjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      if (!assignedSubjectIds.length) return res.json([]);
+      conditions.push(inArray(subjects.id, assignedSubjectIds));
+    }
     const subjectList = await db
       .select()
       .from(subjects)
-      .where(eq(subjects.organizationId, req.user!.organizationId))
+      .where(and(...conditions))
       .orderBy(subjects.name);
     res.json(subjectList);
   } catch (err: any) {
