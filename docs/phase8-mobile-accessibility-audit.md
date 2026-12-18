@@ -18,6 +18,8 @@
 ## Travaux de cette première livraison
 
 - Afficher un état réseau global, accessible aux lecteurs d'écran, en français et en créole haïtien.
+- Ajouter un lien d'évitement clavier vers le contenu principal dans les espaces Direction/école et Super Admin.
+- Porter les contrôles mobiles partagés et la navigation principale à 48 px minimum, avec prise en compte des zones de sécurité Android.
 - Ne pas prétendre qu'une action hors ligne est sauvegardée ou mise en file d'attente.
 - Rendre la lecture de la préférence linguistique tolérante aux restrictions du navigateur.
 - Ajouter des tests unitaires pour les cas de stockage absent, invalide et inaccessible.
