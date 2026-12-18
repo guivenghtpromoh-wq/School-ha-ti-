@@ -6012,7 +6012,7 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
     } catch (persistError) {
       // A remote upload that cannot be linked to a school document must not be left behind.
       try {
-        await deleteFile(uploadResult.fileUrl);
+        await deleteFile(uploadResult.fileUrl, orgId);
       } catch (cleanupError: any) {
         console.error('[STORAGE_ORPHAN_CLEANUP_FAILED]', {
           documentId: docId,
