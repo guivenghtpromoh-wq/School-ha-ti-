@@ -52,7 +52,7 @@ const PurchaseManager: React.FC = () => {
   const [invoiceAmount, setInvoiceAmount] = useState('');
   const [paymentValues, setPaymentValues] = useState<Record<string, { amount: string; reference: string; password: string }>>({});
 
-  const currency = organization?.currency || 'HTG';
+  const currency = (organization as any)?.currency || 'HTG';
   const money = (value: string | number) => {
     const amount = Number(value);
     if (!Number.isFinite(amount)) return '—';
@@ -63,15 +63,14 @@ const PurchaseManager: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const tasks = [
+      const [supplierRows, itemRows, requestRows] = await Promise.all([
         apiFetch<Supplier[]>('/operations/purchases/suppliers'),
         canRequest ? apiFetch<Item[]>('/operations/purchase-items') : Promise.resolve([] as Item[]),
         apiFetch<Purchase[]>('/operations/purchases'),
-      ];
-      const results = await Promise.all(tasks);
-      setSuppliers(Array.isArray(results[0]) ? results[0] : []);
-      setItems(Array.isArray(results[1]) ? results[1] : []);
-      setRequests(Array.isArray(results[2]) ? results[2] : []);
+      ] as const);
+      setSuppliers(Array.isArray(supplierRows) ? supplierRows : []);
+      setItems(Array.isArray(itemRows) ? itemRows : []);
+      setRequests(Array.isArray(requestRows) ? requestRows : []);
       if (isFinance) {
         const rows = await apiFetch<FinanceEntry[]>('/operations/purchases-finance');
         setFinanceEntries(Array.isArray(rows) ? rows : []);
