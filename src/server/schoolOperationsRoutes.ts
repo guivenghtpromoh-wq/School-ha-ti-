@@ -11,7 +11,7 @@ import {
   maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
-  healthRecords, healthRecordEvents, disciplineIncidents, notifications, demoDataRegistry,
+  healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -1459,8 +1459,21 @@ schoolOperationsRouter.post('/operations/health/:studentId/review', ...healthMan
 });
 
 // 9. Student discipline and safeguarding incidents
+const disciplineNoStore = (res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Pragma', 'no-cache');
+};
+
+const disciplineStatusTransitions: Record<string, string[]> = {
+  RECORDED: ['UNDER_REVIEW', 'DISMISSED'],
+  UNDER_REVIEW: ['RESOLVED', 'DISMISSED'],
+  RESOLVED: [],
+  DISMISSED: [],
+};
+
 schoolOperationsRouter.get('/operations/discipline/students', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
       .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
@@ -1468,25 +1481,171 @@ schoolOperationsRouter.get('/operations/discipline/students', ...disciplineRead,
   } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour la discipline.' }); }
 });
 
+schoolOperationsRouter.get('/operations/discipline/personnel', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)));
+    return res.json(rows.filter((row) => ['DIRECTION', 'SERVICES_SCOLAIRES', 'ADMINISTRATION'].includes(row.role)));
+  } catch { return res.status(500).json({ error: 'Impossible de charger le personnel habilitable.' }); }
+});
+
 schoolOperationsRouter.get('/operations/discipline', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(disciplineIncidents).where(eq(disciplineIncidents.organizationId, org)).orderBy(desc(disciplineIncidents.incidentDate)); await audit(req, org, 'DISCIPLINE_RECORDS_VIEWED', 'DISCIPLINE_INCIDENT', org, `Consultation de ${rows.length} incident(s) disciplinaires.`); return res.json(rows); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les incidents.' }); }
+  disciplineNoStore(res);
+  try {
+    const rows = await db.select({
+      id: disciplineIncidents.id, studentId: disciplineIncidents.studentId,
+      incidentDate: disciplineIncidents.incidentDate, incidentType: disciplineIncidents.incidentType,
+      severity: disciplineIncidents.severity, status: disciplineIncidents.status,
+      assignedToUserId: disciplineIncidents.assignedToUserId,
+      createdAt: disciplineIncidents.createdAt, updatedAt: disciplineIncidents.updatedAt,
+      studentFirstName: students.firstName, studentLastName: students.lastName,
+      studentMatricule: students.matricule,
+    }).from(disciplineIncidents)
+      .innerJoin(students, and(eq(students.id, disciplineIncidents.studentId), eq(students.organizationId, org)))
+      .where(eq(disciplineIncidents.organizationId, org))
+      .orderBy(desc(disciplineIncidents.incidentDate), desc(disciplineIncidents.createdAt));
+    await audit(req, org, 'DISCIPLINE_RECORDS_VIEWED', 'DISCIPLINE_INCIDENT', org, `Consultation de ${rows.length} résumé(s) d’incident(s).`);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les incidents.' }); }
 });
+
+schoolOperationsRouter.get('/operations/discipline/:id/events', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const incidentId = requiredText(req.params.id, 'Incident', 120);
+    const [incident] = await db.select({ id: disciplineIncidents.id }).from(disciplineIncidents)
+      .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
+    if (!incident) return res.status(404).json({ error: 'Incident introuvable.' });
+    const rows = await db.select({
+      id: disciplineIncidentEvents.id, eventType: disciplineIncidentEvents.eventType,
+      fromStatus: disciplineIncidentEvents.fromStatus, toStatus: disciplineIncidentEvents.toStatus,
+      changedFields: disciplineIncidentEvents.changedFields, createdAt: disciplineIncidentEvents.createdAt,
+      performerName: users.fullName,
+    }).from(disciplineIncidentEvents)
+      .innerJoin(users, eq(users.id, disciplineIncidentEvents.performedByUserId))
+      .where(and(eq(disciplineIncidentEvents.organizationId, org), eq(disciplineIncidentEvents.incidentId, incidentId)))
+      .orderBy(desc(disciplineIncidentEvents.createdAt));
+    return res.json(rows);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/operations/discipline/:id', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const incidentId = requiredText(req.params.id, 'Incident', 120);
+    const [row] = await db.select({
+      id: disciplineIncidents.id, organizationId: disciplineIncidents.organizationId,
+      studentId: disciplineIncidents.studentId, reportedByUserId: disciplineIncidents.reportedByUserId,
+      assignedToUserId: disciplineIncidents.assignedToUserId, incidentDate: disciplineIncidents.incidentDate,
+      incidentType: disciplineIncidents.incidentType, description: disciplineIncidents.description,
+      severity: disciplineIncidents.severity, sanction: disciplineIncidents.sanction,
+      resolutionNote: disciplineIncidents.resolutionNote, status: disciplineIncidents.status,
+      resolvedAt: disciplineIncidents.resolvedAt, resolvedByUserId: disciplineIncidents.resolvedByUserId,
+      createdAt: disciplineIncidents.createdAt, updatedAt: disciplineIncidents.updatedAt,
+      studentFirstName: students.firstName, studentLastName: students.lastName, studentMatricule: students.matricule,
+      reporterName: users.fullName,
+    }).from(disciplineIncidents)
+      .innerJoin(students, and(eq(students.id, disciplineIncidents.studentId), eq(students.organizationId, org)))
+      .innerJoin(users, eq(users.id, disciplineIncidents.reportedByUserId))
+      .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
+    if (!row) return res.status(404).json({ error: 'Incident introuvable.' });
+    return res.json(row);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.post('/operations/discipline', ...disciplineManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
   try {
-    const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100); const severity = String(b.severity || '');
+    const b = req.body || {};
+    const studentId = requiredText(b.studentId, 'Élève', 100);
+    const severity = String(b.severity || '');
+    const incidentType = String(b.incidentType || 'BEHAVIOR');
     if (!['MINOR', 'MODERATE', 'MAJOR', 'CRITICAL'].includes(severity)) throw new Error('Niveau de gravité invalide.');
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    if (!student) throw new Error('Élève introuvable dans cet établissement.');
+    if (!['BEHAVIOR', 'ATTENDANCE', 'SAFETY', 'PROPERTY', 'ACADEMIC', 'OTHER'].includes(incidentType)) throw new Error('Type d’incident invalide.');
+    const [student] = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+    if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
+    let assignedToUserId: string | null = null;
+    if (b.assignedToUserId) {
+      assignedToUserId = requiredText(b.assignedToUserId, 'Responsable', 100);
+      const [assignee] = await db.select({ id: users.id, role: users.role }).from(users)
+        .where(and(eq(users.id, assignedToUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+      if (!assignee || !['DIRECTION', 'SERVICES_SCOLAIRES', 'ADMINISTRATION'].includes(assignee.role)) {
+        throw new Error('Le responsable doit être un membre actif et habilité du même établissement.');
+      }
+    }
+    const description = requiredText(b.description, 'Description factuelle', 3000);
+    if (typeof b.sanction !== 'undefined' && typeof b.sanction !== 'string') throw new Error('La mesure prise doit être un texte.');
+    if (typeof b.sanction === 'string' && b.sanction.length > 1000) throw new Error('La mesure prise dépasse 1000 caractères.');
     const id = 'incident_' + crypto.randomUUID();
-    const [row] = await db.insert(disciplineIncidents).values({ id, organizationId: org, studentId, reportedByUserId: req.user!.id, incidentDate: validDate(b.incidentDate, 'Date de l’incident'), description: requiredText(b.description, 'Description', 3000), severity, sanction: typeof b.sanction === 'string' ? b.sanction.slice(0, 1000) : '', status: 'RECORDED' }).returning();
+    const [row] = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(disciplineIncidents).values({
+        id, organizationId: org, studentId, reportedByUserId: req.user!.id, assignedToUserId,
+        incidentDate: validDate(b.incidentDate, 'Date de l’incident'), incidentType,
+        description, severity, sanction: typeof b.sanction === 'string' ? b.sanction.trim() : '',
+        status: 'RECORDED', updatedAt: new Date(),
+      }).returning();
+      await tx.insert(disciplineIncidentEvents).values({
+        id: 'discipline_event_' + crypto.randomUUID(), organizationId: org, incidentId: id,
+        eventType: 'CREATED', toStatus: 'RECORDED',
+        changedFields: ['studentId', 'incidentDate', 'incidentType', 'description', 'severity', 'assignedToUserId'],
+        performedByUserId: req.user!.id,
+      });
+      return [created];
+    });
     await audit(req, org, 'DISCIPLINE_INCIDENT_RECORDED', 'DISCIPLINE_INCIDENT', id, severity);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
 
+schoolOperationsRouter.patch('/operations/discipline/:id/status', ...disciplineManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const incidentId = requiredText(req.params.id, 'Incident', 120);
+    const nextStatus = String(req.body?.status || '');
+    if (!['RECORDED', 'UNDER_REVIEW', 'RESOLVED', 'DISMISSED'].includes(nextStatus)) throw new Error('Statut disciplinaire invalide.');
+    if (typeof req.body?.resolutionNote !== 'undefined' && typeof req.body.resolutionNote !== 'string') throw new Error('La note de clôture doit être un texte.');
+    const resolutionNote = typeof req.body?.resolutionNote === 'string' ? req.body.resolutionNote.trim() : '';
+    if (resolutionNote.length > 1000) throw new Error('La note de clôture dépasse 1000 caractères.');
+    if (['RESOLVED', 'DISMISSED'].includes(nextStatus) && !resolutionNote) throw new Error('Une note de clôture est obligatoire pour terminer un incident.');
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM discipline_incidents WHERE id = ${incidentId} AND organization_id = ${org} FOR UPDATE`);
+      const [current] = await tx.select().from(disciplineIncidents)
+        .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
+      if (!current) throw new Error('Incident introuvable.');
+      if (!(disciplineStatusTransitions[current.status] || []).includes(nextStatus)) {
+        throw new Error(`Transition impossible : ${current.status} → ${nextStatus}.`);
+      }
+      const now = new Date();
+      const [updated] = await tx.update(disciplineIncidents).set({
+        status: nextStatus, resolutionNote: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? resolutionNote : current.resolutionNote,
+        resolvedAt: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? now : null,
+        resolvedByUserId: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? req.user!.id : null,
+        updatedAt: now,
+      }).where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).returning();
+      await tx.insert(disciplineIncidentEvents).values({
+        id: 'discipline_event_' + crypto.randomUUID(), organizationId: org, incidentId,
+        eventType: 'STATUS_CHANGED', fromStatus: current.status, toStatus: nextStatus,
+        changedFields: ['status', ...(['RESOLVED', 'DISMISSED'].includes(nextStatus) ? ['resolutionNote', 'resolvedAt', 'resolvedByUserId'] : [])],
+        performedByUserId: req.user!.id,
+      });
+      return updated;
+    });
+    await audit(req, org, 'DISCIPLINE_INCIDENT_STATUS_CHANGED', 'DISCIPLINE_INCIDENT', incidentId, `${result.status}`);
+    return res.json(result);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : '';
+    if (message === 'Incident introuvable.') return res.status(404).json({ error: message });
+    return fail(res, e);
+  }
+});
 // 10. In-app notices and read receipts
 schoolOperationsRouter.get('/operations/notifications', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
