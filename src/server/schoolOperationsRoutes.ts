@@ -2143,3 +2143,169 @@ schoolOperationsRouter.get('/appointments/:id/events', requireAuth, async (req: 
     return res.set('Cache-Control', 'private, no-store').json(events);
   } catch { return res.status(500).json({ error: 'Impossible de charger l’historique du rendez-vous.' }); }
 });
+
+
+// Phase 9: controlled certificate register, tenant-scoped numbering and privacy-preserving public verification.
+schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
+  const token = req.params.token;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    return res.set('Cache-Control', 'no-store').status(404).json({ status: 'NOT_FOUND' });
+  }
+  try {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const result = await db.execute(sql\`
+      SELECT c.certificate_number, c.certificate_type, c.title, c.status, c.issued_at,
+             o.name AS organization_name
+      FROM certificate_records c
+      INNER JOIN organizations o ON o.id = c.organization_id
+      WHERE c.verification_token_hash = \${tokenHash}
+      LIMIT 1
+    \`);
+    const rows = (result as any).rows || result;
+    const certificate = rows[0];
+    res.set('Cache-Control', 'no-store, private').set('Referrer-Policy', 'no-referrer');
+    if (!certificate) return res.status(404).json({ status: 'NOT_FOUND' });
+    return res.json({
+      status: certificate.status === 'ISSUED' ? 'VALID' : 'REVOKED',
+      certificateNumber: certificate.certificate_number,
+      certificateType: certificate.certificate_type,
+      title: certificate.title,
+      organizationName: certificate.organization_name,
+      issuedAt: certificate.issued_at,
+    });
+  } catch {
+    return res.status(500).json({ error: 'Vérification temporairement indisponible.' });
+  }
+});
+
+schoolOperationsRouter.get('/certificates', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const studentId = typeof req.query.studentId === 'string' ? req.query.studentId : '';
+    if (status && !['ISSUED', 'REVOKED'].includes(status)) return res.status(400).json({ error: 'Filtre de statut invalide.' });
+    const result = await db.execute(sql\`
+      SELECT c.id, c.student_id, c.document_id, c.certificate_number, c.certificate_type,
+             c.title, c.academic_year, c.status, c.issued_at, c.revoked_at,
+             c.revocation_reason, s.first_name, s.last_name
+      FROM certificate_records c
+      INNER JOIN students s ON s.id = c.student_id AND s.organization_id = c.organization_id
+      WHERE c.organization_id = \${org}
+        AND (\${status} = '' OR c.status = \${status})
+        AND (\${studentId} = '' OR c.student_id = \${studentId})
+      ORDER BY c.issued_at DESC
+      LIMIT 200
+    \`);
+    const rows = (result as any).rows || result;
+    return res.set('Cache-Control', 'private, no-store').json(rows);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger le registre des certificats.' });
+  }
+});
+
+schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const studentId = requiredText(req.body?.studentId, 'Élève', 128);
+    const documentId = requiredText(req.body?.documentId, 'Document officiel', 128);
+    const certificateType = requiredText(req.body?.certificateType, 'Type de certificat', 40).toUpperCase();
+    const title = requiredText(req.body?.title, 'Titre du certificat', 180);
+    const academicYear = req.body?.academicYear == null || req.body.academicYear === ''
+      ? null : requiredText(req.body.academicYear, 'Année scolaire', 20);
+    if (!['ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'OTHER'].includes(certificateType)) {
+      return res.status(400).json({ error: 'Type de certificat non pris en charge.' });
+    }
+
+    const issued = await db.transaction(async (tx) => {
+      const studentResult = await tx.execute(sql\`
+        SELECT id FROM students
+        WHERE id = \${studentId} AND organization_id = \${org} AND status = 'ENROLLED'
+        FOR SHARE
+      \`);
+      const studentRows = (studentResult as any).rows || studentResult;
+      if (!studentRows.length) throw new Error('Élève actif introuvable dans cet établissement.');
+
+      const documentResult = await tx.execute(sql\`
+        SELECT id FROM documents
+        WHERE id = \${documentId} AND organization_id = \${org}
+          AND student_id = \${studentId} AND category = 'CERTIFICAT'
+        FOR UPDATE
+      \`);
+      const documentRows = (documentResult as any).rows || documentResult;
+      if (!documentRows.length) throw new Error('Le document doit être un certificat téléversé pour cet élève.');
+
+      const sequenceResult = await tx.execute(sql\`
+        INSERT INTO certificate_sequences (organization_id, current_value)
+        VALUES (\${org}, 1)
+        ON CONFLICT (organization_id)
+        DO UPDATE SET current_value = certificate_sequences.current_value + 1
+        RETURNING current_value
+      \`);
+      const sequenceRows = (sequenceResult as any).rows || sequenceResult;
+      const sequence = Number(sequenceRows[0]?.current_value);
+      if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Impossible de réserver un numéro de certificat.');
+
+      const year = new Date().getUTCFullYear();
+      const certificateNumber = 'CERT-' + year + '-' + String(sequence).padStart(6, '0');
+      const verificationToken = crypto.randomBytes(32).toString('base64url');
+      const tokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
+      const id = 'cert_' + crypto.randomUUID();
+      const insertResult = await tx.execute(sql\`
+        INSERT INTO certificate_records (
+          id, organization_id, student_id, document_id, certificate_number,
+          certificate_type, title, academic_year, verification_token_hash,
+          status, issued_by_user_id
+        ) VALUES (
+          \${id}, \${org}, \${studentId}, \${documentId}, \${certificateNumber},
+          \${certificateType}, \${title}, \${academicYear}, \${tokenHash},
+          'ISSUED', \${req.user!.id}
+        )
+        RETURNING id, certificate_number, status, issued_at
+      \`);
+      const insertedRows = (insertResult as any).rows || insertResult;
+      return { ...insertedRows[0], verificationToken };
+    });
+
+    await audit(req, org, 'CERTIFICATE_ISSUED', 'CERTIFICATE', issued.id,
+      'Émission du certificat ' + issued.certificate_number + ' (' + certificateType + ').');
+    return res.status(201).set('Cache-Control', 'no-store').json({
+      id: issued.id,
+      certificateNumber: issued.certificate_number,
+      status: issued.status,
+      issuedAt: issued.issued_at,
+      verificationToken: issued.verificationToken,
+      verificationPath: '/api/certificates/verify/' + issued.verificationToken,
+    });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/certificates/:id/revoke', requireAuth, requireRole(['DIRECTION']), requireReauth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const reason = requiredText(req.body?.reason, 'Motif de révocation', 500);
+    if (reason.length < 12) throw new Error('Le motif de révocation doit contenir au moins 12 caractères.');
+    const id = requiredText(req.params.id, 'Certificat', 128);
+    const revoked = await db.transaction(async (tx) => {
+      const result = await tx.execute(sql\`
+        SELECT id, certificate_number, status FROM certificate_records
+        WHERE id = \${id} AND organization_id = \${org}
+        FOR UPDATE
+      \`);
+      const rows = (result as any).rows || result;
+      if (!rows.length) throw new Error('Certificat introuvable.');
+      if (rows[0].status !== 'ISSUED') throw new Error('Seul un certificat émis peut être révoqué.');
+      const update = await tx.execute(sql\`
+        UPDATE certificate_records
+        SET status = 'REVOKED', revoked_at = NOW(), revoked_by_user_id = \${req.user!.id},
+            revocation_reason = \${reason}
+        WHERE id = \${id} AND organization_id = \${org}
+        RETURNING id, certificate_number, status, revoked_at
+      \`);
+      const updatedRows = (update as any).rows || update;
+      return updatedRows[0];
+    });
+    await audit(req, org, 'CERTIFICATE_REVOKED', 'CERTIFICATE', id,
+      'Révocation du certificat ' + revoked.certificate_number + '. Motif enregistré dans le registre privé.');
+    return res.set('Cache-Control', 'no-store').json(revoked);
+  } catch (e) { return fail(res, e); }
+});
