@@ -2087,7 +2087,7 @@ schoolOperationsRouter.patch('/appointments/:id/respond', requireAuth, requireRo
   } catch (e) { return fail(res, e); }
 });
 
-schoolOperationsRouter.post('/appointments/:id/accept-proposal', requireAuth, requireRole(appointmentRequesterRoles), async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/appointments/:id/accept-proposal', requireAuth, requireRole([...appointmentRequesterRoles]), async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     await db.transaction(async (tx) => {
