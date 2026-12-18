@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useLanguage } from '../../context/LanguageContext';
+import StudentSupportPlansPanel from './StudentSupportPlansPanel';
 
 type Indicator = 'ABSENCES' | 'TARDINESS' | 'GRADE_DECLINE' | 'MISSED_ASSIGNMENTS';
 type RiskRule = { id: string; indicator: Indicator; threshold: number; windowDays: number; enabled: boolean };
@@ -156,6 +157,7 @@ const EarlyWarningManager: React.FC = () => {
           : <div className="space-y-3">{students.map(student => <article key={student.id} className="border border-[#E3EAE5] bg-white p-4">
             <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold text-[#14251C]">{student.firstName} {student.lastName}</h3><p className="mt-1 text-xs text-[#69736D]">{student.matricule} · {student.className || (isKreyol ? 'San klas' : 'Classe non renseignée')}</p></div><span className="border border-[#E3EAE5] px-2 py-1 text-xs font-semibold text-[#34483B]">{student.signals.length} {isKreyol ? 'siyal' : 'signal(aux)'}</span></div>
             <ul className="mt-3 space-y-2">{student.signals.map((signal, index) => <li key={signal.indicator + index} className="border-l-2 border-[#D4A72C] bg-[#FAFAF6] px-3 py-2"><p className="text-sm font-semibold text-[#26372D]">{indicatorDefinitions.find(item => item.id === signal.indicator)?.title}</p><p className="mt-1 text-xs leading-5 text-[#5F6C63]">{signal.explanation} {isKreyol ? 'Papòt:' : 'Seuil :'} {signal.threshold}.</p></li>)}</ul>
+            <StudentSupportPlansPanel studentId={student.id} language={language} />
           </article>)}</div>}
       </section>
     </div>
