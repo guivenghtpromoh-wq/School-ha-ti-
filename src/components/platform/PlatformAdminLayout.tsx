@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import { useSchoolTheme } from '../../context/ThemeContext';
+import { AnimatePresence } from 'motion/react';
+import AnimatedPage from '../../animations/components/AnimatedPage';
 import {
   ShieldAlert, Building2, Inbox, Lock, LogOut, CheckCircle2, XCircle, Plus, RefreshCw,
   Search, Menu, X, LayoutDashboard, Users, UserCog, UserPlus, Headset, Settings, KeyRound, Sun, Moon,
@@ -530,6 +532,8 @@ export const PlatformAdminLayout: React.FC = () => {
         </header>
       {/* Main Content Body */}
       <main className="n10-platform-main mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
+        <AnimatePresence mode="wait" initial={false}>
+          <AnimatedPage key={activeTab} pageKey={activeTab} className="min-w-0">
 
         {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
         {activeTab === 'ACCOUNT' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement de la sécurité...</div>}><AccountSecuritySettings /></React.Suspense>}
@@ -1009,6 +1013,8 @@ export const PlatformAdminLayout: React.FC = () => {
             <div className="space-y-2 md:hidden">{filteredAuditLogs.map(log=><article key={log.id} className="rounded-xl border border-[#E2E8E3] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="break-words font-mono text-xs font-bold text-[#153D32]">{log.action}</h3><time className="shrink-0 text-[10px] text-[#87918A]">{log.createdAt?new Date(log.createdAt).toLocaleDateString('fr-FR'):'—'}</time></div><p className="mt-2 break-words text-xs font-semibold text-[#14251C]">{log.userEmail||log.userFullName||log.userId||'Acteur non renseigné'}</p><p className="mt-2 break-words text-[11px] text-[#65736A]">{typeof log.details==='object'?JSON.stringify(log.details):log.details||'Aucun détail'}</p><div className="mt-3 flex flex-wrap gap-2 text-[10px] text-[#87918A]"><span className="rounded bg-[#F4F7F4] px-2 py-1">IP : {log.ip||'—'}</span><span className="rounded bg-[#F4F7F4] px-2 py-1">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</span></div></article>)}{filteredAuditLogs.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#65736A]">{auditLogs.length?'Aucun événement correspondant.':'Aucun journal d’audit enregistré.'}</div>}</div>
           </section>
         )}
+          </AnimatedPage>
+        </AnimatePresence>
       </main>
 
       {/* Provision New School Modal */}
