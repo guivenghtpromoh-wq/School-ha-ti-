@@ -13,6 +13,7 @@ export interface ValidatedEnv {
   DATABASE_URL: string;
   SESSION_SECRET: string;
   PLATFORM_ADMIN_EMAIL: string;
+  STORAGE_PROVIDER: 's3' | 'appwrite' | 'supabase' | 'upstash' | 'local';
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_SERVICE_ACCOUNT_JSON?: string;
   APP_URL?: string;
@@ -90,6 +91,38 @@ export function validateEnvironment(): ValidatedEnv {
     errors.push('PLATFORM_ADMIN_EMAIL doit être une adresse email syntaxiquement valide.');
   }
 
+  // Storage provider selection must match the provider-specific credentials.
+  const configuredStorageProvider = process.env.STORAGE_PROVIDER?.trim().toLowerCase();
+  const hasS3Credentials = Boolean(
+    process.env.S3_BUCKET?.trim() &&
+    process.env.S3_ENDPOINT?.trim() &&
+    process.env.S3_ACCESS_KEY_ID?.trim() &&
+    process.env.S3_SECRET_ACCESS_KEY?.trim()
+  );
+  const storageProvider = (configuredStorageProvider || (hasS3Credentials ? 's3' : 'local')) as ValidatedEnv['STORAGE_PROVIDER'];
+  if (!['s3', 'appwrite', 'supabase', 'upstash', 'local'].includes(storageProvider)) {
+    errors.push('STORAGE_PROVIDER doit être s3, appwrite, supabase, upstash ou local.');
+  }
+  if (isProduction && !isTest) {
+    if (!configuredStorageProvider) errors.push('STORAGE_PROVIDER doit être explicitement configuré en production.');
+    if (storageProvider === 'local') errors.push('STORAGE_PROVIDER=local est interdit en production.');
+    if (storageProvider === 's3') {
+      if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est obligatoire lorsque STORAGE_PROVIDER=s3.');
+      if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est obligatoire lorsque STORAGE_PROVIDER=s3.');
+      if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est obligatoire lorsque STORAGE_PROVIDER=s3.');
+      if (!process.env.S3_SECRET_ACCESS_KEY?.trim()) errors.push('S3_SECRET_ACCESS_KEY est obligatoire lorsque STORAGE_PROVIDER=s3.');
+    }
+    if (storageProvider === 'appwrite' && (!process.env.APPWRITE_PROJECT_ID?.trim() || !process.env.APPWRITE_API_KEY?.trim())) {
+      errors.push('APPWRITE_PROJECT_ID et APPWRITE_API_KEY sont obligatoires lorsque STORAGE_PROVIDER=appwrite.');
+    }
+    if (storageProvider === 'supabase' && (!process.env.SUPABASE_URL?.trim() || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim())) {
+      errors.push('SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont obligatoires lorsque STORAGE_PROVIDER=supabase.');
+    }
+    if (storageProvider === 'upstash' && !process.env.UPSTASH_BLOB_TOKEN?.trim()) {
+      errors.push('UPSTASH_BLOB_TOKEN est obligatoire lorsque STORAGE_PROVIDER=upstash.');
+    }
+  }
+
   // Firebase Authentication is the production identity provider.
   if (isProduction && !isTest) {
     if (!process.env.FIREBASE_PROJECT_ID?.trim()) errors.push('FIREBASE_PROJECT_ID est obligatoire en production.');
@@ -109,20 +142,16 @@ export function validateEnvironment(): ValidatedEnv {
     if (process.env.UPSTASH_REDIS_REST_URL && !process.env.UPSTASH_REDIS_REST_TOKEN?.trim()) {
       errors.push('UPSTASH_REDIS_REST_TOKEN est obligatoire lorsque UPSTASH_REDIS_REST_URL est configuré.');
     }
-    if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est obligatoire en production.');
-    if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est obligatoire en production.');
-    if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est obligatoire en production.');
-    if (!process.env.S3_SECRET_ACCESS_KEY?.trim()) errors.push('S3_SECRET_ACCESS_KEY est obligatoire en production.');
   }
 
   // 5. S3 Storage Configuration Validation
-  const hasS3Config = Boolean(
+  const hasAnyS3Config = Boolean(
     process.env.S3_ENDPOINT ||
     process.env.S3_BUCKET ||
     process.env.S3_ACCESS_KEY_ID ||
     process.env.S3_SECRET_ACCESS_KEY
   );
-  if (hasS3Config && !isProduction) {
+  if (hasAnyS3Config && !isProduction && storageProvider === 's3') {
     if (!process.env.S3_ENDPOINT?.trim()) errors.push('S3_ENDPOINT est requis lorsque le stockage S3 est activé.');
     if (!process.env.S3_BUCKET?.trim()) errors.push('S3_BUCKET est requis lorsque le stockage S3 est activé.');
     if (!process.env.S3_ACCESS_KEY_ID?.trim()) errors.push('S3_ACCESS_KEY_ID est requis lorsque le stockage S3 est activé.');
@@ -149,6 +178,7 @@ export function validateEnvironment(): ValidatedEnv {
     DATABASE_URL: dbUrl,
     SESSION_SECRET: sessionSecret || (isTest ? 'test_session_secret_for_vitest_isolated_runs_32_chars' : ''),
     PLATFORM_ADMIN_EMAIL: platformAdminEmail,
+    STORAGE_PROVIDER: storageProvider,
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID?.trim(),
     FIREBASE_SERVICE_ACCOUNT_JSON: process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
     APP_URL: process.env.APP_URL?.trim(),
