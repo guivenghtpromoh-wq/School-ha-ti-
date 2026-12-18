@@ -2524,18 +2524,20 @@ apiRouter.patch('/students/at-risk/cases/:caseId', requireAuth, requireRole(['DI
     const parsed = z.object({
       status: z.enum(['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED']).optional(),
       assignedToUserId: z.string().min(1).max(128).nullable().optional(),
+      resolutionNote: z.string().trim().min(12).max(3000).optional(),
     }).strict().safeParse(req.body);
     if (!parsed.success || Object.keys(req.body || {}).length === 0) return res.status(400).json({ error: 'Modification du dossier invalide.' });
     const [current] = await db.select().from(studentRiskAlertCases)
       .where(and(eq(studentRiskAlertCases.id, req.params.caseId), eq(studentRiskAlertCases.organizationId, orgId))).limit(1);
     if (!current) return res.status(404).json({ error: 'Dossier introuvable.' });
-    if (['RESOLVED', 'DISMISSED'].includes(current.status) && parsed.data.status && parsed.data.status !== current.status) return res.status(409).json({ error: 'Un dossier clôturé ne peut pas être réactivé. Une nouvelle détection devra créer un nouveau dossier.' });
+    if (['RESOLVED', 'DISMISSED'].includes(current.status) && (parsed.data.status || parsed.data.assignedToUserId !== undefined)) return res.status(409).json({ error: 'Un dossier clôturé est verrouillé. Une nouvelle détection devra créer un nouveau dossier.' });
     if (parsed.data.assignedToUserId) {
       const [assignee] = await db.select({ id: users.id }).from(users)
         .where(and(eq(users.id, parsed.data.assignedToUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
       if (!assignee) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
     }
     const nextStatus = parsed.data.status ?? current.status;
+    if (['RESOLVED', 'DISMISSED'].includes(nextStatus) && !['RESOLVED', 'DISMISSED'].includes(current.status) && !parsed.data.resolutionNote) return res.status(400).json({ error: 'Un motif de clôture détaillé est obligatoire.' });
     const nextAssignee = parsed.data.assignedToUserId === undefined ? current.assignedToUserId : parsed.data.assignedToUserId;
     const now = new Date();
     const [updated] = await db.update(studentRiskAlertCases).set({
@@ -2548,7 +2550,7 @@ apiRouter.patch('/students/at-risk/cases/:caseId', requireAuth, requireRole(['DI
       await db.insert(studentRiskAlertEvents).values({
         id: 'risk_event_' + crypto.randomUUID(), organizationId: orgId, caseId: current.id,
         eventType: 'STATUS_CHANGED', actorUserId: req.user!.id,
-        previousValue: current.status, newValue: nextStatus, note: '',
+        previousValue: current.status, newValue: nextStatus, note: parsed.data.resolutionNote || '',
       });
     }
     if (parsed.data.assignedToUserId !== undefined && parsed.data.assignedToUserId !== current.assignedToUserId) {
