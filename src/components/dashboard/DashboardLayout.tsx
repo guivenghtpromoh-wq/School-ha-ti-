@@ -264,6 +264,7 @@ export const DashboardLayout: React.FC = () => {
 
   return (
     <div data-school-shell="dashboard" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">{language === 'ht' ? 'Ale nan kontni prensipal la' : 'Aller au contenu principal'}</a>
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
       <aside className={'n10-dashboard-sidebar fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="n10-dashboard-brand flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
@@ -286,7 +287,7 @@ export const DashboardLayout: React.FC = () => {
         <div className="n10-dashboard-search px-4 pt-4">
           <label className="flex h-11 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 text-white/70 focus-within:border-white/40">
             <Search className="h-4 w-4 shrink-0" />
-            <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher dans le menu..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
+            <input aria-label={language === 'ht' ? 'Chèche nan meni an' : 'Rechercher dans le menu'} value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder={language === 'ht' ? 'Chèche nan meni an...' : 'Rechercher dans le menu...'} className="w-full min-w-0 bg-transparent text-base sm:text-sm text-white placeholder:text-white/55 outline-none" />
           </label>
         </div>
         <nav className="n10-dashboard-navigation min-h-0 flex-1 overflow-y-auto px-3 py-4">
@@ -334,7 +335,7 @@ export const DashboardLayout: React.FC = () => {
             </div>
           </div>
         </header>
-        <main className="min-w-0 flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-7 sm:pb-10 lg:px-9 lg:py-8">
+        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-7 sm:pb-10 lg:px-9 lg:py-8">
           <AnimatePresence mode="wait" initial={false}>
             <AnimatedPage key={activeTab} pageKey={activeTab} className="min-w-0">
           {activeTab === 'OVERVIEW' && (
