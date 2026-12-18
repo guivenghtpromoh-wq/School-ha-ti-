@@ -4838,7 +4838,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
 
     await db.transaction(async (tx: any) => {
       if (idempotencyKey) {
-        const replay = await tx.execute(sql`SELECT id, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
+        const replay = await tx.execute(sql`SELECT id, refund_number, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
         const replayRows = replay.rows || replay;
         if (replayRows.length) {
           if (replayRows[0].payment_id !== paymentId) throw { status: 409, message: 'Cette clé idempotente est déjà utilisée pour un autre paiement.' };
