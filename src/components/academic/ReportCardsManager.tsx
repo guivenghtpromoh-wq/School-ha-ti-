@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { Printer, Calculator, Users, Trophy, GraduationCap } from 'lucide-react';
 
 type Term = { id: string; name: string; termNumber: number };
@@ -22,6 +23,8 @@ type ReportCard = {
 
 export const ReportCardsManager: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const isFamilyView = user?.role === 'ELEVE' || user?.role === 'PARENT';
   const [classes, setClasses] = useState<any[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -31,6 +34,7 @@ export const ReportCardsManager: React.FC = () => {
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
+    if (isFamilyView) return;
     Promise.all([apiFetch<any[]>('/classes'), apiFetch<Term[]>('/terms')])
       .then(([classRows, termRows]) => {
         setClasses(classRows || []);
@@ -39,17 +43,19 @@ export const ReportCardsManager: React.FC = () => {
         setSelectedTermId(termRows?.[0]?.id || '');
       })
       .catch((error: any) => showToast(error.message || 'Impossible de charger les classes et les périodes.', 'error'));
-  }, [showToast]);
+  }, [isFamilyView, showToast]);
 
   const loadBulletins = useCallback(async () => {
-    if (!selectedClassId || !selectedTermId) {
+    if (!isFamilyView && (!selectedClassId || !selectedTermId)) {
       setBulletins([]);
       return;
     }
     setLoading(true);
     try {
-      const query = new URLSearchParams({ classId: selectedClassId, termId: selectedTermId });
-      const data = await apiFetch<ReportCard[]>(`/report-cards?${query.toString()}`);
+      const query = isFamilyView
+        ? ''
+        : `?${new URLSearchParams({ classId: selectedClassId, termId: selectedTermId }).toString()}`;
+      const data = await apiFetch<ReportCard[]>(`/report-cards${query}`);
       setBulletins(data || []);
     } catch (error: any) {
       setBulletins([]);
@@ -57,12 +63,12 @@ export const ReportCardsManager: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedClassId, selectedTermId, showToast]);
+  }, [isFamilyView, selectedClassId, selectedTermId, showToast]);
 
   useEffect(() => { loadBulletins(); }, [loadBulletins]);
 
   const handleGenerateBulletins = async () => {
-    if (!selectedClassId || !selectedTermId) {
+    if (isFamilyView || user?.role !== 'DIRECTION' || !selectedClassId || !selectedTermId) {
       showToast('Sélectionnez une classe et une période scolaire.', 'error');
       return;
     }
@@ -93,14 +99,14 @@ export const ReportCardsManager: React.FC = () => {
           <h2 className="mt-1 text-2xl font-bold">Bulletins scolaires</h2>
           <p className="mt-2 text-sm text-white/80">Les bulletins utilisent les périodes scolaires réelles et les résultats calculés par le serveur.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {user?.role === 'DIRECTION' && <div className="flex flex-wrap gap-2">
           <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
           </button>
           <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
             <Printer className="h-4 w-4" />Imprimer
           </button>
-        </div>
+        </div>}
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -109,7 +115,7 @@ export const ReportCardsManager: React.FC = () => {
         <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><GraduationCap className="h-4 w-4" />Classe</div><p className="mt-2 truncate text-lg font-bold">{selectedClass?.name || 'Aucune classe'}</p></div>
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
+      {!isFamilyView && <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
         <label className="text-xs font-semibold text-[#46534B]">Classe
           <select value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
             {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -121,19 +127,19 @@ export const ReportCardsManager: React.FC = () => {
           </select>
         </label>
         <p className="text-xs text-[#69736D] sm:col-span-2">Période sélectionnée : {selectedTerm?.name || 'Aucune période configurée'}.</p>
-      </div>
+      </div>}
 
-      <div className="flex items-end justify-between gap-3"><div><h3 className="text-base font-bold text-[#14251C]">Résultats de la classe</h3><p className="mt-1 text-xs text-[#69736D]">{bulletins.length} bulletin(s) pour la sélection.</p></div></div>
+      <div className="flex items-end justify-between gap-3"><div><h3 className="text-base font-bold text-[#14251C]">{isFamilyView ? 'Bulletins de votre dossier familial' : 'Résultats de la classe'}</h3><p className="mt-1 text-xs text-[#69736D]">{bulletins.length} bulletin(s) pour la sélection.</p></div></div>
       {loading ? <div className="rounded-xl border border-[#E3EAE5] bg-white p-10 text-center text-sm text-[#69736D]">Chargement des bulletins…</div> :
         bulletins.length === 0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><GraduationCap className="mx-auto h-9 w-9 text-[#9BAAA0]" /><h4 className="mt-3 text-sm font-bold text-[#14251C]">Aucun bulletin disponible</h4><p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#69736D]">Vérifiez que les évaluations sont finalisées et que les notes ont été enregistrées avant de générer les bulletins.</p></div> :
         <>
           <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white md:block">
             <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-              <thead className="bg-[#F4F7F4] text-[11px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Moyenne / 100</th><th className="px-4 py-3">Moyenne / 20</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
-              <tbody className="divide-y divide-[#EDF1ED]">{bulletins.map(item => <tr key={item.id} className="hover:bg-[#F8FAF8]"><td className="px-4 py-3 font-mono font-bold">#{item.rank} / {item.classSize}</td><td className="px-4 py-3 font-semibold">{item.studentFirstName} {item.studentLastName}<span className="ml-2 text-xs font-normal text-[#69736D]">{item.studentMatricule}</span></td><td className="px-4 py-3 font-mono font-bold">{Number(item.average).toFixed(2)}</td><td className="px-4 py-3 font-mono">{(Number(item.average) / 5).toFixed(2)}</td><td className="px-4 py-3">{item.totalAbsences}</td><td className="px-4 py-3">{item.mention}</td></tr>)}</tbody>
+              <thead className="bg-[#F4F7F4] text-[11px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Classe</th><th className="px-4 py-3">Période</th><th className="px-4 py-3">Moyenne / 100</th><th className="px-4 py-3">Moyenne / 20</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
+              <tbody className="divide-y divide-[#EDF1ED]">{bulletins.map(item => <tr key={item.id} className="hover:bg-[#F8FAF8]"><td className="px-4 py-3 font-mono font-bold">#{item.rank} / {item.classSize}</td><td className="px-4 py-3 font-semibold">{item.studentFirstName} {item.studentLastName}<span className="ml-2 text-xs font-normal text-[#69736D]">{item.studentMatricule}</span></td><td className="px-4 py-3">{item.className}</td><td className="px-4 py-3">{item.termName}</td><td className="px-4 py-3 font-mono font-bold">{Number(item.average).toFixed(2)}</td><td className="px-4 py-3 font-mono">{(Number(item.average) / 5).toFixed(2)}</td><td className="px-4 py-3">{item.totalAbsences}</td><td className="px-4 py-3">{item.mention}</td></tr>)}</tbody>
             </table></div>
           </div>
-          <div className="space-y-3 md:hidden">{bulletins.map(item => <article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-[#14251C]">{item.studentFirstName} {item.studentLastName}</p><p className="text-xs text-[#69736D]">{item.studentMatricule}</p></div><span className="text-xs font-semibold">#{item.rank}/{item.classSize}</span></div><div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF1ED] pt-3"><div><p className="text-[10px] text-[#87918A]">Moyenne /100</p><p className="font-bold">{Number(item.average).toFixed(2)}</p></div><div><p className="text-[10px] text-[#87918A]">Absences</p><p className="font-bold">{item.totalAbsences}</p></div><div><p className="text-[10px] text-[#87918A]">Mention</p><p className="font-bold">{item.mention}</p></div></div></article>)}</div>
+          <div className="space-y-3 md:hidden">{bulletins.map(item => <article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-[#14251C]">{item.studentFirstName} {item.studentLastName}</p><p className="text-xs text-[#69736D]">{item.studentMatricule} · {item.className} · {item.termName}</p></div><span className="text-xs font-semibold">#{item.rank}/{item.classSize}</span></div><div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF1ED] pt-3"><div><p className="text-[10px] text-[#87918A]">Moyenne /100</p><p className="font-bold">{Number(item.average).toFixed(2)}</p></div><div><p className="text-[10px] text-[#87918A]">Absences</p><p className="font-bold">{item.totalAbsences}</p></div><div><p className="text-[10px] text-[#87918A]">Mention</p><p className="font-bold">{item.mention}</p></div></div></article>)}</div>
         </>
       }
     </section>
