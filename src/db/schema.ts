@@ -1,4 +1,4 @@
-import { pgTable, text, integer, bigint, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check, foreignKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, date, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check, foreignKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
@@ -1506,11 +1506,11 @@ export const certificateRecords = pgTable('certificate_records', {
   verificationTokenHash: text('verification_token_hash').notNull().unique(),
   status: text('status').default('ISSUED').notNull(),
   issuedByUserId: text('issued_by_user_id').references(() => users.id).notNull(),
-  issuedAt: timestamp('issued_at').defaultNow().notNull(),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
   revokedByUserId: text('revoked_by_user_id').references(() => users.id),
-  revokedAt: timestamp('revoked_at'),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
   revocationReason: text('revocation_reason'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('certificate_records_org_number_uq').on(table.organizationId, table.certificateNumber),
   index('certificate_records_org_status_issued_idx').on(table.organizationId, table.status, table.issuedAt),
@@ -1542,8 +1542,8 @@ export const purchaseSuppliers = pgTable('purchase_suppliers', {
   address: text('address').default('').notNull(),
   status: text('status').default('ACTIVE').notNull(),
   createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('purchase_suppliers_org_name_uq').on(table.organizationId, table.name),
   index('purchase_suppliers_org_status_idx').on(table.organizationId, table.status, table.name),
@@ -1557,12 +1557,12 @@ export const purchaseRequests = pgTable('purchase_requests', {
   supplierId: text('supplier_id').references(() => purchaseSuppliers.id).notNull(),
   purpose: text('purpose').notNull(),
   status: text('status').default('DRAFT').notNull(),
-  submittedAt: timestamp('submitted_at'),
-  decidedAt: timestamp('decided_at'),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
   decidedByUserId: text('decided_by_user_id').references(() => users.id),
   decisionNote: text('decision_note').default('').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('purchase_requests_org_number_uq').on(table.organizationId, table.requestNumber),
   index('purchase_requests_org_status_created_idx').on(table.organizationId, table.status, table.createdAt),
@@ -1579,7 +1579,7 @@ export const purchaseRequestLines = pgTable('purchase_request_lines', {
   quantityReceived: integer('quantity_received').default(0).notNull(),
   unit: text('unit').notNull(),
   unitCost: numeric('unit_cost', { precision: 12, scale: 2 }).notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index('purchase_request_lines_org_request_idx').on(table.organizationId, table.requestId)]);
 
 export const purchaseApprovals = pgTable('purchase_approvals', {
@@ -1589,7 +1589,7 @@ export const purchaseApprovals = pgTable('purchase_approvals', {
   decision: text('decision').notNull(),
   actorUserId: text('actor_user_id').references(() => users.id).notNull(),
   note: text('note').default('').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index('purchase_approvals_org_request_idx').on(table.organizationId, table.requestId, table.createdAt)]);
 
 export const purchaseReceipts = pgTable('purchase_receipts', {
@@ -1599,7 +1599,7 @@ export const purchaseReceipts = pgTable('purchase_receipts', {
   receivedByUserId: text('received_by_user_id').references(() => users.id).notNull(),
   deliveryReference: text('delivery_reference').default('').notNull(),
   notes: text('notes').default('').notNull(),
-  receivedAt: timestamp('received_at').defaultNow().notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index('purchase_receipts_org_request_idx').on(table.organizationId, table.requestId, table.receivedAt)]);
 
 export const purchaseReceiptLines = pgTable('purchase_receipt_lines', {
@@ -1608,7 +1608,7 @@ export const purchaseReceiptLines = pgTable('purchase_receipt_lines', {
   receiptId: text('receipt_id').references(() => purchaseReceipts.id).notNull(),
   requestLineId: text('request_line_id').references(() => purchaseRequestLines.id).notNull(),
   quantityReceived: integer('quantity_received').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index('purchase_receipt_lines_org_receipt_idx').on(table.organizationId, table.receiptId)]);
 
 export const purchaseFinanceEntries = pgTable('purchase_finance_entries', {
@@ -1617,13 +1617,13 @@ export const purchaseFinanceEntries = pgTable('purchase_finance_entries', {
   requestId: text('request_id').references(() => purchaseRequests.id).notNull(),
   supplierId: text('supplier_id').references(() => purchaseSuppliers.id).notNull(),
   invoiceNumber: text('invoice_number').notNull(),
-  invoiceDate: text('invoice_date').notNull(),
+  invoiceDate: date('invoice_date', { mode: 'string' }).notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   amountPaid: numeric('amount_paid', { precision: 12, scale: 2 }).default('0.00').notNull(),
   status: text('status').default('UNPAID').notNull(),
   recordedByUserId: text('recorded_by_user_id').references(() => users.id).notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('purchase_finance_entries_org_invoice_uq').on(table.organizationId, table.supplierId, table.invoiceNumber),
   index('purchase_finance_entries_org_status_idx').on(table.organizationId, table.status, table.invoiceDate),
@@ -1636,5 +1636,5 @@ export const purchasePaymentEvents = pgTable('purchase_payment_events', {
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   paymentReference: text('payment_reference').notNull(),
   paidByUserId: text('paid_by_user_id').references(() => users.id).notNull(),
-  paidAt: timestamp('paid_at').defaultNow().notNull(),
+  paidAt: timestamp('paid_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index('purchase_payment_events_org_entry_idx').on(table.organizationId, table.financeEntryId, table.paidAt)]);
