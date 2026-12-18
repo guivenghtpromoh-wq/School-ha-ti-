@@ -27,7 +27,8 @@ BEGIN
     FROM personnel p
     JOIN hr_employees he
       ON he.organization_id = p.organization_id
-     AND he.personnel_id = p.id
+     AND he.user_id = p.user_id
+    WHERE he.personnel_id IS NULL
     GROUP BY p.organization_id, p.id
     HAVING COUNT(he.id) > 1
   ) THEN
