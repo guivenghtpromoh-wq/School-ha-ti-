@@ -785,7 +785,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
     res.setHeader('Cache-Control', 'private, no-store');
     const download = await getDocumentDownload(doc.fileUrl);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
-    if (download.type === 'FILE') return res.sendFile(download.target, (error) => { void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
+    if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
   } catch {
     return res.status(500).json({ error: 'Impossible de télécharger ce document.' });
