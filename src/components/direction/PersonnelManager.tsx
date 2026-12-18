@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { Plus, KeyRound, UserX, UserCheck, ShieldCheck, Link2 } from 'lucide-react';
+import { Plus, KeyRound, UserX, UserCheck, ShieldCheck, Link2 } from '../icons/SchoolIcons';
 import { BulkDirectoryImport } from './BulkDirectoryImport';
 
 type PersonnelRecord = {
