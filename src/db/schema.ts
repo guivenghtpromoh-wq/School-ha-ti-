@@ -538,24 +538,6 @@ export const payments = pgTable('payments', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-export const paymentRefunds = pgTable('payment_refunds', {
-  id: text('id').primaryKey(),
-  organizationId: text('organization_id').references(() => organizations.id).notNull(),
-  paymentId: text('payment_id').references(() => payments.id).notNull(),
-  invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
-  cashSessionId: text('cash_session_id').references(() => cashSessions.id).notNull(),
-  cashierId: text('cashier_id').references(() => users.id).notNull(),
-  originalJournalEntryId: text('original_journal_entry_id').references(() => journalEntries.id).notNull(),
-  reversalJournalEntryId: text('reversal_journal_entry_id').references(() => journalEntries.id).notNull(),
-  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
-  currency: text('currency').notNull(),
-  reason: text('reason').notNull(),
-  idempotencyKey: text('idempotency_key'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-}, (table) => [
-  unique('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey),
-]);
-
 export const receipts = pgTable('receipts', {
   id: text('id').primaryKey(),
   paymentId: text('payment_id').references(() => payments.id).notNull(),
@@ -598,6 +580,24 @@ export const journalLines = pgTable('journal_lines', {
   debit: numeric('debit', { precision: 12, scale: 2 }).default('0.00').notNull(),
   credit: numeric('credit', { precision: 12, scale: 2 }).default('0.00').notNull(),
 });
+
+export const paymentRefunds = pgTable('payment_refunds', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  paymentId: text('payment_id').references(() => payments.id).notNull(),
+  invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
+  cashSessionId: text('cash_session_id').references(() => cashSessions.id).notNull(),
+  cashierId: text('cashier_id').references(() => users.id).notNull(),
+  originalJournalEntryId: text('original_journal_entry_id').references(() => journalEntries.id).notNull(),
+  reversalJournalEntryId: text('reversal_journal_entry_id').references(() => journalEntries.id).notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').notNull(),
+  reason: text('reason').notNull(),
+  idempotencyKey: text('idempotency_key'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  unique('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey),
+]);
 
 // 29. HUMAN RESOURCES & PAYROLL
 export const hrEmployees = pgTable('hr_employees', {
