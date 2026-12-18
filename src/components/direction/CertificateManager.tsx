@@ -20,6 +20,7 @@ const types = [
   { value: 'ATTENDANCE', fr: 'Attestation de fréquentation', ht: 'Atestasyon prezans' },
   { value: 'COMPLETION', fr: 'Certificat de réussite', ht: 'Sètifika reyisit' },
   { value: 'CONDUCT', fr: 'Certificat de bonne conduite', ht: 'Sètifika bon konduit' },
+  { value: 'TRANSFER', fr: 'Certificat de transfert', ht: 'Sètifika transfè' },
   { value: 'OTHER', fr: 'Autre certificat', ht: 'Lòt sètifika' },
 ];
 
