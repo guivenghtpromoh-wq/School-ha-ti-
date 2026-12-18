@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 describe('Individual student support plans (N02)', () => {
   let app: any;
   let sessionToken: string;
+  let teacherSessionToken: string;
   const orgA = 'org_support_plan_a';
   const orgB = 'org_support_plan_b';
   const csrf = 'csrf_support_plan_test';
@@ -33,11 +34,13 @@ describe('Individual student support plans (N02)', () => {
       { id: crossStudentId, organizationId: orgB, matricule: 'SUP-B-001', firstName: 'Élève', lastName: 'B', gender: 'M', birthDate: '2012-01-01', status: 'ENROLLED' },
     ]).onConflictDoNothing();
     sessionToken = await createSession({ id: dirId, organizationId: orgA, institutionalId: 'DIR-SUP-A', email: 'direction.support.a@test.ht', role: 'DIRECTION', fullName: 'Direction A', phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString() } as any);
+    teacherSessionToken = await createSession({ id: 'usr_support_plan_assignee', organizationId: orgA, institutionalId: 'STAFF-SUP-A', email: 'staff.support.a@test.ht', role: 'PROFESSEUR', fullName: 'Responsable A', phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString() } as any);
   });
 
   afterAll(async () => {
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, orgA));
     await db.delete(sessions).where(eq(sessions.userId, dirId));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_support_plan_assignee'));
     await db.delete(studentSupportReviews).where(eq(studentSupportReviews.organizationId, orgA));
     await db.delete(studentSupportActions).where(eq(studentSupportActions.organizationId, orgA));
     await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, orgA));
@@ -78,6 +81,10 @@ describe('Individual student support plans (N02)', () => {
       progressSummary: 'Premier suivi avec la direction.', nextSteps: 'Poursuivre le tutorat.',
     });
     expect(review.status).toBe(201);
+
+    const forbidden = await request(app).get(`/api/students/support-plans/${planId}`)
+      .set('Cookie', [`sh_session=${teacherSessionToken}`]);
+    expect(forbidden.status).toBe(403);
 
     const detail = await auth().get(`/api/students/support-plans/${planId}`);
     expect(detail.status).toBe(200);
