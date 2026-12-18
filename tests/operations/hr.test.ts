@@ -191,6 +191,9 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       .where(eq(users.id, secondEmployeeUserId));
     expect(activeStaff.status).toBe('ACTIVE');
     expect(activeUser.isActive).toBe(true);
+    const [stillRevokedSession] = await db.select({ isRevoked: sessions.isRevoked }).from(sessions)
+      .where(eq(sessions.userId, secondEmployeeUserId));
+    expect(stillRevokedSession.isRevoked).toBe(true);
     const afterReactivation = await direction().get('/api/operations/hr/employees');
     expect(afterReactivation.body.find((row: any) => row.id === created.body.id)?.status).toBe('ACTIVE');
     const contract = await direction().post('/api/operations/hr/contracts', {
