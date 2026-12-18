@@ -119,4 +119,17 @@ describe('School certificate register (Phase 9)', () => {
     });
     expect(invalid.status).toBe(400);
   });
+
+  it('issues a certificate directly from an enrolled student record without requiring a prior upload', async () => {
+    const issued = await auth(directionToken).post('/api/certificates', {
+      studentId, certificateType: 'ATTENDANCE',
+      title: 'Attestation de fréquentation', academicYear: '2026-2027',
+    });
+    expect(issued.status).toBe(201);
+    expect(issued.body.certificateNumber).toMatch(/^CERT-\\d{4}-\\d{6}$/);
+    const verified = await request(app).get(issued.body.verificationPath);
+    expect(verified.status).toBe(200);
+    expect(verified.body.status).toBe('VALID');
+  });
+
 });
