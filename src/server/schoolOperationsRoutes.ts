@@ -10,7 +10,7 @@ import {
   inventoryItems, inventoryTransactions,
   maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
-  hrEmployees, hrContracts, hrLeaves, hrPayroll, personnel,
+  hrEmployees, hrContracts, hrLeaves, hrPayroll, personnel, personnelHistory,
   healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, notificationPreferences, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
@@ -1060,6 +1060,12 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
           await tx.update(personnel).set({
             status: status === 'ENDED' ? 'ARCHIVED' : 'SUSPENDED', updatedAt: new Date(),
           }).where(and(eq(personnel.id, current.personnelId), eq(personnel.organizationId, org)));
+          await tx.insert(personnelHistory).values({
+            id: 'ph_' + crypto.randomUUID(), organizationId: org, personnelId: current.personnelId,
+            action: status === 'ENDED' ? 'ARCHIVED' : 'SUSPENDED',
+            performedByUserId: req.user!.id,
+            details: status === 'ENDED' ? 'Fin du dossier RH et archivage du dossier administratif.' : 'Suspension effectuée depuis le module RH.',
+          });
         }
         if (status === 'ENDED') {
           await tx.update(hrContracts).set({ status: 'TERMINATED' }).where(and(
@@ -1091,6 +1097,11 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
           await tx.update(personnel).set({ status: 'ACTIVE', updatedAt: new Date() }).where(and(
             eq(personnel.id, current.personnelId), eq(personnel.organizationId, org),
           ));
+          await tx.insert(personnelHistory).values({
+            id: 'ph_' + crypto.randomUUID(), organizationId: org, personnelId: current.personnelId,
+            action: 'REACTIVATED', performedByUserId: req.user!.id,
+            details: 'Réactivation effectuée depuis le module RH.',
+          });
         }
         if (current.userId) {
           await tx.update(users).set({ isActive: true }).where(and(eq(users.id, current.userId), eq(users.organizationId, org)));
