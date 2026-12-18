@@ -307,7 +307,7 @@ export async function restoreE2EERecoveryBackup(userId: string, backupText: stri
     if (typeof item?.publicKeyJwk !== 'string' || typeof item?.privateKey !== 'string') throw new Error('Entrée de clé invalide dans la sauvegarde.');
     const publicJwk = JSON.parse(item.publicKeyJwk);
     const keyBytes = base64ToBuffer(item.privateKey);
-    const privateKey = await crypto.subtle.importKey('pkcs8', keyBytes, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+    const privateKey = await crypto.subtle.importKey('pkcs8', new Uint8Array(keyBytes).buffer as ArrayBuffer, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
     const privateJwk = await crypto.subtle.exportKey('jwk', privateKey);
     if (publicJwk.kty !== 'EC' || publicJwk.crv !== 'P-256' || privateJwk.x !== publicJwk.x || privateJwk.y !== publicJwk.y) {
       throw new Error('Une clé privée ne correspond pas à sa clé publique dans la sauvegarde.');
