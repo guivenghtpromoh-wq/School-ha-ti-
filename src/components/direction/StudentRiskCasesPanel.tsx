@@ -161,7 +161,7 @@ const StudentRiskCasesPanel: React.FC<{ language: string }> = ({ language }) => 
                     </select>
                   </label>
                   <div className="flex gap-2 sm:col-span-2">
-                    <input value={notes[item.id] || ''} onChange={(e) => setNotes((current) => ({ ...current, [item.id]: e.target.value }))} maxLength={3000} placeholder={ht ? 'Nòt entèvansyon / swivi' : 'Note d’intervention ou de suivi'} className="min-h-10 min-w-0 flex-1 border border-[#DCE5DF] px-3 text-sm" />
+                    <input value={notes[item.id] || ''} onChange={(e) => setNotes((current) => ({ ...current, [item.id]: e.target.value }))} maxLength={3000} placeholder={ht ? 'Nòt swivi oswa rezon pou fèmen dosye a' : 'Note de suivi ou motif de clôture'} className="min-h-10 min-w-0 flex-1 border border-[#DCE5DF] px-3 text-sm" />
                     <button type="button" disabled={busyId === item.id || !(notes[item.id] || '').trim()} onClick={() => void addNote(item)} className="min-h-10 border border-[#176B43] px-3 text-xs font-semibold text-[#176B43] disabled:opacity-50">{ht ? 'Ajoute' : 'Ajouter'}</button>
                   </div>
                 </div>
