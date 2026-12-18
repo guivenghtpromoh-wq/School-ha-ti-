@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { modalTransition } from '../transitions/modal';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -18,6 +18,7 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
   isOpen, onClose, children, title, ariaLabel, closeOnBackdrop = true, className = '',
 }) => {
   const reducedMotion = useReducedMotion();
+  const titleId = useId();
 
   useEffect(() => {
     if (!isOpen || !onClose) return;
@@ -45,7 +46,7 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel || title || 'Fenêtre de dialogue'}
-            aria-labelledby={title ? 'school-haiti-modal-title' : undefined}
+            aria-labelledby={title ? titleId : undefined}
             className={`relative my-auto max-h-[min(90vh,800px)] w-full max-w-xl overflow-y-auto rounded-xl border border-[var(--sh-border,#E2E8E3)] bg-[var(--sh-surface,#FFFFFF)] text-[var(--sh-text,#202B27)] shadow-2xl ${className}`}
             initial={reducedMotion ? false : { opacity: 0, y: 12, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -54,7 +55,7 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
           >
             {(title || onClose) && (
               <header className="flex items-center justify-between gap-4 border-b border-[var(--sh-border,#E2E8E3)] px-5 py-4">
-                {title ? <h2 id="school-haiti-modal-title" className="text-base font-semibold">{title}</h2> : <span />}
+                {title ? <h2 id={titleId} className="text-base font-semibold">{title}</h2> : <span />}
                 {onClose && (
                   <button type="button" onClick={onClose} aria-label="Fermer la fenêtre" className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-current/65 transition-colors hover:bg-black/5 focus-visible:outline-2">
                     ×
