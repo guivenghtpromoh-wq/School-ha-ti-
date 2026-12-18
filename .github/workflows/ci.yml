@@ -34,7 +34,7 @@ jobs:
       - name: Audit dependency vulnerabilities
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const fs=require('fs'); const report=JSON.parse(fs.readFileSync('npm-audit.json','utf8')); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log('[npm audit]', name, 'severity='+item.severity, 'direct='+item.isDirect, 'range='+item.range, 'fix='+JSON.stringify(item.fixAvailable)); console.log('[npm audit] totals', JSON.stringify(report.metadata?.vulnerabilities || {}));"
+          node -e "const fs=require('fs'); const report=JSON.parse(fs.readFileSync('npm-audit.json','utf8')); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log('[npm audit]', name, 'severity='+item.severity, 'direct='+item.isDirect, 'range='+item.range, 'via='+JSON.stringify(item.via), 'fix='+JSON.stringify(item.fixAvailable)); console.log('[npm audit] totals', JSON.stringify(report.metadata?.vulnerabilities || {}));"
       - name: Generate schema migration for fresh test database
         run: |
           npm run db:generate
