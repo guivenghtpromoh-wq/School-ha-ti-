@@ -357,7 +357,13 @@ schoolOperationsRouter.post('/operations/library/loans/:id/return', ...libraryMa
       if (loan.status === 'RETURNED') return loan;
       const returnDate = validDate(req.body?.returnDate || new Date().toISOString().slice(0, 10), 'Date de retour');
       if (returnDate < loan.borrowDate) throw new Error('La date de retour ne peut pas précéder la date d’emprunt.');
-      await tx.update(libraryBooks).set({ availableCopies: sql`${libraryBooks.availableCopies} + 1` }).where(and(eq(libraryBooks.id, loan.bookId), eq(libraryBooks.organizationId, org)));
+      const [restocked] = await tx.update(libraryBooks)
+        .set({ availableCopies: sql`${libraryBooks.availableCopies} + 1` })
+        .where(and(
+          eq(libraryBooks.id, loan.bookId), eq(libraryBooks.organizationId, org),
+          sql`${libraryBooks.availableCopies} < ${libraryBooks.totalCopies}`,
+        )).returning({ id: libraryBooks.id });
+      if (!restocked) throw new Error('Le stock disponible est déjà au maximum ou le livre est introuvable. Vérifiez le registre des prêts.');
       const [updated] = await tx.update(libraryLoans).set({ status: 'RETURNED', returnDate }).where(and(eq(libraryLoans.id, loan.id), eq(libraryLoans.organizationId, org))).returning();
       return updated;
     });
