@@ -56,6 +56,12 @@ describe('Finance and HR database integrity constraints', () => {
     expect(refundIndexes.has('payment_refunds_org_number_unique')).toBe(true);
     expect(refundIndexes.has('payment_refunds_org_idempotency_unique')).toBe(true);
     expect(refundIndexes.has('payment_refunds_payment_created_idx')).toBe(true);
+
+    const cashCurrencyResult: any = await db.execute(sql`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'cash_registers' AND column_name = 'currency'
+    `);
+    expect((cashCurrencyResult.rows || cashCurrencyResult).length).toBe(1);
     const idempotencyIndexResult: any = await db.execute(sql`
       SELECT indexdef FROM pg_indexes
       WHERE schemaname = 'public' AND indexname = 'payment_refunds_org_idempotency_unique'
