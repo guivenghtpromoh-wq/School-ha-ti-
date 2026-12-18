@@ -1246,20 +1246,24 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
     const status = String(req.body?.status || '');
     if (!['APPROVED', 'REJECTED'].includes(status)) throw new Error('Décision invalide.');
     const result = await db.transaction(async (tx: any) => {
+      const [snapshot] = await tx.select({
+        id: hrLeaves.id, status: hrLeaves.status, employeeId: hrLeaves.employeeId,
+      }).from(hrLeaves).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org))).limit(1);
+      if (!snapshot) return { kind: 'NOT_FOUND' as const };
+      const lockKey = `hr-leave:${org}:${snapshot.employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select({ status: hrEmployees.status }).from(hrEmployees)
+        .where(and(eq(hrEmployees.id, snapshot.employeeId), eq(hrEmployees.organizationId, org)))
+        .for('update').limit(1);
+      if (!employee || employee.status !== 'ACTIVE') return { kind: 'EMPLOYEE_INACTIVE' as const };
       const [current] = await tx.select({
         id: hrLeaves.id, status: hrLeaves.status, employeeId: hrLeaves.employeeId,
         startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, createdByUserId: hrLeaves.createdByUserId,
-      }).from(hrLeaves).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
+      }).from(hrLeaves).where(and(eq(hrLeaves.id, snapshot.id), eq(hrLeaves.organizationId, org)))
         .for('update').limit(1);
       if (!current) return { kind: 'NOT_FOUND' as const };
       if (current.status !== 'PENDING') return { kind: 'CONFLICT' as const };
       if (current.createdByUserId && current.createdByUserId === req.user!.id) return { kind: 'SELF_APPROVAL' as const };
-      const lockKey = `hr-leave:${org}:${current.employeeId}`;
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
-      const [employee] = await tx.select({ status: hrEmployees.status }).from(hrEmployees)
-        .where(and(eq(hrEmployees.id, current.employeeId), eq(hrEmployees.organizationId, org)))
-        .for('update').limit(1);
-      if (!employee || employee.status !== 'ACTIVE') return { kind: 'EMPLOYEE_INACTIVE' as const };
       if (status === 'APPROVED') {
         const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
           eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, current.employeeId),
