@@ -2533,7 +2533,7 @@ apiRouter.patch('/students/at-risk/cases/:caseId', requireAuth, requireRole(['DI
     if (['RESOLVED', 'DISMISSED'].includes(current.status) && (parsed.data.status || parsed.data.assignedToUserId !== undefined)) return res.status(409).json({ error: 'Un dossier clôturé est verrouillé. Une nouvelle détection devra créer un nouveau dossier.' });
     if (parsed.data.assignedToUserId) {
       const [assignee] = await db.select({ id: users.id }).from(users)
-        .where(and(eq(users.id, parsed.data.assignedToUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
+        .where(and(eq(users.id, parsed.data.assignedToUserId), eq(users.organizationId, orgId), eq(users.isActive, true), inArray(users.role, ['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR']))).limit(1);
       if (!assignee) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
     }
     const nextStatus = parsed.data.status ?? current.status;
@@ -2592,7 +2592,7 @@ apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIREC
     const orgId = req.user!.organizationId;
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const staff = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
-      .from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      .from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true), inArray(users.role, ['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'])))
       .orderBy(asc(users.fullName));
     return res.json(staff);
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_RESPONSIBLES'); }
