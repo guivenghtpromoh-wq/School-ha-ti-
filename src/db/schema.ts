@@ -520,7 +520,9 @@ export const cashSessions = pgTable('cash_sessions', {
   status: text('status').default('OPEN').notNull(), // 'OPEN' | 'CLOSED'
   openedAt: timestamp('opened_at').defaultNow().notNull(),
   closedAt: timestamp('closed_at'),
-});
+}, (table) => [
+  uniqueIndex('cash_sessions_one_open_per_register_uq').on(table.cashRegisterId).where(sql`${table.status} = 'OPEN'`),
+]);
 
 export const payments = pgTable('payments', {
   id: text('id').primaryKey(),
@@ -630,7 +632,9 @@ export const hrPayroll = pgTable('hr_payroll', {
   status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'APPROVED' | 'PAID'
   paymentDate: text('payment_date'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('hr_payroll_org_employee_period_uq').on(table.organizationId, table.employeeId, table.period),
+]);
 
 // 30. LIBRARY (Bibliothèque scolaire)
 export const libraryBooks = pgTable('library_books', {
