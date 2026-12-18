@@ -12,6 +12,7 @@ describe('Early warning case lifecycle', () => {
   const org = 'org_risk_case_test';
   const directionId = 'usr_risk_case_direction';
   const staffId = 'usr_risk_case_staff';
+  const studentUserId = 'usr_risk_case_student';
   const studentId = 'stu_risk_case_test';
   const caseId = 'risk_case_test_001';
   const csrf = 'csrf_risk_case_test';
@@ -29,6 +30,7 @@ describe('Early warning case lifecycle', () => {
     await db.insert(users).values([
       { id: directionId, organizationId: org, institutionalId: 'DIR-RISK-CASE', email: 'risk.case.direction@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction', isActive: true },
       { id: staffId, organizationId: org, institutionalId: 'STAFF-RISK-CASE', email: 'risk.case.staff@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Responsable', isActive: true },
+      { id: studentUserId, organizationId: org, institutionalId: 'STU-RISK-CASE', email: 'risk.case.student@test.ht', passwordHash: 'test', role: 'ELEVE', fullName: 'Élève connecté', isActive: true },
     ]).onConflictDoNothing();
     await db.insert(students).values({ id: studentId, organizationId: org, userId: null, matricule: 'RISK-CASE-001', firstName: 'Élève', lastName: 'Test', gender: 'F', birthDate: '2012-02-01', classId: null, status: 'ENROLLED' }).onConflictDoNothing();
     await db.insert(studentRiskAlertCases).values({
@@ -56,6 +58,8 @@ describe('Early warning case lifecycle', () => {
 
     const assigned = await auth('patch', '/api/students/at-risk/cases/' + caseId, { assignedToUserId: staffId });
     expect(assigned.status).toBe(200);
+    const invalidAssignee = await auth('patch', '/api/students/at-risk/cases/' + caseId, { assignedToUserId: studentUserId });
+    expect(invalidAssignee.status).toBe(400);
     const acknowledged = await auth('patch', '/api/students/at-risk/cases/' + caseId, { status: 'ACKNOWLEDGED' });
     expect(acknowledged.body.status).toBe('ACKNOWLEDGED');
 
