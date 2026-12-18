@@ -11,7 +11,8 @@ describe('Competency framework foundation (N03)', () => {
   let tokenA: string;
   const orgA = 'org_competency_n03_a';
   const orgB = 'org_competency_n03_b';
-  const directionId = 'usr_competency_n03_dir';\n  const csrf = 'csrf_competency_n03_test';
+  const directionId = 'usr_competency_n03_dir';
+  const csrf = 'csrf_competency_n03_test';
 
   beforeAll(async () => {
     await initDatabase();
@@ -35,7 +36,8 @@ describe('Competency framework foundation (N03)', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
-    await db.delete(competencyFrameworks).where(eq(competencyFrameworks.id, 'cf_competency_other_tenant'));\n    await db.delete(competencyEvidence).where(eq(competencyEvidence.organizationId, orgA));
+    await db.delete(competencyFrameworks).where(eq(competencyFrameworks.id, 'cf_competency_other_tenant'));
+    await db.delete(competencyEvidence).where(eq(competencyEvidence.organizationId, orgA));
     await db.delete(competencyEvaluations).where(eq(competencyEvaluations.organizationId, orgA));
     await db.delete(competencies).where(eq(competencies.organizationId, orgA));
     await db.delete(competencyMasteryLevels).where(eq(competencyMasteryLevels.organizationId, orgA));
