@@ -3,6 +3,10 @@
 ALTER TABLE hr_employees
   ADD COLUMN IF NOT EXISTS personnel_id TEXT REFERENCES personnel(id);
 
+-- A staff member can have an administrative dossier before receiving a login account.
+ALTER TABLE hr_employees
+  ALTER COLUMN user_id DROP NOT NULL;
+
 DO $$
 BEGIN
   IF EXISTS (
