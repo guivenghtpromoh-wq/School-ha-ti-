@@ -7,7 +7,7 @@ type IconName =
   | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
   | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
   | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
-  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left' | 'calculator' | 'trophy' | 'clipboard-list' | 'calendar-days' | 'activity' | 'list-filter' | 'check-check' | 'settings-sliders';
+  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left' | 'calculator' | 'trophy' | 'clipboard-list' | 'calendar-days' | 'activity' | 'list-filter' | 'check-check' | 'settings-sliders' | 'bus' | 'utensils' | 'package' | 'wrench' | 'heart-pulse' | 'bed-double' | 'door-open' | 'mic' | 'mic-off' | 'video-off' | 'phone-off' | 'wifi' | 'wifi-off';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
@@ -76,6 +76,19 @@ const paths: Record<IconName, React.ReactNode> = {
   'list-filter': <><path d="M4 6h16M7 12h10m-7 6h4"/></>,
   'check-check': <><path d="m3 12 4 4 8-8m-2 8 2 2 6-6"/></>,
   'settings-sliders': <><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></>,
+  bus: <><path d="M5 17h14l1-8a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3l1 8Z"/><path d="M5 12h14M7 17v3m10-3v3M7 9h.01M17 9h.01"/></>,
+  utensils: <><path d="M7 2v8m-3-8v5a3 3 0 0 0 6 0V2M7 10v12M17 2v20m0-20c3 3 3 7 0 10"/></>,
+  package: <><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5m-9 5v10m-5-15 10 5"/></>,
+  wrench: <><path d="M14.7 6.3a5 5 0 0 0-6.4 6.4L2 19l3 3 6.3-6.3a5 5 0 0 0 6.4-6.4L14 13l-3-3 3.7-3.7Z"/></>,
+  'heart-pulse': <><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.8 2.8Z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></>,
+  'bed-double': <><path d="M3 18V6m18 12V9a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v9M3 14h18M7 10h.01M12 10h.01M3 18v3m18-3v3"/></>,
+  'door-open': <><path d="M4 21h16M6 21V4a2 2 0 0 1 2-2h8v19M16 12h.01"/></>,
+  mic: <><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/></>,
+  'mic-off': <><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9V5a3 3 0 0 0-5.8-1M5 10v2a7 7 0 0 0 11.9 5M19 10v2m-7 7v3m-4 0h8M2 2l20 20"/></>,
+  'video-off': <><path d="m2 2 20 20M10.7 5H16a2 2 0 0 1 2 2v3l4-3v10l-4-3v1M6 6.2A2 2 0 0 0 4 8v8a2 2 0 0 0 2 2h10"/></>,
+  'phone-off': <><path d="M10.6 10.6a16 16 0 0 0 2.8 2.8m3.2-.8 2.8.4a2 2 0 0 1 1.6 1.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 1.1 2.2M2 2l20 20"/></>,
+  wifi: <><path d="M5 12.5a11 11 0 0 1 14 0M2 9a16 16 0 0 1 20 0m-14 7a6 6 0 0 1 8 0m-4 4h.01"/></>,
+  'wifi-off': <><path d="M2 9a16 16 0 0 1 13-2m4 1a16 16 0 0 1 3 1m-17 3a11 11 0 0 1 5-2m5 1a11 11 0 0 1 3 2m-9 2a6 6 0 0 1 5 0m-2 4h.01M2 2l20 20"/></>,
 };
 
 export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
@@ -161,3 +174,16 @@ export const Clock3 = makeIcon('clock');
 export const ListFilter = makeIcon('list-filter');
 export const CheckCheck = makeIcon('check-check');
 export const Settings2 = makeIcon('settings-sliders');
+export const Bus = makeIcon('bus');
+export const Utensils = makeIcon('utensils');
+export const Package = makeIcon('package');
+export const Wrench = makeIcon('wrench');
+export const HeartPulse = makeIcon('heart-pulse');
+export const BedDouble = makeIcon('bed-double');
+export const DoorOpen = makeIcon('door-open');
+export const Mic = makeIcon('mic');
+export const MicOff = makeIcon('mic-off');
+export const VideoOff = makeIcon('video-off');
+export const PhoneOff = makeIcon('phone-off');
+export const Wifi = makeIcon('wifi');
+export const WifiOff = makeIcon('wifi-off');
