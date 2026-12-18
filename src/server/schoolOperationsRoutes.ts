@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, classes, students, users,
+  admissions, classes, students, users, sessions, activationCodes,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -1022,8 +1022,10 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
     if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut du dossier employé invalide.');
     const result = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-status:${req.params.id}`}))`);
-      const [current] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status })
-        .from(hrEmployees).where(and(eq(hrEmployees.id, req.params.id), eq(hrEmployees.organizationId, org)))
+      const [current] = await tx.select({
+        id: hrEmployees.id, status: hrEmployees.status, personnelId: hrEmployees.personnelId,
+        userId: hrEmployees.userId, matricule: hrEmployees.matricule,
+      }).from(hrEmployees).where(and(eq(hrEmployees.id, req.params.id), eq(hrEmployees.organizationId, org)))
         .for('update').limit(1);
       if (!current) return { kind: 'NOT_FOUND' as const };
       if (current.status === 'ENDED') return { kind: 'TERMINAL' as const };
@@ -1033,7 +1035,25 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
       const [row] = await tx.update(hrEmployees).set({ status })
         .where(and(eq(hrEmployees.id, current.id), eq(hrEmployees.organizationId, org), eq(hrEmployees.status, current.status)))
         .returning();
-      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+      if (!row) return { kind: 'CONFLICT' as const };
+      if (status === 'ENDED' && current.personnelId) {
+        await tx.update(personnel).set({ status: 'ARCHIVED', updatedAt: new Date() }).where(and(
+          eq(personnel.id, current.personnelId), eq(personnel.organizationId, org),
+        ));
+        if (current.userId) {
+          await tx.update(users).set({ isActive: false }).where(and(eq(users.id, current.userId), eq(users.organizationId, org)));
+          await tx.update(sessions).set({ isRevoked: true }).where(and(
+            eq(sessions.userId, current.userId), eq(sessions.organizationId, org),
+          ));
+        }
+        await tx.update(activationCodes).set({ isRevoked: true }).where(and(
+          eq(activationCodes.organizationId, org),
+          eq(activationCodes.targetIdentifier, current.matricule),
+          eq(activationCodes.isUsed, false),
+          eq(activationCodes.isRevoked, false),
+        ));
+      }
+      return { kind: 'UPDATED' as const, row };
     });
     if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Dossier employé introuvable.' });
     if (result.kind === 'TERMINAL') return res.status(409).json({ error: 'Un dossier employé terminé ne peut pas être réactivé.' });
