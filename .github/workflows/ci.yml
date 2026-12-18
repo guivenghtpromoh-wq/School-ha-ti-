@@ -35,33 +35,9 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const fs=require('fs'); const report=JSON.parse(fs.readFileSync('npm-audit.json','utf8')); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log('[npm audit]', name, 'severity='+item.severity, 'direct='+item.isDirect, 'range='+item.range, 'via='+JSON.stringify(item.via), 'fix='+JSON.stringify(item.fixAvailable)); console.log('[npm audit] totals', JSON.stringify(report.metadata?.vulnerabilities || {}));"
-      - name: Generate schema migration for fresh test database
+      - name: Validate committed migration chain
         run: |
-          npm run db:generate
-          GENERATED_BASELINE=$(find migrations -maxdepth 1 -name '0000_*.sql' -type f | head -n 1)
-          if [ -n "$GENERATED_BASELINE" ]; then
-            cp "$GENERATED_BASELINE" migrations/0012_initial_schema.sql
-            rm "$GENERATED_BASELINE"
-            mv migrations/meta/0000_snapshot.json migrations/meta/0012_snapshot.json
-            node -e "const fs=require('fs'); const p='migrations/meta/_journal.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.entries[0].idx=12; j.entries[0].tag='0012_initial_schema'; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\\n');"
-          fi
-      - name: Upload generated baseline migration
-        uses: actions/upload-artifact@v4
-        with:
-          name: school-haiti-initial-schema
-          path: |
-            migrations/*.sql
-            migrations/meta/
-      - name: Remove transient schema diff before integration tests
-        run: |
-          # db:generate creates a full *_baseline.sql snapshot after the latest migration.
-          # The test database already applies the committed baseline and incremental migrations.
-          # Keeping the transient full snapshot would recreate existing tables.
-          find migrations -maxdepth 1 -type f -name '*_baseline.sql' -delete
-          # drizzle-kit also writes a transient journal entry and snapshot; restore the
-          # committed migration history before tests and the production image are built.
-          git checkout -- migrations/meta/
-          git clean -f migrations/meta/
+          node -e "const fs=require('fs'); const journal=JSON.parse(fs.readFileSync('migrations/meta/_journal.json','utf8')); const entries=journal.entries || []; if (!fs.existsSync('migrations/0012_initial_schema.sql')) throw new Error('Committed baseline migration 0012_initial_schema.sql is missing'); for (const entry of entries) { const file='migrations/'+entry.tag+'.sql'; if (!fs.existsSync(file)) throw new Error('Missing migration SQL: '+file); } if (!entries.some(entry => entry.tag === '0037_storage_objects')) throw new Error('Migration 0037_storage_objects is not registered in the migration journal'); console.log('Validated '+entries.length+' committed migrations, including 0037_storage_objects.');"
       - name: Check TypeScript types
         run: npm run typecheck
       - name: Run automated tests
