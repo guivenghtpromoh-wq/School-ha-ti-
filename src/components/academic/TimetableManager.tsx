@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { Calendar, Clock, Plus, BookOpen } from 'lucide-react';
+import { Calendar, Clock, Plus, BookOpen } from '../icons/SchoolIcons';
 
 const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const PERIODS = [
