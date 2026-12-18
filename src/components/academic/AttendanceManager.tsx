@@ -109,7 +109,7 @@ export const AttendanceManager: React.FC = () => {
   };
 
   return (
-    <div className="n10-screen space-y-6">
+    <div className="n10-screen n10-attendance-screen space-y-6">
       {user?.role === 'DIRECTION' && (
         <div className="max-w-md space-y-1">
           <label htmlFor="attendance-teacher" className="text-xs font-semibold text-[#344054]">Enseignant responsable de l’appel</label>
@@ -130,11 +130,11 @@ export const AttendanceManager: React.FC = () => {
         </button>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="n10-attendance-metrics grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused}].map(item=><div key={item.label} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{item.value}</p></div>)}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-3">
+      <div className="n10-attendance-filters grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-3">
         <div>
           <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
           <select
@@ -165,7 +165,7 @@ export const AttendanceManager: React.FC = () => {
         </label>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
+      <div className="n10-attendance-roster overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
