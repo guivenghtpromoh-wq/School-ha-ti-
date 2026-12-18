@@ -1,6 +1,15 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type Language = 'fr' | 'ht';
+
+export const getInitialLanguage = (): Language => {
+  try {
+    const stored = window.localStorage.getItem('school_hait_lang');
+    return stored === 'fr' || stored === 'ht' ? stored : 'fr';
+  } catch {
+    return 'fr';
+  }
+};
 
 export const translations: Record<string, Record<Language, string>> = {
   dashboard: { fr: 'Tableau de bord', ht: 'Tablo de bò' },
@@ -60,7 +69,6 @@ export const translations: Record<string, Record<Language, string>> = {
   vc_room_full: { fr: 'La salle a atteint sa capacité maximale de 6 participants.', ht: 'Sal la rive nan limit 6 patisipan.' },
   vc_session_unavailable: { fr: 'Cette séance est indisponible ou vous n’êtes pas autorisé à y participer.', ht: 'Sesyon sa a pa disponib oswa ou pa gen otorizasyon pou patisipe ladan l.' },
   vc_room_busy: { fr: 'La salle est occupée. Réessayez.', ht: 'Sal la okipe. Eseye ankò.' },
-
   vc_access_denied: { fr: 'Accès à la salle refusé.', ht: 'Yo refize aksè nan sal la.' },
   vc_participant: { fr: 'Participant', ht: 'Patisipan' },
   vc_peer_connecting: { fr: 'connexion…', ht: 'koneksyon…' },
@@ -74,7 +82,6 @@ export const translations: Record<string, Record<Language, string>> = {
   vc_leave: { fr: 'Quitter la classe', ht: 'Kite klas la' },
   vc_direct_note: { fr: 'Connexion directe entre participants. Qualité et stabilité selon le réseau et les capacités de l’appareil.', ht: 'Koneksyon dirèk ant patisipan yo. Kalite a depann de rezo a ak kapasite aparèy la.' },
   vc_join: { fr: 'Rejoindre la visioconférence', ht: 'Antre nan videyokonferans lan' },
-
 };
 
 interface LanguageContextType {
@@ -86,13 +93,19 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>(() => {
-    return (localStorage.getItem('school_hait_lang') as Language) || 'fr';
-  });
+  const [language, setLanguageState] = useState<Language>(getInitialLanguage);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    localStorage.setItem('school_hait_lang', lang);
+    try {
+      window.localStorage.setItem('school_hait_lang', lang);
+    } catch {
+      // The current session still works when browser storage is unavailable.
+    }
   };
 
   const t = (key: string): string => {
