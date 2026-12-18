@@ -17,6 +17,8 @@ import {
   teacherAssignments,
   students,
   studentRiskRules,
+  studentRiskAlertCases,
+  studentRiskAlertEvents,
   studentSupportPlans,
   studentSupportGoals,
   studentSupportActions,
@@ -2287,6 +2289,139 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
 
 
  
+// N03 — persistent early-warning case handling. Cases are created only by trusted evaluation workflows.
+const riskCaseNote = z.string().trim().min(1).max(3000);
+
+apiRouter.get('/students/at-risk/cases', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({
+      status: z.enum(['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED']).optional(),
+      studentId: z.string().min(1).max(128).optional(),
+    }).strict().safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'Filtres de dossiers invalides.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    const filters = [eq(studentRiskAlertCases.organizationId, orgId)];
+    if (parsed.data.status) filters.push(eq(studentRiskAlertCases.status, parsed.data.status) as any);
+    if (parsed.data.studentId) filters.push(eq(studentRiskAlertCases.studentId, parsed.data.studentId) as any);
+    const rows = await db.select({
+      id: studentRiskAlertCases.id,
+      studentId: studentRiskAlertCases.studentId,
+      firstName: students.firstName,
+      lastName: students.lastName,
+      matricule: students.matricule,
+      className: classes.name,
+      indicator: studentRiskAlertCases.indicator,
+      observedValue: studentRiskAlertCases.observedValue,
+      threshold: studentRiskAlertCases.threshold,
+      windowDays: studentRiskAlertCases.windowDays,
+      explanation: studentRiskAlertCases.explanation,
+      status: studentRiskAlertCases.status,
+      assignedToUserId: studentRiskAlertCases.assignedToUserId,
+      assignedToName: users.fullName,
+      firstDetectedAt: studentRiskAlertCases.firstDetectedAt,
+      lastDetectedAt: studentRiskAlertCases.lastDetectedAt,
+      occurrenceCount: studentRiskAlertCases.occurrenceCount,
+      resolvedAt: studentRiskAlertCases.resolvedAt,
+      updatedAt: studentRiskAlertCases.updatedAt,
+    }).from(studentRiskAlertCases)
+      .innerJoin(students, and(eq(students.id, studentRiskAlertCases.studentId), eq(students.organizationId, orgId)))
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, studentRiskAlertCases.assignedToUserId), eq(users.organizationId, orgId)))
+      .where(and(...filters))
+      .orderBy(desc(studentRiskAlertCases.lastDetectedAt))
+      .limit(250);
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_RISK_CASES_VIEWED', entity: 'STUDENT_RISK_ALERT_CASE', entityId: orgId, details: JSON.stringify({ returned: rows.length, status: parsed.data.status || null }) });
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_RISK_ALERT_CASES'); }
+});
+
+apiRouter.get('/students/at-risk/cases/:caseId/events', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [alertCase] = await db.select({ id: studentRiskAlertCases.id }).from(studentRiskAlertCases)
+      .where(and(eq(studentRiskAlertCases.id, req.params.caseId), eq(studentRiskAlertCases.organizationId, orgId))).limit(1);
+    if (!alertCase) return res.status(404).json({ error: 'Dossier introuvable.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    const events = await db.select({
+      id: studentRiskAlertEvents.id, eventType: studentRiskAlertEvents.eventType,
+      actorUserId: studentRiskAlertEvents.actorUserId, actorName: users.fullName,
+      previousValue: studentRiskAlertEvents.previousValue, newValue: studentRiskAlertEvents.newValue,
+      note: studentRiskAlertEvents.note, createdAt: studentRiskAlertEvents.createdAt,
+    }).from(studentRiskAlertEvents)
+      .innerJoin(users, and(eq(users.id, studentRiskAlertEvents.actorUserId), eq(users.organizationId, orgId)))
+      .where(and(eq(studentRiskAlertEvents.caseId, alertCase.id), eq(studentRiskAlertEvents.organizationId, orgId)))
+      .orderBy(asc(studentRiskAlertEvents.createdAt));
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_RISK_CASE_HISTORY_VIEWED', entity: 'STUDENT_RISK_ALERT_CASE', entityId: alertCase.id });
+    return res.json(events);
+  } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_RISK_ALERT_CASE_EVENTS'); }
+});
+
+apiRouter.patch('/students/at-risk/cases/:caseId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({
+      status: z.enum(['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED']).optional(),
+      assignedToUserId: z.string().min(1).max(128).nullable().optional(),
+    }).strict().safeParse(req.body);
+    if (!parsed.success || Object.keys(req.body || {}).length === 0) return res.status(400).json({ error: 'Modification du dossier invalide.' });
+    const [current] = await db.select().from(studentRiskAlertCases)
+      .where(and(eq(studentRiskAlertCases.id, req.params.caseId), eq(studentRiskAlertCases.organizationId, orgId))).limit(1);
+    if (!current) return res.status(404).json({ error: 'Dossier introuvable.' });
+    if (current.status === 'DISMISSED' && parsed.data.status && parsed.data.status !== 'DISMISSED') return res.status(409).json({ error: 'Un dossier écarté ne peut pas être réactivé.' });
+    if (parsed.data.assignedToUserId) {
+      const [assignee] = await db.select({ id: users.id }).from(users)
+        .where(and(eq(users.id, parsed.data.assignedToUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
+      if (!assignee) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
+    }
+    const nextStatus = parsed.data.status ?? current.status;
+    const nextAssignee = parsed.data.assignedToUserId === undefined ? current.assignedToUserId : parsed.data.assignedToUserId;
+    const now = new Date();
+    const [updated] = await db.update(studentRiskAlertCases).set({
+      status: nextStatus, assignedToUserId: nextAssignee,
+      resolvedAt: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? (current.resolvedAt || now) : null,
+      updatedAt: now,
+    }).where(and(eq(studentRiskAlertCases.id, current.id), eq(studentRiskAlertCases.organizationId, orgId), eq(studentRiskAlertCases.status, current.status))).returning();
+    if (!updated) return res.status(409).json({ error: 'Le dossier a été modifié simultanément. Rechargez-le.' });
+    if (parsed.data.status && parsed.data.status !== current.status) {
+      await db.insert(studentRiskAlertEvents).values({
+        id: 'risk_event_' + crypto.randomUUID(), organizationId: orgId, caseId: current.id,
+        eventType: 'STATUS_CHANGED', actorUserId: req.user!.id,
+        previousValue: current.status, newValue: nextStatus, note: '',
+      });
+    }
+    if (parsed.data.assignedToUserId !== undefined && parsed.data.assignedToUserId !== current.assignedToUserId) {
+      await db.insert(studentRiskAlertEvents).values({
+        id: 'risk_event_' + crypto.randomUUID(), organizationId: orgId, caseId: current.id,
+        eventType: 'ASSIGNED', actorUserId: req.user!.id,
+        previousValue: current.assignedToUserId, newValue: nextAssignee, note: '',
+      });
+    }
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_RISK_CASE_UPDATED', entity: 'STUDENT_RISK_ALERT_CASE', entityId: updated.id, details: JSON.stringify({ changedFields: Object.keys(parsed.data) }) });
+    return res.json(updated);
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_RISK_ALERT_CASE'); }
+});
+
+apiRouter.post('/students/at-risk/cases/:caseId/events', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({ note: riskCaseNote }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Note de suivi invalide.' });
+    const [alertCase] = await db.select({ id: studentRiskAlertCases.id, status: studentRiskAlertCases.status }).from(studentRiskAlertCases)
+      .where(and(eq(studentRiskAlertCases.id, req.params.caseId), eq(studentRiskAlertCases.organizationId, orgId))).limit(1);
+    if (!alertCase) return res.status(404).json({ error: 'Dossier introuvable.' });
+    if (['RESOLVED', 'DISMISSED'].includes(alertCase.status)) return res.status(409).json({ error: 'Impossible d’ajouter une note à un dossier clôturé.' });
+    const [event] = await db.insert(studentRiskAlertEvents).values({
+      id: 'risk_event_' + crypto.randomUUID(), organizationId: orgId, caseId: alertCase.id,
+      eventType: 'NOTE_ADDED', actorUserId: req.user!.id, note: parsed.data.note,
+    }).returning();
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_RISK_CASE_NOTE_ADDED', entity: 'STUDENT_RISK_ALERT_CASE', entityId: alertCase.id });
+    return res.status(201).json(event);
+  } catch (err: any) { return sendError(res, err, req, 'ADD_STUDENT_RISK_ALERT_CASE_NOTE'); }
+});
+
 // N02 — individual support plans. All plan content and review notes are private to direction staff.
 const supportPlanText = z.string().trim().min(1).max(3000);
 const supportPlanDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
