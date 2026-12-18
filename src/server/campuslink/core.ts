@@ -453,19 +453,15 @@ export async function notify(params: {
 
 export async function clAudit(req: ClRequest, params: {
   action: string; entityType: string; entityId: string; reason?: string; result?: 'SUCCESS' | 'DENIED' | 'FAILED'; details?: string;
-}) {
-  try {
-    const actor = req.viewer?.id || req.user?.id;
-    if (!actor) return;
-    await q(sql`
-      INSERT INTO cl_audit_logs (id, actor_id, actor_scope, action, entity_type, entity_id, reason, result, details, ip, user_agent)
-      VALUES (${newId('clau')}, ${actor}, ${req.viewer?.scope || 'SCHOOL'}, ${params.action}, ${params.entityType}, ${params.entityId},
-              ${(params.reason || '').slice(0, 1000)}, ${params.result || 'SUCCESS'}, ${(params.details || '').slice(0, 2000)},
-              ${String(req.ip || '').slice(0, 45)}, ${String(req.headers['user-agent'] || '').slice(0, 255)})
-    `);
-  } catch (err) {
-    console.error('[CAMPUSLINK] audit write failed', err);
-  }
+}, tx: any = db) {
+  const actor = req.viewer?.id || req.user?.id;
+  if (!actor) return;
+  await q(sql`
+    INSERT INTO cl_audit_logs (id, actor_id, actor_scope, action, entity_type, entity_id, reason, result, details, ip, user_agent)
+    VALUES (${newId('clau')}, ${actor}, ${req.viewer?.scope || 'SCHOOL'}, ${params.action}, ${params.entityType}, ${params.entityId},
+            ${(params.reason || '').slice(0, 1000)}, ${params.result || 'SUCCESS'}, ${(params.details || '').slice(0, 2000)},
+            ${String(req.ip || '').slice(0, 45)}, ${String(req.headers['user-agent'] || '').slice(0, 255)})
+  `, tx);
 }
 
 export function mediaUrl(id: string | null | undefined): string | null {
