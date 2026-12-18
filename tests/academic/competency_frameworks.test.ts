@@ -125,6 +125,17 @@ describe('Competency framework foundation (N03)', () => {
       .where(eq(auditLogs.entityId, 'risk_rule_grade_n03'));
     expect(ruleAudit?.action).toBe('STUDENT_RISK_RULE_UPDATED');
     expect(ruleAudit?.organizationId).toBe(orgA);
+
+    await auth().put('/api/students/risk-rules/GRADE_DECLINE').send({
+      threshold: 1000, windowDays: 10, enabled: true,
+    });
+    const emptySignals = await auth().get('/api/students/at-risk');
+    expect(emptySignals.status).toBe(200);
+    expect(emptySignals.body.students).toEqual([]);
+    expect(emptySignals.body.generatedAt).toBeTruthy();
+    const zeroResultAudit = await db.select().from(auditLogs)
+      .where(eq(auditLogs.action, 'STUDENT_EARLY_WARNING_VIEWED'));
+    expect(zeroResultAudit.some(row => row.details?.includes('"studentsReturned":0'))).toBe(true);
   });
 
   it('creates a tenant-scoped framework and prevents cross-tenant reads', async () => {
