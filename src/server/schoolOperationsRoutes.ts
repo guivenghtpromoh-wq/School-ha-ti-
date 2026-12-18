@@ -1245,19 +1245,21 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100);
-    const [employee] = await db.select().from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer une fiche de paie.');
     const period = requiredText(b.period, 'Période', 7);
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('La période doit être un mois valide au format AAAA-MM.');
-    const baseCents = moneyToCents(b.baseSalary ?? employee.baseSalary, 'Salaire de base');
-    const deductionsCents = moneyToCents(b.deductions ?? '0', 'Déductions');
-    const allowancesCents = moneyToCents(b.allowances ?? '0', 'Indemnités');
-    if (deductionsCents > baseCents + allowancesCents) throw new Error('Les déductions ne peuvent pas dépasser le salaire et les indemnités.');
-    // Serialize payroll creation for this employee and period so concurrent requests
-    // cannot create duplicate salary lines.
+    // Serialize the period and lock the employee row so payroll cannot be created
+    // concurrently with a suspension or employment end.
     const result = await db.transaction(async (tx: any) => {
       const lockKey = `hr-payroll:${org}:${employeeId}:${period}`;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select().from(hrEmployees)
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org)))
+        .for('update').limit(1);
+      if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer une fiche de paie.');
+      const baseCents = moneyToCents(b.baseSalary ?? employee.baseSalary, 'Salaire de base');
+      const deductionsCents = moneyToCents(b.deductions ?? '0', 'Déductions');
+      const allowancesCents = moneyToCents(b.allowances ?? '0', 'Indemnités');
+      if (deductionsCents > baseCents + allowancesCents) throw new Error('Les déductions ne peuvent pas dépasser le salaire et les indemnités.');
       const existing = await tx.select({ id: hrPayroll.id }).from(hrPayroll)
         .where(and(
           eq(hrPayroll.organizationId, org),
