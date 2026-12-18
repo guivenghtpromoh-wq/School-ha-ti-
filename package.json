@@ -13,6 +13,7 @@
     "db:restore": "bash scripts/restore-postgres.sh",
     "start": "tsx server.ts",
     "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts",
+    "security:generate-campuslink-vapid": "tsx scripts/generate-campuslink-vapid-keys.ts",
     "prebuild": "npm run typecheck"
   },
   "dependencies": {
