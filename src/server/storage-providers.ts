@@ -46,6 +46,11 @@ export function getStorageProviderStatus() {
     },
   };
 }
+function isStorageObjectMissing(error: any): boolean {
+  const status = error?.code ?? error?.status ?? error?.statusCode ?? error?.response?.status;
+  return status === 404 || status === '404' || error?.type === 'storage_file_not_found' || error?.code === 'storage_file_not_found';
+}
+
 function unavailable(provider: string): never { throw new Error(`Le fournisseur de stockage ${provider} est sélectionné mais non configuré. Vérifiez ses secrets serveur; aucun repli automatique n'est autorisé.`); }
 
 async function removeStorageMetadata(provider: StorageProvider, key: string, organizationId: string): Promise<void> {
@@ -120,12 +125,14 @@ export async function deleteRemoteObject(provider: StorageProvider, key: string,
   if (!allowUntracked) await assertStorageObjectOwner(provider, key, organizationId);
   if (provider === 'APPWRITE') {
     if (!appwriteStorage) unavailable('APPWRITE');
-    await appwriteStorage.deleteFile({ bucketId: appwriteBucket, fileId: key }); await removeStorageMetadata('APPWRITE', key, organizationId); return;
+    try { await appwriteStorage.deleteFile({ bucketId: appwriteBucket, fileId: key }); } catch (error) { if (!isStorageObjectMissing(error)) throw error; }
+    await removeStorageMetadata('APPWRITE', key, organizationId); return;
   }
   if (provider === 'SUPABASE') {
     if (!supabase) unavailable('SUPABASE');
     const { error } = await supabase.storage.from(supabaseBucket).remove([key]);
-    if (error) throw new Error(`Suppression Supabase impossible: ${error.message}`); await removeStorageMetadata('SUPABASE', key, organizationId); return;
+    if (error && !isStorageObjectMissing(error)) throw new Error(`Suppression Supabase impossible: ${error.message}`);
+    await removeStorageMetadata('SUPABASE', key, organizationId); return;
   }
   if (provider === 'UPSTASH') {
     if (!upstash) unavailable('UPSTASH');
