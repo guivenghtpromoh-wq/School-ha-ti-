@@ -22,6 +22,7 @@
 - Porter les contrôles mobiles partagés et la navigation principale à 48 px minimum, avec prise en compte des zones de sécurité Android.
 - Ne pas prétendre qu'une action hors ligne est sauvegardée ou mise en file d'attente.
 - Rendre la lecture de la préférence linguistique tolérante aux restrictions du navigateur.
+- Valider localement le type et la taille des documents avant conversion base64 ; la route JSON actuelle limite le corps à 3 Mio, donc le parcours d'upload standard est limité côté client à 2 Mio pour éviter un rejet HTTP après lecture du fichier. Un upload direct signé devra être validé séparément avant d'augmenter cette limite.
 - Ajouter des tests unitaires pour les cas de stockage absent, invalide et inaccessible.
 
 ## Critères de sortie du lot
