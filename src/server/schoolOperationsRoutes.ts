@@ -2000,6 +2000,9 @@ schoolOperationsRouter.post('/appointments', requireAuth, requireRole([...appoin
       studentId = own[0].id;
     } else {
       if (!studentId) throw new Error('Veuillez sélectionner l’élève concerné.');
+      const [activeStudent] = await db.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+      if (!activeStudent) return res.status(403).json({ error: 'Le rendez-vous doit concerner un élève actuellement inscrit.' });
       const linked = await db.select({ studentId: studentGuardians.studentId }).from(studentGuardians)
         .innerJoin(guardians, and(eq(guardians.id, studentGuardians.guardianId), eq(guardians.organizationId, org)))
         .where(and(eq(studentGuardians.organizationId, org), eq(studentGuardians.studentId, studentId), eq(guardians.userId, req.user!.id))).limit(1);
