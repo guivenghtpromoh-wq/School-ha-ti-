@@ -5999,15 +5999,29 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
     });
 
     const docId = 'doc_' + crypto.randomUUID();
-    await db.insert(documents).values({
-      id: docId,
-      organizationId: orgId,
-      title,
-      category,
-      fileUrl: uploadResult.fileUrl,
-      studentId: studentId || null,
-      uploadedByUserId: user.id,
-    });
+    try {
+      await db.insert(documents).values({
+        id: docId,
+        organizationId: orgId,
+        title,
+        category,
+        fileUrl: uploadResult.fileUrl,
+        studentId: studentId || null,
+        uploadedByUserId: user.id,
+      });
+    } catch (persistError) {
+      // A remote upload that cannot be linked to a school document must not be left behind.
+      try {
+        await deleteFile(uploadResult.fileUrl);
+      } catch (cleanupError: any) {
+        console.error('[STORAGE_ORPHAN_CLEANUP_FAILED]', {
+          documentId: docId,
+          provider: uploadResult.storageType,
+          name: cleanupError?.name || 'UnknownError',
+        });
+      }
+      throw persistError;
+    }
 
     await logAudit({
       organizationId: orgId,
