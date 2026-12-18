@@ -484,6 +484,7 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [student] = await tx.select({ id: students.id }).from(students)
         .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${routeId}))`);
       const [route] = await tx.select({
         id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status,
       }).from(transportRoutes)
@@ -530,6 +531,7 @@ schoolOperationsRouter.patch('/operations/transport/assignments/:id/status', ...
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.studentId}))`);
         const [student] = await tx.select({ id: students.id }).from(students)
           .where(and(eq(students.id, assignment.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.routeId}))`);
         const [route] = await tx.select({ id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status })
           .from(transportRoutes).where(and(eq(transportRoutes.id, assignment.routeId), eq(transportRoutes.organizationId, org))).limit(1);
         if (!student || !route || route.status !== 'ACTIVE') throw new Error('L’élève ou l’itinéraire n’est plus admissible.');
