@@ -50,9 +50,10 @@ describe('Finance and HR database integrity constraints', () => {
     const refundIndexesResult: any = await db.execute(sql`
       SELECT indexname FROM pg_indexes
       WHERE schemaname = 'public'
-        AND indexname IN ('payment_refunds_org_idempotency_unique', 'payment_refunds_payment_created_idx')
+        AND indexname IN ('payment_refunds_org_number_unique', 'payment_refunds_org_idempotency_unique', 'payment_refunds_payment_created_idx')
     `);
     const refundIndexes = new Set((refundIndexesResult.rows || refundIndexesResult).map((row: any) => row.indexname));
+    expect(refundIndexes.has('payment_refunds_org_number_unique')).toBe(true);
     expect(refundIndexes.has('payment_refunds_org_idempotency_unique')).toBe(true);
     expect(refundIndexes.has('payment_refunds_payment_created_idx')).toBe(true);
   });
