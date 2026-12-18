@@ -226,32 +226,100 @@ export async function getPrivateKey(userId: string): Promise<CryptoKey | null> {
 export async function exportE2EERecoveryBackup(userId: string, passphrase: string): Promise<string> {
   if (passphrase.length < 12) throw new Error('La phrase secrète doit contenir au moins 12 caractères.');
   const crypto = getWebCrypto();
-  const privateKey = await getPrivateKey(userId);
-  if (!privateKey || !privateKey.extractable) throw new Error('La clé privée locale ne peut pas être exportée.');
-  const pkcs8 = await crypto.subtle.exportKey('pkcs8', privateKey);
+  const db = await getIndexedDB();
+  if (!db) throw new Error('Le stockage persistant des clés est indisponible sur cet appareil.');
+  const records = await new Promise<Array<{ id: IDBValidKey; key: CryptoKey }>>((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE_PRIVATE_KEYS, 'readonly');
+      const store = tx.objectStore(STORE_PRIVATE_KEYS);
+      const keyRequest = store.getAllKeys();
+      const valueRequest = store.getAll();
+      tx.oncomplete = () => {
+        const ids = keyRequest.result || [];
+        const values = valueRequest.result || [];
+        resolve(ids.map((id, i) => ({ id, key: values[i] })).filter((x) =>
+          x.id === userId || (typeof x.id === 'string' && x.id.startsWith(`${userId}:`))
+        ));
+      };
+      tx.onerror = () => reject(new Error('Impossible de lire le trousseau E2EE.'));
+      tx.onabort = () => reject(new Error('Lecture du trousseau E2EE interrompue.'));
+    } catch { reject(new Error('Impossible d’accéder au trousseau E2EE.')); }
+  });
+  const unique = new Map<string, { publicKeyJwk: string; privateKey: string; current: boolean }>();
+  for (const record of records) {
+    if (!record.key || !record.key.extractable) throw new Error('Une clé du trousseau ne peut pas être sauvegardée.');
+    const privateJwk = await crypto.subtle.exportKey('jwk', record.key);
+    if (!privateJwk.x || !privateJwk.y) throw new Error('Une clé du trousseau est invalide.');
+    const publicKeyJwk = JSON.stringify({ kty: 'EC', crv: 'P-256', x: privateJwk.x, y: privateJwk.y });
+    const fingerprint = await computeFingerprint(publicKeyJwk);
+    const pkcs8 = await crypto.subtle.exportKey('pkcs8', record.key);
+    unique.set(fingerprint, {
+      publicKeyJwk,
+      privateKey: bufferToBase64(new Uint8Array(pkcs8)),
+      current: record.id === userId,
+    });
+  }
+  if (!unique.size || !unique.values().some((x) => x.current)) throw new Error('Aucune clé active n’est disponible pour ce compte.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, pkcs8);
-  return JSON.stringify({ version: 1, algorithm: 'PBKDF2-SHA256/AES-256-GCM', salt: bufferToBase64(salt), iv: bufferToBase64(iv), ciphertext: bufferToBase64(new Uint8Array(encrypted)) });
+  const payload = new TextEncoder().encode(JSON.stringify({ keys: Array.from(unique.values()) }));
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, payload);
+  return JSON.stringify({ version: 2, algorithm: 'PBKDF2-SHA256/AES-256-GCM', salt: bufferToBase64(salt), iv: bufferToBase64(iv), ciphertext: bufferToBase64(new Uint8Array(encrypted)) });
 }
 
 export async function restoreE2EERecoveryBackup(userId: string, backupText: string, passphrase: string, expectedPublicKeyJwk: string): Promise<void> {
   const crypto = getWebCrypto();
   const backup = JSON.parse(backupText);
-  if (backup?.version !== 1 || backup?.algorithm !== 'PBKDF2-SHA256/AES-256-GCM') throw new Error('Format de sauvegarde non reconnu.');
+  if (backup?.algorithm !== 'PBKDF2-SHA256/AES-256-GCM' || ![1, 2].includes(backup?.version)) {
+    throw new Error('Format de sauvegarde non reconnu.');
+  }
   const salt = base64ToBuffer(backup.salt);
   const iv = base64ToBuffer(backup.iv);
   const ciphertext = base64ToBuffer(backup.ciphertext);
+  if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 32 || ciphertext.length > 1024 * 1024) {
+    throw new Error('Sauvegarde E2EE invalide ou trop volumineuse.');
+  }
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   const wrappingKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: new Uint8Array(salt).buffer as ArrayBuffer, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv).buffer as ArrayBuffer }, wrappingKey, new Uint8Array(ciphertext).buffer as ArrayBuffer);
-  const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
-  const privateJwk = await crypto.subtle.exportKey('jwk', privateKey);
-  const expected = typeof expectedPublicKeyJwk === 'string' ? JSON.parse(expectedPublicKeyJwk) : expectedPublicKeyJwk;
-  if (!privateJwk.x || !privateJwk.y || privateJwk.x !== expected.x || privateJwk.y !== expected.y) throw new Error('Cette sauvegarde ne correspond pas à la clé publique enregistrée pour ce compte.');
-  await storePrivateKey(userId, privateKey);
+  const expected = JSON.parse(expectedPublicKeyJwk);
+
+  if (backup.version === 1) {
+    const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+    const privateJwk = await crypto.subtle.exportKey('jwk', privateKey);
+    if (!privateJwk.x || !privateJwk.y || privateJwk.x !== expected.x || privateJwk.y !== expected.y) {
+      throw new Error('Cette sauvegarde ne correspond pas à la clé publique enregistrée pour ce compte.');
+    }
+    await storePrivateKey(userId, privateKey, expectedPublicKeyJwk);
+    return;
+  }
+
+  const payload = JSON.parse(new TextDecoder().decode(pkcs8));
+  if (!Array.isArray(payload?.keys) || payload.keys.length < 1 || payload.keys.length > 50) {
+    throw new Error('Le trousseau de sauvegarde est invalide.');
+  }
+  const imported: Array<{ key: CryptoKey; publicKeyJwk: string; current: boolean }> = [];
+  let currentFound = false;
+  for (const item of payload.keys) {
+    if (typeof item?.publicKeyJwk !== 'string' || typeof item?.privateKey !== 'string') throw new Error('Entrée de clé invalide dans la sauvegarde.');
+    const publicJwk = JSON.parse(item.publicKeyJwk);
+    const keyBytes = base64ToBuffer(item.privateKey);
+    const privateKey = await crypto.subtle.importKey('pkcs8', keyBytes, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+    const privateJwk = await crypto.subtle.exportKey('jwk', privateKey);
+    if (publicJwk.kty !== 'EC' || publicJwk.crv !== 'P-256' || privateJwk.x !== publicJwk.x || privateJwk.y !== publicJwk.y) {
+      throw new Error('Une clé privée ne correspond pas à sa clé publique dans la sauvegarde.');
+    }
+    const isCurrent = publicJwk.x === expected.x && publicJwk.y === expected.y;
+    currentFound ||= isCurrent;
+    imported.push({ key: privateKey, publicKeyJwk: item.publicKeyJwk, current: isCurrent });
+  }
+  if (!currentFound) throw new Error('La sauvegarde ne contient pas la clé publique actuellement enregistrée pour ce compte.');
+  // Écrit seulement après validation complète de toutes les entrées.
+  for (const item of imported) await storePrivateKey(userId, item.key, item.publicKeyJwk);
+  const current = imported.find((item) => item.current)!;
+  await storePrivateKey(userId, current.key, current.publicKeyJwk);
 }
 export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<{ changed: boolean; currentFingerprint: string; previousFingerprint?: string }> {
   const fp = await computeFingerprint(peerPublicKeyJwk);
