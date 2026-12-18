@@ -86,3 +86,36 @@
     forced-color-adjust: auto;
   }
 }
+
+
+/* N10 — tokens visuels adaptatifs School Haïti */
+:root {
+  color-scheme: light;
+  --sh-bg: #F5F7F5;
+  --sh-surface: #FFFFFF;
+  --sh-surface-raised: #FFFFFF;
+  --sh-border: #E2E8E3;
+  --sh-text: #202B27;
+  --sh-text-muted: #65736A;
+  --sh-primary: #153D32;
+  --sh-action: #287A59;
+  --sh-accent: #E5B94F;
+  --sh-focus: #287A59;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sh-bg: #000000;
+  --sh-surface: #101410;
+  --sh-surface-raised: #171D19;
+  --sh-border: #29332D;
+  --sh-text: #FFFFFF;
+  --sh-text-muted: #AAB4AD;
+  --sh-primary: #153D32;
+  --sh-action: #287A59;
+  --sh-accent: #E5B94F;
+  --sh-focus: #E5B94F;
+}
+@layer base {
+  html, body, #root { background-color: var(--sh-bg); color: var(--sh-text); }
+  :focus-visible { outline-color: var(--sh-focus); }
+}
