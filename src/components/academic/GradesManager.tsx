@@ -1,260 +1,293 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { Award, Plus, Check } from 'lucide-react';
+
+type Row = { id: string; firstName: string; lastName: string; matricule?: string };
+type Assessment = { id: string; classId: string; subjectId: string; termId: string; title: string; maxScore: number; weight: number; date: string; status: string };
+type Term = { id: string; name: string; termNumber: number };
+type GradeValue = { score: string; comment: string };
 
 export const GradesManager: React.FC = () => {
   const { showToast } = useToast();
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
+  const [terms, setTerms] = useState<Term[]>([]);
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [students, setStudents] = useState<Row[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
-  const [period, setPeriod] = useState('TRIMESTRE_1');
-  const [students, setStudents] = useState<any[]>([]);
-  const [grades, setGrades] = useState<Record<string, number>>({});
+  const [selectedTermId, setSelectedTermId] = useState('');
+  const [selectedAssessmentId, setSelectedAssessmentId] = useState('');
+  const [gradeValues, setGradeValues] = useState<Record<string, GradeValue>>({});
+  const [studentSearch, setStudentSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [studentSearch, setStudentSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newMaxScore, setNewMaxScore] = useState('100');
+  const [newWeight, setNewWeight] = useState('1');
+  const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
 
   useEffect(() => {
-    async function init() {
+    let active = true;
+    Promise.all([
+      apiFetch<any[]>('/classes'),
+      apiFetch<any[]>('/subjects'),
+      apiFetch<Term[]>('/terms'),
+    ]).then(([classRows, subjectRows, termRows]) => {
+      if (!active) return;
+      setClasses(classRows || []);
+      setSubjects(subjectRows || []);
+      setTerms(termRows || []);
+      setSelectedClassId(classRows?.[0]?.id || '');
+      setSelectedSubjectId(subjectRows?.[0]?.id || '');
+      setSelectedTermId(termRows?.[0]?.id || '');
+    }).catch((error: any) => {
+      if (active) showToast(error.message || 'Impossible de charger les données académiques.', 'error');
+    });
+    return () => { active = false; };
+  }, [showToast]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadAssessments() {
+      if (!selectedClassId) { setAssessments([]); setSelectedAssessmentId(''); return; }
       try {
-        const [cData, sData] = await Promise.all([
-          apiFetch<any[]>('/classes').catch(() => []),
-          apiFetch<any[]>('/subjects').catch(() => []),
-        ]);
-        setClasses(cData || []);
-        setSubjects(sData || []);
-        if (cData && cData.length > 0) setSelectedClassId(cData[0].id);
-        if (sData && sData.length > 0) setSelectedSubjectId(sData[0].id);
-      } catch (err: any) {
-        showToast(err.message || 'Erreur d’initialisation.', 'error');
+        const rows = await apiFetch<Assessment[]>('/assessments');
+        if (!active) return;
+        const filtered = (rows || []).filter(item =>
+          item.classId === selectedClassId &&
+          (!selectedSubjectId || item.subjectId === selectedSubjectId) &&
+          (!selectedTermId || item.termId === selectedTermId)
+        );
+        setAssessments(filtered);
+        setSelectedAssessmentId(current => filtered.some(item => item.id === current) ? current : (filtered[0]?.id || ''));
+      } catch (error: any) {
+        if (active) showToast(error.message || 'Impossible de charger les évaluations.', 'error');
       }
     }
-    init();
-  }, []);
+    loadAssessments();
+    return () => { active = false; };
+  }, [selectedClassId, selectedSubjectId, selectedTermId, showToast]);
 
   useEffect(() => {
-    if (!selectedClassId) return;
+    let active = true;
     async function loadStudentsAndGrades() {
+      if (!selectedClassId || !selectedAssessmentId) {
+        setStudents([]);
+        setGradeValues({});
+        return;
+      }
       setLoading(true);
       try {
-        const [stRes, grRes] = await Promise.all([
-          apiFetch<any[]>(`/classes/${selectedClassId}/students`).catch(() => []),
-          selectedSubjectId
-            ? apiFetch<any[]>(
-                `/grades?classId=${selectedClassId}&subjectId=${selectedSubjectId}&period=${period}`
-              ).catch(() => [])
-            : [],
-        ]);
-        setStudents(stRes || []);
-        const gMap: Record<string, number> = {};
-        (grRes || []).forEach((g) => {
-          gMap[g.studentId] = Number(g.score);
+        const studentRows: Row[] = [];
+        let page = 1;
+        let hasMore = true;
+        while (hasMore) {
+          const response = await apiFetch<any>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100&page=${page}&paginated=true`);
+          studentRows.push(...(response?.data || []));
+          hasMore = Boolean(response?.pagination?.hasMore);
+          page += 1;
+        }
+        const gradeRows = await apiFetch<any[]>(`/assessments/${encodeURIComponent(selectedAssessmentId)}/grades`);
+        if (!active) return;
+        setStudents(studentRows);
+        const next: Record<string, GradeValue> = {};
+        (gradeRows || []).forEach(grade => {
+          next[grade.studentId] = { score: String(grade.score), comment: grade.comment || '' };
         });
-        setGrades(gMap);
-      } catch (err: any) {
-        showToast(err.message || 'Erreur lors du chargement des notes.', 'error');
+        setGradeValues(next);
+      } catch (error: any) {
+        if (active) {
+          setStudents([]);
+          setGradeValues({});
+          showToast(error.message || 'Impossible de charger les élèves et les notes.', 'error');
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     loadStudentsAndGrades();
-  }, [selectedClassId, selectedSubjectId, period]);
+    return () => { active = false; };
+  }, [selectedClassId, selectedAssessmentId, showToast]);
 
-  const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
-  const gradeStats = useMemo(() => { const values=students.map(student=>grades[student.id]).filter((value): value is number=>typeof value==='number'&&Number.isFinite(value)); return {graded:values.length,average:values.length?values.reduce((sum,value)=>sum+value,0)/values.length:0}; }, [students, grades]);
+  const selectedAssessment = assessments.find(item => item.id === selectedAssessmentId);
+  const filteredStudents = useMemo(() => {
+    const term = studentSearch.trim().toLocaleLowerCase('fr');
+    return students.filter(student => !term || [student.firstName, student.lastName, student.matricule]
+      .some(value => String(value || '').toLocaleLowerCase('fr').includes(term)));
+  }, [students, studentSearch]);
 
-  const handleGradeChange = (studentId: string, val: string) => {
-    const num = parseFloat(val);
-    setGrades((prev) => ({
-      ...prev,
-      [studentId]: isNaN(num) ? 0 : num,
+  const gradedValues = students.map(student => Number(gradeValues[student.id]?.score))
+    .filter(value => Number.isFinite(value) && value >= 0);
+  const average = gradedValues.length ? gradedValues.reduce((sum, value) => sum + value, 0) / gradedValues.length : null;
+
+  const updateGrade = (studentId: string, field: keyof GradeValue, value: string) => {
+    setGradeValues(current => ({
+      ...current,
+      [studentId]: { score: current[studentId]?.score ?? '', comment: current[studentId]?.comment ?? '', [field]: value },
     }));
   };
 
-  const handleSaveGrades = async () => {
-    if (!selectedClassId || !selectedSubjectId) {
-      showToast('Veuillez sélectionner une classe et une matière.', 'error');
+  const createAssessment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedClassId || !selectedSubjectId || !selectedTermId || !newTitle.trim()) {
+      showToast('Classe, matière, période et titre sont obligatoires.', 'error');
+      return;
+    }
+    const maxScore = Number(newMaxScore);
+    const weight = Number(newWeight);
+    if (!Number.isFinite(maxScore) || maxScore <= 0 || !Number.isFinite(weight) || weight <= 0) {
+      showToast('La note maximale et le coefficient doivent être positifs.', 'error');
+      return;
+    }
+    setCreating(true);
+    try {
+      const created = await apiFetch<Assessment>('/assessments', {
+        method: 'POST',
+        body: JSON.stringify({ classId: selectedClassId, subjectId: selectedSubjectId, termId: selectedTermId, title: newTitle.trim(), maxScore, weight, date: newDate }),
+      });
+      const rows = await apiFetch<Assessment[]>('/assessments');
+      const filtered = (rows || []).filter(item => item.classId === selectedClassId && item.subjectId === selectedSubjectId && item.termId === selectedTermId);
+      setAssessments(filtered);
+      setSelectedAssessmentId(created.id);
+      setNewTitle('');
+      setShowCreateForm(false);
+      showToast('Évaluation créée.', 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Création de l’évaluation impossible.', 'error');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const saveGrades = async () => {
+    if (!selectedAssessment || !students.length) return;
+    const gradesList = students.flatMap(student => {
+      const value = gradeValues[student.id];
+      if (!value || value.score.trim() === '') return [];
+      const score = Number(value.score);
+      if (!Number.isFinite(score) || score < 0 || score > Number(selectedAssessment.maxScore)) {
+        throw new Error(`La note de ${student.firstName} ${student.lastName} doit être comprise entre 0 et ${selectedAssessment.maxScore}.`);
+      }
+      return [{ studentId: student.id, score, comment: value.comment.trim() }];
+    });
+    if (!gradesList.length) {
+      showToast('Saisissez au moins une note avant l’enregistrement.', 'error');
       return;
     }
     setSaving(true);
     try {
-      const records = Object.entries(grades).map(([studentId, score]) => ({
-        studentId,
-        subjectId: selectedSubjectId,
-        period,
-        score,
-        maxScore: 100,
-      }));
-      await apiFetch('/grades/bulk', {
+      await apiFetch(`/assessments/${encodeURIComponent(selectedAssessment.id)}/grades`, {
         method: 'POST',
-        body: JSON.stringify({ records }),
+        body: JSON.stringify({ gradesList }),
       });
-      showToast('Notes enregistrées avec succès !', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Erreur lors de l’enregistrement des notes.', 'error');
+      showToast('Notes enregistrées.', 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Enregistrement des notes impossible.', 'error');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Évaluations pédagogiques</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Carnet de notes</h2><p className="mt-2 text-sm leading-6 text-white/75">Saisissez et contrôlez les résultats selon la classe, la matière et la période sélectionnées.</p></div>
-        <button
-          onClick={handleSaveGrades}
-          disabled={saving || students.length === 0}
-          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1] disabled:opacity-50"
-        >
-          <Check className="w-4 h-4" />
-          <span>{saving ? 'Enregistrement...' : 'Enregistrer les notes'}</span>
+    <section className="space-y-5">
+      <header className="flex flex-col gap-3 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Évaluations pédagogiques</p>
+          <h2 className="mt-1 text-2xl font-bold">Carnet de notes</h2>
+          <p className="mt-1 text-sm text-white/80">Les notes sont rattachées à une évaluation, une classe, une matière et une période scolaire.</p>
+        </div>
+        <button type="button" onClick={() => setShowCreateForm(value => !value)} className="min-h-11 rounded-lg border border-white/40 px-4 py-2 text-sm font-semibold hover:bg-white/10">
+          {showCreateForm ? 'Fermer' : 'Créer une évaluation'}
         </button>
       </header>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-4 rounded-2xl border border-[#E8ECEA] shadow-xs">
-        <div>
-          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
-          <select
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-            className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
-          >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      {showCreateForm && (
+        <form onSubmit={createAssessment} className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-[#46534B] sm:col-span-2">Titre de l’évaluation
+            <input value={newTitle} onChange={event => setNewTitle(event.target.value)} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          </label>
+          <label className="text-xs font-semibold text-[#46534B]">Note maximale
+            <input type="number" min="0.01" step="0.01" value={newMaxScore} onChange={event => setNewMaxScore(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          </label>
+          <label className="text-xs font-semibold text-[#46534B]">Coefficient
+            <input type="number" min="0.01" step="0.01" value={newWeight} onChange={event => setNewWeight(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          </label>
+          <label className="text-xs font-semibold text-[#46534B]">Date
+            <input type="date" value={newDate} onChange={event => setNewDate(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          </label>
+          <div className="flex items-end"><button type="submit" disabled={creating} className="min-h-11 w-full rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creating ? 'Création…' : 'Créer l’évaluation'}</button></div>
+        </form>
+      )}
 
-        <div>
-          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Matière</label>
-          <select
-            value={selectedSubjectId}
-            onChange={(e) => setSelectedSubjectId(e.target.value)}
-            className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
-          >
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.code}) - Coeff {s.coefficient || 1}
-              </option>
-            ))}
+      <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-[#46534B]">Classe
+          <select value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+            {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Période d'évaluation</label>
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-            className="w-full px-3 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold focus:border-[#18A66A] focus:outline-none"
-          >
-            <option value="TRIMESTRE_1">1er Trimestre (Novembre - Décembre)</option>
-            <option value="TRIMESTRE_2">2ème Trimestre (Janvier - Mars)</option>
-            <option value="TRIMESTRE_3">3ème Trimestre (Avril - Juin)</option>
-            <option value="EXAMEN_FINAL">Examen Général de Fin d'Année</option>
+        </label>
+        <label className="text-xs font-semibold text-[#46534B]">Matière
+          <select value={selectedSubjectId} onChange={event => setSelectedSubjectId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+            {subjects.map(item => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
           </select>
-        </div>
+        </label>
+        <label className="text-xs font-semibold text-[#46534B]">Période scolaire
+          <select value={selectedTermId} onChange={event => setSelectedTermId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+            {terms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-[#46534B]">Évaluation
+          <select value={selectedAssessmentId} onChange={event => setSelectedAssessmentId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+            {assessments.map(item => <option key={item.id} value={item.id}>{item.title} · {item.status}</option>)}
+          </select>
+        </label>
       </div>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Élèves de la classe</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{students.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Notes saisies</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{gradeStats.graded}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Moyenne actuelle /100</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{gradeStats.graded?gradeStats.average.toFixed(1):'—'}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Élèves chargés</p><p className="mt-1 text-2xl font-bold tabular-nums">{students.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Notes saisies</p><p className="mt-1 text-2xl font-bold tabular-nums">{gradedValues.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs text-[#69736D]">Moyenne saisie</p><p className="mt-1 text-2xl font-bold tabular-nums">{average === null ? '—' : average.toFixed(2)}</p></div>
       </div>
-      <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#46534B]">Rechercher un élève<input type="search" value={studentSearch} onChange={event=>setStudentSearch(event.target.value)} placeholder="Nom ou matricule…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><p className="mt-2 text-[11px] text-[#69736D]">{filteredStudents.length} élève(s) affiché(s) sur {students.length}.</p></div>
 
-      <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
-              <tr>
-                <th className="p-3.5">Élève</th>
-                <th className="p-3.5">Note sur 100</th>
-                <th className="p-3.5">Note ramenée sur 20</th>
-                <th className="p-3.5">Mention indicative</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E8ECEA]">
-              {filteredStudents.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="p-8 text-center text-[#69736D]">
-                    {loading ? 'Chargement...' : 'Aucun élève ne correspond à la recherche.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredStudents.map((st) => {
-                  const score = grades[st.id] ?? '';
-                  const score20 = typeof score === 'number' ? (score / 5).toFixed(1) : '—';
-                  const mention =
-                    typeof score === 'number'
-                      ? score >= 80
-                        ? 'Très Bien'
-                        : score >= 70
-                        ? 'Bien'
-                        : score >= 60
-                        ? 'Assez Bien'
-                        : score >= 50
-                        ? 'Passable'
-                        : 'Insuffisant'
-                      : '—';
-
-                  return (
-                    <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
-                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name}</td>
-                      <td className="p-3.5">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={score}
-                          placeholder="0 - 100"
-                          onChange={(e) => handleGradeChange(st.id, e.target.value)}
-                          className="w-24 px-3 py-1.5 border border-[#E8ECEA] rounded-lg text-xs font-mono font-bold text-[#0B3D2E] focus:border-[#18A66A] focus:outline-none"
-                        />
-                      </td>
-                      <td className="p-3.5 font-mono font-semibold text-[#0A0A0A]">{score20} / 20</td>
-                      <td className="p-3.5">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            typeof score === 'number' && score >= 50
-                              ? 'bg-[#18A66A]/15 text-[#0B3D2E]'
-                              : 'bg-red-100 text-red-700'
-                          }`}
-                        >
-                          {mention}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="divide-y divide-[#E8EDE9] md:hidden">
-          {filteredStudents.length === 0 ? <p className="px-4 py-10 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}</p> : filteredStudents.map((st) => {
-            const score = grades[st.id] ?? '';
-            const score20 = typeof score === 'number' ? (score / 5).toFixed(1) : '—';
-            const mention = typeof score === 'number' ? score >= 80 ? 'Très Bien' : score >= 70 ? 'Bien' : score >= 60 ? 'Assez Bien' : score >= 50 ? 'Passable' : 'Insuffisant' : '—';
-            return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="min-w-0 truncate text-sm font-semibold text-[#17251D]">{st.name}</p>
-                <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[11px] font-semibold text-[#087C4B]">{mention}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-[11px] font-semibold text-[#69766F]">Note sur 100
-                  <input type="number" min={0} max={100} value={score} placeholder="0 – 100" onChange={(e) => handleGradeChange(st.id, e.target.value)} className="mobile-field mt-1 font-mono text-base font-bold text-[#087C4B]" />
-                </label>
-                <div className="flex flex-col justify-end rounded-xl bg-[#F4F7F4] p-3"><span className="text-[11px] text-[#69766F]">Équivalent sur 20</span><strong className="mt-1 text-lg tabular-nums text-[#17251D]">{score20} / 20</strong></div>
-              </div>
-            </article>;
-          })}
-        </div>
+      <div className="rounded-xl border border-[#E3EAE5] bg-white p-3">
+        <label className="block text-xs font-semibold text-[#46534B]">Rechercher un élève
+          <input type="search" value={studentSearch} onChange={event => setStudentSearch(event.target.value)} placeholder="Nom ou matricule" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+        </label>
       </div>
-    </div>
+
+      {!selectedAssessment ? (
+        <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-sm text-[#69736D]">
+          {classes.length && subjects.length && terms.length ? 'Aucune évaluation pour cette sélection. Créez une évaluation pour commencer.' : 'Les classes, matières et périodes scolaires doivent être configurées avant la saisie des notes.'}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
+          <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><p className="text-xs text-[#69736D]">Note maximale : {selectedAssessment.maxScore} · Coefficient : {selectedAssessment.weight} · Statut : {selectedAssessment.status}</p></div>
+            <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || selectedAssessment.status === 'LOCKED'} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>
+          </div>
+          {loading ? <p className="p-8 text-center text-sm text-[#69736D]">Chargement…</p> : students.length === 0 ? <p className="p-8 text-center text-sm text-[#69736D]">Aucun élève trouvé pour cette classe.</p> : (
+            <div className="divide-y divide-[#E8ECEA]">
+              {filteredStudents.map(student => {
+                const value = gradeValues[student.id] || { score: '', comment: '' };
+                const score = value.score === '' ? null : Number(value.score);
+                return <article key={student.id} className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_150px_minmax(180px,1fr)] md:items-center">
+                  <div className="min-w-0"><p className="font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="text-xs text-[#69736D]">{student.matricule || 'Matricule non renseigné'}</p></div>
+                  <label className="text-xs font-semibold text-[#46534B]">Note / {selectedAssessment.maxScore}
+                    <input type="number" min="0" max={selectedAssessment.maxScore} step="0.01" value={value.score} onChange={event => updateGrade(student.id, 'score', event.target.value)} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 font-mono text-sm" />
+                  </label>
+                  <label className="text-xs font-semibold text-[#46534B]">Commentaire pédagogique
+                    <input value={value.comment} onChange={event => updateGrade(student.id, 'comment', event.target.value)} maxLength={500} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+                  </label>
+                  <p className="text-xs text-[#69736D] md:col-span-3">{score === null || !Number.isFinite(score) ? 'Aucune note saisie' : `Équivalent : ${((score / Number(selectedAssessment.maxScore)) * 20).toFixed(2)} / 20`}</p>
+                </article>;
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 };
 
