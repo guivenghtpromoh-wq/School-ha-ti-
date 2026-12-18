@@ -259,7 +259,7 @@ export async function exportE2EERecoveryBackup(userId: string, passphrase: strin
       current: record.id === userId,
     });
   }
-  if (!unique.size || !unique.values().some((x) => x.current)) throw new Error('Aucune clé active n’est disponible pour ce compte.');
+  if (!unique.size || ![...unique.values()].some((x) => x.current)) throw new Error('Aucune clé active n’est disponible pour ce compte.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
