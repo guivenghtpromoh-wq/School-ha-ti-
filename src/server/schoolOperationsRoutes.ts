@@ -2618,7 +2618,7 @@ schoolOperationsRouter.post('/operations/purchases/:id/receive', ...purchaseRece
         await tx.execute(sql`
           UPDATE inventory_items
           SET unit_value = CASE WHEN quantity + ${quantity} > 0
-                THEN ((quantity * unit_value + ${quantity} * ${line.unit_cost}) / (quantity + ${quantity}))
+                THEN ((quantity * unit_value + ${quantity} * CAST(${line.unit_cost} AS NUMERIC(12,2))) / (quantity + ${quantity}))
                 ELSE unit_value END,
               quantity = quantity + ${quantity}
           WHERE id = ${line.item_id} AND organization_id = ${org}
