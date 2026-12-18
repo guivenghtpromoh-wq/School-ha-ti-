@@ -2745,7 +2745,7 @@ schoolOperationsRouter.get('/operations/purchase-items', ...purchaseRead, async 
   const org = orgId(req, res); if (!org) return;
   try {
     const result = await db.execute(sql`
-      SELECT id, code, name, unit, quantity, unit_value
+      SELECT id, code, name, unit, quantity, unit_value AS "unitValue"
       FROM inventory_items
       WHERE organization_id = ${org}
       ORDER BY name LIMIT 500
