@@ -175,6 +175,9 @@ describe('School HR workflows (Phase 5 N05)', () => {
   });
 
   it('creates an HR dossier for an administrative staff member before account activation', async () => {
+    const available = await direction().get('/api/operations/hr/personnel');
+    expect(available.status).toBe(200);
+    expect(available.body.some((row: any) => row.id === noLoginPersonnelId)).toBe(true);
     const created = await direction().post('/api/operations/hr/employees', {
       personnelId: noLoginPersonnelId, matricule: 'EMP-NOLOGIN',
       hireDate: '2026-02-01', baseSalary: 32000,
@@ -185,6 +188,8 @@ describe('School HR workflows (Phase 5 N05)', () => {
     const listed = await direction().get('/api/operations/hr/employees');
     expect(listed.status).toBe(200);
     expect(listed.body.find((row: any) => row.id === created.body.id)?.employeeName).toBe('Sans Compte');
+    const noLongerAvailable = await direction().get('/api/operations/hr/personnel');
+    expect(noLongerAvailable.body.some((row: any) => row.id === noLoginPersonnelId)).toBe(false);
   });
 
   it('requires independent payroll approval before payment and records the payment date', async () => {
