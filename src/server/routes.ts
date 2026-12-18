@@ -2198,7 +2198,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
           aggregateGrades(start, endDate),
           aggregateGrades(previousStart, start),
         ]);
-        const previousByStudent = new Map(previousRows.map(row => [row.studentId, Number(row.average)]));
+        const previousByStudent = new Map<string, number>(previousRows.map(row => [row.studentId, Number(row.average)] as [string, number]));
         for (const row of currentRows) {
           const currentAverage = Number(row.average);
           const previousAverage = previousByStudent.get(row.studentId);
