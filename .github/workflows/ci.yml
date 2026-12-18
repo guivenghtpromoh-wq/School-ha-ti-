@@ -31,6 +31,10 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Test Firebase Admin 14.7.0 candidate
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-prefix='^' firebase-admin@14.7.0
+          npm ci
       - name: Audit dependency vulnerabilities
         run: |
           npm audit --json > npm-audit.json || true
@@ -44,5 +48,13 @@ jobs:
         run: npm test
       - name: Build frontend
         run: npm run build
+      - name: Upload tested Firebase Admin lock candidate
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firebase-admin-14.7.0-lock-candidate
+          path: |
+            package.json
+            package-lock.json
       - name: Build persistent production container
         run: docker build --pull -t school-haiti:ci .
