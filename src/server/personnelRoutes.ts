@@ -598,6 +598,9 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
     if (otherHrRecord?.personnelId && otherHrRecord.personnelId !== id) {
       return res.status(409).json({ error: 'Ce compte est déjà associé à un autre dossier RH.' });
     }
+    if (hrRecord && otherHrRecord && hrRecord.id !== otherHrRecord.id) {
+      return res.status(409).json({ error: 'Plusieurs dossiers RH correspondent à ce lien. Une réconciliation manuelle est nécessaire.' });
+    }
 
     await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${orgId}), hashtext(${`personnel-account-link:${targetUser.id}`}))`);
