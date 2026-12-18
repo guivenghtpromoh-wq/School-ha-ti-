@@ -176,7 +176,7 @@ export function sendError(res: Response, err: any, req?: AuthenticatedRequest, c
 }
 
 // Atomic transactional sequence increment helper (strictly prevents race conditions under concurrency)
-async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE' | 'REFUND'): Promise<number> {
+async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE'): Promise<number> {
   const result = await txOrDb.execute(
     sql`SELECT id, current_value FROM document_sequences WHERE organization_id = ${orgId} AND sequence_type = ${sequenceType} FOR UPDATE`
   );
@@ -4612,7 +4612,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       // 4. Verify Cash Session and Register if cashSessionId provided
       if (cashSessionId) {
         const sessRows = await tx.execute(
-          sql`SELECT s.id, s.cash_register_id, s.status, s.theoretical_balance, r.organization_id FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} LIMIT 1`
+          sql`SELECT s.id, s.cash_register_id, s.status, s.theoretical_balance, r.organization_id FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} LIMIT 1 FOR UPDATE OF s, r`
         );
         const sessionsFound = sessRows.rows || sessRows;
         if (!sessionsFound || sessionsFound.length === 0) {
@@ -4908,8 +4908,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
       const newRegisterBalance = (Math.round(Number(session.current_balance) * 100) - refundCents) / 100;
 
       const year = new Date().getFullYear();
-      const refundNumberValue = await getNextSequenceNumber(tx, orgId, 'REFUND');
-      const refundNumber = `REM-${year}-${String(refundNumberValue).padStart(6, '0')}`;
+      const refundNumber = `REM-${year}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       const journalNumber = await getNextSequenceNumber(tx, orgId, 'JOURNAL');
       const reversalJournalId = 'je_' + crypto.randomUUID();
       const entryNumber = `ECR-${year}-${String(journalNumber).padStart(6, '0')}`;
