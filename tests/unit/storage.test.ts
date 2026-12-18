@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  uploadFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference,
+  uploadFile, deleteFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference,
 } from '../../src/server/storage.ts';
+import { encodeStorageReference, parseStorageReference, getStorageProviderStatus } from '../../src/server/storage-providers.ts';
 
 describe('Resilient Storage Subsystem', () => {
   it('should upload a buffer file and return a valid access URL', async () => {
@@ -21,6 +22,8 @@ describe('Resilient Storage Subsystem', () => {
     if (result.storageType === 'LOCAL') {
       const filePath = getLocalFilePath(result.storageKey);
       expect(filePath).not.toBeNull();
+      await deleteFile(result.fileUrl, 'org_test_123');
+      expect(getLocalFilePath(result.storageKey)).toBeNull();
     }
   });
   it('rejects unsupported MIME types for direct uploads', async () => {
@@ -41,6 +44,29 @@ describe('Resilient Storage Subsystem', () => {
     })).rejects.toThrow('La taille du fichier');
   });
 
+
+  it('encodes and parses provider references without losing nested object keys', () => {
+    const ref = encodeStorageReference('SUPABASE', 'organizations/org_1/files/report.pdf');
+    expect(ref).toBe('storage://supabase/organizations/org_1/files/report.pdf');
+    expect(parseStorageReference(ref)).toEqual({ provider: 'SUPABASE', key: 'organizations/org_1/files/report.pdf' });
+    expect(parseStorageReference('storage://supabase/organizations/org_1/files/report%20final.pdf')).toEqual({
+      provider: 'SUPABASE',
+      key: 'organizations/org_1/files/report%20final.pdf',
+    });
+    expect(parseStorageReference('storage://supabase/%')).toEqual({ provider: 'SUPABASE', key: '%' });
+    expect(parseStorageReference('https://example.test/file.pdf')).toBeNull();
+  });
+
+  it('reports configured provider state without exposing credentials', () => {
+    const status = getStorageProviderStatus();
+    expect(status).toHaveProperty('selected');
+    expect(status.providers).toHaveProperty('APPWRITE');
+    expect(status.providers).toHaveProperty('SUPABASE');
+    expect(status.providers).toHaveProperty('UPSTASH');
+    expect(status.providers.APPWRITE).not.toHaveProperty('apiKey');
+    expect(status.providers.SUPABASE).not.toHaveProperty('serviceRoleKey');
+    expect(status.providers.UPSTASH).not.toHaveProperty('token');
+  });
 
   it('classifies local fallback references separately from S3 object keys', () => {
     expect(isLocalStorageReference('/api/documents/local/org_1_report-123.pdf')).toBe(true);

@@ -96,6 +96,16 @@ describe('CampusLink', () => {
     expect(res.status).toBe(415);
   });
 
+  it('supprime le fichier physique d’un média appartenant à son établissement', async () => {
+    const up = await api('cl_teacher_a').upload(PNG);
+    expect(up.status).toBe(201);
+    expect((await api('cl_teacher_a').get(`/media/${up.body.id}`)).status).toBe(200);
+    expect((await api('cl_adult_b').del(`/media/${up.body.id}`)).status).toBe(404);
+    const deleted = await api('cl_teacher_a').del(`/media/${up.body.id}`);
+    expect(deleted.status).toBe(200);
+    expect((await api('cl_teacher_a').get(`/media/${up.body.id}`)).status).toBe(404);
+  });
+
   it('publie réellement, rend le J’aime idempotent et respecte la visibilité', async () => {
     const { res, mediaId } = await publishImage('cl_teacher_a', 'PUBLIC');
     expect(res.status).toBe(201);

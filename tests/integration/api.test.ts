@@ -2,11 +2,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance } from '../../src/db/schema.ts';
+import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, documents, sessions } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
+import { createSession } from '../../src/server/auth.ts';
 
 describe('Institutional Setup & API Flow Integration', () => {
   let app: any;
+  let tenantADirectionToken: string;
 
   beforeAll(async () => {
     await initDatabase();
@@ -27,6 +29,17 @@ describe('Institutional Setup & API Flow Integration', () => {
         status: 'ACTIVE',
       },
     ]).onConflictDoNothing();
+
+    await db.insert(users).values([
+      { id: 'usr_doc_tenant_a', organizationId: 'org_test_1', institutionalId: 'DIR-DOC-A', email: 'direction.doc.a@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction A', phone: '', isActive: true },
+      { id: 'usr_doc_tenant_b', organizationId: 'org_test_2', institutionalId: 'DIR-DOC-B', email: 'direction.doc.b@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction B', phone: '', isActive: true },
+    ]).onConflictDoNothing();
+    const [tenantAUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_a')).limit(1);
+    tenantADirectionToken = await createSession(tenantAUser);
+    await db.insert(documents).values({
+      id: 'doc_private_tenant_b', organizationId: 'org_test_2', title: 'Document privé B', category: 'TEST',
+      fileUrl: 'storage://appwrite/private-file-b', studentId: null, uploadedByUserId: 'usr_doc_tenant_b',
+    }).onConflictDoNothing();
   });
 
   it('should return database status', async () => {
@@ -144,7 +157,24 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(res.status).toBe(401);
   });
 
+  it('should deny cross-tenant document listing and downloads', async () => {
+    const list = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(list.status).toBe(200);
+    expect(list.body.some((doc: any) => doc.id === 'doc_private_tenant_b')).toBe(false);
+
+    const download = await request(app)
+      .get('/api/documents/doc_private_tenant_b/download')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(download.status).toBe(403);
+  });
+
   afterAll(async () => {
+    await db.delete(documents).where(eq(documents.id, 'doc_private_tenant_b'));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_a'));
+    await db.delete(users).where(eq(users.id, 'usr_doc_tenant_a'));
+    await db.delete(users).where(eq(users.id, 'usr_doc_tenant_b'));
     await db.delete(organizations).where(eq(organizations.id, 'org_test_1'));
     await db.delete(organizations).where(eq(organizations.id, 'org_test_2'));
     await db.delete(schoolRequests).where(eq(schoolRequests.email, 'direction@trinite.edu.ht'));

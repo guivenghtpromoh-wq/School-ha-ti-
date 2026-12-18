@@ -17,9 +17,11 @@
     "@aws-sdk/client-s3": "^3.1140.0",
     "@aws-sdk/s3-request-presigner": "^3.1140.0",
     "@electric-sql/pglite": "^0.5.8",
+    "@supabase/supabase-js": "^2.120.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/bcryptjs": "^3.0.0",
     "@types/ws": "^8.18.1",
+    "@upstash/blob": "^0.0.14",
     "@upstash/redis": "^1.39.0",
     "@vitejs/plugin-react": "^6.1.1",
     "bcryptjs": "^3.0.3",
@@ -28,10 +30,12 @@
     "drizzle-orm": "^0.45.3",
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.0",
+    "firebase-admin": "^14.7.0",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "node-appwrite": "^33.0.0",
     "pg": "^8.23.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.1",
@@ -42,8 +46,7 @@
     "vite": "^8.3.1",
     "vitest": "^5.0.1",
     "ws": "^8.21.3",
-    "zod": "^4.6.5",
-    "firebase-admin": "^13.5.0"
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -56,12 +59,17 @@
     "@types/react-dom": "^19.3.0",
     "@types/supertest": "^7.2.1",
     "autoprefixer": "^10.4.21",
+    "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.3",
-    "typescript": "^5.8.3",
-    "drizzle-kit": "^0.31.8"
+    "typescript": "^5.8.3"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.12.0"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
   }
 }

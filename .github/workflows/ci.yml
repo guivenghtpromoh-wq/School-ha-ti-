@@ -28,36 +28,37 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Generate schema migration for fresh test database
+      - name: Verify patched dependency versions and Drizzle migration generation
         run: |
-          npm run db:generate
-          GENERATED_BASELINE=$(find migrations -maxdepth 1 -name '0000_*.sql' -type f | head -n 1)
-          if [ -n "$GENERATED_BASELINE" ]; then
-            cp "$GENERATED_BASELINE" migrations/0012_initial_schema.sql
-            rm "$GENERATED_BASELINE"
-            mv migrations/meta/0000_snapshot.json migrations/meta/0012_snapshot.json
-            node -e "const fs=require('fs'); const p='migrations/meta/_journal.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.entries[0].idx=12; j.entries[0].tag='0012_initial_schema'; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\\n');"
-          fi
-      - name: Upload generated baseline migration
-        uses: actions/upload-artifact@v4
-        with:
-          name: school-haiti-initial-schema
-          path: |
-            migrations/*.sql
-            migrations/meta/
-      - name: Remove transient schema diff before integration tests
+          node scripts/verify-dependency-policy.mjs
+          mkdir -p /tmp/drizzle-smoke-migrations
+          cat > .drizzle-smoke.config.ts <<'EOF'
+          import { defineConfig } from 'drizzle-kit';
+          export default defineConfig({
+            schema: './src/db/schema.ts',
+            out: '/tmp/drizzle-smoke-migrations',
+            dialect: 'postgresql',
+            dbCredentials: { url: 'postgres://test:test@127.0.0.1:5432/test' },
+          });
+          EOF
+          npx drizzle-kit generate --config=.drizzle-smoke.config.ts --name=ci-smoke
+          rm .drizzle-smoke.config.ts
+      - name: Audit dependency vulnerabilities
         run: |
-          # db:generate creates a full *_baseline.sql snapshot after the latest migration.
-          # The test database already applies the committed baseline and incremental migrations.
-          # Keeping the transient full snapshot would recreate existing tables.
-          find migrations -maxdepth 1 -type f -name '*_baseline.sql' -delete
-          # drizzle-kit also writes a transient journal entry and snapshot; restore the
-          # committed migration history before tests and the production image are built.
-          git checkout -- migrations/meta/
-          git clean -f migrations/meta/
+          npm audit --json > npm-audit.json || true
+          node -e "const fs=require('fs'); const report=JSON.parse(fs.readFileSync('npm-audit.json','utf8')); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log('[npm audit]', name, 'severity='+item.severity, 'direct='+item.isDirect, 'range='+item.range, 'via='+JSON.stringify(item.via), 'fix='+JSON.stringify(item.fixAvailable)); console.log('[npm audit] totals', JSON.stringify(report.metadata?.vulnerabilities || {}));"
+      - name: Validate committed migration chain
+        run: |
+          node -e "const fs=require('fs'); const files=fs.readdirSync('migrations').filter(file=>file.endsWith('.sql')).sort(); if (!files.includes('0012_initial_schema.sql')) throw new Error('Committed baseline migration 0012_initial_schema.sql is missing'); if (!files.includes('0037_storage_objects.sql')) throw new Error('Migration 0037_storage_objects.sql is missing'); if (!files.includes('0038_backfill_storage_ownership.sql')) throw new Error('Migration 0038_backfill_storage_ownership.sql is missing'); const runner=fs.readFileSync('src/db/migrate.ts','utf8'); if (!runner.includes(\"filter((f) => f.endsWith('.sql'))\") || !runner.includes('.sort()')) throw new Error('Migration runner no longer applies sorted SQL migration files'); console.log('Validated '+files.length+' committed SQL migrations, including 0037_storage_objects, with the custom sorted migration runner.');"
+      - name: Enforce production dependency security audit
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Enforce complete dependency security audit
+        run: npm audit --audit-level=moderate
+      - name: Audit dependency license metadata
+        run: node scripts/audit-licenses.mjs
       - name: Check TypeScript types
         run: npm run typecheck
       - name: Run automated tests
@@ -66,3 +67,36 @@ jobs:
         run: npm run build
       - name: Build persistent production container
         run: docker build --pull -t school-haiti:ci .
+
+  update-drizzle-kit-lock:
+    needs: verify
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 91 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/storage-multi-provider'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Regenerate lockfile for patched Drizzle Kit
+        run: |
+          node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.devDependencies['drizzle-kit']='^0.31.11'; p.overrides={...(p.overrides||{}),'@esbuild-kit/core-utils':{...(p.overrides?.['@esbuild-kit/core-utils']||{}),esbuild:'0.25.12'}}; fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n');"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e "const p=require('./package.json'); const l=require('./package-lock.json'); if(p.devDependencies?.['drizzle-kit']!=='^0.31.11'||l.packages?.['node_modules/drizzle-kit']?.version!=='0.31.11'||l.packages?.['node_modules/@esbuild-kit/core-utils/node_modules/esbuild']?.version!=='0.25.12') throw new Error('Drizzle Kit security override is not aligned');"
+      - name: Commit tested dependency update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "fix(deps): patch drizzle-kit esbuild dependency"
+            git push origin "HEAD:refs/heads/${{ github.event.pull_request.head.ref }}"
+          fi

@@ -1064,3 +1064,18 @@ export const supportTicketMessages = pgTable('support_ticket_messages', {
 ;
 
 
+
+// 75. STORAGE OBJECTS — provider-agnostic metadata for private files.
+export const storageObjects = pgTable('storage_objects', {
+  id: text('id').primaryKey(),
+  provider: text('provider').notNull(),
+  bucket: text('bucket').notNull(),
+  objectKey: text('object_key').notNull(),
+  contentType: text('content_type').notNull(),
+  isPrivate: boolean('is_private').default(true).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  providerBucketKeyUnique: unique().on(table.provider, table.bucket, table.objectKey),
+  organizationCreatedIdx: index('idx_storage_objects_org').on(table.organizationId, table.createdAt),
+}));
