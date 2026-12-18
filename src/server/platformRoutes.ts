@@ -42,6 +42,7 @@ import { logAudit } from './audit.ts';
 import { verifyTotpCode } from '../utils/totp.ts';
 import { encryptBootstrapMfaSecret, decryptBootstrapMfaSecret } from './crypto.ts';
 import { generateRecoveryCodes } from '../utils/recoveryCodes.ts';
+import { createRedisRateLimitStore } from './rate-limit-store.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { z } from 'zod';
 
@@ -170,6 +171,7 @@ export function requirePlatformPerm(permission: string) {
 const bootstrapLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: process.env.NODE_ENV === 'test' ? 1000 : 20,
+  store: createRedisRateLimitStore('platform-bootstrap'),
   standardHeaders: true,
   legacyHeaders: true,
   validate: { xForwardedForHeader: false, forwardedHeader: false },
@@ -542,6 +544,7 @@ platformRouter.post(['/platform-bootstrap/submit/:token', '/bootstrap/platform-a
 const publicRequestLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  store: createRedisRateLimitStore('platform-school-requests'),
   standardHeaders: true,
   legacyHeaders: true,
   validate: { xForwardedForHeader: false, forwardedHeader: false },
