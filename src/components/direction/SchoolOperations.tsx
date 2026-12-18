@@ -64,7 +64,7 @@ const labels: Record<string, string> = {
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
   code: 'Code', name: 'Nom', quantity: 'Quantité', unit: 'Unité', minThreshold: 'Seuil minimum', unitValue: 'Valeur unitaire', lowStock: 'Alerte de stock', asset: 'Équipement', priority: 'Priorité',
   matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
-  bloodGroup: 'Groupe sanguin', allergies: 'Allergies', hasAllergies: 'Allergies déclarées', studentName: 'Élève', reviewedAt: 'Dernière vérification', incidentDate: 'Date', severity: 'Gravité',
+  bloodGroup: 'Groupe sanguin', allergies: 'Allergies', hasAllergies: 'Allergies déclarées', studentName: 'Élève', reviewedAt: 'Dernière vérification', incidentDate: 'Date', incidentType: 'Catégorie', severity: 'Gravité', assignedToUserId: 'Responsable du suivi',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
   stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
@@ -542,6 +542,15 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Oui' : 'Non';
     if (typeof value === 'object') return JSON.stringify(value);
+    if (activeId === 'discipline') {
+      const disciplineLabels: Record<string, string> = {
+        RECORDED: 'Signalé', UNDER_REVIEW: 'En cours d’examen', RESOLVED: 'Résolu', DISMISSED: 'Classé sans suite',
+        MINOR: 'Mineure', MODERATE: 'Modérée', MAJOR: 'Majeure', CRITICAL: 'Critique',
+        BEHAVIOR: 'Comportement', ATTENDANCE: 'Assiduité', SAFETY: 'Sécurité / protection',
+        PROPERTY: 'Dégradation matérielle', ACADEMIC: 'Vie académique', OTHER: 'Autre',
+      };
+      return disciplineLabels[String(value)] || String(value);
+    }
     return String(value);
   };
 
