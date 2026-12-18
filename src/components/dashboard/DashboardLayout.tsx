@@ -34,6 +34,7 @@ const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
 const AppointmentManager = React.lazy(() => import('../appointments/AppointmentManager'));
 const CertificateManager = React.lazy(() => import('../direction/CertificateManager'));
+const PurchaseManager = React.lazy(() => import('../direction/PurchaseManager'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
@@ -194,7 +195,7 @@ export const DashboardLayout: React.FC = () => {
   };
 
   // CampusLink est un espace intégré, accessible sous son propre nom.
-  const menuItems = [...getMenuItems(), ...(['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role) ? [{ id: 'APPOINTMENTS', label: language === 'ht' ? 'Randevou' : 'Rendez-vous', icon: Calendar }] : []), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
+  const menuItems = [...getMenuItems(), ...(['DIRECTION', 'ADMINISTRATION', 'SERVICES_SCOLAIRES', 'COMPTABILITE'].includes(role) ? [{ id: 'PURCHASES', label: language === 'ht' ? 'Acha ak founisè' : 'Achats et fournisseurs', icon: Building2 }] : []), ...(['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role) ? [{ id: 'APPOINTMENTS', label: language === 'ht' ? 'Randevou' : 'Rendez-vous', icon: Calendar }] : []), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
     DIRECTION: ['OVERVIEW', 'STUDENTS', 'CERTIFICATES', 'CAMPUSLINK'],
@@ -216,7 +217,7 @@ export const DashboardLayout: React.FC = () => {
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS', 'CERTIFICATES'] },
       { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
       { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
-      { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SUPPORT'] },
+      { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'PURCHASES', 'MESSAGES', 'SUPPORT'] },
     ],
     PROFESSEUR: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
@@ -240,11 +241,11 @@ export const DashboardLayout: React.FC = () => {
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW', 'APPOINTMENTS'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS', 'CERTIFICATES'] },
-      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'APPOINTMENTS', 'MESSAGES'] },
+      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'PURCHASES', 'APPOINTMENTS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'ESPACE FINANCIER', ids: ['OVERVIEW', 'FINANCE'] },
+      { title: 'ESPACE FINANCIER', ids: ['OVERVIEW', 'FINANCE', 'PURCHASES'] },
       { title: 'RELATIONS INTERNES', ids: ['MESSAGES'] },
     ],
     RH: [
@@ -254,7 +255,7 @@ export const DashboardLayout: React.FC = () => {
     ],
     SERVICES_SCOLAIRES: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS'] },
+      { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS', 'PURCHASES', 'APPOINTMENTS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
   };
@@ -364,6 +365,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'CERTIFICATES' && (role === 'DIRECTION' || role === 'ADMINISTRATION') && <CertificateManager />}
+            {activeTab === 'PURCHASES' && ['DIRECTION', 'ADMINISTRATION', 'SERVICES_SCOLAIRES', 'COMPTABILITE'].includes(role) && <PurchaseManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
             {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
