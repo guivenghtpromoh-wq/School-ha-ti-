@@ -176,7 +176,7 @@ export function sendError(res: Response, err: any, req?: AuthenticatedRequest, c
 }
 
 // Atomic transactional sequence increment helper (strictly prevents race conditions under concurrency)
-async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE'): Promise<number> {
+async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: 'RECEIPT' | 'JOURNAL' | 'INVOICE' | 'REFUND'): Promise<number> {
   const result = await txOrDb.execute(
     sql`SELECT id, current_value FROM document_sequences WHERE organization_id = ${orgId} AND sequence_type = ${sequenceType} FOR UPDATE`
   );
@@ -4827,7 +4827,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
     const cashSessionId = typeof req.body?.cashSessionId === 'string' ? req.body.cashSessionId.trim() : '';
     const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
     const amount = typeof amountValue === 'number' || typeof amountValue === 'string' ? Number(amountValue) : Number.NaN;
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99) return res.status(400).json({ error: 'Montant du remboursement invalide.' });
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) return res.status(400).json({ error: 'Montant du remboursement invalide. Deux décimales au maximum sont autorisées.' });
     if (!reason || reason.length > 500) return res.status(400).json({ error: 'Un motif précis de 1 à 500 caractères est requis.' });
     if (!cashSessionId) return res.status(400).json({ error: 'Une session de caisse ouverte est obligatoire pour enregistrer la sortie d’espèces.' });
     if (idempotencyKey.length > 200) return res.status(400).json({ error: 'Clé idempotente trop longue.' });
@@ -4840,7 +4840,11 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
       if (idempotencyKey) {
         const replay = await tx.execute(sql`SELECT id, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
         const replayRows = replay.rows || replay;
-        if (replayRows.length) { result = { replay: true, refund: replayRows[0] }; return; }
+        if (replayRows.length) {
+          if (replayRows[0].payment_id !== paymentId) throw { status: 409, message: 'Cette clé idempotente est déjà utilisée pour un autre paiement.' };
+          result = { replay: true, refund: { id: replayRows[0].id, paymentId: replayRows[0].payment_id, refundNumber: replayRows[0].refund_number, amount: replayRows[0].amount, currency: replayRows[0].currency, reversalJournalEntryId: replayRows[0].reversal_journal_entry_id, createdAt: replayRows[0].created_at } };
+          return;
+        }
       }
 
       const paymentResult = await tx.execute(sql`SELECT id, invoice_id, student_id, amount_received, currency, receipt_number FROM payments WHERE id = ${paymentId} AND organization_id = ${orgId} FOR UPDATE`);
@@ -4899,6 +4903,8 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
       const newRegisterBalance = (Math.round(Number(session.current_balance) * 100) - refundCents) / 100;
 
       const year = new Date().getFullYear();
+      const refundNumberValue = await getNextSequenceNumber(tx, orgId, 'REFUND');
+      const refundNumber = `REM-${year}-${String(refundNumberValue).padStart(6, '0')}`;
       const journalNumber = await getNextSequenceNumber(tx, orgId, 'JOURNAL');
       const reversalJournalId = 'je_' + crypto.randomUUID();
       const entryNumber = `ECR-${year}-${String(journalNumber).padStart(6, '0')}`;
@@ -4917,6 +4923,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
 
       await tx.insert(paymentRefunds).values({
         id: refundId,
+        refundNumber,
         organizationId: orgId,
         paymentId,
         invoiceId: payment.invoice_id,
@@ -4932,7 +4939,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
       await tx.update(invoices).set({ balance: (newInvoiceBalanceCents / 100).toFixed(2), status: newInvoiceStatus }).where(and(eq(invoices.id, payment.invoice_id), eq(invoices.organizationId, orgId)));
       await tx.update(cashSessions).set({ theoreticalBalance: newSessionBalance.toFixed(2) }).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN')));
       await tx.update(cashRegisters).set({ currentBalance: newRegisterBalance.toFixed(2) }).where(and(eq(cashRegisters.id, session.cash_register_id), eq(cashRegisters.organizationId, orgId)));
-      result = { replay: false, refund: { id: refundId, paymentId, amount: (refundCents / 100).toFixed(2), currency: payment.currency || 'HTG', reversalJournalEntryId: reversalJournalId } };
+      result = { replay: false, refund: { id: refundId, paymentId, refundNumber, amount: (refundCents / 100).toFixed(2), currency: payment.currency || 'HTG', reversalJournalEntryId: reversalJournalId } };
     });
 
     if (result.replay) return res.status(200).json(result.refund);
