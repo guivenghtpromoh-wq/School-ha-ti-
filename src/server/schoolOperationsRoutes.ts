@@ -1050,10 +1050,12 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
         .where(and(eq(hrEmployees.id, current.id), eq(hrEmployees.organizationId, org), eq(hrEmployees.status, current.status)))
         .returning();
       if (!row) return { kind: 'CONFLICT' as const };
-      if (status === 'ENDED' && current.personnelId) {
-        await tx.update(personnel).set({ status: 'ARCHIVED', updatedAt: new Date() }).where(and(
-          eq(personnel.id, current.personnelId), eq(personnel.organizationId, org),
-        ));
+      if (status === 'ENDED') {
+        if (current.personnelId) {
+          await tx.update(personnel).set({ status: 'ARCHIVED', updatedAt: new Date() }).where(and(
+            eq(personnel.id, current.personnelId), eq(personnel.organizationId, org),
+          ));
+        }
         if (current.userId) {
           await tx.update(users).set({ isActive: false }).where(and(eq(users.id, current.userId), eq(users.organizationId, org)));
           await tx.update(sessions).set({ isRevoked: true }).where(and(
