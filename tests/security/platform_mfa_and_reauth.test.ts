@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm';
 
 describe('Security Measures: Platform Admin MFA & Critical Actions Reauthentication', () => {
   let app: any;
-  const platformAdminEmail = 'platform.admin@test.schoolhait.ht';
+  const platformAdminEmail = `platform.admin.${crypto.randomUUID()}@test.schoolhait.ht`;
   const platformPassword = 'PlatformSecretPassword2026!';
   const mfaSecretHex = 'JBSWY3DPEHPK3PXP';
   const recoveryCode = 'ABCD-1234-EF56';
@@ -42,59 +42,30 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
     // 2. Seed Platform Admin (organizationId: null)
     const platPwdHash = await hashPassword(platformPassword);
-    const existingPlat = await db.select().from(users).where(eq(users.email, platformAdminEmail)).limit(1);
+    platformUserId = 'usr_plat_mfa_test_' + crypto.randomUUID();
+    await db.insert(users).values({
+      id: platformUserId,
+      organizationId: null,
+      institutionalId: null,
+      email: platformAdminEmail,
+      passwordHash: platPwdHash,
+      role: null,
+      fullName: 'Super Administrateur Plateforme — Test',
+      phone: '',
+      mfaSecret: '',
+      mfaEnabled: true,
+      isActive: true,
+    });
 
-    if (existingPlat.length > 0) {
-      platformUserId = existingPlat[0].id;
-      await db.update(users).set({
-        organizationId: null,
-        institutionalId: null,
-        role: null,
-        passwordHash: platPwdHash,
-        mfaSecret: '',
-        mfaEnabled: true,
-        isActive: true,
-      }).where(eq(users.id, platformUserId));
-    } else {
-      platformUserId = 'usr_plat_mfa_test_' + crypto.randomUUID().slice(0, 8);
-      await db.insert(users).values({
-        id: platformUserId,
-        organizationId: null,
-        institutionalId: null,
-        email: platformAdminEmail,
-        passwordHash: platPwdHash,
-        role: null,
-        fullName: 'Super Administrateur Plateforme',
-        phone: '+509 3000-0000',
-        mfaSecret: '',
-        mfaEnabled: true,
-        isActive: true,
-      });
-    }
-
-    const platIdentityDb = await db
-      .select()
-      .from(platformIdentities)
-      .where(eq(platformIdentities.userId, platformUserId))
-      .limit(1);
-
-    let realPlatId = 'pid_mfa_' + platformUserId;
-    if (platIdentityDb.length > 0) {
-      realPlatId = platIdentityDb[0].id;
-      await db
-        .update(platformIdentities)
-        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: mfaSecretHex, recoveryCodesHash })
-        .where(eq(platformIdentities.id, realPlatId));
-    } else {
-      await db.insert(platformIdentities).values({
-        id: realPlatId,
-        userId: platformUserId,
-        status: 'ACTIVE',
-        mfaEnabled: true,
-        mfaSecret: mfaSecretHex,
-        recoveryCodesHash,
-      });
-    }
+    const realPlatId = 'pid_mfa_' + crypto.randomUUID();
+    await db.insert(platformIdentities).values({
+      id: realPlatId,
+      userId: platformUserId,
+      status: 'ACTIVE',
+      mfaEnabled: true,
+      mfaSecret: mfaSecretHex,
+      recoveryCodesHash,
+    });
 
     // Grant school suspend permission to Platform Admin
     await db
