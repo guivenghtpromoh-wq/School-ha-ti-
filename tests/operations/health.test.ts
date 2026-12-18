@@ -20,6 +20,7 @@ describe('School health records (Phase 5 N06)', () => {
   const deniedDirectionId = 'usr_health_p6_denied';
   const teacherId = 'usr_health_p6_teacher';
   const studentId = 'student_health_p6_a';
+  const concurrentStudentId = 'student_health_p6_concurrent';
   const foreignStudentId = 'student_health_p6_b';
   const csrf = 'csrf_health_p6_test';
 
@@ -57,6 +58,7 @@ describe('School health records (Phase 5 N06)', () => {
     ]).onConflictDoNothing();
     await db.insert(students).values([
       { id: studentId, organizationId: orgA, matricule: 'HSA-001', firstName: 'Élève', lastName: 'Santé', gender: 'F', birthDate: '2012-04-05', status: 'ENROLLED' },
+      { id: concurrentStudentId, organizationId: orgA, matricule: 'HSA-002', firstName: 'Élève', lastName: 'Concurrent', gender: 'M', birthDate: '2013-07-09', status: 'ENROLLED' },
       { id: foreignStudentId, organizationId: orgB, matricule: 'HSB-001', firstName: 'Autre', lastName: 'École', gender: 'M', birthDate: '2011-06-10', status: 'ENROLLED' },
     ]).onConflictDoNothing();
 
@@ -89,6 +91,7 @@ describe('School health records (Phase 5 N06)', () => {
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
     await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(students).where(and(eq(students.organizationId, orgA), eq(students.id, studentId)));
+    await db.delete(students).where(and(eq(students.organizationId, orgA), eq(students.id, concurrentStudentId)));
     await db.delete(students).where(and(eq(students.organizationId, orgB), eq(students.id, foreignStudentId)));
     await db.delete(users).where(eq(users.id, directionId));
     await db.delete(users).where(eq(users.id, deniedDirectionId));
@@ -171,14 +174,14 @@ describe('School health records (Phase 5 N06)', () => {
 
   it('serializes simultaneous writes into one record and preserves both metadata events', async () => {
     const responses = await Promise.all([
-      authorized().put(`/api/operations/health/${studentId}`, { bloodGroup: 'B+', allergies: 'Latex', medicalNotes: 'Version A' }),
-      authorized().put(`/api/operations/health/${studentId}`, { bloodGroup: 'AB-', allergies: 'Pollen', medicalNotes: 'Version B' }),
+      authorized().put(`/api/operations/health/${concurrentStudentId}`, { bloodGroup: 'B+', allergies: 'Latex', medicalNotes: 'Version A' }),
+      authorized().put(`/api/operations/health/${concurrentStudentId}`, { bloodGroup: 'AB-', allergies: 'Pollen', medicalNotes: 'Version B' }),
     ]);
     expect(responses.map((response) => response.status).every((status) => status === 200)).toBe(true);
     const records = await db.select().from(healthRecords).where(eq(healthRecords.organizationId, orgA));
-    expect(records.filter((record: any) => record.studentId === studentId)).toHaveLength(1);
+    expect(records.filter((record: any) => record.studentId === concurrentStudentId)).toHaveLength(1);
     const events = await db.select().from(healthRecordEvents)
-      .where(and(eq(healthRecordEvents.organizationId, orgA), eq(healthRecordEvents.studentId, studentId)));
+      .where(and(eq(healthRecordEvents.organizationId, orgA), eq(healthRecordEvents.studentId, concurrentStudentId)));
     expect(events.filter((event: any) => ['CREATED', 'UPDATED'].includes(event.eventType))).toHaveLength(2);
   });
 });
