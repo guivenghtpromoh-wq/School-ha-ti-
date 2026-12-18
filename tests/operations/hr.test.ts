@@ -215,6 +215,8 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     expect(blockedApproval.status).toBe(409);
     const reactivated = await direction().patch(`/api/operations/hr/employees/${employee.body.id}/status`, { status: 'ACTIVE' });
     expect(reactivated.status).toBe(200);
+    const selfApproval = await direction().patch(`/api/operations/hr/leaves/${first.body.id}/status`, { status: 'APPROVED' });
+    expect(selfApproval.status).toBe(403);
     const approved = await reviewer().patch(`/api/operations/hr/leaves/${first.body.id}/status`, { status: 'APPROVED' });
     expect(approved.status).toBe(200);
     expect(approved.body.decidedByUserId).toBe(reviewerId);
