@@ -788,7 +788,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
     // Resolve that URL to its same-tenant storage record before accessing the storage layer;
     // never pass an application route URL to the storage adapter as if it were a file key.
     let storageFileUrl = doc.fileUrl;
-    const protectedDocumentMatch = /^\\/api\\/documents\\/([^/]+)\\/download$/.exec(doc.fileUrl);
+    const protectedDocumentMatch = /^\/api\/documents\/([^/]+)\/download$/.exec(doc.fileUrl);
     if (protectedDocumentMatch) {
       const sourceDocumentId = decodeURIComponent(protectedDocumentMatch[1]);
       const [sourceDocument] = await db
