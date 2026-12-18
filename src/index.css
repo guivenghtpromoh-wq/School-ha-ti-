@@ -525,3 +525,71 @@
   .n10-screen :where(th) { padding: .7rem .65rem; }
   .n10-screen :where(td) { padding: .7rem .65rem; }
 }
+
+
+/* N10 — finition des écrans de présence et d'emploi du temps. */
+.n10-attendance-screen .n10-attendance-metrics > div,
+.n10-timetable-screen .n10-timetable-metrics > div {
+  min-height: 92px;
+  padding: 1rem 1.1rem;
+  border-color: var(--sh-border);
+  background: var(--sh-surface);
+}
+.n10-attendance-screen .n10-attendance-metrics p:first-child,
+.n10-timetable-screen .n10-timetable-metrics p:first-child {
+  color: var(--sh-text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .025em;
+}
+.n10-attendance-screen .n10-attendance-metrics p:last-child,
+.n10-timetable-screen .n10-timetable-metrics p:last-child {
+  color: var(--sh-text);
+  font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+  font-weight: 720;
+  letter-spacing: -.045em;
+  line-height: 1.1;
+}
+.n10-attendance-filters,
+.n10-timetable-editor {
+  border-color: var(--sh-border);
+  background: var(--sh-surface);
+}
+.n10-attendance-filters label,
+.n10-timetable-editor label {
+  display: grid;
+  align-content: start;
+  gap: .35rem;
+  color: var(--sh-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.n10-attendance-roster { border-color: var(--sh-border); background: var(--sh-surface); }
+.n10-attendance-roster thead { background: color-mix(in srgb, var(--sh-action) 7%, var(--sh-surface)); }
+.n10-attendance-roster tbody tr:hover { background: color-mix(in srgb, var(--sh-action) 4%, var(--sh-surface)); }
+.n10-timetable-grid { border-color: var(--sh-border); background: var(--sh-surface); }
+.n10-timetable-grid > div > div:first-child { color: var(--sh-text-muted); }
+.n10-timetable-grid [class*="border-dashed"] {
+  border-color: var(--sh-border);
+  background: color-mix(in srgb, var(--sh-action) 3%, var(--sh-surface));
+}
+.n10-timetable-grid [class*="border-dashed"]:hover { border-color: var(--sh-action); }
+.n10-timetable-screen section h3 { color: var(--sh-text); }
+:root[data-theme="dark"] .n10-attendance-screen :where([class~="bg-[#F7F8F7]"],[class~="bg-[#F7F8F7]/50"]) {
+  background-color: #171D19 !important;
+}
+:root[data-theme="dark"] .n10-attendance-screen :where([class*="text-[#17251D]"],[class*="text-[#14251C]"],[class*="text-[#46534B]"],[class*="text-[#69736D]"]) {
+  color: var(--sh-text-muted) !important;
+}
+:root[data-theme="dark"] .n10-timetable-screen :where([class*="text-[#14251C]"],[class*="text-[#173D2C]"],[class*="text-[#46534B]"],[class*="text-[#69736D]"]) {
+  color: var(--sh-text) !important;
+}
+:root[data-theme="dark"] .n10-timetable-screen :where([class*="bg-[#F7F8F7]"],[class*="bg-[#EAF7EF]"]) {
+  background-color: #171D19 !important;
+}
+@media (max-width: 640px) {
+  .n10-attendance-screen .n10-attendance-metrics > div,
+  .n10-timetable-screen .n10-timetable-metrics > div { min-height: 82px; padding: .85rem; }
+  .n10-attendance-filters { padding: .9rem; }
+  .n10-timetable-editor { padding: 1rem; }
+}
