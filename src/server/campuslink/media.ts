@@ -170,7 +170,7 @@ export function mediaRouter(): Router {
                   ${Number.isFinite(durationMs) ? durationMs : null}, 'UPLOADED')
         `);
       } catch (err) {
-        await deleteFile(stored.fileUrl).catch((cleanupError) => console.error('[CAMPUSLINK] orphan media cleanup failed', cleanupError));
+        await deleteFile(stored.fileUrl, v.organizationId).catch((cleanupError) => console.error('[CAMPUSLINK] orphan media cleanup failed', { organizationId: v.organizationId, errorName: cleanupError?.name || 'UnknownError' }));
         throw err;
       }
       res.status(201).json({ id, kind: detected.kind, mime: detected.mime, sizeBytes: buf.length, url: `/api/campuslink/media/${id}` });
@@ -188,7 +188,7 @@ export function mediaRouter(): Router {
     }
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const download = await getDocumentDownload(access.media.storage_ref);
+    const download = await getDocumentDownload(access.media.storage_ref, undefined, v.organizationId);
     if (download.type === 'REDIRECT') return res.redirect(302, download.target);
     res.type(access.media.mime);
     return res.sendFile(download.target, { acceptRanges: true, headers: { 'Content-Type': access.media.mime } });
@@ -196,13 +196,14 @@ export function mediaRouter(): Router {
 
   r.delete('/media/:id', requireMember, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
-    const media = await q1(sql`SELECT id, owner_id FROM cl_media WHERE id = ${req.params.id}`);
+    const media = await q1(sql`SELECT id, owner_id, storage_ref, organization_id FROM cl_media WHERE id = ${req.params.id} AND organization_id = ${v.organizationId}`);
     if (!media || media.owner_id !== v.id) fail(404, 'Média introuvable.', 'NOT_FOUND');
     const inUse = await q1(sql`
       SELECT 1 FROM cl_posts WHERE (media_id = ${media.id} OR cover_media_id = ${media.id} OR captions_media_id = ${media.id}) AND status <> 'REMOVED' LIMIT 1
     `);
     if (inUse) fail(409, 'Ce média est utilisé par une publication.', 'IN_USE');
-    await q(sql`UPDATE cl_media SET status = 'DELETED' WHERE id = ${media.id}`);
+    await deleteFile(media.storage_ref, v.organizationId);
+    await q(sql`UPDATE cl_media SET status = 'DELETED' WHERE id = ${media.id} AND organization_id = ${v.organizationId}`);
     res.json({ ok: true });
   }));
 
