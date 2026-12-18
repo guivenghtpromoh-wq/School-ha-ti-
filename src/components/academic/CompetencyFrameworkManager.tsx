@@ -9,7 +9,9 @@ type Competency = { id: string; domainId: string; code: string; title: string; d
 type Level = { id: string; code: string; name: string; description: string; rank: number };
 type Student = { id: string; firstName: string; lastName: string; matricule: string };
 type Term = { id: string; name: string };
-type Subject = { id: string; name: string };\ntype SchoolClass = { id: string; name: string };\ntype Evaluation = { id: string; studentId: string; studentName: string; competencyTitle: string; competencyCode: string; masteryLevelName: string; masteryRank: number; termName: string; evaluatedAt: string; comment: string };
+type Subject = { id: string; name: string };
+type SchoolClass = { id: string; name: string };
+type Evaluation = { id: string; studentId: string; studentName: string; competencyTitle: string; competencyCode: string; masteryLevelName: string; masteryRank: number; termName: string; evaluatedAt: string; comment: string };
 
 const CompetencyFrameworkManager: React.FC = () => {
   const { user } = useAuth();
@@ -21,8 +23,10 @@ const CompetencyFrameworkManager: React.FC = () => {
   const [framework, setFramework] = useState<Framework | null>(null);
   const [domains, setDomains] = useState<Domain[]>([]);
   const [competencies, setCompetencies] = useState<Competency[]>([]);
-  const [levels, setLevels] = useState<Level[]>([]);\n  const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);\n  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [levels, setLevels] = useState<Level[]>([]);
+  const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [classId, setClassId] = useState('');
@@ -57,7 +61,8 @@ const CompetencyFrameworkManager: React.FC = () => {
     setFramework(data.framework);
     setDomains(data.domains || []);
     setCompetencies(data.competencies || []);
-    setLevels(data.masteryLevels || []);\n    setEvaluations(data.evaluations || []);
+    setLevels(data.masteryLevels || []);
+    setEvaluations(data.evaluations || []);
   }, []);
 
   useEffect(() => {
