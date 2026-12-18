@@ -3360,6 +3360,11 @@ apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedR
       return res.status(403).json({ error: 'Accès non autorisé aux notes de cette évaluation.' });
     }
 
+    // Students and guardians only receive grades after official publication.
+    if (['ELEVE', 'PARENT'].includes(req.user!.role || '') && !['PUBLISHED', 'LOCKED'].includes(asmList[0].status)) {
+      return res.json([]);
+    }
+
     let gradeConditions = [eq(grades.assessmentId, assessmentId)];
 
     if (req.user!.role === 'ELEVE') {
@@ -3430,9 +3435,9 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
       }
     }
 
-    // 4. Refuse submissions on LOCKED assessments
-    if (assessment.status === 'LOCKED') {
-      return res.status(403).json({ error: 'Cette évaluation est verrouillée. Modification des notes interdite.' });
+    // 4. Once approved, published or locked, grades are immutable through this endpoint.
+    if (!['DRAFT', 'SUBMITTED'].includes(assessment.status)) {
+      return res.status(403).json({ error: 'Les notes ne peuvent plus être modifiées après approbation ou publication de l’évaluation.' });
     }
 
     // 5. Atomic transaction for grade validation, updates, and audit history
@@ -3470,20 +3475,25 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
 
         if (existing.length > 0) {
           const oldScore = existing[0].score;
-          if (oldScore !== g.score) {
+          const nextComment = g.comment || '';
+          const scoreChanged = oldScore !== g.score;
+          const commentChanged = (existing[0].comment || '') !== nextComment;
+          if (scoreChanged || commentChanged) {
             await tx
               .update(grades)
-              .set({ score: g.score, comment: g.comment || '', updatedAt: new Date() })
+              .set({ score: g.score, comment: nextComment, updatedAt: new Date() })
               .where(eq(grades.id, existing[0].id));
 
-            await tx.insert(gradeHistory).values({
-              id: 'gh_' + crypto.randomUUID(),
-              gradeId: existing[0].id,
-              previousScore: oldScore,
-              newScore: g.score,
-              reason: g.reason || 'Mise à jour autorisée de la note',
-              changedByUserId: req.user!.id,
-            });
+            if (scoreChanged) {
+              await tx.insert(gradeHistory).values({
+                id: 'gh_' + crypto.randomUUID(),
+                gradeId: existing[0].id,
+                previousScore: oldScore,
+                newScore: g.score,
+                reason: g.reason || 'Mise à jour autorisée de la note',
+                changedByUserId: req.user!.id,
+              });
+            }
           }
         } else {
           await tx.insert(grades).values({
@@ -3555,6 +3565,14 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
           eq(assessments.classId, classId),
           eq(assessments.termId, termId)
         ));
+
+      if (termAssessments.length === 0) {
+        throw { status: 409, message: 'Aucune évaluation n’est enregistrée pour cette classe et cette période.' };
+      }
+      const unfinishedAssessments = termAssessments.filter((item: any) => !['PUBLISHED', 'LOCKED'].includes(item.status));
+      if (unfinishedAssessments.length > 0) {
+        throw { status: 409, message: 'Génération impossible : toutes les évaluations de la période doivent être publiées ou verrouillées.' };
+      }
 
       const assessmentIds = termAssessments.map((a: any) => a.id);
 
