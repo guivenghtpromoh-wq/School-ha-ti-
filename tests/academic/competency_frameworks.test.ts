@@ -48,16 +48,24 @@ describe('Competency framework foundation (N03)', () => {
     await db.delete(organizations).where(eq(organizations.id, orgB));
   });
 
-  const auth = () => (test: any) => test.set('Cookie', [`sh_session=${tokenA}`]);
+  const auth = () => {
+    const applyAuth = (test: any) => test
+      .set('Cookie', [`sh_session=${tokenA}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    return {
+      get: (path: string) => applyAuth(request(app).get(path)),
+      post: (path: string) => applyAuth(request(app).post(path)),
+    };
+  };
 
   it('creates a tenant-scoped framework and prevents cross-tenant reads', async () => {
-    const created = await auth()(request(app).post('/api/competency-frameworks')).send({
+    const created = await auth().post('/api/competency-frameworks').send({
       name: 'Compétences fondamentales', description: 'Référentiel de test',
     });
     expect(created.status).toBe(201);
     expect(created.body.organizationId).toBe(orgA);
 
-    const list = await auth()(request(app).get('/api/competency-frameworks'));
+    const list = await auth().get('/api/competency-frameworks');
     expect(list.status).toBe(200);
     expect(list.body.some((item: any) => item.id === created.body.id)).toBe(true);
 
@@ -65,7 +73,7 @@ describe('Competency framework foundation (N03)', () => {
       id: 'cf_competency_other_tenant', organizationId: orgB, name: 'Privé B',
       description: '', status: 'DRAFT', createdByUserId: directionId,
     });
-    const inaccessible = await auth()(request(app).get('/api/competency-frameworks/cf_competency_other_tenant'));
+    const inaccessible = await auth().get('/api/competency-frameworks/cf_competency_other_tenant');
     expect(inaccessible.status).toBe(404);
   });
 });
