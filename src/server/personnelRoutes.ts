@@ -807,7 +807,12 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
     if (download.type === 'REDIRECT') return res.redirect(download.target);
     if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
-  } catch {
+  } catch (err: any) {
+    // Keep the client response generic while preserving a safe diagnostic for CI/server logs.
+    console.error('[PERSONNEL_DOCUMENT_DOWNLOAD] Failed:', {
+      name: err?.name || 'UnknownError',
+      message: typeof err?.message === 'string' ? err.message.slice(0, 300) : 'No message',
+    });
     return res.status(500).json({ error: 'Impossible de télécharger ce document.' });
   }
 });
