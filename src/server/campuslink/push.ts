@@ -95,6 +95,9 @@ async function sendToDevice(device: PushDevice, payload: string): Promise<number
   const body = encryptPushPayload(payload, device.p256dh, device.auth_secret);
   const response = await fetch(endpoint, {
     method: 'POST',
+    // Push endpoints are user-controlled subscription URLs. Never follow redirects,
+    // which could turn an allowlisted provider URL into an SSRF primitive.
+    redirect: 'error',
     headers: {
       Authorization: vapidAuthorization(endpoint),
       'Content-Type': 'application/octet-stream',
