@@ -592,7 +592,7 @@ schoolOperationsRouter.get('/operations/hr/users', ...hrRead, async (req: Authen
 
 schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, employeeName: users.fullName, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
@@ -610,7 +610,7 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
 });
 schoolOperationsRouter.get('/operations/hr/contracts', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrContracts).where(eq(hrContracts.organizationId, org)); await audit(req, org, 'HR_CONTRACTS_VIEWED', 'HR_CONTRACT', org, `Consultation de ${rows.length} contrat(s) RH.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrContracts.id, employeeId: hrContracts.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, contractType: hrContracts.contractType, startDate: hrContracts.startDate, endDate: hrContracts.endDate, terms: hrContracts.terms, status: hrContracts.status, createdAt: hrContracts.createdAt }).from(hrContracts).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrContracts.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrContracts.organizationId, org)); await audit(req, org, 'HR_CONTRACTS_VIEWED', 'HR_CONTRACT', org, `Consultation de ${rows.length} contrat(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les contrats.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -634,7 +634,7 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
 });
 schoolOperationsRouter.get('/operations/hr/leaves', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrLeaves).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrLeaves.id, employeeId: hrLeaves.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, leaveType: hrLeaves.leaveType, startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, reason: hrLeaves.reason, status: hrLeaves.status, approvedByUserId: hrLeaves.approvedByUserId, createdAt: hrLeaves.createdAt }).from(hrLeaves).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrLeaves.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les congés.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -676,7 +676,7 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
 });
 schoolOperationsRouter.get('/operations/hr/payroll', ...payrollRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrPayroll).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrPayroll.id, employeeId: hrPayroll.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, period: hrPayroll.period, baseSalary: hrPayroll.baseSalary, deductions: hrPayroll.deductions, allowances: hrPayroll.allowances, netSalary: hrPayroll.netSalary, status: hrPayroll.status, paymentDate: hrPayroll.paymentDate, createdAt: hrPayroll.createdAt }).from(hrPayroll).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrPayroll.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger la paie.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (req: AuthenticatedRequest, res) => {
