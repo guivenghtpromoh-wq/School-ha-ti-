@@ -188,7 +188,13 @@ export function mediaRouter(): Router {
     }
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const download = await getDocumentDownload(access.media.storage_ref, undefined, v.organizationId);
+    let download;
+    try {
+      download = await getDocumentDownload(access.media.storage_ref, undefined, v.organizationId);
+    } catch (error: any) {
+      if (error?.message === 'Fichier introuvable.') fail(404, 'Média introuvable.', 'NOT_FOUND');
+      throw error;
+    }
     if (download.type === 'REDIRECT') return res.redirect(302, download.target);
     res.type(access.media.mime);
     return res.sendFile(download.target, { acceptRanges: true, headers: { 'Content-Type': access.media.mime } });
