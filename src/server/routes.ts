@@ -4208,6 +4208,7 @@ apiRouter.get('/finance/sessions', requireAuth, requireRole(['DIRECTION', 'COMPT
       id: cashSessions.id,
       cashRegisterId: cashSessions.cashRegisterId,
       registerName: cashRegisters.name,
+      registerCurrency: cashRegisters.currency,
       cashierId: cashSessions.cashierId,
       openingBalance: cashSessions.openingBalance,
       theoreticalBalance: cashSessions.theoreticalBalance,
@@ -4612,7 +4613,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
       // 4. Verify Cash Session and Register if cashSessionId provided
       if (cashSessionId) {
         const sessRows = await tx.execute(
-          sql`SELECT s.id, s.cash_register_id, s.status, s.theoretical_balance, r.organization_id FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} LIMIT 1 FOR UPDATE OF s, r`
+          sql`SELECT s.id, s.cash_register_id, s.status, s.theoretical_balance, r.organization_id, r.currency AS register_currency FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} LIMIT 1 FOR UPDATE OF s, r`
         );
         const sessionsFound = sessRows.rows || sessRows;
         if (!sessionsFound || sessionsFound.length === 0) {
@@ -4620,6 +4621,9 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         }
         if (sessionsFound[0].status !== 'OPEN') {
           throw { status: 400, message: 'La session de caisse spécifiée est clôturée.' };
+        }
+        if ((sessionsFound[0].register_currency || 'HTG') !== (invoice.currency || 'HTG')) {
+          throw { status: 409, message: 'La devise de la facture ne correspond pas à celle de la caisse. Utilisez une caisse configurée dans la même devise.' };
         }
       }
 
@@ -4878,10 +4882,11 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
       }
       if ((payment.currency || 'HTG') !== (invoice.currency || 'HTG')) throw { status: 409, message: 'La devise du paiement et de la facture ne correspond pas.' };
 
-      const sessionResult = await tx.execute(sql`SELECT s.id, s.theoretical_balance, s.status, s.cash_register_id, r.current_balance FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} FOR UPDATE OF s, r`);
+      const sessionResult = await tx.execute(sql`SELECT s.id, s.theoretical_balance, s.status, s.cash_register_id, r.current_balance, r.currency AS register_currency FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} FOR UPDATE OF s, r`);
       const sessionRows = sessionResult.rows || sessionResult;
       if (!sessionRows.length || sessionRows[0].status !== 'OPEN') throw { status: 409, message: 'Session de caisse ouverte introuvable dans cet établissement.' };
       const session = sessionRows[0];
+      if ((session.register_currency || 'HTG') !== (payment.currency || 'HTG')) throw { status: 409, message: 'La devise du paiement ne correspond pas à celle de la caisse de sortie.' };
       if (Math.round(Number(session.theoretical_balance) * 100) < refundCents || Math.round(Number(session.current_balance) * 100) < refundCents) {
         throw { status: 409, message: 'Solde de caisse insuffisant pour enregistrer cette sortie d’espèces.' };
       }
