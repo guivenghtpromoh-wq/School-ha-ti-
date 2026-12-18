@@ -14,6 +14,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   let directionToken: string;
   let reviewerToken: string;
   let employeeToken: string;
+  let lateAccountToken: string;
   const orgA = 'org_hr_p5_a';
   const orgB = 'org_hr_p5_b';
   const directionId = 'usr_hr_p5_direction';
@@ -106,6 +107,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
     await db.delete(sessions).where(eq(sessions.userId, reviewerId));
     await db.delete(sessions).where(eq(sessions.userId, employeeUserId));
+    await db.delete(sessions).where(eq(sessions.userId, lateAccountUserId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, reviewerId));
     await db.delete(hrPayroll).where(eq(hrPayroll.organizationId, orgA));
@@ -300,6 +302,24 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     const [linkedHrRecord] = await db.select({ userId: hrEmployees.userId }).from(hrEmployees)
       .where(eq(hrEmployees.personnelId, noLoginPersonnelId));
     expect(linkedHrRecord.userId).toBe(lateAccountUserId);
+    lateAccountToken = await createSession({
+      id: lateAccountUserId, organizationId: orgA, institutionalId: 'EMP-HRA-LATE',
+      email: 'late.account.hr.p5@test.ht', role: 'ADMINISTRATION',
+      fullName: 'Compte lié après création RH', phone: '', avatarUrl: '',
+      isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+    const payroll = await direction().post('/api/operations/hr/payroll', {
+      employeeId: created.body.id, period: '2026-12', baseSalary: 32000,
+    });
+    expect(payroll.status).toBe(201);
+    const approved = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/approve`, {});
+    expect(approved.status).toBe(200);
+    const paid = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-12-18' });
+    expect(paid.status).toBe(200);
+    const payslips = await auth(lateAccountToken).get('/api/operations/hr/me/payslips');
+    expect(payslips.status).toBe(200);
+    expect(payslips.body).toHaveLength(1);
+    expect(payslips.body[0].id).toBe(payroll.body.id);
   });
 
   it('requires independent payroll approval before payment and records the payment date', async () => {
