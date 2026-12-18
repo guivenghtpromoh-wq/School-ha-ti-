@@ -1498,7 +1498,7 @@ export const certificateRecords = pgTable('certificate_records', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   studentId: text('student_id').references(() => students.id).notNull(),
-  documentId: text('document_id').references(() => documents.id).notNull(),
+  documentId: text('document_id').references(() => documents.id),
   certificateNumber: text('certificate_number').notNull(),
   certificateType: text('certificate_type').notNull(),
   title: text('title').notNull(),
