@@ -1211,7 +1211,7 @@ export const competencyFrameworks = pgTable('competency_frameworks', {
   createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-}, (table) => [check('competency_frameworks_status_check', sql`${table.status} IN ('DRAFT', 'ACTIVE', 'ARCHIVED')`)]);
+}, (table) => [index('competency_frameworks_org_status_idx').on(table.organizationId, table.status), check('competency_frameworks_status_check', sql`${table.status} IN ('DRAFT', 'ACTIVE', 'ARCHIVED')`)]);
 
 export const competencyDomains = pgTable('competency_domains', {
   id: text('id').primaryKey(),
@@ -1221,7 +1221,7 @@ export const competencyDomains = pgTable('competency_domains', {
   description: text('description').default('').notNull(),
   orderIndex: integer('order_index').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [index('competency_domains_org_framework_idx').on(table.organizationId, table.frameworkId, table.orderIndex)]);
 
 export const competencies = pgTable('competencies', {
   id: text('id').primaryKey(),
