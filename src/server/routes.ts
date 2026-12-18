@@ -17,6 +17,10 @@ import {
   teacherAssignments,
   students,
   studentRiskRules,
+  studentSupportPlans,
+  studentSupportGoals,
+  studentSupportActions,
+  studentSupportReviews,
   guardians,
   studentGuardians,
   timetables,
@@ -2237,6 +2241,204 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
   } catch (err: any) {
     return sendError(res, err, req, 'GET_STUDENTS_AT_RISK');
   }
+});
+
+
+ 
+// N02 — individual support plans. All plan content and review notes are private to direction staff.
+const supportPlanText = z.string().trim().min(1).max(3000);
+const supportPlanDate = z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional();
+
+apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const studentId = req.params.studentId;
+    const [student] = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    const plans = await db.select({
+      id: studentSupportPlans.id, title: studentSupportPlans.title, context: studentSupportPlans.context,
+      status: studentSupportPlans.status, responsibleUserId: studentSupportPlans.responsibleUserId,
+      responsibleName: users.fullName, startDate: studentSupportPlans.startDate,
+      targetDate: studentSupportPlans.targetDate, closedAt: studentSupportPlans.closedAt,
+      createdAt: studentSupportPlans.createdAt, updatedAt: studentSupportPlans.updatedAt,
+    }).from(studentSupportPlans)
+      .innerJoin(users, eq(users.id, studentSupportPlans.responsibleUserId))
+      .where(and(eq(studentSupportPlans.organizationId, orgId), eq(studentSupportPlans.studentId, studentId)))
+      .orderBy(desc(studentSupportPlans.createdAt));
+    return res.json(plans);
+  } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_PLANS'); }
+});
+
+apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({
+      title: supportPlanText,
+      context: z.string().max(8000).optional().default(''),
+      responsibleUserId: z.string().min(1).max(128),
+      startDate: supportPlanDate,
+      targetDate: supportPlanDate,
+    }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Informations du plan invalides.', details: parsed.error.flatten() });
+    const [student] = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.id, req.params.studentId), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
+    const [responsible] = await db.select({ id: users.id }).from(users)
+      .where(and(eq(users.id, parsed.data.responsibleUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
+    if (!responsible) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
+    if (parsed.data.startDate && parsed.data.targetDate && parsed.data.targetDate < parsed.data.startDate) {
+      return res.status(400).json({ error: 'La date cible ne peut pas précéder la date de début.' });
+    }
+    const now = new Date();
+    const [plan] = await db.insert(studentSupportPlans).values({
+      id: 'support_plan_' + crypto.randomUUID(), organizationId: orgId, studentId: student.id,
+      title: parsed.data.title, context: parsed.data.context, responsibleUserId: responsible.id,
+      startDate: parsed.data.startDate ?? null, targetDate: parsed.data.targetDate ?? null,
+      status: 'DRAFT', createdByUserId: req.user!.id, createdAt: now, updatedAt: now,
+    }).returning();
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_PLAN_CREATED', entity: 'STUDENT_SUPPORT_PLAN', entityId: plan.id, details: JSON.stringify({ studentId: student.id, responsibleUserId: responsible.id }) });
+    return res.status(201).json(plan);
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_PLAN'); }
+});
+
+apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [plan] = await db.select({
+      id: studentSupportPlans.id, studentId: studentSupportPlans.studentId, title: studentSupportPlans.title,
+      context: studentSupportPlans.context, status: studentSupportPlans.status,
+      responsibleUserId: studentSupportPlans.responsibleUserId, responsibleName: users.fullName,
+      startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate,
+      closedAt: studentSupportPlans.closedAt, closedByUserId: studentSupportPlans.closedByUserId,
+      createdAt: studentSupportPlans.createdAt, updatedAt: studentSupportPlans.updatedAt,
+    }).from(studentSupportPlans)
+      .innerJoin(users, eq(users.id, studentSupportPlans.responsibleUserId))
+      .where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    const [goals, actions, reviews] = await Promise.all([
+      db.select().from(studentSupportGoals).where(and(eq(studentSupportGoals.organizationId, orgId), eq(studentSupportGoals.planId, plan.id))).orderBy(asc(studentSupportGoals.createdAt)),
+      db.select({ id: studentSupportActions.id, goalId: studentSupportActions.goalId, title: studentSupportActions.title, description: studentSupportActions.description, responsibleUserId: studentSupportActions.responsibleUserId, responsibleName: users.fullName, dueDate: studentSupportActions.dueDate, status: studentSupportActions.status, completedAt: studentSupportActions.completedAt, createdAt: studentSupportActions.createdAt }).from(studentSupportActions).innerJoin(users, eq(users.id, studentSupportActions.responsibleUserId)).where(and(eq(studentSupportActions.organizationId, orgId), eq(studentSupportActions.planId, plan.id))).orderBy(asc(studentSupportActions.createdAt)),
+      db.select({ id: studentSupportReviews.id, reviewedByUserId: studentSupportReviews.reviewedByUserId, reviewerName: users.fullName, progressSummary: studentSupportReviews.progressSummary, nextSteps: studentSupportReviews.nextSteps, reviewedAt: studentSupportReviews.reviewedAt }).from(studentSupportReviews).innerJoin(users, eq(users.id, studentSupportReviews.reviewedByUserId)).where(and(eq(studentSupportReviews.organizationId, orgId), eq(studentSupportReviews.planId, plan.id))).orderBy(desc(studentSupportReviews.reviewedAt)),
+    ]);
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_PLAN_VIEWED', entity: 'STUDENT_SUPPORT_PLAN', entityId: plan.id, details: JSON.stringify({ goalCount: goals.length, actionCount: actions.length, reviewCount: reviews.length }) });
+    return res.json({ ...plan, goals, actions, reviews });
+  } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_PLAN'); }
+});
+
+apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({
+      title: supportPlanText.optional(),
+      context: z.string().max(8000).optional(),
+      responsibleUserId: z.string().min(1).max(128).optional(),
+      startDate: supportPlanDate,
+      targetDate: supportPlanDate,
+      status: z.enum(['DRAFT', 'ACTIVE', 'CLOSED']).optional(),
+    }).strict().safeParse(req.body);
+    if (!parsed.success || Object.keys(req.body || {}).length === 0) return res.status(400).json({ error: 'Modification invalide.', details: parsed.success ? undefined : parsed.error.flatten() });
+    const [current] = await db.select().from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    if (!current) return res.status(404).json({ error: 'Plan introuvable.' });
+    if (current.status === 'CLOSED' && parsed.data.status !== 'CLOSED') return res.status(409).json({ error: 'Un plan clôturé ne peut pas être réactivé. Créez un nouveau plan si un nouvel accompagnement est nécessaire.' });
+    if (parsed.data.responsibleUserId) {
+      const [responsible] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, parsed.data.responsibleUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
+      if (!responsible) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
+    }
+    const startDate = parsed.data.startDate === undefined ? current.startDate : parsed.data.startDate;
+    const targetDate = parsed.data.targetDate === undefined ? current.targetDate : parsed.data.targetDate;
+    if (startDate && targetDate && targetDate < startDate) return res.status(400).json({ error: 'La date cible ne peut pas précéder la date de début.' });
+    const now = new Date();
+    const [updated] = await db.update(studentSupportPlans).set({
+      ...parsed.data,
+      closedAt: parsed.data.status === 'CLOSED' ? now : current.closedAt,
+      closedByUserId: parsed.data.status === 'CLOSED' ? req.user!.id : current.closedByUserId,
+      updatedAt: now,
+    }).where(and(eq(studentSupportPlans.id, current.id), eq(studentSupportPlans.organizationId, orgId), eq(studentSupportPlans.status, current.status))).returning();
+    if (!updated) return res.status(409).json({ error: 'Le plan a été modifié simultanément. Rechargez-le.' });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_PLAN_UPDATED', entity: 'STUDENT_SUPPORT_PLAN', entityId: updated.id, details: JSON.stringify({ changedFields: Object.keys(parsed.data) }) });
+    return res.json(updated);
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_PLAN'); }
+});
+
+apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanDate }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Objectif invalide.', details: parsed.error.flatten() });
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
+    if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible de modifier un plan clôturé.' });
+    const [goal] = await db.insert(studentSupportGoals).values({ id: 'support_goal_' + crypto.randomUUID(), organizationId: orgId, planId: plan.id, ...parsed.data, status: 'OPEN', createdByUserId: req.user!.id }).returning();
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_GOAL_CREATED', entity: 'STUDENT_SUPPORT_GOAL', entityId: goal.id, details: JSON.stringify({ planId: plan.id }) });
+    return res.status(201).json(goal);
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_GOAL'); }
+});
+
+apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanDate }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Action invalide.', details: parsed.error.flatten() });
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
+    if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible de modifier un plan clôturé.' });
+    const [responsible] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, parsed.data.responsibleUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
+    if (!responsible) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
+    if (parsed.data.goalId) {
+      const [goal] = await db.select({ id: studentSupportGoals.id }).from(studentSupportGoals).where(and(eq(studentSupportGoals.id, parsed.data.goalId), eq(studentSupportGoals.planId, plan.id), eq(studentSupportGoals.organizationId, orgId))).limit(1);
+      if (!goal) return res.status(400).json({ error: 'L’objectif sélectionné ne correspond pas à ce plan.' });
+    }
+    const [action] = await db.insert(studentSupportActions).values({ id: 'support_action_' + crypto.randomUUID(), organizationId: orgId, planId: plan.id, ...parsed.data, goalId: parsed.data.goalId ?? null, dueDate: parsed.data.dueDate ?? null, status: 'TODO', createdByUserId: req.user!.id }).returning();
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_ACTION_CREATED', entity: 'STUDENT_SUPPORT_ACTION', entityId: action.id, details: JSON.stringify({ planId: plan.id, responsibleUserId: responsible.id }) });
+    return res.status(201).json(action);
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_ACTION'); }
+});
+
+apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({ title: supportPlanText.optional(), description: z.string().max(3000).optional(), successCriteria: z.string().max(3000).optional(), targetDate: supportPlanDate, status: z.enum(['OPEN', 'IN_PROGRESS', 'ACHIEVED', 'CANCELLED']).optional() }).strict().safeParse(req.body);
+    if (!parsed.success || Object.keys(req.body || {}).length === 0) return res.status(400).json({ error: 'Modification d’objectif invalide.' });
+    const [goal] = await db.update(studentSupportGoals).set({ ...parsed.data, updatedAt: new Date() }).where(and(eq(studentSupportGoals.id, req.params.goalId), eq(studentSupportGoals.planId, req.params.planId), eq(studentSupportGoals.organizationId, orgId), sql`${studentSupportGoals.planId} IN (SELECT id FROM student_support_plans WHERE organization_id = ${orgId} AND status <> 'CLOSED')`)).returning();
+    if (!goal) return res.status(404).json({ error: 'Objectif introuvable ou plan clôturé.' });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_GOAL_UPDATED', entity: 'STUDENT_SUPPORT_GOAL', entityId: goal.id, details: JSON.stringify({ changedFields: Object.keys(parsed.data) }) });
+    return res.json(goal);
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_GOAL'); }
+});
+
+apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({ title: supportPlanText.optional(), description: z.string().max(3000).optional(), responsibleUserId: z.string().min(1).max(128).optional(), dueDate: supportPlanDate, status: z.enum(['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED']).optional() }).strict().safeParse(req.body);
+    if (!parsed.success || Object.keys(req.body || {}).length === 0) return res.status(400).json({ error: 'Modification d’action invalide.' });
+    if (parsed.data.responsibleUserId) {
+      const [responsible] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, parsed.data.responsibleUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
+      if (!responsible) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
+    }
+    const [action] = await db.update(studentSupportActions).set({ ...parsed.data, completedAt: parsed.data.status === 'DONE' ? new Date() : undefined, updatedAt: new Date() }).where(and(eq(studentSupportActions.id, req.params.actionId), eq(studentSupportActions.planId, req.params.planId), eq(studentSupportActions.organizationId, orgId), sql`${studentSupportActions.planId} IN (SELECT id FROM student_support_plans WHERE organization_id = ${orgId} AND status <> 'CLOSED')`)).returning();
+    if (!action) return res.status(404).json({ error: 'Action introuvable ou plan clôturé.' });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_ACTION_UPDATED', entity: 'STUDENT_SUPPORT_ACTION', entityId: action.id, details: JSON.stringify({ changedFields: Object.keys(parsed.data) }) });
+    return res.json(action);
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_ACTION'); }
+});
+
+apiRouter.post('/students/support-plans/:planId/reviews', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({ progressSummary: supportPlanText, nextSteps: z.string().max(5000).optional().default('') }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Compte-rendu invalide.', details: parsed.error.flatten() });
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
+    if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible d’ajouter un suivi à un plan clôturé.' });
+    const [review] = await db.insert(studentSupportReviews).values({ id: 'support_review_' + crypto.randomUUID(), organizationId: orgId, planId: plan.id, reviewedByUserId: req.user!.id, ...parsed.data }).returning();
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_REVIEW_CREATED', entity: 'STUDENT_SUPPORT_REVIEW', entityId: review.id, details: JSON.stringify({ planId: plan.id }) });
+    return res.status(201).json(review);
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_REVIEW'); }
 });
 
 // Get Student by ID (Strict Object-Level Authorization)
