@@ -55,3 +55,16 @@ Les sous-flux disposent de routes API et de parcours d'interface dédiés à mes
 - Les lectures d'interventions, de personnel et d'historique sont limitées à l'organisation de la session. Les opérations d'écriture exigent maintenance.manage; les lectures exigent maintenance.read.
 - Les actions d'interface incluent l'affectation, les transitions de statut, la saisie du coût réel et la consultation de l'historique sur les vues desktop et mobile.
 - Les tests API couvrent l'affectation inter-établissements, la liste du personnel, l'historique, les transitions terminales, la validation des coûts, l'isolation multi-établissement et les changements concurrents.
+
+## Discipline scolaire — règles métier (Phase 5 N07)
+
+- Les incidents sont rattachés à un élève inscrit et à l'établissement de la session; un élève d'une autre école ou non inscrit ne peut pas être signalé.
+- Les catégories sont contrôlées : comportement, assiduité, sécurité/protection, dégradation matérielle, vie académique ou autre. La gravité est limitée à MINOR, MODERATE, MAJOR ou CRITICAL.
+- Le responsable de suivi, lorsqu'il est défini, doit être un compte actif de la même école avec un rôle autorisé (Direction, Services scolaires ou Administration).
+- Les permissions `student.discipline.read` et `student.discipline.manage` sont obligatoires, avec rôle Direction ou Services scolaires. Les parents, élèves et enseignants n'accèdent pas à ces routes.
+- La liste ne renvoie que les métadonnées nécessaires au suivi; les descriptions, mesures et notes de clôture ne sont accessibles que dans la consultation détaillée autorisée. Les réponses utilisent `Cache-Control: private, no-store` et `Pragma: no-cache`.
+- Cycle de vie : RECORDED → UNDER_REVIEW ou DISMISSED; UNDER_REVIEW → RESOLVED ou DISMISSED. RESOLVED et DISMISSED sont terminaux.
+- Une clôture RESOLVED ou DISMISSED exige une note de clôture. L'auteur et la date de clôture sont enregistrés.
+- Chaque création et transition produit un événement horodaté avec l'auteur, les statuts concernés et les noms de champs modifiés, sans recopier les descriptions ou notes confidentielles.
+- Les transitions sont exécutées sous verrou de ligne PostgreSQL et dans une transaction qui conserve ensemble l'état, l'événement et les métadonnées de clôture.
+- Les tests couvrent les permissions, les accès interdits, la validation des élèves et responsables, la confidentialité de la liste, les détails et événements, le cycle de vie, la clôture obligatoire et les états terminaux.
