@@ -72,7 +72,9 @@ function Shell() {
   if (me.scope !== 'SCHOOL') {
     // Compte plateforme: aucune identité sociale; accès seulement aux espaces explicitement autorisés.
     return (
-      <main className="cl-main">
+      <>
+        <a href="#cl-platform-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">Aller au contenu principal · Ale nan kontni prensipal la</a>
+        <main className="cl-main" id="cl-platform-main" tabIndex={-1}>
         <Suspense fallback={<Spinner />}>
           <Routes>
             <Route path="admin/*" element={<Admin />} />
@@ -88,13 +90,15 @@ function Shell() {
             } />
           </Routes>
         </Suspense>
-      </main>
+        </main>
+      </>
     );
   }
 
   return (
     <>
-      <main className="cl-main" id="cl-main">
+      <a href="#cl-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">Aller au contenu principal · Ale nan kontni prensipal la</a>
+      <main className="cl-main" id="cl-main" tabIndex={-1}>
         <AccountBanner />
         <div className="cl-route-stage" key={location.pathname}>
         <Suspense fallback={<Spinner />}>
