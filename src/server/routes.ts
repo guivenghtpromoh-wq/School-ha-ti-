@@ -1348,30 +1348,47 @@ apiRouter.get('/auth/permissions', requireAuth, async (req: AuthenticatedRequest
   }
 });
 
-// Update E2EE Public Key
+// Register the first E2EE public key or rotate it with an explicit optimistic version check.
 apiRouter.post('/auth/update-public-key', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { publicKeyE2ee } = publicKeySchema.parse(req.body);
-    const fingerprint = await computeKeyFingerprint(publicKeyE2ee);
+    const body = z.object({
+      publicKeyE2ee: publicKeySchema.shape.publicKeyE2ee,
+      expectedKeyVersion: z.number().int().min(1).optional(),
+    }).parse(req.body || {});
+    const fingerprint = await computeKeyFingerprint(body.publicKeyE2ee);
+    const [current] = await db.select({
+      keyVersion: users.keyVersion,
+      publicKeyE2ee: users.publicKeyE2ee,
+    }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+    if (!current) return res.status(404).json({ error: 'Compte introuvable.', code: 'USER_NOT_FOUND' });
 
-    const currentUserList = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
-    const currentVer = currentUserList[0]?.keyVersion || 1;
-    const newVer = currentVer + 1;
+    const hasExistingKey = Boolean(current.publicKeyE2ee);
+    if (hasExistingKey && body.expectedKeyVersion !== current.keyVersion) {
+      return res.status(409).json({
+        error: 'La clé a changé ou une confirmation de rotation manque. Recharge les paramètres de chiffrement.',
+        code: 'KEY_VERSION_CONFLICT',
+      });
+    }
+    if (!hasExistingKey && body.expectedKeyVersion !== undefined && body.expectedKeyVersion !== current.keyVersion) {
+      return res.status(409).json({ error: 'La version de clé a changé. Réessaie après actualisation.', code: 'KEY_VERSION_CONFLICT' });
+    }
 
-    await db
-      .update(users)
-      .set({
-        publicKeyE2ee,
-        keyVersion: newVer,
-        keyFingerprint: fingerprint,
-        keyUpdatedAt: new Date(),
-      })
-      .where(eq(users.id, req.user!.id));
+    const updated = await db.update(users).set({
+      publicKeyE2ee: body.publicKeyE2ee,
+      keyVersion: sql`${users.keyVersion} + 1`,
+      keyFingerprint: fingerprint,
+      keyUpdatedAt: new Date(),
+    }).where(and(eq(users.id, req.user!.id), eq(users.keyVersion, current.keyVersion)))
+      .returning({ keyVersion: users.keyVersion });
+    if (!updated.length) {
+      return res.status(409).json({ error: 'Une autre modification de clé vient d’être enregistrée.', code: 'KEY_VERSION_CONFLICT' });
+    }
+    const newVer = updated[0].keyVersion;
 
     await logAudit({
       organizationId: req.user!.organizationId,
       userId: req.user!.id,
-      action: 'KEY_ROTATED',
+      action: hasExistingKey ? 'KEY_ROTATED' : 'KEY_CREATED',
       entity: 'KEY',
       entityId: req.user!.id,
       details: `Clé publique E2EE mise à jour (Version ${newVer}, Empreinte: ${fingerprint})`,
