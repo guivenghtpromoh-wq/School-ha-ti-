@@ -924,6 +924,24 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/costs', ...maintenance
 });
 
 // 7. Human resources: employee records, contracts, leave and payroll
+schoolOperationsRouter.get('/operations/hr/personnel', ...hrRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [staff, linked] = await Promise.all([
+      db.select({
+        id: personnel.id, userId: personnel.userId, matricule: personnel.matricule,
+        firstName: personnel.firstName, lastName: personnel.lastName,
+        functionTitle: personnel.functionTitle, departmentName: personnel.departmentName,
+        status: personnel.status, contractStartDate: personnel.contractStartDate,
+      }).from(personnel).where(and(eq(personnel.organizationId, org), eq(personnel.status, 'ACTIVE'))),
+      db.select({ personnelId: hrEmployees.personnelId }).from(hrEmployees)
+        .where(and(eq(hrEmployees.organizationId, org), sql`${hrEmployees.personnelId} IS NOT NULL`)),
+    ]);
+    const linkedIds = new Set(linked.map((row) => row.personnelId));
+    return res.json(staff.filter((row) => !linkedIds.has(row.id)));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les dossiers administratifs disponibles pour les RH.' }); }
+});
+
 schoolOperationsRouter.get('/operations/hr/users', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -942,46 +960,53 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {};
-    const userId = requiredText(b.userId, 'Compte utilisateur', 100);
-    const matricule = requiredText(b.matricule, 'Matricule', 60).toUpperCase();
+    const requestedPersonnelId = b.personnelId ? requiredText(b.personnelId, 'Dossier administratif', 100) : null;
+    const requestedUserId = b.userId ? requiredText(b.userId, 'Compte utilisateur', 100) : null;
+    if (!requestedPersonnelId && !requestedUserId) throw new Error('Sélectionnez un dossier administratif du personnel.');
     const salary = Number(b.baseSalary);
     if (!Number.isFinite(salary) || salary < 0 || salary > 100000000) throw new Error('Salaire de base invalide.');
-    const department = requiredText(b.department, 'Service', 100);
-    const position = requiredText(b.position, 'Fonction', 100);
     const hireDate = validDate(b.hireDate, 'Date d’embauche');
     const result = await db.transaction(async (tx: any) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-user:${userId}`}))`);
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-matricule:${matricule.toLowerCase()}`}))`);
-      const [u] = await tx.select({ id: users.id }).from(users)
-        .where(and(eq(users.id, userId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
-      if (!u) throw new Error('Le compte utilisateur doit être actif et appartenir à cet établissement.');
-      const byUser = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
-        .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.userId, userId))).limit(1);
-      if (byUser.length) throw new Error('Ce compte possède déjà un dossier RH dans cet établissement.');
-      const matchingPersonnel = await tx.select({
-        id: personnel.id, matricule: personnel.matricule, departmentName: personnel.departmentName,
-        functionTitle: personnel.functionTitle, status: personnel.status,
-      }).from(personnel)
-        .where(and(eq(personnel.organizationId, org), eq(personnel.userId, userId))).limit(2);
-      if (matchingPersonnel.length > 1) throw new Error('Plusieurs dossiers administratifs sont liés à ce compte. Corrigez les doublons avant de créer le dossier RH.');
-      const linkedPersonnel = matchingPersonnel[0];
-      if (linkedPersonnel && linkedPersonnel.status !== 'ACTIVE') {
-        throw new Error('Le dossier administratif lié doit être actif avant la création du dossier RH.');
+      const linkedRows = requestedPersonnelId
+        ? await tx.select({
+            id: personnel.id, userId: personnel.userId, matricule: personnel.matricule,
+            departmentName: personnel.departmentName, functionTitle: personnel.functionTitle,
+            status: personnel.status,
+          }).from(personnel).where(and(eq(personnel.id, requestedPersonnelId), eq(personnel.organizationId, org))).limit(1)
+        : await tx.select({
+            id: personnel.id, userId: personnel.userId, matricule: personnel.matricule,
+            departmentName: personnel.departmentName, functionTitle: personnel.functionTitle,
+            status: personnel.status,
+          }).from(personnel).where(and(eq(personnel.userId, requestedUserId!), eq(personnel.organizationId, org))).limit(2);
+      if (linkedRows.length !== 1) throw new Error('Le dossier administratif du personnel est introuvable ou ambigu dans cet établissement.');
+      const staff = linkedRows[0];
+      if (staff.status !== 'ACTIVE') throw new Error('Le dossier administratif doit être actif avant la création du dossier RH.');
+      if (requestedUserId && staff.userId !== requestedUserId) throw new Error('Le compte sélectionné ne correspond pas au dossier administratif.');
+      const userId = staff.userId ?? null;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-personnel:${staff.id}`}))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-matricule:${staff.matricule.toLowerCase()}`}))`);
+      if (userId) {
+        const [u] = await tx.select({ id: users.id }).from(users)
+          .where(and(eq(users.id, userId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+        if (!u) throw new Error('Le compte lié au dossier doit être actif dans cet établissement.');
+        const byUser = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
+          .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.userId, userId))).limit(1);
+        if (byUser.length) throw new Error('Ce compte possède déjà un dossier RH dans cet établissement.');
       }
-      if (linkedPersonnel && linkedPersonnel.matricule.trim().toUpperCase() !== matricule) {
-        throw new Error('Le matricule doit correspondre au dossier administratif du personnel.');
-      }
-      const personnelId = linkedPersonnel?.id ?? null;
-      const canonicalDepartment = linkedPersonnel?.departmentName?.trim() || department;
-      const canonicalPosition = linkedPersonnel?.functionTitle?.trim() || position;
+      const byPersonnel = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
+        .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.personnelId, staff.id))).limit(1);
+      if (byPersonnel.length) throw new Error('Ce dossier administratif possède déjà un dossier RH.');
+      const suppliedMatricule = b.matricule ? requiredText(b.matricule, 'Matricule', 60).toUpperCase() : staff.matricule.trim().toUpperCase();
+      if (suppliedMatricule !== staff.matricule.trim().toUpperCase()) throw new Error('Le matricule doit correspondre au dossier administratif du personnel.');
       const byMatricule = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
-        .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${matricule.toLowerCase()}`)).limit(1);
+        .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${suppliedMatricule.toLowerCase()}`)).limit(1);
       if (byMatricule.length) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
+      const department = staff.departmentName?.trim() || requiredText(b.department, 'Service', 100);
+      const position = staff.functionTitle?.trim() || requiredText(b.position, 'Fonction', 100);
       const id = 'hr_' + crypto.randomUUID();
       const [row] = await tx.insert(hrEmployees).values({
-        id, organizationId: org, userId, personnelId, matricule,
-        department: canonicalDepartment, position: canonicalPosition, hireDate,
-        baseSalary: salary.toFixed(2), status: 'ACTIVE',
+        id, organizationId: org, userId, personnelId: staff.id, matricule: suppliedMatricule,
+        department, position, hireDate, baseSalary: salary.toFixed(2), status: 'ACTIVE',
       }).returning();
       return row;
     });
