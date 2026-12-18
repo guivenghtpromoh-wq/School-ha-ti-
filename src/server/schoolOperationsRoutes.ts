@@ -676,7 +676,7 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
 });
 schoolOperationsRouter.get('/operations/hr/payroll', ...payrollRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select({ id: hrPayroll.id, employeeId: hrPayroll.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, period: hrPayroll.period, baseSalary: hrPayroll.baseSalary, deductions: hrPayroll.deductions, allowances: hrPayroll.allowances, netSalary: hrPayroll.netSalary, status: hrPayroll.status, paymentDate: hrPayroll.paymentDate, createdAt: hrPayroll.createdAt }).from(hrPayroll).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrPayroll.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrPayroll.id, employeeId: hrPayroll.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, period: hrPayroll.period, baseSalary: hrPayroll.baseSalary, deductions: hrPayroll.deductions, allowances: hrPayroll.allowances, netSalary: hrPayroll.netSalary, status: hrPayroll.status, createdByUserId: hrPayroll.createdByUserId, approvedByUserId: hrPayroll.approvedByUserId, approvedAt: hrPayroll.approvedAt, paymentDate: hrPayroll.paymentDate, createdAt: hrPayroll.createdAt }).from(hrPayroll).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrPayroll.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger la paie.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (req: AuthenticatedRequest, res) => {
@@ -710,11 +710,49 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
         allowances: allowances.toFixed(2),
         netSalary: (base + allowances - deductions).toFixed(2),
         status: 'DRAFT',
+        createdByUserId: req.user!.id,
       }).returning();
       return row;
     });
     await audit(req, org, 'HR_PAYROLL_CREATED', 'HR_PAYROLL', result.id, period);
     return res.status(201).json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+// Payroll approval is a maker-checker action: the creator cannot approve their own draft.
+schoolOperationsRouter.post('/operations/hr/payroll/:id/approve', ...payrollManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: hrPayroll.id,
+        status: hrPayroll.status,
+        createdByUserId: hrPayroll.createdByUserId,
+      }).from(hrPayroll)
+        .where(and(eq(hrPayroll.id, req.params.id), eq(hrPayroll.organizationId, org)))
+        .limit(1)
+        .for('update');
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'DRAFT') return { kind: 'CONFLICT' as const };
+      if (!current.createdByUserId) return { kind: 'LEGACY' as const };
+      if (current.createdByUserId === req.user!.id) return { kind: 'SELF_APPROVAL' as const };
+      const [updated] = await tx.update(hrPayroll).set({
+        status: 'APPROVED',
+        approvedByUserId: req.user!.id,
+        approvedAt: new Date(),
+      }).where(and(
+        eq(hrPayroll.id, current.id),
+        eq(hrPayroll.organizationId, org),
+        eq(hrPayroll.status, 'DRAFT'),
+      )).returning();
+      return updated ? { kind: 'APPROVED' as const, row: updated } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Fiche de paie introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Cette fiche de paie a déjà été traitée.' });
+    if (result.kind === 'LEGACY') return res.status(409).json({ error: 'Cette fiche historique ne possède pas de créateur vérifiable et ne peut pas être approuvée automatiquement. Recréez-la selon la procédure de votre établissement.' });
+    if (result.kind === 'SELF_APPROVAL') return res.status(403).json({ error: 'Le créateur d’une fiche de paie ne peut pas approuver sa propre fiche.' });
+    await audit(req, org, 'HR_PAYROLL_APPROVED', 'HR_PAYROLL', result.row.id, 'Approbation par un utilisateur distinct du créateur.');
+    return res.json(result.row);
   } catch (e) { return fail(res, e); }
 });
 
