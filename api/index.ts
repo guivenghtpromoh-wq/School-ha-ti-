@@ -6,6 +6,7 @@ import { initDatabase } from '../src/db/index.ts';
 import { apiRouter } from '../src/server/routes.ts';
 import { csrfProtection, setCsrfCookie } from '../src/server/auth.ts';
 import { validateEnvironment } from '../src/server/env.ts';
+import { createRedisRateLimitStore } from '../src/server/rate-limit-store.ts';
 
 const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
 const isDev = process.env.NODE_ENV !== 'production' && !isTest;
@@ -47,6 +48,7 @@ app.use((req, res, next) => {
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 1000,
+  store: createRedisRateLimitStore('api-general'),
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false, forwardedHeader: false },
@@ -70,6 +72,7 @@ app.use((_req, res, next) => {
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 5000 : 40,
+  store: createRedisRateLimitStore('api-auth'),
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false, forwardedHeader: false },
