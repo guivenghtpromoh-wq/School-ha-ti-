@@ -56,7 +56,7 @@ async function removeStorageMetadata(provider: StorageProvider, key: string): Pr
 export function encodeStorageReference(provider: StorageProvider, key: string): string { return `storage://${provider.toLowerCase()}/${key}`; }
 export function parseStorageReference(reference: string): { provider: StorageProvider; key: string } | null {
   const match = /^storage:\/\/(appwrite|supabase|upstash|s3|local)\/(.+)$/i.exec(reference);
-  return match ? { provider: match[1].toUpperCase() as StorageProvider, key: decodeURIComponent(match[2]) } : null;
+  return match ? { provider: match[1].toUpperCase() as StorageProvider, key: match[2] } : null;
 }
 
 export async function putRemoteObject(key: string, buffer: Buffer, contentType: string, organizationId: string): Promise<{ provider: RemoteStorageProvider; bucket: string; key: string; fileUrl: string }> {
