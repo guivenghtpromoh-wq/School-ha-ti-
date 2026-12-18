@@ -247,6 +247,7 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
     const width = Number(videoStream?.width);
     const height = Number(videoStream?.height);
     if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > MAX_VIDEO_DURATION_MS ||
+        Math.abs(durationMs - measuredByParser) > 2500 ||
         !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
       throw new Error('Les métadonnées vidéo mesurées par ffprobe sont invalides.');
     }
@@ -259,6 +260,20 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
       '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
       '-map_metadata', '-1', '-movflags', '+faststart', '-t', '180', outputPath,
     ], { timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
+    const finalProbe = await execFileAsync('ffprobe', [
+      '-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'stream=width,height:format=duration',
+      '-of', 'json', outputPath,
+    ], { timeout: 20000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
+    const finalData = JSON.parse(String(finalProbe.stdout || '{}'));
+    const finalStream = Array.isArray(finalData.streams) ? finalData.streams[0] : null;
+    const finalDurationMs = Math.round(Number(finalData.format?.duration) * 1000);
+    const finalWidth = Number(finalStream?.width);
+    const finalHeight = Number(finalStream?.height);
+    if (!Number.isFinite(finalDurationMs) || finalDurationMs <= 0 || finalDurationMs > MAX_VIDEO_DURATION_MS ||
+        !Number.isInteger(finalWidth) || !Number.isInteger(finalHeight) || finalWidth < 1 || finalHeight < 1) {
+      throw new Error('Les métadonnées du média transcodé sont invalides.');
+    }
     await execFileAsync('ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
       '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
@@ -274,14 +289,14 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
     thumbnailRef = poster.fileUrl;
     const updated = await q(sql`
       UPDATE cl_media SET storage_ref = ${normalized.fileUrl}, thumbnail_ref = ${poster.fileUrl},
-        mime = 'video/mp4', size_bytes = ${output.length}, width = ${width}, height = ${height},
-        duration_ms = ${durationMs}, status = 'READY', processing_started_at = NULL, processed_at = NOW()
+        mime = 'video/mp4', size_bytes = ${output.length}, width = ${finalWidth}, height = ${finalHeight},
+        duration_ms = ${finalDurationMs}, status = 'READY', processing_started_at = NULL, processed_at = NOW()
       WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'
       RETURNING id
     `);
     if (!updated.length) throw new Error('Le média a changé pendant son traitement.');
     await deleteFile(media.storage_ref, organizationId).catch((err) => console.warn('[CAMPUSLINK] source cleanup failed', { mediaId, errorName: err?.name || 'UnknownError' }));
-    return { durationMs, width, height };
+    return { durationMs: finalDurationMs, width: finalWidth, height: finalHeight };
   } catch (err) {
     if (processedRef) await deleteFile(processedRef, organizationId).catch(() => {});
     if (thumbnailRef) await deleteFile(thumbnailRef, organizationId).catch(() => {});
