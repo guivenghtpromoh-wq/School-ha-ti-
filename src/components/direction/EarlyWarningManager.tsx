@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useLanguage } from '../../context/LanguageContext';
 import StudentSupportPlansPanel from './StudentSupportPlansPanel';
+import StudentRiskCasesPanel from './StudentRiskCasesPanel';
 
 type Indicator = 'ABSENCES' | 'TARDINESS' | 'GRADE_DECLINE' | 'MISSED_ASSIGNMENTS';
 type RiskRule = { id: string; indicator: Indicator; threshold: number; windowDays: number; enabled: boolean };
@@ -160,6 +161,7 @@ const EarlyWarningManager: React.FC = () => {
             <StudentSupportPlansPanel studentId={student.id} language={language} />
           </article>)}</div>}
       </section>
+      <StudentRiskCasesPanel language={language} />
     </div>
   );
 };
