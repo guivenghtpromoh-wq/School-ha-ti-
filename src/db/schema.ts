@@ -641,6 +641,9 @@ export const hrLeaves = pgTable('hr_leaves', {
   reason: text('reason').notNull(),
   status: text('status').default('PENDING').notNull(), // 'PENDING' | 'APPROVED' | 'REJECTED'
   approvedByUserId: text('approved_by_user_id').references(() => users.id),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  decidedByUserId: text('decided_by_user_id').references(() => users.id),
+  decidedAt: timestamp('decided_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
