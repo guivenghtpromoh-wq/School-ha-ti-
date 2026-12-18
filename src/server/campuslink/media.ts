@@ -202,10 +202,13 @@ export function extractVideoDurationMs(buffer: Buffer, detected: DetectedMedia):
 export async function processUploadedVideo(mediaId: string, organizationId: string): Promise<{ durationMs: number; width: number; height: number }> {
   const media = await q1(sql`SELECT * FROM cl_media WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status <> 'DELETED'`);
   if (!media) throw new Error('Média introuvable.');
-  if (media.status === 'READY' && media.thumbnail_ref) {
+  if (media.status === 'READY') {
     return { durationMs: media.duration_ms, width: media.width, height: media.height };
   }
-  const claimed = await q(sql`UPDATE cl_media SET status = 'PROCESSING' WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'UPLOADED' RETURNING id`);
+  const claimed = await q(sql`UPDATE cl_media SET status = 'PROCESSING', processing_started_at = NOW()
+    WHERE id = ${mediaId} AND organization_id = ${organizationId}
+      AND (status = 'UPLOADED' OR (status = 'PROCESSING' AND processing_started_at < NOW() - INTERVAL '10 minutes'))
+    RETURNING id`);
   if (!claimed.length) throw new Error('Le média est déjà en cours de traitement ou son état est invalide.');
 
   let processedRef: string | null = null;
@@ -272,7 +275,7 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
     const updated = await q(sql`
       UPDATE cl_media SET storage_ref = ${normalized.fileUrl}, thumbnail_ref = ${poster.fileUrl},
         mime = 'video/mp4', size_bytes = ${output.length}, width = ${width}, height = ${height},
-        duration_ms = ${durationMs}, status = 'READY'
+        duration_ms = ${durationMs}, status = 'READY', processing_started_at = NULL, processed_at = NOW()
       WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'
       RETURNING id
     `);
@@ -282,7 +285,7 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
   } catch (err) {
     if (processedRef) await deleteFile(processedRef, organizationId).catch(() => {});
     if (thumbnailRef) await deleteFile(thumbnailRef, organizationId).catch(() => {});
-    await q(sql`UPDATE cl_media SET status = 'UPLOADED' WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'`).catch(() => {});
+    await q(sql`UPDATE cl_media SET status = 'UPLOADED', processing_started_at = NULL WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'`).catch(() => {});
     throw err;
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => {});
@@ -416,6 +419,23 @@ export function mediaRouter(): Router {
       res.status(201).json({ id, kind: detected.kind, mime: detected.mime, sizeBytes: buf.length, url: `/api/campuslink/media/${id}` });
     })
   );
+
+  r.get('/media/:id/thumbnail', handler(async (req: ClRequest, res) => {
+    const v = req.viewer!;
+    const id = String(req.params.id || '');
+    if (!/^clm_[a-f0-9]{32}$/.test(id)) fail(404, 'Miniature introuvable.', 'NOT_FOUND');
+    const access = await canViewMedia(v, id);
+    if (!access.allowed || !access.media?.thumbnail_ref) fail(404, 'Miniature introuvable ou non autorisée.', 'NOT_FOUND');
+    if (access.viaModeration) {
+      await clAudit(req, { action: 'MEDIA_THUMBNAIL_VIEWED_FOR_MODERATION', entityType: 'MEDIA', entityId: id });
+    }
+    const download = await getDocumentDownload(access.media.thumbnail_ref, undefined, access.media.organization_id);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (download.type === 'REDIRECT') return res.redirect(302, download.target);
+    res.type('image/jpeg');
+    return res.sendFile(download.target, { acceptRanges: false, headers: { 'Content-Type': 'image/jpeg' } });
+  }));
 
   r.get('/media/:id', handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
