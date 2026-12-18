@@ -6064,7 +6064,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     res.setHeader('Cache-Control', 'private, no-store');
     const download = await getDocumentDownload(fileUrl);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
-    if (download.type === 'FILE') return res.sendFile(download.target, (error) => { void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
+    if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
   } catch (err: any) {
     return sendError(res, err, req, 'DOWNLOAD_LOCAL_DOCUMENT');
