@@ -950,8 +950,8 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
     const position = requiredText(b.position, 'Fonction', 100);
     const hireDate = validDate(b.hireDate, 'Date d’embauche');
     const result = await db.transaction(async (tx: any) => {
-      const lockKey = `hr-employee:${org}:${userId}:${matricule.toLowerCase()}`;
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-user:${userId}`}))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-matricule:${matricule.toLowerCase()}`}))`);
       const [u] = await tx.select({ id: users.id }).from(users)
         .where(and(eq(users.id, userId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
       if (!u) throw new Error('Le compte utilisateur doit être actif et appartenir à cet établissement.');
