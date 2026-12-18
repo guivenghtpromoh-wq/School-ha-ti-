@@ -60,9 +60,11 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - L'accès est réservé à la Direction avec la permission de lecture des dossiers élèves; les résultats sont limités à l'établissement et les consultations sont journalisées.
 - Le suivi persistant des alertes, leur déduplication entre évaluations successives et l'historique de prise en charge restent à concevoir et tester avant validation de cet axe.
 
-### Compétences — brique existante à auditer
+### Compétences — brique existante renforcée, axe encore à valider
 - La migration `0047_competency_frameworks.sql`, l'API et `CompetencyFrameworkManager` existent.
-- Les parcours complets d'évaluation, de preuves, d'historique et les permissions par rôle doivent encore être vérifiés; ne pas déclarer l'axe terminé sur la seule présence du module.
+- Les mutations des référentiels, statuts, domaines, niveaux, compétences, évaluations et preuves produisent maintenant des événements d'audit liés à l'établissement et à l'utilisateur initiateur.
+- Le test `tests/academic/competency_frameworks.test.ts` vérifie la création tenant-scoped, le refus de lecture inter-établissements et la présence de la trace d'audit.
+- Les parcours fonctionnels complets et les permissions par rôle doivent encore être couverts avant de déclarer cet axe terminé.
 
 ### Rendez-vous, certificats et achats — implémentations dédiées non confirmées
 - L'inspection du schéma ne révèle pas de registre de rendez-vous, de registre de certificats avec révocation/vérification, ni de cycle de demandes d'achat/fournisseurs/approbations.
@@ -78,3 +80,10 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 6. Reprendre l'analytique du lot 9 avec les agrégations et filtres réellement nécessaires, puis valider les six axes ensemble.
 7. Réserver à la Phase 9.1 la couche de visualisation : graphiques colorés, interactifs et animés, branchés exclusivement sur les agrégations réelles validées en Phase 9.
 8. Exécuter la validation complète sur le SHA final de chaque étape; corriger les échecs avant de poursuivre.
+
+
+### Validation intermédiaire du socle Compétences — 18 décembre 2026
+- CI du commit `3b0b88984c5b5df007fa78e2dd669d72ccffb257`: job `verify` terminé avec succès (migrations PostgreSQL isolées, audits de dépendances/licences, TypeScript, tests automatisés, build frontend et conteneur de production).
+- Scan historique des secrets sur le même commit: succès.
+- Une exécution antérieure avait échoué pendant le nettoyage du test à cause de la référence étrangère `audit_logs.user_id`; le nettoyage du fixture a été corrigé et la validation du commit suivant est passée.
+- Cette validation est intermédiaire: elle ne signifie ni fin de la Phase 9, ni acceptation Android physique, ni déploiement.
