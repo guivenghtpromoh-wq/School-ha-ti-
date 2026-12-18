@@ -210,6 +210,7 @@
     letter-spacing: -0.025em;
   }
 }
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#EDF4EF]"],
 :root[data-theme="dark"] [data-school-shell] main [class~="bg-[#EAF7EF]"],
 :root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F1F6F2]"],
 :root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F4F7F4]"] {
@@ -258,4 +259,8 @@
 }
 :root[data-theme="dark"] [data-school-auth] button[class*="bg-white"] {
   color: var(--sh-text);
+}
+
+:root[data-theme="dark"] [data-school-shell] main [class~="divide-[#EDF0ED]"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--sh-border);
 }
