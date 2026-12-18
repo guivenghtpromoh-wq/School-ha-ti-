@@ -583,7 +583,7 @@ export const journalLines = pgTable('journal_lines', {
 
 export const paymentRefunds = pgTable('payment_refunds', {
   id: text('id').primaryKey(),
-  refundNumber: text('refund_number').notNull().unique(),
+  refundNumber: text('refund_number').notNull(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   paymentId: text('payment_id').references(() => payments.id).notNull(),
   invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
@@ -597,6 +597,7 @@ export const paymentRefunds = pgTable('payment_refunds', {
   idempotencyKey: text('idempotency_key'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
+  unique('payment_refunds_org_number_unique').on(table.organizationId, table.refundNumber),
   unique('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey),
 ]);
 
