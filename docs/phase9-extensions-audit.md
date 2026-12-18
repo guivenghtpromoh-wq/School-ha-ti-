@@ -139,3 +139,5 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Le nouveau panneau bilingue `StudentRiskCasesPanel` est relié à l'évaluation, l'affectation, aux statuts et à l'historique. Le test `tests/academic/risk_alert_cases.test.ts` couvre l'affectation, les événements, les notes et la clôture irréversible.
 - La clôture ou le classement sans suite exige désormais un motif détaillé, enregistré dans l'historique; un dossier clôturé est verrouillé et ne peut pas être réaffecté ou réactivé.
 - **Limites avant validation :** les validations CI et l'acceptation Android restent à effectuer sur le SHA final.
+
+- Ajustement de cohérence des rendez-vous : les actions de réponse ne sont visibles que pour le membre du personnel affecté au rendez-vous; l'API refuse aussi la création d'un rendez-vous parental pour un élève qui n'est plus inscrit.
