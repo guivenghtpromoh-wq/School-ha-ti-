@@ -459,8 +459,8 @@ export const PlatformAdminLayout: React.FC = () => {
   return (
     <div data-school-shell="platform" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
-      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
-        <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
+      <aside className={'n10-platform-sidebar fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+        <div className="n10-platform-brand flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white p-1"><img src="/school-haiti.svg" alt="School Haïti" className="h-full w-full object-contain" /></div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold tracking-wide">{platformSettings.platformName || 'SCHOOL HAÏT'}</p>
@@ -468,7 +468,7 @@ export const PlatformAdminLayout: React.FC = () => {
           </div>
           <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
-        <div className="border-b border-white/10 px-5 py-4">
+        <div className="n10-platform-user border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">{(user?.email || 'SA').slice(0, 2).toUpperCase()}</div>
             <div className="min-w-0">
@@ -477,13 +477,13 @@ export const PlatformAdminLayout: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className="px-4 pt-4">
+        <div className="n10-platform-search px-4 pt-4">
           <label className="flex h-11 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 text-white/70 focus-within:border-white/40">
             <Search className="h-4 w-4 shrink-0" />
             <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher dans le menu..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
           </label>
         </div>
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+        <nav className="n10-platform-navigation min-h-0 flex-1 overflow-y-auto px-3 py-4">
           {navigationGroups.map((group) => {
             const visibleItems = group.items.filter((item) => !normalizedMenuSearch || item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch));
             if (!visibleItems.length) return null;
@@ -516,7 +516,7 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
+        <header className="n10-platform-topbar sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#153D32] hover:bg-[#F5F7F6] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
@@ -529,14 +529,14 @@ export const PlatformAdminLayout: React.FC = () => {
           </button></div>
         </header>
       {/* Main Content Body */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
+      <main className="n10-platform-main mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
 
         {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
         {activeTab === 'ACCOUNT' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement de la sécurité...</div>}><AccountSecuritySettings /></React.Suspense>}
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">
-            <header className="rounded-2xl border border-[#E2E8E3] bg-gradient-to-br from-[#153D32] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Administration centrale</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Vue générale de SCHOOL HAÏTI</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Suivez l’état du réseau scolaire, les comptes et les opérations de la plateforme à partir des données disponibles.</p><button type="button" onClick={loadData} disabled={loading} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser les indicateurs</button></header>
+            <header className="n10-screen-hero rounded-2xl border border-[#E2E8E3] bg-gradient-to-br from-[#153D32] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Administration centrale</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Vue générale de SCHOOL HAÏTI</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Suivez l’état du réseau scolaire, les comptes et les opérations de la plateforme à partir des données disponibles.</p><button type="button" onClick={loadData} disabled={loading} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser les indicateurs</button></header>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {[
                 ['Établissements', stats?.totalSchools, 'Réseau enregistré'],
