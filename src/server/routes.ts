@@ -3844,6 +3844,13 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
         let totalWeightedScore = 0;
         let totalWeight = 0;
         const studentGrades = gradesByStudent.get(std.id);
+        const missingAssessments = termAssessments.filter((asm: any) => !studentGrades?.has(asm.id));
+        if (missingAssessments.length > 0) {
+          throw {
+            status: 409,
+            message: `Bulletin impossible pour ${std.firstName} ${std.lastName} : ${missingAssessments.length} évaluation(s) publiée(s) sans note.`,
+          };
+        }
 
         for (const asm of termAssessments) {
           const score = studentGrades?.get(asm.id);
