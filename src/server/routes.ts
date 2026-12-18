@@ -2857,6 +2857,9 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
 // Record Attendance Session (Strict authorization, student integrity check, and atomic transaction)
 apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (req.user!.role === 'DIRECTION' && !req.body?.teacherId) {
+      return res.status(400).json({ error: 'Veuillez sélectionner l’enseignant responsable de cette séance.' });
+    }
     const { classId, teacherId: requestedTeacherId, subjectId, date, records } = attendanceSessionSchema.parse(req.body);
     const orgId = req.user!.organizationId;
 
