@@ -130,8 +130,10 @@ describe('School HR workflows (Phase 5 N05)', () => {
     expect(created.status).toBe(201);
     const suspended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'SUSPENDED' });
     expect(suspended.status).toBe(200);
-    const reactivated = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
+    const reactivated = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/reactivate', {});
     expect(reactivated.status).toBe(200);
+    const afterReactivation = await direction().get('/api/operations/hr/employees');
+    expect(afterReactivation.body.find((row: any) => row.id === created.body.id)?.status).toBe('ACTIVE');
     const ended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ENDED' });
     expect(ended.status).toBe(200);
     const reopened = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
