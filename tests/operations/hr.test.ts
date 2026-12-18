@@ -22,6 +22,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
   const thirdEmployeeUserId = 'usr_hr_p5_employee_3';
   const fourthEmployeeUserId = 'usr_hr_p5_employee_4';
   const fifthEmployeeUserId = 'usr_hr_p5_employee_5';
+  const noLoginPersonnelId = 'personnel_hr_p5_no_login';
   const csrf = 'csrf_hr_p5_test';
 
   const auth = (token: string) => {
@@ -55,6 +56,11 @@ describe('School HR workflows (Phase 5 N05)', () => {
       { id: 'personnel_hr_p5_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-HRA', firstName: 'Direction', lastName: 'RH', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
       { id: 'personnel_hr_p5_reviewer', organizationId: orgA, userId: reviewerId, matricule: 'P-RH-HRA', firstName: 'Responsable', lastName: 'RH', gender: 'F', functionTitle: 'Responsable RH', status: 'ACTIVE' },
       { id: 'personnel_hr_p5_employee', organizationId: orgA, userId: employeeUserId, matricule: 'EMP-001', firstName: 'Employé', lastName: 'RH A', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_employee_2', organizationId: orgA, userId: secondEmployeeUserId, matricule: 'EMP-002', firstName: 'Deuxième', lastName: 'Employé', gender: 'M', functionTitle: 'Administration', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_employee_3', organizationId: orgA, userId: thirdEmployeeUserId, matricule: 'EMP-003', firstName: 'Troisième', lastName: 'Employé', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_employee_4', organizationId: orgA, userId: fourthEmployeeUserId, matricule: 'EMP-004', firstName: 'Quatrième', lastName: 'Employé', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_employee_5', organizationId: orgA, userId: fifthEmployeeUserId, matricule: 'EMP-005', firstName: 'Cinquième', lastName: 'Employé', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
+      { id: noLoginPersonnelId, organizationId: orgA, userId: null, matricule: 'EMP-NOLOGIN', firstName: 'Sans', lastName: 'Compte', gender: 'F', functionTitle: 'Secrétariat', status: 'ACTIVE' },
     ]).onConflictDoNothing();
     const permissions = ['hr.records.read', 'hr.records.manage', 'hr.payroll.read', 'hr.payroll.manage'];
     await db.insert(personnelPermissions).values(
@@ -166,6 +172,19 @@ describe('School HR workflows (Phase 5 N05)', () => {
       startDate: '2026-08-18', endDate: '2026-08-22', reason: 'Chevauchement',
     });
     expect(overlap.status).toBe(400);
+  });
+
+  it('creates an HR dossier for an administrative staff member before account activation', async () => {
+    const created = await direction().post('/api/operations/hr/employees', {
+      personnelId: noLoginPersonnelId, matricule: 'EMP-NOLOGIN',
+      hireDate: '2026-02-01', baseSalary: 32000,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.personnelId).toBe(noLoginPersonnelId);
+    expect(created.body.userId).toBeNull();
+    const listed = await direction().get('/api/operations/hr/employees');
+    expect(listed.status).toBe(200);
+    expect(listed.body.find((row: any) => row.id === created.body.id)?.employeeName).toBe('Sans Compte');
   });
 
   it('requires independent payroll approval before payment and records the payment date', async () => {
