@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
+import { printSection } from '../../utils/print';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { Printer, Calculator, Users, Trophy, GraduationCap } from '../icons/SchoolIcons';
@@ -103,7 +104,7 @@ export const ReportCardsManager: React.FC = () => {
           {user?.role === 'DIRECTION' && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
           </button>}
-          <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} aria-label="Imprimer ou enregistrer les bulletins en PDF" className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
+          <button type="button" onClick={() => printSection('report-cards')} disabled={bulletins.length === 0} aria-label="Imprimer ou enregistrer les bulletins en PDF" className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
             <Printer className="h-4 w-4" />Imprimer
           </button>
         </div>
