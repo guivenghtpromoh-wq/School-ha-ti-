@@ -20,6 +20,7 @@ describe('Boarding and library operations (Phase 6)', () => {
   const studentA1 = 'stu_boarding_library_a1';
   const studentA2 = 'stu_boarding_library_a2';
   const studentA3 = 'stu_boarding_library_a3';
+  const studentA4 = 'stu_boarding_library_a4';
   const studentB = 'stu_boarding_library_b1';
   const csrf = 'csrf_boarding_library_test';
 
@@ -48,6 +49,7 @@ describe('Boarding and library operations (Phase 6)', () => {
       { id: studentA1, organizationId: orgA, matricule: 'BLA-001', firstName: 'Jean', lastName: 'Un', gender: 'M', birthDate: '2012-01-01', status: 'ENROLLED' },
       { id: studentA2, organizationId: orgA, matricule: 'BLA-002', firstName: 'Jean', lastName: 'Deux', gender: 'M', birthDate: '2012-02-01', status: 'ENROLLED' },
       { id: studentA3, organizationId: orgA, matricule: 'BLA-003', firstName: 'Marie', lastName: 'Trois', gender: 'F', birthDate: '2012-03-01', status: 'ENROLLED' },
+      { id: studentA4, organizationId: orgA, matricule: 'BLA-004', firstName: 'Paul', lastName: 'Quatre', gender: 'M', birthDate: '2012-04-01', status: 'ENROLLED' },
       { id: studentB, organizationId: orgB, matricule: 'BLB-001', firstName: 'Autre', lastName: 'Élève', gender: 'M', birthDate: '2012-04-01', status: 'ENROLLED' },
     ]).onConflictDoNothing();
     token = await createSession({
@@ -110,6 +112,17 @@ describe('Boarding and library operations (Phase 6)', () => {
       status: 'COMPLETED', endDate: '2026-09-10',
     });
     expect(closed.status).toBe(200);
+
+    const sharedRoom = await auth().post('/api/operations/boarding/rooms', {
+      code: 'BLA-R02', name: 'Dortoir mixte', capacity: 1, genderPolicy: 'MIXED',
+    });
+    expect(sharedRoom.status).toBe(201);
+    const concurrent = await Promise.all([
+      auth().post('/api/operations/boarding/assignments', { roomId: sharedRoom.body.id, studentId: studentA3, startDate: '2026-09-11' }),
+      auth().post('/api/operations/boarding/assignments', { roomId: sharedRoom.body.id, studentId: studentA4, startDate: '2026-09-11' }),
+    ]);
+    expect(concurrent.filter(result => result.status === 201)).toHaveLength(1);
+    expect(concurrent.filter(result => result.status !== 201)).toHaveLength(1);
 
     const reassigned = await auth().post('/api/operations/boarding/assignments', {
       roomId: room.body.id, studentId: studentA2, startDate: '2026-09-11', bedLabel: 'A-1',
