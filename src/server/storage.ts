@@ -78,7 +78,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
     try {
       await persistStorageMetadata({ provider: stored.provider, bucket: stored.bucket, key: stored.key, contentType: options.contentType, isPrivate: true, organizationId: options.organizationId });
     } catch (metadataError) {
-      await deleteRemoteObject(stored.provider, stored.key).catch(() => undefined);
+      await deleteRemoteObject(stored.provider, stored.key, options.organizationId, true).catch(() => undefined);
       throw metadataError;
     }
     return { fileUrl: stored.fileUrl, storageKey: stored.key, storageType: stored.provider };
@@ -151,10 +151,11 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
 /**
  * Delete a file from S3 or local storage
  */
-export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
+export async function deleteFile(storageKeyOrUrl: string, organizationId: string): Promise<void> {
+  if (!organizationId) throw new Error('Identifiant d’établissement requis pour supprimer un fichier.');
   const remoteRef = parseStorageReference(storageKeyOrUrl);
   if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
-    await deleteRemoteObject(remoteRef.provider, remoteRef.key);
+    await deleteRemoteObject(remoteRef.provider, remoteRef.key, organizationId);
     return;
   }
   if (s3Client && bucket && !isLocalStorageReference(storageKeyOrUrl)) {
@@ -171,6 +172,7 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
       } catch {}
     }
 
+    if (!key.startsWith(`organizations/${organizationId}/files/`)) throw new Error('Fichier introuvable.');
     try {
       await s3Client.send(
         new DeleteObjectCommand({
@@ -192,7 +194,7 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
   }
 
   const fileName = getLocalStorageFileName(storageKeyOrUrl);
-  if (!fileName) throw new Error('Référence de fichier local invalide.');
+  if (!fileName || !fileName.startsWith(`${organizationId}_`)) throw new Error('Fichier introuvable.');
   const localPath = getLocalFilePath(fileName);
   if (localPath && fs.existsSync(localPath)) {
     await fs.promises.unlink(localPath);
@@ -203,10 +205,11 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  * Generate a secure download/view URL or file path for an existing document.
  * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
-export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName?: string): Promise<{ type: 'REDIRECT'; target: string } | { type: 'FILE'; target: string; temporary?: boolean }> {
+export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName: string | undefined, organizationId: string): Promise<{ type: 'REDIRECT'; target: string } | { type: 'FILE'; target: string; temporary?: boolean }> {
+  if (!organizationId) throw new Error('Identifiant d’établissement requis pour télécharger un fichier.');
   const remoteRef = parseStorageReference(fileUrlOrKey);
   if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
-    return getRemoteDownload(remoteRef.provider, remoteRef.key, downloadFileName);
+    return getRemoteDownload(remoteRef.provider, remoteRef.key, downloadFileName, organizationId);
   }
   // If it's an S3 file or contains bucket/key
   if (s3Client && bucket && !isLocalStorageReference(fileUrlOrKey)) {
@@ -224,6 +227,7 @@ export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName
       } catch {}
     }
 
+    if (!key.startsWith(`organizations/${organizationId}/files/`)) throw new Error('Fichier introuvable.');
     try {
       const command = new GetObjectCommand({
         Bucket: bucket,
@@ -245,7 +249,7 @@ export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName
   // Check local file (dev/test only). Local URLs encode the filename;
   // decode only this application-owned route and reject path-like values.
   const fileName = getLocalStorageFileName(fileUrlOrKey);
-  if (!fileName) throw new Error('Référence de fichier local invalide.');
+  if (!fileName || !fileName.startsWith(`${organizationId}_`)) throw new Error('Fichier introuvable.');
   const localPath = getLocalFilePath(fileName);
   if (localPath) {
     return { type: 'FILE', target: localPath };
@@ -258,17 +262,20 @@ export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName
  * Generate a download/view URL for an existing file
  */
 /** Read a private stored object for an authenticated, server-authorized download. */
-export async function readStoredFile(storageKey: string, storageType: StorageProvider): Promise<Buffer> {
+export async function readStoredFile(storageKey: string, storageType: StorageProvider, organizationId: string): Promise<Buffer> {
+  if (!organizationId) throw new Error('Identifiant d’établissement requis pour lire un fichier.');
   const remoteRef = parseStorageReference(storageKey);
-  if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) return readRemoteObject(remoteRef.provider, remoteRef.key);
-  if (storageType === 'APPWRITE' || storageType === 'SUPABASE' || storageType === 'UPSTASH') return readRemoteObject(storageType, storageKey);
+  if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) return readRemoteObject(remoteRef.provider, remoteRef.key, organizationId);
+  if (storageType === 'APPWRITE' || storageType === 'SUPABASE' || storageType === 'UPSTASH') return readRemoteObject(storageType, storageKey, organizationId);
   if (storageType === 'LOCAL') {
     if (isProduction) throw new Error('Le stockage local privé est désactivé en production.');
+    if (!storageKey.startsWith(`${organizationId}_`)) throw new Error('Fichier introuvable.');
     const filePath = getLocalFilePath(storageKey);
     if (!filePath) throw new Error('Fichier introuvable.');
     return await fs.promises.readFile(filePath);
   }
   if (!s3Client || !bucket) throw new Error('Stockage S3 non configuré.');
+  if (!storageKey.startsWith(`organizations/${organizationId}/files/`)) throw new Error('Fichier introuvable.');
   const result = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
   const body: any = result.Body;
   if (!body) throw new Error('Lecture du fichier impossible.');
@@ -278,13 +285,14 @@ export async function readStoredFile(storageKey: string, storageType: StoragePro
   return Buffer.concat(chunks);
 }
 
-export async function getFileUrl(storageKey: string): Promise<string> {
+export async function getFileUrl(storageKey: string, organizationId: string): Promise<string> {
+  if (!organizationId) throw new Error('Identifiant d’établissement requis pour accéder à un fichier.');
   const remoteRef = parseStorageReference(storageKey);
   if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
-    const result = await getRemoteDownload(remoteRef.provider, remoteRef.key);
+    const result = await getRemoteDownload(remoteRef.provider, remoteRef.key, undefined, organizationId);
     return result.target;
   }
-  if (s3Client && bucket && storageKey.includes('/')) {
+  if (s3Client && bucket && storageKey.startsWith(`organizations/${organizationId}/files/`)) {
     try {
       const command = new GetObjectCommand({
         Bucket: bucket,
@@ -296,6 +304,7 @@ export async function getFileUrl(storageKey: string): Promise<string> {
     }
   }
 
+  if (!storageKey.startsWith(`${organizationId}_`)) throw new Error('Fichier introuvable.');
   return `/api/documents/local/${encodeURIComponent(storageKey)}`;
 }
 
