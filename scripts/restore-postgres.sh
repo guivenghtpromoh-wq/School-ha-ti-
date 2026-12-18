@@ -25,7 +25,12 @@ for command in pg_restore psql openssl sha256sum mktemp; do
   command -v "$command" >/dev/null 2>&1 || { echo "Missing required command: $command" >&2; exit 127; }
 done
 
-sha256sum --check "${BACKUP_FILE}.sha256"
+backup_dir="$(cd "$(dirname "$BACKUP_FILE")" && pwd)"
+backup_name="$(basename "$BACKUP_FILE")"
+(
+  cd "$backup_dir"
+  sha256sum --check "$backup_name.sha256"
+)
 temporary="$(mktemp)"
 trap 'rm -f "$temporary"' EXIT
 
