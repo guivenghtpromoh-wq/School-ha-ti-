@@ -1915,7 +1915,7 @@ schoolOperationsRouter.get('/appointments/slots', requireAuth, async (req: Authe
   } catch { return res.status(500).json({ error: 'Impossible de charger les créneaux.' }); }
 });
 
-schoolOperationsRouter.post('/appointments/slots', requireAuth, requireRole(appointmentStaffRoles), async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/appointments/slots', requireAuth, requireRole([...appointmentStaffRoles]), async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const startsAt = appointmentDate(req.body?.startsAt, 'Début');
@@ -1982,7 +1982,7 @@ schoolOperationsRouter.post('/appointments', requireAuth, requireRole(appointmen
 schoolOperationsRouter.get('/appointments', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const isStaff = appointmentStaffRoles.includes(req.user!.role || '');
+    const isStaff = appointmentStaffRoles.some((role) => role === req.user!.role);
     const conditions = [eq(appointments.organizationId, org)];
     if (!isStaff) conditions.push(eq(appointments.requesterUserId, req.user!.id));
     else if (!['DIRECTION', 'ADMINISTRATION'].includes(req.user!.role || '')) conditions.push(eq(appointmentSlots.staffUserId, req.user!.id));
