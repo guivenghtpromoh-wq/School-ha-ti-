@@ -11,6 +11,12 @@ export const CashFinance: React.FC = () => {
   const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && ['finance.payments.manage', 'finance.invoices.read', 'finance.cash.read'].every((permission) => permissions.includes(permission)));
   const [invoices, setInvoices] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
+  const [paymentRows, setPaymentRows] = useState<any[]>([]);
+  const [refundRows, setRefundRows] = useState<any[]>([]);
+  const [selectedRefundPaymentId, setSelectedRefundPaymentId] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundSaving, setRefundSaving] = useState(false);
   const [cashRegisters, setCashRegisters] = useState<any[]>([]);
   const [cashSessions, setCashSessions] = useState<any[]>([]);
   const [selectedCashSessionId, setSelectedCashSessionId] = useState('');
@@ -51,14 +57,18 @@ export const CashFinance: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [invRes, recRes, registerRows, sessionRows] = await Promise.all([
+      const [invRes, recRes, registerRows, sessionRows, paymentData, refundData] = await Promise.all([
         apiFetch<any[]>('/finance/invoices').catch(() => []),
         apiFetch<any[]>('/finance/receipts').catch(() => []),
         apiFetch<any[]>('/finance/registers').catch(() => []),
         apiFetch<any[]>('/finance/sessions').catch(() => []),
+        canManageCash ? apiFetch<any[]>('/finance/payments').catch(() => []) : Promise.resolve([]),
+        canManageCash ? apiFetch<any[]>('/finance/refunds').catch(() => []) : Promise.resolve([]),
       ]);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
+      setPaymentRows(Array.isArray(paymentData) ? paymentData : []);
+      setRefundRows(Array.isArray(refundData) ? refundData : []);
       setCashRegisters(Array.isArray(registerRows) ? registerRows : []);
       setCashSessions(Array.isArray(sessionRows) ? sessionRows : []);
       const openRows = (Array.isArray(sessionRows) ? sessionRows : []).filter((session: any) => session.status === 'OPEN');
@@ -117,6 +127,35 @@ export const CashFinance: React.FC = () => {
     } finally {
       setProcessing(false);
     }
+  };
+
+  const handleRefund = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const payment = paymentRows.find((row) => row.id === selectedRefundPaymentId);
+    const amount = Number(refundAmount);
+    if (!payment || !Number.isFinite(amount) || amount <= 0 || !refundReason.trim() || !selectedCashSessionId) {
+      showToast('Sélectionnez un paiement, une session ouverte, un montant et un motif.', 'error');
+      return;
+    }
+    setRefundSaving(true);
+    try {
+      await apiFetch<any>('/finance/payments/' + encodeURIComponent(payment.id) + '/refund', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount,
+          reason: refundReason.trim(),
+          cashSessionId: selectedCashSessionId,
+          idempotencyKey: 'refund-' + payment.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        }),
+      });
+      showToast('Remboursement enregistré avec son écriture comptable inverse.', 'success');
+      setRefundAmount('');
+      setRefundReason('');
+      setSelectedRefundPaymentId('');
+      await loadData();
+    } catch (error: any) {
+      showToast(error.message || 'Impossible d’enregistrer le remboursement.', 'error');
+    } finally { setRefundSaving(false); }
   };
 
   const createInstallment = async (event: React.FormEvent) => {
@@ -468,6 +507,37 @@ export const CashFinance: React.FC = () => {
           </div>
         </div>
         </div>
+        {canManageCash && <section className="space-y-3 rounded-xl border border-[#E3EAE5] bg-white p-4">
+          <div><h3 className="text-sm font-bold text-[#14231D]">Remboursements en espèces</h3><p className="mt-1 text-[11px] text-[#69736D]">Un remboursement conserve le paiement initial, restaure le solde de la facture et génère une écriture comptable inverse. Une session de caisse ouverte est obligatoire.</p></div>
+          <form onSubmit={handleRefund} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs font-semibold text-[#46534B] sm:col-span-2">Paiement d’origine
+              <select required value={selectedRefundPaymentId} onChange={(event) => { setSelectedRefundPaymentId(event.target.value); setRefundAmount(''); }} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
+                <option value="">Choisir un paiement...</option>
+                {paymentRows.map((payment) => {
+                  const refunded = refundRows.filter((refund) => refund.paymentId === payment.id).reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
+                  const remaining = Number(payment.amountReceived || 0) - refunded;
+                  return remaining > 0 ? <option key={payment.id} value={payment.id}>{payment.receiptNumber} — {payment.studentFirstName} {payment.studentLastName} — {remaining.toFixed(2)} {payment.currency || 'HTG'} remboursable(s)</option> : null;
+                })}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs font-semibold text-[#46534B]">Montant à rembourser
+              <input required type="number" min="0.01" step="0.01" value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+            </label>
+            <label className="space-y-1 text-xs font-semibold text-[#46534B]">Session de caisse de sortie
+              <select required value={selectedCashSessionId} onChange={(event) => setSelectedCashSessionId(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
+                <option value="">Choisir une session ouverte...</option>
+                {cashSessions.filter((session) => session.status === 'OPEN').map((session) => <option key={session.id} value={session.id}>{session.registerName} — {Number(session.theoreticalBalance).toFixed(2)}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs font-semibold text-[#46534B] sm:col-span-2">Motif obligatoire
+              <textarea required maxLength={500} rows={2} value={refundReason} onChange={(event) => setRefundReason(event.target.value)} className="w-full rounded-lg border border-[#D8E1DA] px-3 py-2 text-sm" placeholder="Expliquez la raison du remboursement..." />
+            </label>
+            <div className="sm:col-span-2 flex justify-end"><button type="submit" disabled={refundSaving || !selectedRefundPaymentId || !selectedCashSessionId} className="min-h-10 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{refundSaving ? 'Traitement...' : 'Enregistrer le remboursement'}</button></div>
+          </form>
+          <div className="border-t border-[#E8ECEA] pt-3"><h4 className="text-xs font-bold text-[#14231D]">Historique des remboursements</h4>
+            {refundRows.length ? <div className="mt-2 divide-y divide-[#E8ECEA]">{refundRows.map((refund) => <div key={refund.id} className="flex flex-wrap justify-between gap-2 py-2 text-xs"><div><strong className="text-[#0B3D2E]">{refund.refundNumber || refund.id}</strong><p className="text-[11px] text-[#69736D]">{refund.receiptNumber} · {refund.reason}</p></div><strong>{Number(refund.amount).toFixed(2)} {refund.currency}</strong></div>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucun remboursement enregistré.</p>}
+          </div>
+        </section>}
       )}
     </div>
   );
