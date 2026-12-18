@@ -202,6 +202,30 @@ describe('Remote storage provider adapters', () => {
     await fs.unlink(result.target);
   });
 
+  it('blocks cross-school Appwrite downloads before fetching remote bytes', async () => {
+    mocks.query.mockResolvedValue({ rows: [{ organization_id: 'org_school_b' }] });
+    const storage = await loadProvider('APPWRITE');
+    await expect(storage.getRemoteDownload('APPWRITE', 'file-owned-by-b', undefined, 'org_school_a'))
+      .rejects.toThrow('Fichier introuvable.');
+    expect(mocks.appwriteDownload).not.toHaveBeenCalled();
+  });
+
+  it('blocks cross-school Supabase signed URLs before calling the provider', async () => {
+    mocks.query.mockResolvedValue({ rows: [{ organization_id: 'org_school_b' }] });
+    const storage = await loadProvider('SUPABASE');
+    await expect(storage.getRemoteDownload('SUPABASE', 'organizations/org_school_b/file.pdf', undefined, 'org_school_a'))
+      .rejects.toThrow('Fichier introuvable.');
+    expect(mocks.supabaseSigned).not.toHaveBeenCalled();
+  });
+
+  it('blocks cross-school Upstash signed URLs before calling the provider', async () => {
+    mocks.query.mockResolvedValue({ rows: [{ organization_id: 'org_school_b' }] });
+    const storage = await loadProvider('UPSTASH');
+    await expect(storage.getRemoteDownload('UPSTASH', 'organizations/org_school_b/file.pdf', undefined, 'org_school_a'))
+      .rejects.toThrow('Fichier introuvable.');
+    expect(mocks.upstashSigned).not.toHaveBeenCalled();
+  });
+
   it('does not remove metadata when a provider reports a non-missing deletion error', async () => {
     mocks.upstashDel.mockRejectedValueOnce(new Error('provider unavailable'));
     const storage = await loadProvider('UPSTASH');
