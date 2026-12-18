@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { db } from '../db/index.ts';
 import {
   personnel,
+  hrEmployees,
   personnelFunctions,
   personnelDepartments,
   personnelPermissions,
@@ -436,6 +437,13 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
         .set({ status: 'SUSPENDED', updatedAt: new Date() })
         .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
 
+      // Keep the HR lifecycle aligned with the canonical personnel dossier.
+      await tx.update(hrEmployees).set({ status: 'SUSPENDED' }).where(and(
+        eq(hrEmployees.organizationId, orgId),
+        eq(hrEmployees.personnelId, id),
+        eq(hrEmployees.status, 'ACTIVE'),
+      ));
+
       // Revoke all unused teacher invitations so a suspended staff member cannot activate later.
       await tx.update(activationCodes).set({ isRevoked: true }).where(and(
         eq(activationCodes.organizationId, orgId),
@@ -506,6 +514,13 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
         .update(personnel)
         .set({ status: 'ACTIVE', updatedAt: new Date() })
         .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
+
+      // Reactivate only HR records suspended with the personnel dossier; ended records remain terminal.
+      await tx.update(hrEmployees).set({ status: 'ACTIVE' }).where(and(
+        eq(hrEmployees.organizationId, orgId),
+        eq(hrEmployees.personnelId, id),
+        eq(hrEmployees.status, 'SUSPENDED'),
+      ));
 
       if (linkedUserId) {
         await tx
