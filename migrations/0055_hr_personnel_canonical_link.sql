@@ -34,7 +34,17 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'HR personnel link migration blocked: one personnel dossier is linked to multiple HR employee records.';
   END IF;
-END $$;
+
+  IF EXISTS (
+    SELECT 1
+    FROM hr_employees
+    WHERE user_id IS NOT NULL
+    GROUP BY organization_id, user_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'HR personnel link migration blocked: one login account is assigned to multiple HR employee records.';
+  END IF;
+END $;
 
 UPDATE hr_employees he
 SET personnel_id = p.id
@@ -46,6 +56,10 @@ WHERE he.organization_id = p.organization_id
 CREATE UNIQUE INDEX IF NOT EXISTS hr_employees_org_personnel_uq
   ON hr_employees (organization_id, personnel_id)
   WHERE personnel_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS hr_employees_org_user_uq
+  ON hr_employees (organization_id, user_id)
+  WHERE user_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS hr_employees_org_status_idx
   ON hr_employees (organization_id, status);
