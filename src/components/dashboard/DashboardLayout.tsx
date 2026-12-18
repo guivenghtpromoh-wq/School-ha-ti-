@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useSchoolTheme } from '../../context/ThemeContext';
+import { AnimatePresence } from 'motion/react';
+import AnimatedPage from '../../animations/components/AnimatedPage';
+import LoadingSkeleton from '../../animations/components/LoadingSkeleton';
 import { apiFetch } from '../../api/client';
 import RoleOverview from './RoleOverview';
 import {
@@ -332,6 +335,8 @@ export const DashboardLayout: React.FC = () => {
           </div>
         </header>
         <main className="min-w-0 flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-7 sm:pb-10 lg:px-9 lg:py-8">
+          <AnimatePresence mode="wait" initial={false}>
+            <AnimatedPage key={activeTab} pageKey={activeTab} className="min-w-0">
           {activeTab === 'OVERVIEW' && (
             <RoleOverview
               role={role as 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
@@ -343,7 +348,7 @@ export const DashboardLayout: React.FC = () => {
             />
           )}
 
-          <React.Suspense fallback={<div className="p-6 text-xs text-[#65736A]">Chargement du module...</div>}>
+          <React.Suspense fallback={<div className="max-w-3xl py-5"><LoadingSkeleton lines={5} height={16} gap={14} /></div>}>
             {activeTab === 'NOTIFICATIONS' && <NotificationCenter />}
             {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
@@ -370,6 +375,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'MESSAGES' && <MessagingCenter />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
+            </AnimatedPage>
+          </AnimatePresence>
         </main>
       </div>
       <nav aria-label="Navigation principale mobile" className="n10-mobile-dock fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8E3] bg-[#FFFFFF]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
