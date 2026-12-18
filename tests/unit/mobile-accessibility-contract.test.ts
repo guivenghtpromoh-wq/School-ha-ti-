@@ -28,6 +28,11 @@ describe('mobile accessibility foundations', () => {
     expect(campusLink).toContain('href="#cl-main"');
     expect(campusLink).toContain('id="cl-main" tabIndex={-1}');
     expect(campusLink).toContain('href="#cl-platform-main"');
+
+    const documents = readProjectFile('../../src/components/direction/DocumentsManager.tsx');
+    expect(documents).toContain('aria-label={ht ?');
+    expect(documents).toContain('rel="noopener noreferrer"');
+    expect(documents).toContain('min-h-12 shrink-0');
   });
 
   it('preserves a clearly visible keyboard focus indicator', () => {
