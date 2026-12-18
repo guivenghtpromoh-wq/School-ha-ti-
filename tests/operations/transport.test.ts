@@ -106,6 +106,8 @@ describe('School transport lifecycle (Phase 5 N01)', () => {
 
     const ended = await auth().patch(`/api/operations/transport/assignments/${second.body.id}/status`, { status: 'ENDED' });
     expect(ended.status).toBe(200);
+    const cannotReactivateEnded = await auth().patch(`/api/operations/transport/assignments/${second.body.id}/status`, { status: 'ACTIVE' });
+    expect(cannotReactivateEnded.status).toBe(400);
     const routeInactive = await auth().patch(`/api/operations/transport/routes/${route.body.id}/status`, { status: 'INACTIVE' });
     expect(routeInactive.status).toBe(200);
     const vehicleMaintenance = await auth().patch(`/api/operations/transport/vehicles/${vehicle.body.id}/status`, { status: 'MAINTENANCE' });
