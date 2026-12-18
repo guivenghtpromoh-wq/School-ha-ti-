@@ -598,7 +598,7 @@ export const paymentRefunds = pgTable('payment_refunds', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   unique('payment_refunds_org_number_unique').on(table.organizationId, table.refundNumber),
-  unique('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey),
+  uniqueIndex('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey).where(sql`${table.idempotencyKey} IS NOT NULL`),
 ]);
 
 // 29. HUMAN RESOURCES & PAYROLL
