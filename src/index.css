@@ -443,3 +443,27 @@
   .n10-platform-sidebar { width: min(300px, 88vw); }
   .n10-platform-topbar { min-height: 62px; }
 }
+
+
+/* N10 — titres de page sobres pour les espaces sans bannière. */
+.n10-screen > header:not(.n10-screen-hero) {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  padding: .15rem 0 1rem; border-bottom: 1px solid var(--sh-border);
+}
+.n10-screen > header:not(.n10-screen-hero) h1,
+.n10-screen > header:not(.n10-screen-hero) h2,
+.n10-screen-heading h1,.n10-screen-heading h2 {
+  margin: 0; color: var(--sh-text); font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: 700; line-height: 1.25; letter-spacing: -.035em;
+}
+.n10-screen > header:not(.n10-screen-hero) p,
+.n10-screen-heading p { margin-top: .35rem; color: var(--sh-text-muted); font-size: 12px; line-height: 1.65; }
+.n10-screen-heading { padding: .25rem 0 1rem; border-bottom: 1px solid var(--sh-border); }
+.n10-screen-heading button,.n10-screen-heading label { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.n10-screen-messaging { border-radius: 14px; border-color: var(--sh-border); background: var(--sh-surface); }
+:root[data-theme="dark"] .n10-screen-messaging { background: #101410; }
+@media (max-width: 640px) {
+  .n10-screen > header:not(.n10-screen-hero) { align-items: flex-start; flex-direction: column; }
+  .n10-screen-heading { align-items: flex-start; }
+  .n10-screen-heading > div:last-child { width: 100%; }
+}
