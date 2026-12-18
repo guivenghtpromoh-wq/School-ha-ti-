@@ -3,32 +3,10 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import {
-  ShieldAlert,
-  Building2,
-  Inbox,
-  Lock,
-  LogOut,
-  CheckCircle2,
-  XCircle,
-  Plus,
-  RefreshCw,
-  Search,
-  Menu,
-  X,
-  LayoutDashboard,
-  Users,
-  UserCog,
-  UserPlus,
-  Headset,
-  Settings,
-  KeyRound,
-  BarChart3,
-  ShieldCheck,
-  ScrollText,
-  GraduationCap,
-  UserRound,
-  MoreHorizontal,
-} from 'lucide-react';
+  ShieldAlert, Building2, Inbox, Lock, LogOut, CheckCircle2, XCircle, Plus, RefreshCw,
+  Search, Menu, X, LayoutDashboard, Users, UserCog, UserPlus, Headset, Settings, KeyRound,
+  BarChart3, ShieldCheck, ScrollText, GraduationCap, UserRound, MoreHorizontal,
+} from '../icons/SchoolIcons';
 import { useNavigate } from 'react-router-dom';
 const ProfileSettings = React.lazy(() => import('../dashboard/ProfileSettings'));
 const AccountSecuritySettings = React.lazy(() => import('../dashboard/AccountSecuritySettings'));
