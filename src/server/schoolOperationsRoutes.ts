@@ -369,16 +369,30 @@ schoolOperationsRouter.post('/operations/transport/vehicles', ...transportManage
 });
 schoolOperationsRouter.get('/operations/transport/routes', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(transportRoutes).where(eq(transportRoutes.organizationId, org))); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les itinéraires.' }); }
+  try {
+    const rows = await db.select({
+      id: transportRoutes.id, name: transportRoutes.name, stops: transportRoutes.stops,
+      scheduleTime: transportRoutes.scheduleTime, vehicleId: transportRoutes.vehicleId,
+      status: transportRoutes.status, createdAt: transportRoutes.createdAt,
+      vehiclePlateNumber: transportVehicles.plateNumber, vehicleCapacity: transportVehicles.capacity,
+      vehicleStatus: transportVehicles.status,
+    }).from(transportRoutes)
+      .leftJoin(transportVehicles, and(eq(transportRoutes.vehicleId, transportVehicles.id), eq(transportVehicles.organizationId, org)))
+      .where(eq(transportRoutes.organizationId, org));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les itinéraires.' }); }
 });
 schoolOperationsRouter.post('/operations/transport/routes', ...transportManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const vehicleId = b.vehicleId ? requiredText(b.vehicleId, 'Véhicule', 100) : null;
-    if (vehicleId) { const v = await db.select({ id: transportVehicles.id }).from(transportVehicles).where(and(eq(transportVehicles.id, vehicleId), eq(transportVehicles.organizationId, org))).limit(1); if (!v.length) throw new Error('Véhicule introuvable dans cet établissement.'); }
+    if (vehicleId) {
+      const [vehicle] = await db.select({ id: transportVehicles.id, status: transportVehicles.status })
+        .from(transportVehicles).where(and(eq(transportVehicles.id, vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+      if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Le véhicule est introuvable ou indisponible.');
+    }
     const id = 'route_' + crypto.randomUUID();
-    const [row] = await db.insert(transportRoutes).values({ id, organizationId: org, vehicleId, name: requiredText(b.name, 'Nom de l’itinéraire', 120), stops: requiredText(b.stops, 'Arrêts', 2000), scheduleTime: requiredText(b.scheduleTime, 'Horaire', 40) }).returning();
+    const [row] = await db.insert(transportRoutes).values({ id, organizationId: org, vehicleId, name: requiredText(b.name, 'Nom de l’itinéraire', 120), stops: requiredText(b.stops, 'Arrêts', 2000), scheduleTime: requiredText(b.scheduleTime, 'Horaire', 40), status: 'ACTIVE' }).returning();
     await audit(req, org, 'TRANSPORT_ROUTE_CREATED', 'TRANSPORT_ROUTE', id, row.name);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -416,9 +430,21 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [student] = await tx.select({ id: students.id }).from(students)
         .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
-      const [route] = await tx.select({ id: transportRoutes.id }).from(transportRoutes)
+      const [route] = await tx.select({
+        id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status,
+      }).from(transportRoutes)
         .where(and(eq(transportRoutes.id, routeId), eq(transportRoutes.organizationId, org))).limit(1);
-      if (!student || !route) throw new Error('Élève inscrit ou itinéraire introuvable dans cet établissement.');
+      if (!student || !route || route.status !== 'ACTIVE') throw new Error('Élève inscrit ou itinéraire actif introuvable dans cet établissement.');
+      if (route.vehicleId) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${route.vehicleId}))`);
+        const [vehicle] = await tx.select({ id: transportVehicles.id, capacity: transportVehicles.capacity, status: transportVehicles.status })
+          .from(transportVehicles).where(and(eq(transportVehicles.id, route.vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+        if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Le véhicule affecté à cet itinéraire est indisponible.');
+        const occupied = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+          .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+          .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.status, 'ACTIVE'), eq(transportRoutes.vehicleId, vehicle.id)));
+        if (occupied.length >= vehicle.capacity) throw new Error('La capacité maximale du véhicule est atteinte.');
+      }
       const [existing] = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
         .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.studentId, studentId), eq(transportAssignments.status, 'ACTIVE'))).limit(1);
       if (existing) throw new Error('Cet élève possède déjà une affectation de transport active.');
