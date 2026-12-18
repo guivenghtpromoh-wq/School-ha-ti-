@@ -79,7 +79,7 @@ export function serializePost(row: any, v: Viewer, extra: Record<string, any> = 
       : null,
     community: row.community_id ? { id: row.community_id, name: row.community_name, slug: row.community_slug, kind: row.community_kind } : null,
     event: row.event_id ? { id: row.event_id, title: row.event_title } : null,
-    media: row.media_id ? { url: mediaUrl(row.media_id), mime: row.media_mime, width: row.media_width, height: row.media_height } : null,
+    media: row.media_id ? { url: mediaUrl(row.media_id), thumbnailUrl: row.media_thumbnail_ref ? `/api/campuslink/media/${row.media_id}/thumbnail` : null, mime: row.media_mime, width: row.media_width, height: row.media_height } : null,
     cover: row.cover_media_id ? { url: mediaUrl(row.cover_media_id) } : null,
     captions: row.captions_media_id ? { url: mediaUrl(row.captions_media_id) } : null,
     counts: {
