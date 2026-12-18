@@ -92,7 +92,7 @@ export const ReportCardsManager: React.FC = () => {
   const selectedTerm = terms.find(item => item.id === selectedTermId);
 
   return (
-    <section className="n10-screen n10-report-cards-screen space-y-6">
+    <section data-print-root="report-cards" className="n10-screen n10-report-cards-screen space-y-6">
       <header className="n10-screen-hero flex flex-col gap-4 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div className="max-w-xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Résultats académiques</p>
@@ -103,7 +103,7 @@ export const ReportCardsManager: React.FC = () => {
           {user?.role === 'DIRECTION' && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
           </button>}
-          <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
+          <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} aria-label="Imprimer ou enregistrer les bulletins en PDF" className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
             <Printer className="h-4 w-4" />Imprimer
           </button>
         </div>
@@ -133,13 +133,13 @@ export const ReportCardsManager: React.FC = () => {
       {loading ? <div className="rounded-xl border border-[#E3EAE5] bg-white p-10 text-center text-sm text-[#69736D]">Chargement des bulletins…</div> :
         bulletins.length === 0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><GraduationCap className="mx-auto h-9 w-9 text-[#9BAAA0]" /><h4 className="mt-3 text-sm font-bold text-[#14251C]">Aucun bulletin disponible</h4><p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#69736D]">Vérifiez que les évaluations sont finalisées et que les notes ont été enregistrées avant de générer les bulletins.</p></div> :
         <>
-          <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white md:block">
+          <div className="n10-report-table hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white md:block">
             <div className="overflow-x-auto"><table className="w-full text-left text-sm">
               <thead className="bg-[#F4F7F4] text-[11px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Classe</th><th className="px-4 py-3">Période</th><th className="px-4 py-3">Moyenne / 100</th><th className="px-4 py-3">Moyenne / 20</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
               <tbody className="divide-y divide-[#EDF1ED]">{bulletins.map(item => <tr key={item.id} className="hover:bg-[#F8FAF8]"><td className="px-4 py-3 font-mono font-bold">#{item.rank} / {item.classSize}</td><td className="px-4 py-3 font-semibold">{item.studentFirstName} {item.studentLastName}<span className="ml-2 text-xs font-normal text-[#69736D]">{item.studentMatricule}</span></td><td className="px-4 py-3">{item.className}</td><td className="px-4 py-3">{item.termName}</td><td className="px-4 py-3 font-mono font-bold">{Number(item.average).toFixed(2)}</td><td className="px-4 py-3 font-mono">{(Number(item.average) / 5).toFixed(2)}</td><td className="px-4 py-3">{item.totalAbsences}</td><td className="px-4 py-3">{item.mention}</td></tr>)}</tbody>
             </table></div>
           </div>
-          <div className="space-y-3 md:hidden">{bulletins.map(item => <article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-[#14251C]">{item.studentFirstName} {item.studentLastName}</p><p className="text-xs text-[#69736D]">{item.studentMatricule} · {item.className} · {item.termName}</p></div><span className="text-xs font-semibold">#{item.rank}/{item.classSize}</span></div><div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF1ED] pt-3"><div><p className="text-[10px] text-[#87918A]">Moyenne /100</p><p className="font-bold">{Number(item.average).toFixed(2)}</p></div><div><p className="text-[10px] text-[#87918A]">Absences</p><p className="font-bold">{item.totalAbsences}</p></div><div><p className="text-[10px] text-[#87918A]">Mention</p><p className="font-bold">{item.mention}</p></div></div></article>)}</div>
+          <div className="n10-report-mobile-list space-y-3 md:hidden">{bulletins.map(item => <article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-[#14251C]">{item.studentFirstName} {item.studentLastName}</p><p className="text-xs text-[#69736D]">{item.studentMatricule} · {item.className} · {item.termName}</p></div><span className="text-xs font-semibold">#{item.rank}/{item.classSize}</span></div><div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF1ED] pt-3"><div><p className="text-[10px] text-[#87918A]">Moyenne /100</p><p className="font-bold">{Number(item.average).toFixed(2)}</p></div><div><p className="text-[10px] text-[#87918A]">Absences</p><p className="font-bold">{item.totalAbsences}</p></div><div><p className="text-[10px] text-[#87918A]">Mention</p><p className="font-bold">{item.mention}</p></div></div></article>)}</div>
         </>
       }
     </section>
