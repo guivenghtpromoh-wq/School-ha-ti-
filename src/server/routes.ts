@@ -6076,7 +6076,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
         await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
     }
     res.setHeader('Cache-Control', 'private, no-store');
-    const download = await getDocumentDownload(fileUrl);
+    const download = await getDocumentDownload(fileUrl, undefined, orgId);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
     if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
@@ -6128,7 +6128,7 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
     });
 
     // 4. Générer presigned S3 URL courte durée OU stream local sécurisé en dev/test
-    const download = await getDocumentDownload(doc.fileUrl);
+    const download = await getDocumentDownload(doc.fileUrl, undefined, orgId);
     if (download.type === 'REDIRECT') {
       return res.redirect(download.target);
     } else if (download.type === 'FILE') {
