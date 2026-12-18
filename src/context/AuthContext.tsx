@@ -48,15 +48,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const checkE2EEKeys = async (u: User) => {
     try {
-      if (!await getPrivateKey(u.id)) {
-        const { publicKeyJwk, privateKey } = await generateE2EEKeyPair();
-        await storePrivateKey(u.id, privateKey);
-        await apiFetch('/auth/update-public-key', {
-          method: 'POST',
-          body: JSON.stringify({ publicKeyE2ee: publicKeyJwk }),
-        });
-        u.publicKeyE2ee = publicKeyJwk;
-      }
+      if (await getPrivateKey(u.id)) return;
+      // Une clé publique existe déjà côté serveur : ne jamais la remplacer automatiquement
+      // lorsqu'une clé privée locale manque. L'utilisateur doit restaurer sa sauvegarde.
+      if (u.publicKeyE2ee) return;
+      const { publicKeyJwk, privateKey } = await generateE2EEKeyPair();
+      await storePrivateKey(u.id, privateKey, publicKeyJwk);
+      await apiFetch('/auth/update-public-key', {
+        method: 'POST',
+        body: JSON.stringify({ publicKeyE2ee: publicKeyJwk }),
+      });
+      u.publicKeyE2ee = publicKeyJwk;
     } catch (err) {
       console.warn('E2EE key initialization check:', err);
     }
