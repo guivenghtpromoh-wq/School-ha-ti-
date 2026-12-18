@@ -8,7 +8,7 @@ import {
   encryptE2EEMessage,
   decryptE2EEMessage,
 } from '../../api/client';
-import { ShieldCheck, Send, Phone, Video, Lock, ChevronLeft } from 'lucide-react';
+import { ShieldCheck, Send, Phone, Video, Lock, ChevronLeft } from '../icons/SchoolIcons';
 
 export const MessagingCenter: React.FC = () => {
   const { user } = useAuth();
