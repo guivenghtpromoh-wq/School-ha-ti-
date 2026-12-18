@@ -56,6 +56,7 @@ describe('Competency framework foundation (N03)', () => {
     return {
       get: (path: string) => applyAuth(request(app).get(path)),
       post: (path: string) => applyAuth(request(app).post(path)),
+      patch: (path: string) => applyAuth(request(app).patch(path)),
     };
   };
 
@@ -68,6 +69,25 @@ describe('Competency framework foundation (N03)', () => {
     const [creationAudit] = await db.select().from(auditLogs).where(eq(auditLogs.entityId, created.body.id));
     expect(creationAudit?.action).toBe('COMPETENCY_FRAMEWORK_CREATED');
     expect(creationAudit?.organizationId).toBe(orgA);
+
+    const activated = await auth().patch(`/api/competency-frameworks/${created.body.id}/status`).send({ status: 'ACTIVE' });
+    expect(activated.status).toBe(200);
+    const domain = await auth().post(`/api/competency-frameworks/${created.body.id}/domains`).send({ name: 'Communication', orderIndex: 1 });
+    expect(domain.status).toBe(201);
+    const level = await auth().post(`/api/competency-frameworks/${created.body.id}/mastery-levels`).send({ code: 'ACQ', name: 'Acquis', rank: 1 });
+    expect(level.status).toBe(201);
+    const competency = await auth().post(`/api/competency-domains/${domain.body.id}/competencies`).send({ code: 'COM-01', title: 'Exprimer une idée' });
+    expect(competency.status).toBe(201);
+
+    const auditActions = await db.select({ action: auditLogs.action }).from(auditLogs)
+      .where(eq(auditLogs.organizationId, orgA));
+    expect(auditActions.map(row => row.action)).toEqual(expect.arrayContaining([
+      'COMPETENCY_FRAMEWORK_CREATED',
+      'COMPETENCY_FRAMEWORK_STATUS_UPDATED',
+      'COMPETENCY_DOMAIN_CREATED',
+      'COMPETENCY_MASTERY_LEVEL_CREATED',
+      'COMPETENCY_CREATED',
+    ]));
 
     const list = await auth().get('/api/competency-frameworks');
     expect(list.status).toBe(200);
