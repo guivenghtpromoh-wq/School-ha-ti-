@@ -112,6 +112,19 @@ describe('Competency framework foundation (N03)', () => {
     expect(response.body.students.map((student: any) => student.id)).not.toContain('student_risk_suspended');
     expect(response.headers['cache-control']).toContain('no-store');
 
+    const firstEvaluation = await auth().post('/api/students/at-risk/evaluate').send({});
+    expect(firstEvaluation.status).toBe(200);
+    expect(firstEvaluation.body.created).toBe(1);
+    const secondEvaluation = await auth().post('/api/students/at-risk/evaluate').send({});
+    expect(secondEvaluation.status).toBe(200);
+    expect(secondEvaluation.body.created).toBe(0);
+    expect(secondEvaluation.body.refreshed).toBe(1);
+    const persistedCases = await auth().get('/api/students/at-risk/cases');
+    expect(persistedCases.status).toBe(200);
+    expect(persistedCases.body).toHaveLength(1);
+    expect(persistedCases.body[0].occurrenceCount).toBe(2);
+
+
     const configuredRules = await auth().get('/api/students/risk-rules');
     expect(configuredRules.status).toBe(200);
     expect(configuredRules.body).toHaveLength(1);
