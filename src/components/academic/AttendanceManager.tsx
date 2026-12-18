@@ -43,8 +43,8 @@ export const AttendanceManager: React.FC = () => {
       setLoading(true);
       try {
         const [stRes, attRes] = await Promise.all([
-          apiFetch<any[]>(`/classes/${selectedClassId}/students`).catch(() => []),
-          apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`).catch(() => []),
+          apiFetch<any[]>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100`),
+          apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`),
         ]);
         setStudents(stRes || []);
         const recMap: Record<string, string> = {};
@@ -52,7 +52,7 @@ export const AttendanceManager: React.FC = () => {
           recMap[s.id] = 'PRESENT';
         });
         (attRes || []).forEach((a) => {
-          recMap[a.studentId] = a.status;
+          recMap[a.studentId] = a.status === 'RETARD' ? 'LATE' : a.status === 'EXCUSE' ? 'EXCUSED' : a.status;
         });
         setRecords(recMap);
       } catch (err: any) {
@@ -78,7 +78,7 @@ export const AttendanceManager: React.FC = () => {
         studentId,
         classId: selectedClassId,
         date: attendanceDate,
-        status,
+        status: status === 'LATE' ? 'RETARD' : status === 'EXCUSED' ? 'EXCUSE' : status,
       }));
       if (user?.role === 'DIRECTION' && !selectedTeacherId) {
         throw new Error('Sélectionnez l’enseignant responsable de cette séance.');
