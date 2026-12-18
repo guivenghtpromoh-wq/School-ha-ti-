@@ -26,8 +26,12 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
   let realIdentity: any = null;
   let realPermissions: any[] = [];
   let realSettings: any[] = [];
+  let originalPlatformAdminEmail: string | undefined;
+  let originalBootstrapEncryptionKey: string | undefined;
 
   beforeAll(async () => {
+    originalPlatformAdminEmail = process.env.PLATFORM_ADMIN_EMAIL;
+    originalBootstrapEncryptionKey = process.env.BOOTSTRAP_ENCRYPTION_KEY;
     process.env.BOOTSTRAP_ENCRYPTION_KEY = 'test_bootstrap_encryption_key_32_chars_long_entropy_here!';
     process.env.PLATFORM_ADMIN_EMAIL = platformAdminEmail;
     await initDatabase();
@@ -72,6 +76,11 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         await db.insert(platformSystemSettings).values(realSettings);
       }
     }
+
+    if (originalPlatformAdminEmail === undefined) delete process.env.PLATFORM_ADMIN_EMAIL;
+    else process.env.PLATFORM_ADMIN_EMAIL = originalPlatformAdminEmail;
+    if (originalBootstrapEncryptionKey === undefined) delete process.env.BOOTSTRAP_ENCRYPTION_KEY;
+    else process.env.BOOTSTRAP_ENCRYPTION_KEY = originalBootstrapEncryptionKey;
   });
 
   beforeEach(async () => {
