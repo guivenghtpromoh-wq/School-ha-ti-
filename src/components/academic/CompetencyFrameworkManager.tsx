@@ -92,6 +92,10 @@ const CompetencyFrameworkManager: React.FC = () => {
   }, [classId]);
 
   const availableCompetencies = useMemo(() => competencies, [competencies]);
+  const competencySummary = useMemo(() => competencies.map(item => ({
+    ...item,
+    evaluationCount: evaluations.filter(evaluation => evaluation.competencyCode === item.code).length,
+  })), [competencies, evaluations]);
   const run = async (operation: () => Promise<unknown>, message: string) => {
     setBusy(true); setError(''); setNotice('');
     try { await operation(); if (selectedId) await loadDetail(selectedId); await loadFrameworks(); setNotice(message); }
@@ -165,6 +169,7 @@ const CompetencyFrameworkManager: React.FC = () => {
         <div><h3 className="font-bold text-[#14251C]">{ht ? 'Nivo metriz yo' : 'Niveaux de maîtrise'}</h3><div className="mt-2 flex flex-wrap gap-2">{levels.map(level => <span key={level.id} className="border border-[#DCE5DF] px-3 py-2 text-sm">{level.rank}. {level.name} <span className="text-xs text-[#69736D]">({level.code})</span></span>)}</div>{levels.length === 0 && <p className="mt-1 text-sm text-[#69736D]">{ht ? 'Pa gen nivo defini.' : 'Aucun niveau défini.'}</p>}</div>
         <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-[#14251C]">{ht ? 'Rapò pwogrè' : 'Rapport de progression'}</h3><span className="text-xs text-[#69736D]">{evaluations.length} {ht ? 'evalyasyon' : 'évaluation(s)'}</span></div>
+          {evaluations.length > 0 && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{competencySummary.filter(item => item.evaluationCount > 0).map(item => <div key={item.id} className="border border-[#E3EAE5] p-3"><p className="text-xs text-[#69736D]">{item.code}</p><p className="mt-1 text-sm font-semibold text-[#14251C]">{item.title}</p><p className="mt-1 text-lg font-bold tabular-nums text-[#176B43]">{item.evaluationCount} <span className="text-xs font-normal text-[#69736D]">{ht ? 'evalyasyon' : 'évaluation(s)'}</span></p></div>)}</div>}
           {evaluations.length === 0 ? <p className="text-sm text-[#69736D]">{ht ? 'Pa gen evalyasyon anrejistre.' : 'Aucune évaluation enregistrée.'}</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] border-collapse text-left text-sm"><thead><tr className="border-b border-[#DCE5DF] text-xs text-[#69736D]"><th className="py-2 pr-3">{ht ? 'Elèv' : 'Élève'}</th><th className="py-2 pr-3">{ht ? 'Konpetans' : 'Compétence'}</th><th className="py-2 pr-3">{ht ? 'Nivo' : 'Maîtrise'}</th><th className="py-2 pr-3">{ht ? 'Peryòd' : 'Période'}</th></tr></thead><tbody>{evaluations.map(item => <tr key={item.id} className="border-b border-[#EEF1EE]"><td className="py-2 pr-3">{item.studentName}</td><td className="py-2 pr-3">{item.competencyCode} · {item.competencyTitle}</td><td className="py-2 pr-3">{item.masteryRank}. {item.masteryLevelName}</td><td className="py-2 pr-3">{item.termName}</td></tr>)}</tbody></table></div>}
         </section>
         <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
