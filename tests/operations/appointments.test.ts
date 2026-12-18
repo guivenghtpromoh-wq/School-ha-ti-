@@ -1,0 +1,132 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { eq } from 'drizzle-orm';
+import { createExpressApp } from '../../server.ts';
+import { db, initDatabase } from '../../src/db/index.ts';
+import {
+  organizations, users, sessions, auditLogs, students, guardians, studentGuardians,
+  appointmentSlots, appointments, appointmentEvents,
+} from '../../src/db/schema.ts';
+import { createSession } from '../../src/server/auth.ts';
+
+describe('School appointment workflow (Phase 9)', () => {
+  let app: any;
+  let parentToken = '';
+  let teacherToken = '';
+  const org = 'org_appointments_p9';
+  const parentId = 'usr_appointments_parent';
+  const teacherId = 'usr_appointments_teacher';
+  const studentId = 'stu_appointments_p9';
+  const guardianId = 'guardian_appointments_p9';
+  const csrf = 'csrf_appointments_p9';
+
+  const auth = (token: string) => {
+    const apply = (test: any) => test.set('Cookie', [`sh_session=${token}`, `sh_csrf=${csrf}`]).set('x-csrf-token', csrf);
+    return {
+      get: (path: string) => apply(request(app).get(path)),
+      post: (path: string, body: any) => apply(request(app).post(path).send(body)),
+      patch: (path: string, body: any) => apply(request(app).patch(path).send(body)),
+    };
+  };
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+    await db.insert(organizations).values({ id: org, name: 'Appointments test', code: 'AP9', status: 'ACTIVE' }).onConflictDoNothing();
+    await db.insert(users).values([
+      { id: parentId, organizationId: org, institutionalId: 'PAR-AP9', email: 'parent.ap9@test.ht', passwordHash: 'test', role: 'PARENT', fullName: 'Parent Test', isActive: true },
+      { id: teacherId, organizationId: org, institutionalId: 'PRO-AP9', email: 'teacher.ap9@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Teacher Test', isActive: true },
+    ]).onConflictDoNothing();
+    await db.insert(students).values({
+      id: studentId, organizationId: org, userId: null, matricule: 'AP9-001',
+      firstName: 'Élève', lastName: 'Test', gender: 'M', birthDate: '2012-01-01', classId: null, status: 'ENROLLED',
+    }).onConflictDoNothing();
+    await db.insert(guardians).values({ id: guardianId, organizationId: org, userId: parentId, relationship: 'Parent' }).onConflictDoNothing();
+    await db.insert(studentGuardians).values({
+      id: 'sg_appointments_p9', organizationId: org, studentId, guardianId,
+      isPrimary: true, isFinancial: true, emergencyContact: false,
+    }).onConflictDoNothing();
+    teacherToken = await createSession({
+      id: teacherId, organizationId: org, institutionalId: 'PRO-AP9',
+      email: 'teacher.ap9@test.ht', role: 'PROFESSEUR', fullName: 'Teacher Test',
+      phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+    parentToken = await createSession({
+      id: parentId, organizationId: org, institutionalId: 'PAR-AP9',
+      email: 'parent.ap9@test.ht', role: 'PARENT', fullName: 'Parent Test',
+      phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+  });
+
+  afterAll(async () => {
+    await db.delete(sessions).where(eq(sessions.userId, parentId));
+    await db.delete(sessions).where(eq(sessions.userId, teacherId));
+    await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
+    await db.delete(appointmentEvents).where(eq(appointmentEvents.organizationId, org));
+    await db.delete(appointments).where(eq(appointments.organizationId, org));
+    await db.delete(appointmentSlots).where(eq(appointmentSlots.organizationId, org));
+    await db.delete(studentGuardians).where(eq(studentGuardians.organizationId, org));
+    await db.delete(guardians).where(eq(guardians.organizationId, org));
+    await db.delete(students).where(eq(students.organizationId, org));
+    await db.delete(users).where(eq(users.organizationId, org));
+    await db.delete(organizations).where(eq(organizations.id, org));
+  });
+
+  it('creates non-overlapping staff slots and rejects overlapping availability', async () => {
+    const start = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    start.setUTCMinutes(0, 0, 0);
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const created = await auth(teacherToken).post('/api/appointments/slots', { startsAt: start.toISOString(), endsAt: end.toISOString() });
+    expect(created.status).toBe(201);
+    const overlapping = await auth(teacherToken).post('/api/appointments/slots', {
+      startsAt: new Date(start.getTime() + 10 * 60 * 1000).toISOString(),
+      endsAt: new Date(end.getTime() + 10 * 60 * 1000).toISOString(),
+    });
+    expect(overlapping.status).toBe(400);
+  });
+
+  it('allows a linked parent to request, receive an alternative and accept it', async () => {
+    const start = new Date(Date.now() + 72 * 60 * 60 * 1000);
+    start.setUTCMinutes(0, 0, 0);
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const altStart = new Date(start.getTime() + 60 * 60 * 1000);
+    const altEnd = new Date(altStart.getTime() + 30 * 60 * 1000);
+    const slot = await auth(teacherToken).post('/api/appointments/slots', { startsAt: start.toISOString(), endsAt: end.toISOString() });
+    const alternative = await auth(teacherToken).post('/api/appointments/slots', { startsAt: altStart.toISOString(), endsAt: altEnd.toISOString() });
+    expect(slot.status).toBe(201);
+    expect(alternative.status).toBe(201);
+
+    const invalid = await auth(parentToken).post('/api/appointments', {
+      slotId: slot.body.id, studentId: 'student_from_another_family', subject: 'Rencontre pédagogique',
+    });
+    expect(invalid.status).toBe(403);
+
+    const requested = await auth(parentToken).post('/api/appointments', {
+      slotId: slot.body.id, studentId, subject: 'Rencontre pédagogique', message: 'Faire le point sur le trimestre.',
+    });
+    expect(requested.status).toBe(201);
+    expect(requested.body.status).toBe('PENDING');
+
+    const teacherView = await auth(teacherToken).get('/api/appointments');
+    expect(teacherView.status).toBe(200);
+    expect(teacherView.body.some((row: any) => row.id === requested.body.id)).toBe(true);
+
+    const proposal = await auth(teacherToken).patch(`/api/appointments/${requested.body.id}/respond`, {
+      action: 'PROPOSE', proposedSlotId: alternative.body.id, note: 'Autre horaire disponible.',
+    });
+    expect(proposal.status).toBe(200);
+
+    const accepted = await auth(parentToken).post(`/api/appointments/${requested.body.id}/accept-proposal`, {});
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.status).toBe('CONFIRMED');
+
+    const history = await db.select().from(appointmentEvents).where(eq(appointmentEvents.appointmentId, requested.body.id));
+    expect(history.map((event) => event.eventType)).toEqual(['REQUESTED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED']);
+  });
+
+  it('does not expose another requester’s appointments', async () => {
+    const rows = await auth(parentToken).get('/api/appointments');
+    expect(rows.status).toBe(200);
+    expect(rows.body.every((row: any) => row.requesterUserId === parentId)).toBe(true);
+  });
+});
