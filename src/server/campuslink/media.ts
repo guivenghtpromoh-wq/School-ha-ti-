@@ -7,6 +7,11 @@
  */
 import express, { Router } from 'express';
 import { sql } from 'drizzle-orm';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { uploadFile, getDocumentDownload, deleteFile } from '../storage.ts';
 import {
   ClRequest, handler, q, q1, fail, newId, requireMember, assertCanAct, visiblePostSql,
@@ -19,6 +24,7 @@ export const MEDIA_LIMITS = {
   CAPTIONS: 200 * 1024,
 };
 export const MAX_VIDEO_DURATION_MS = 3 * 60 * 1000;
+const execFileAsync = promisify(execFile);
 
 const PURPOSES = ['POST', 'COVER', 'CAPTIONS', 'AVATAR', 'COMMUNITY', 'EVENT', 'INSTITUTION', 'DRAFT_SOURCE'] as const;
 
@@ -187,6 +193,116 @@ function parseWebmDurationMs(buffer: Buffer): number | null {
 export function extractVideoDurationMs(buffer: Buffer, detected: DetectedMedia): number | null {
   if (detected.kind !== 'VIDEO') return null;
   return detected.mime === 'video/webm' ? parseWebmDurationMs(buffer) : parseMp4DurationMs(buffer);
+}
+
+/**
+ * Transcode une vidéo avec FFmpeg côté serveur. La durée finale provient de ffprobe,
+ * jamais d'un en-tête ou d'une valeur envoyée par le navigateur.
+ */
+export async function processUploadedVideo(mediaId: string, organizationId: string): Promise<{ durationMs: number; width: number; height: number }> {
+  const media = await q1(sql`SELECT * FROM cl_media WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status <> 'DELETED'`);
+  if (!media) throw new Error('Média introuvable.');
+  if (media.status === 'READY' && media.thumbnail_ref) {
+    return { durationMs: media.duration_ms, width: media.width, height: media.height };
+  }
+  const claimed = await q(sql`UPDATE cl_media SET status = 'PROCESSING' WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'UPLOADED' RETURNING id`);
+  if (!claimed.length) throw new Error('Le média est déjà en cours de traitement ou son état est invalide.');
+
+  let processedRef: string | null = null;
+  let thumbnailRef: string | null = null;
+  const directory = await mkdtemp(join(tmpdir(), 'campuslink-media-'));
+  const inputPath = join(directory, 'source.bin');
+  const outputPath = join(directory, 'normalized.mp4');
+  const thumbnailPath = join(directory, 'thumbnail.jpg');
+  try {
+    const download = await getDocumentDownload(media.storage_ref, undefined, organizationId);
+    const source = download.type === 'FILE'
+      ? await readFile(download.target)
+      : await (async () => {
+          const response = await fetch(download.target);
+          if (!response.ok) throw new Error('Lecture du média source impossible.');
+          const bytes = Buffer.from(await response.arrayBuffer());
+          if (bytes.length > MEDIA_LIMITS.VIDEO) throw new Error('Le média source dépasse la limite autorisée.');
+          return bytes;
+        })();
+    if (!source.length || source.length > MEDIA_LIMITS.VIDEO) throw new Error('Taille du média source invalide.');
+    const detected = detectMedia(source);
+    if (!detected || detected.kind !== 'VIDEO') throw new Error('Le fichier vidéo ne correspond plus à son type déclaré.');
+    const measuredByParser = extractVideoDurationMs(source, detected);
+    if (!measuredByParser || measuredByParser > MAX_VIDEO_DURATION_MS) throw new Error('La durée vidéo est invalide ou dépasse trois minutes.');
+    await writeFile(inputPath, source);
+
+    const probe = await execFileAsync('ffprobe', [
+      '-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'stream=width,height:format=duration',
+      '-of', 'json', inputPath,
+    ], { timeout: 20000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
+    const probeData = JSON.parse(String(probe.stdout || '{}'));
+    const videoStream = Array.isArray(probeData.streams) ? probeData.streams[0] : null;
+    const durationSeconds = Number(probeData.format?.duration);
+    const durationMs = Math.round(durationSeconds * 1000);
+    const width = Number(videoStream?.width);
+    const height = Number(videoStream?.height);
+    if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > MAX_VIDEO_DURATION_MS ||
+        !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+      throw new Error('Les métadonnées vidéo mesurées par ffprobe sont invalides.');
+    }
+
+    await execFileAsync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y', '-i', inputPath,
+      '-map', '0:v:0', '-map', '0:a:0?',
+      '-vf', "scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
+      '-map_metadata', '-1', '-movflags', '+faststart', '-t', '180', outputPath,
+    ], { timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
+    await execFileAsync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
+      '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      '-q:v', '4', '-f', 'image2', outputPath.replace('normalized.mp4', 'unused.jpg'),
+    ], { timeout: 30000, maxBuffer: 1024 * 1024 }).catch(async () => {
+      // Re-run with an explicit thumbnail target if the initial command cannot create the target.
+      await execFileAsync('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
+        '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        '-q:v', '4', thumbnailPath,
+      ], { timeout: 30000, maxBuffer: 1024 * 1024 });
+    });
+    const output = await readFile(outputPath);
+    let thumbnail: Buffer;
+    try { thumbnail = await readFile(thumbnailPath); }
+    catch {
+      await execFileAsync('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
+        '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        '-q:v', '4', thumbnailPath,
+      ], { timeout: 30000, maxBuffer: 1024 * 1024 });
+      thumbnail = await readFile(thumbnailPath);
+    }
+    if (!output.length || !thumbnail.length || output.length > 120 * 1024 * 1024) throw new Error('Le résultat du traitement vidéo est invalide.');
+
+    const normalized = await uploadFile({ fileName: 'campuslink-normalized.mp4', buffer: output, contentType: 'video/mp4', organizationId, category: 'campuslink' });
+    processedRef = normalized.fileUrl;
+    const poster = await uploadFile({ fileName: 'campuslink-thumbnail.jpg', buffer: thumbnail, contentType: 'image/jpeg', organizationId, category: 'campuslink' });
+    thumbnailRef = poster.fileUrl;
+    const updated = await q(sql`
+      UPDATE cl_media SET storage_ref = ${normalized.fileUrl}, thumbnail_ref = ${poster.fileUrl},
+        mime = 'video/mp4', size_bytes = ${output.length}, width = ${width}, height = ${height},
+        duration_ms = ${durationMs}, status = 'READY'
+      WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'
+      RETURNING id
+    `);
+    if (!updated.length) throw new Error('Le média a changé pendant son traitement.');
+    await deleteFile(media.storage_ref, organizationId).catch((err) => console.warn('[CAMPUSLINK] source cleanup failed', { mediaId, errorName: err?.name || 'UnknownError' }));
+    return { durationMs, width, height };
+  } catch (err) {
+    if (processedRef) await deleteFile(processedRef, organizationId).catch(() => {});
+    if (thumbnailRef) await deleteFile(thumbnailRef, organizationId).catch(() => {});
+    await q(sql`UPDATE cl_media SET status = 'UPLOADED' WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'`).catch(() => {});
+    throw err;
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 async function canViewMedia(v: Viewer, mediaId: string): Promise<{ allowed: boolean; media?: any; viaModeration?: boolean }> {
