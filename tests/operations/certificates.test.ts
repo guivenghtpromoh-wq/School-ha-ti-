@@ -14,6 +14,7 @@ describe('School certificate register (Phase 9)', () => {
   const org = 'org_certificates_p9';
   const directionId = 'usr_certificates_direction';
   const studentId = 'stu_certificates_p9';
+  const transferStudentId = 'stu_certificates_transfer_p9';
   const documentId = 'doc_certificates_p9';
   const csrf = 'csrf_certificates_p9';
 
@@ -45,6 +46,11 @@ describe('School certificate register (Phase 9)', () => {
       id: studentId, organizationId: org, userId: null, matricule: 'CERT-P9-001',
       firstName: 'Élève', lastName: 'Confidentiel', gender: 'M',
       birthDate: '2012-01-01', classId: null, status: 'ENROLLED',
+    }).onConflictDoNothing();
+    await db.insert(students).values({
+      id: transferStudentId, organizationId: org, userId: null, matricule: 'CERT-P9-002',
+      firstName: 'Élève', lastName: 'Transféré', gender: 'F', birthDate: '2011-03-02',
+      classId: null, status: 'TRANSFERRED',
     }).onConflictDoNothing();
     await db.insert(documents).values({
       id: documentId, organizationId: org, title: 'Certificat de scolarité',
@@ -127,6 +133,18 @@ describe('School certificate register (Phase 9)', () => {
     });
     expect(issued.status).toBe(201);
     expect(issued.body.certificateNumber).toMatch(/^CERT-\d{4}-\d{6}$/);
+    const verified = await request(app).get(issued.body.verificationPath);
+    expect(verified.status).toBe(200);
+    expect(verified.body.status).toBe('VALID');
+  });
+
+
+  it('allows a transferred student to receive a transfer certificate', async () => {
+    const issued = await auth(directionToken).post('/api/certificates', {
+      studentId: transferStudentId, certificateType: 'TRANSFER',
+      title: 'Certificat de transfert', academicYear: '2026-2027',
+    });
+    expect(issued.status).toBe(201);
     const verified = await request(app).get(issued.body.verificationPath);
     expect(verified.status).toBe(200);
     expect(verified.body.status).toBe('VALID');
