@@ -5,6 +5,7 @@ import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CallProvider, CallModal } from './components/CallModal';
 import { ThemeProvider } from './context/ThemeContext';
+import NetworkStatusBanner from './components/NetworkStatusBanner';
 
 import AuthScreen from './components/auth/AuthScreen';
 import ActivateAccount from './components/auth/ActivateAccount';
@@ -106,15 +107,16 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <ThemeProvider>
-      <LanguageProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <CallProvider>
-              <MainRoutes />
-            </CallProvider>
-          </AuthProvider>
-        </ToastProvider>
-      </LanguageProvider>
+        <LanguageProvider>
+          <NetworkStatusBanner />
+          <ToastProvider>
+            <AuthProvider>
+              <CallProvider>
+                <MainRoutes />
+              </CallProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </LanguageProvider>
       </ThemeProvider>
     </BrowserRouter>
   );
