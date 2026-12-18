@@ -2057,6 +2057,8 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
 apiRouter.get('/students/risk-rules', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
     const rules = await db.select().from(studentRiskRules)
       .where(eq(studentRiskRules.organizationId, orgId))
       .orderBy(asc(studentRiskRules.indicator));
@@ -2121,6 +2123,8 @@ apiRouter.put('/students/risk-rules/:indicator', requireAuth, requireRole(['DIRE
 apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
     const rules = await db.select().from(studentRiskRules)
       .where(and(eq(studentRiskRules.organizationId, orgId), eq(studentRiskRules.enabled, true)));
     if (!rules.length) return res.json({ configured: false, students: [], message: 'Aucune règle d’alerte n’est activée par cet établissement.' });
@@ -2137,7 +2141,8 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
     };
 
     for (const rule of rules) {
-      const start = new Date(today.getTime() - rule.windowDays * 86400000).toISOString().slice(0, 10);
+      const start = new Date(today.getTime() - (rule.windowDays - 1) * 86400000).toISOString().slice(0, 10);
+      const missedStart = new Date(today.getTime() - rule.windowDays * 86400000).toISOString().slice(0, 10);
       if (rule.indicator === 'ABSENCES' || rule.indicator === 'TARDINESS') {
         const attendanceStatus = rule.indicator === 'ABSENCES' ? 'ABSENT' : 'RETARD';
         const rows = await db.select({ studentId: attendanceRecords.studentId, observedValue: count() })
@@ -2146,6 +2151,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
           .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
           .where(and(
             eq(attendanceSessions.organizationId, orgId),
+            eq(attendanceSessions.status, 'COMPLETED'),
             eq(attendanceRecords.status, attendanceStatus),
             sql`${attendanceSessions.date} >= ${start}`,
             sql`${attendanceSessions.date} < ${endDate}`,
@@ -2166,7 +2172,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
             eq(assignments.organizationId, orgId),
             eq(assignments.classId, students.classId),
             eq(assignments.status, 'PUBLISHED'),
-            sql`${assignments.dueDate} >= ${start}`,
+            sql`${assignments.dueDate} >= ${missedStart}`, 
             sql`${assignments.dueDate} < ${todayIso}`,
           ))
           .leftJoin(assignmentSubmissions, and(
@@ -2181,7 +2187,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
             `${observed} devoir(s) publié(s) non remis après échéance sur ${rule.windowDays} jour(s).`);
         }
       } else if (rule.indicator === 'GRADE_DECLINE') {
-        const previousStart = new Date(today.getTime() - rule.windowDays * 2 * 86400000).toISOString().slice(0, 10);
+        const previousStart = new Date(today.getTime() - (rule.windowDays * 2 - 1) * 86400000).toISOString().slice(0, 10);
         const aggregateGrades = (periodStart: string, periodEnd: string) => db.select({
           studentId: grades.studentId,
           average: sql<number>`AVG((${grades.score} / NULLIF(${assessments.maxScore}, 0)) * 100)`,
