@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 
 type Student = { id: string; firstName: string; lastName: string; matricule: string };
 type SchoolDocument = { id: string; title: string; category: string; studentId: string | null; fileUrl: string };
@@ -24,6 +25,7 @@ const types = [
 
 const CertificateManager: React.FC = () => {
   const { showToast } = useToast();
+  const { organization } = useAuth();
   const { language } = useLanguage();
   const ht = language === 'ht';
   const [students, setStudents] = useState<Student[]>([]);
@@ -82,15 +84,15 @@ const CertificateManager: React.FC = () => {
 
   const issue = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!studentId || !documentId || !title.trim()) {
-      showToast(ht ? 'Chwazi elèv la ak dokiman an.' : 'Sélectionnez l’élève et le document officiel.', 'error');
+    if (!studentId || !title.trim()) {
+      showToast(ht ? 'Chwazi yon elèv.' : 'Sélectionnez un élève.', 'error');
       return;
     }
     setSaving(true);
     try {
       const result = await apiFetch<IssuedCertificate>('/certificates', {
         method: 'POST',
-        body: JSON.stringify({ studentId, documentId, certificateType, title: title.trim(), academicYear: academicYear.trim() || null }),
+        body: JSON.stringify({ studentId, documentId: documentId || null, certificateType, title: title.trim(), academicYear: academicYear.trim() || null }),
       });
       setIssuedCertificate(result);
       const publicUrl = window.location.origin + result.verificationPath;
@@ -129,6 +131,42 @@ const CertificateManager: React.FC = () => {
     }
   };
 
+  const printCertificate = () => {
+    if (!issuedCertificate || !qrDataUrl) return;
+    const student = students.find((item) => item.id === studentId);
+    if (!student) return;
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      showToast(ht ? 'Pèmèt fenèt pop-up yo pou enprime.' : 'Autorisez les fenêtres pop-up pour imprimer.', 'error');
+      return;
+    }
+    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[character] || character));
+    const certificateTypeLabel = types.find((item) => item.value === certificateType);
+    const schoolName = escapeHtml(organization?.name || '');
+    const studentName = escapeHtml(student.firstName + ' ' + student.lastName);
+    const typeLabel = escapeHtml(certificateTypeLabel ? (ht ? certificateTypeLabel.ht : certificateTypeLabel.fr) : title);
+    const number = escapeHtml(issuedCertificate.certificateNumber);
+    const year = escapeHtml(academicYear || '—');
+    const date = escapeHtml(new Intl.DateTimeFormat(ht ? 'ht-HT' : 'fr-FR', { dateStyle: 'long' }).format(new Date(issuedCertificate.issuedAt)));
+    const matricule = escapeHtml(student.matricule);
+    const qr = escapeHtml(qrDataUrl);
+    const heading = ht ? 'SÈTIFIKA OFISYÈL' : 'CERTIFICAT OFFICIEL';
+    const bodyText = ht
+      ? 'Nou sètifye dokiman sa a soti nan rejis ofisyèl etablisman an.'
+      : 'Le présent document est délivré à partir des données scolaires enregistrées par l’établissement.';
+    printWindow.document.open();
+    printWindow.document.write('<!doctype html><html lang="' + (ht ? 'ht' : 'fr') + '"><head><meta charset="utf-8"><title>' + number + '</title><style>' +
+      'body{font-family:Georgia,serif;color:#17251d;margin:0;padding:44px;background:#fff}.sheet{max-width:850px;margin:0 auto;border:8px double #176b4a;padding:54px 48px;min-height:620px;position:relative}.school{text-align:center;font:700 17px Arial,sans-serif;letter-spacing:2px;color:#176b4a;text-transform:uppercase}.line{height:1px;background:#c9d5cd;margin:24px 0}.heading{text-align:center;font-size:32px;letter-spacing:2px;margin:38px 0}.copy{text-align:center;font-size:18px;line-height:1.8;margin:38px 0}.name{text-align:center;font-size:29px;font-weight:bold;border-bottom:1px solid #9aab9f;padding:12px}.meta{display:flex;justify-content:space-between;gap:24px;margin-top:54px;font:14px Arial,sans-serif}.qr{width:118px;height:118px}.footer{margin-top:44px;display:flex;justify-content:space-between;align-items:end;font:12px Arial,sans-serif}.number{font-weight:bold;color:#176b4a}@media print{body{padding:0}.sheet{max-width:none;min-height:690px;margin:0;border:8px double #176b4a;page-break-inside:avoid}@page{size:A4;margin:14mm}}</style></head><body><main class="sheet"><div class="school">' + schoolName + '</div><div class="line"></div><h1 class="heading">' + heading + '</h1><p class="copy">' + bodyText + '</p><div class="name">' + studentName + '</div><p style="text-align:center;font:14px Arial,sans-serif">Matricule : ' + matricule + '</p><p class="copy">' + typeLabel + '</p><div class="meta"><div><p>Année scolaire / Ane akademik : <strong>' + year + '</strong></p><p>Numéro / Nimewo : <span class="number">' + number + '</span></p><p>Date : ' + date + '</p></div><img class="qr" src="' + qr + '" alt="QR verification"></div><div class="footer"><span>Vérification publique / Verifikasyon piblik</span><span>Direction</span></div></main></body></html>');
+    printWindow.document.close();
+    const image = printWindow.document.querySelector('img');
+    if (image) {
+      image.onload = () => printWindow.print();
+      image.onerror = () => printWindow.print();
+    } else printWindow.print();
+  };
+
   const formatDate = (value: string) => {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(ht ? 'ht-HT' : 'fr-FR', { dateStyle: 'medium' }).format(date);
@@ -154,9 +192,9 @@ const CertificateManager: React.FC = () => {
             {students.map((student) => <option key={student.id} value={student.id}>{student.firstName} {student.lastName} · {student.matricule}</option>)}
           </select>
         </label>
-        <label className="text-sm">{ht ? 'Dokiman PDF deja telechaje' : 'Document PDF déjà téléversé'}
+        <label className="text-sm">{ht ? 'Dokiman PDF deja telechaje (opsyonèl)' : 'Document PDF déjà téléversé (facultatif)'}
           <select value={documentId} onChange={(event) => setDocumentId(event.target.value)} required disabled={!eligibleDocuments.length} className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3">
-            <option value="">{ht ? 'Chwazi dokiman an' : 'Choisir le document'}</option>
+            <option value="">{ht ? 'Pa gen dokiman ajoute' : 'Aucun document joint'}</option>
             {eligibleDocuments.map((document) => <option key={document.id} value={document.id}>{document.title}</option>)}
           </select>
         </label>
@@ -176,7 +214,7 @@ const CertificateManager: React.FC = () => {
         <label className="text-sm sm:col-span-2">{ht ? 'Tit sètifika a' : 'Intitulé du certificat'}
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
         </label>
-        <button type="submit" disabled={saving || loading || !eligibleDocuments.length} className="min-h-11 rounded-lg bg-[#176B4A] px-4 font-semibold text-white disabled:opacity-50 sm:col-span-2">
+        <button type="submit" disabled={saving || loading || !studentId} className="min-h-11 rounded-lg bg-[#176B4A] px-4 font-semibold text-white disabled:opacity-50 sm:col-span-2">
           {saving ? (ht ? 'Ap trete...' : 'Traitement…') : (ht ? 'Anrejistre sètifika a' : 'Émettre le certificat')}
         </button>
       </form>
@@ -187,9 +225,14 @@ const CertificateManager: React.FC = () => {
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{issuedCertificate.certificateNumber}</p>
             <p className="mt-1 break-all text-xs text-[var(--sh-muted)]">{window.location.origin + issuedCertificate.verificationPath}</p>
-            <button type="button" onClick={() => copy(window.location.origin + issuedCertificate.verificationPath)} className="mt-2 min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm">
-              {ht ? 'Kopye lyen verifikasyon' : 'Copier le lien de vérification'}
-            </button>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" onClick={() => copy(window.location.origin + issuedCertificate.verificationPath)} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm">
+                {ht ? 'Kopye lyen verifikasyon' : 'Copier le lien de vérification'}
+              </button>
+              <button type="button" onClick={printCertificate} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-sm font-semibold text-white">
+                {ht ? 'Enprime / sove PDF' : 'Imprimer / enregistrer en PDF'}
+              </button>
+            </div>
           </div>
         </div>
       )}
