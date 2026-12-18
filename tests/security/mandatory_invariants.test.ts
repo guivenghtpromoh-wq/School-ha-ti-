@@ -163,85 +163,46 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       createdAt: new Date().toISOString(),
     };
 
-    // 4. Platform Admin
-    const existingPlatformAdmin = await db.select().from(users).where(eq(users.email, 'platform.admin@test.schoolhait.ht')).limit(1);
-    if (existingPlatformAdmin.length > 0) {
-      platformAdminUser = {
-        id: existingPlatformAdmin[0].id,
-        organizationId: null,
-        institutionalId: null,
-        email: existingPlatformAdmin[0].email,
-        role: null,
-        scope: 'PLATFORM',
-        platformIdentityId: 'pid_mand_' + existingPlatformAdmin[0].id,
-        fullName: existingPlatformAdmin[0].fullName,
-        phone: existingPlatformAdmin[0].phone || '',
-        avatarUrl: existingPlatformAdmin[0].avatarUrl || '',
-        isActive: existingPlatformAdmin[0].isActive,
-        createdAt: new Date().toISOString(),
-      };
-      await db.update(users).set({
-        organizationId: null,
-        institutionalId: null,
-        role: null,
-        isActive: true,
-      }).where(eq(users.id, platformAdminUser.id));
-    } else {
-      const platId = 'usr_plat_mand_' + crypto.randomUUID().slice(0, 8);
-      platformAdminUser = {
-        id: platId,
-        organizationId: null,
-        institutionalId: null,
-        email: 'platform.admin@test.schoolhait.ht',
-        role: null,
-        scope: 'PLATFORM',
-        platformIdentityId: 'pid_mand_' + platId,
-        fullName: 'Super Platform Admin',
-        phone: '',
-        avatarUrl: '',
-        isActive: true,
-        createdAt: new Date().toISOString(),
-      };
-      await db.insert(users).values({
-        id: platformAdminUser.id,
-        organizationId: null,
-        institutionalId: null,
-        email: platformAdminUser.email,
-        passwordHash: pwdHash,
-        role: null,
-        fullName: platformAdminUser.fullName,
-        phone: platformAdminUser.phone,
-        mfaSecret: '',
-        mfaEnabled: true,
-        isActive: true,
-      });
-    }
+    // 4. Platform Admin — always create a unique disposable identity.
+    // Never look up, reuse, or mutate a pre-existing account in the configured database.
+    const platId = 'usr_plat_mand_' + crypto.randomUUID();
+    const platformEmail = `platform.admin.${crypto.randomUUID()}@test.schoolhait.ht`;
+    platformAdminUser = {
+      id: platId,
+      organizationId: null,
+      institutionalId: null,
+      email: platformEmail,
+      role: null,
+      scope: 'PLATFORM',
+      platformIdentityId: 'pid_mand_' + platId,
+      fullName: 'Super Platform Admin Test',
+      phone: '',
+      avatarUrl: '',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+    await db.insert(users).values({
+      id: platformAdminUser.id,
+      organizationId: null,
+      institutionalId: null,
+      email: platformAdminUser.email,
+      passwordHash: pwdHash,
+      role: null,
+      fullName: platformAdminUser.fullName,
+      phone: platformAdminUser.phone,
+      mfaSecret: '',
+      mfaEnabled: true,
+      isActive: true,
+    });
 
-    const platIdentityDb = await db
-      .select()
-      .from(platformIdentities)
-      .where(eq(platformIdentities.userId, platformAdminUser.id))
-      .limit(1);
-
-    let realPlatformIdentityId = 'pid_mand_' + platformAdminUser.id;
-    if (platIdentityDb.length > 0) {
-      realPlatformIdentityId = platIdentityDb[0].id;
-      await db
-        .update(platformIdentities)
-        .set({ status: 'ACTIVE', mfaEnabled: true, mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST' })
-        .where(eq(platformIdentities.id, realPlatformIdentityId));
-    } else {
-      await db
-        .insert(platformIdentities)
-        .values({
-          id: realPlatformIdentityId,
-          userId: platformAdminUser.id,
-          status: 'ACTIVE',
-          mfaEnabled: true,
-          mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
-        })
-        .onConflictDoNothing();
-    }
+    const realPlatformIdentityId = 'pid_mand_' + platformAdminUser.id;
+    await db.insert(platformIdentities).values({
+      id: realPlatformIdentityId,
+      userId: platformAdminUser.id,
+      status: 'ACTIVE',
+      mfaEnabled: true,
+      mfaSecret: 'MFA_SECRET_SUPER_ADMIN_2026_TEST',
+    });
     platformAdminUser.platformIdentityId = realPlatformIdentityId;
 
     const ALL_PERMISSIONS = [
