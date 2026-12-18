@@ -9,6 +9,7 @@ import { Response, NextFunction } from 'express';
 import { sql, SQL } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
 import type { AuthenticatedRequest } from '../auth.ts';
+import { sendCampusLinkPush } from './push.ts';
 
 export type Row = Record<string, any>;
 
@@ -441,7 +442,8 @@ export async function notify(params: {
       INSERT INTO cl_notifications (id, user_id, actor_id, type, category, entity_type, entity_id, data)
       VALUES (${newId('cln')}, ${params.userId}, ${params.actorId || null}, ${params.type}, ${NOTIF_CATEGORY[params.type] || 'OTHER'},
               ${params.entityType || ''}, ${params.entityId || ''}, ${JSON.stringify(params.data || {})})
-    `);
+    `)
+    void sendCampusLinkPush(params.userId, params.type);;
   } catch (err) {
     console.warn('[CAMPUSLINK] notify failed', err);
   }
