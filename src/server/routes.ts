@@ -2149,6 +2149,108 @@ apiRouter.put('/students/risk-rules/:indicator', requireAuth, requireRole(['DIRE
 });
 
 // Explainable signals only: this endpoint never applies sanctions or changes student status.
+async function computeStudentRiskSignals(orgId: string) {
+  const rules = await db.select().from(studentRiskRules)
+    .where(and(eq(studentRiskRules.organizationId, orgId), eq(studentRiskRules.enabled, true)));
+  const signals = new Map<string, Array<{ indicator: string; observedValue: number; threshold: number; windowDays: number; explanation: string }>>();
+  if (!rules.length) return { rules, signals, generatedAt: new Date().toISOString() };
+  const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  const endDate = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
+  const signals = new Map<string, Array<{ indicator: string; observedValue: number; threshold: number; windowDays: number; explanation: string }>>();
+
+  const addSignal = (studentId: string, rule: typeof rules[number], observedValue: number, explanation: string) => {
+    const current = signals.get(studentId) || [];
+    current.push({ indicator: rule.indicator, observedValue, threshold: Number(rule.threshold), windowDays: rule.windowDays, explanation });
+    signals.set(studentId, current);
+  };
+
+  for (const rule of rules) {
+    const start = new Date(today.getTime() - (rule.windowDays - 1) * 86400000).toISOString().slice(0, 10);
+    const missedStart = new Date(today.getTime() - rule.windowDays * 86400000).toISOString().slice(0, 10);
+    if (rule.indicator === 'ABSENCES' || rule.indicator === 'TARDINESS') {
+    const attendanceStatus = rule.indicator === 'ABSENCES' ? 'ABSENT' : 'RETARD';
+    const rows = await db.select({ studentId: attendanceRecords.studentId, observedValue: count() })
+      .from(attendanceRecords)
+      .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+      .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
+      .where(and(
+      eq(attendanceSessions.organizationId, orgId),
+      eq(attendanceSessions.status, 'COMPLETED'),
+      eq(attendanceRecords.status, attendanceStatus),
+      sql`${attendanceSessions.date} >= ${start}`,
+      sql`${attendanceSessions.date} < ${endDate}`,
+      eq(students.status, 'ENROLLED'),
+      ))
+      .groupBy(attendanceRecords.studentId);
+    for (const row of rows) {
+      const observed = Number(row.observedValue || 0);
+      if (observed >= Number(rule.threshold)) addSignal(row.studentId, rule, observed,
+      rule.indicator === 'ABSENCES'
+        ? `${observed} absence(s) enregistrée(s) sur ${rule.windowDays} jour(s).`
+        : `${observed} retard(s) enregistré(s) sur ${rule.windowDays} jour(s).`);
+    }
+    } else if (rule.indicator === 'MISSED_ASSIGNMENTS') {
+    const rows = await db.select({ studentId: students.id, observedValue: count(assignments.id) })
+      .from(students)
+      .innerJoin(assignments, and(
+      eq(assignments.organizationId, orgId),
+      eq(assignments.classId, students.classId),
+      eq(assignments.status, 'PUBLISHED'),
+      sql`${assignments.dueDate} >= ${missedStart}`, 
+      sql`${assignments.dueDate} < ${todayIso}`,
+      ))
+      .leftJoin(assignmentSubmissions, and(
+      eq(assignmentSubmissions.assignmentId, assignments.id),
+      eq(assignmentSubmissions.studentId, students.id),
+      ))
+      .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'), isNull(assignmentSubmissions.id)))
+      .groupBy(students.id);
+    for (const row of rows) {
+      const observed = Number(row.observedValue || 0);
+      if (observed >= Number(rule.threshold)) addSignal(row.studentId, rule, observed,
+      `${observed} devoir(s) publié(s) non remis après échéance sur ${rule.windowDays} jour(s).`);
+    }
+    } else if (rule.indicator === 'GRADE_DECLINE') {
+    const previousStart = new Date(today.getTime() - (rule.windowDays * 2 - 1) * 86400000).toISOString().slice(0, 10);
+    const aggregateGrades = (periodStart: string, periodEnd: string) => db.select({
+      studentId: grades.studentId,
+      average: sql<number>`AVG((${grades.score} / NULLIF(${assessments.maxScore}, 0)) * 100)`,
+    }).from(grades)
+      .innerJoin(assessments, and(eq(assessments.id, grades.assessmentId), eq(assessments.organizationId, orgId)))
+      .innerJoin(students, and(
+      eq(students.id, grades.studentId),
+      eq(students.organizationId, orgId),
+      eq(students.status, 'ENROLLED'),
+      ))
+      .where(and(
+      eq(assessments.organizationId, orgId),
+      inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      sql`${assessments.date} >= ${periodStart}`,
+      sql`${assessments.date} < ${periodEnd}`,
+      ))
+      .groupBy(grades.studentId);
+    const [currentRows, previousRows] = await Promise.all([
+      aggregateGrades(start, endDate),
+      aggregateGrades(previousStart, start),
+    ]);
+    const previousByStudent = new Map<string, number>(previousRows.map(row => [row.studentId, Number(row.average)] as [string, number]));
+    for (const row of currentRows) {
+      const currentAverage = Number(row.average);
+      const previousAverage = previousByStudent.get(row.studentId);
+      if (Number.isFinite(currentAverage) && previousAverage !== undefined && Number.isFinite(previousAverage)) {
+      const decline = previousAverage - currentAverage;
+      if (decline >= Number(rule.threshold)) addSignal(row.studentId, rule, Number(decline.toFixed(2)),
+        `Baisse de ${decline.toFixed(2)} point(s) entre deux périodes comparables de ${rule.windowDays} jour(s), sur les seules notes publiées.`);
+      }
+    }
+    }
+  }
+
+
+  return { rules, signals, generatedAt: new Date().toISOString() };
+}
+
 apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
@@ -2289,6 +2391,63 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
 
 
  
+apiRouter.post('/students/at-risk/evaluate', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const evaluation = await computeStudentRiskSignals(orgId);
+    if (!evaluation.rules.length) {
+      await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_EARLY_WARNING_EVALUATED', entity: 'STUDENT_RISK_ALERT_CASE', entityId: orgId, details: JSON.stringify({ configured: false, created: 0, refreshed: 0 }) });
+      return res.json({ configured: false, created: 0, refreshed: 0, message: 'Aucune règle active.' });
+    }
+    let created = 0;
+    let refreshed = 0;
+    for (const [studentId, signals] of evaluation.signals.entries()) {
+      for (const signal of signals) {
+        const now = new Date();
+        const [inserted] = await db.insert(studentRiskAlertCases).values({
+          id: 'risk_case_' + crypto.randomUUID(), organizationId: orgId, studentId,
+          indicator: signal.indicator, observedValue: signal.observedValue,
+          threshold: signal.threshold, windowDays: signal.windowDays,
+          explanation: signal.explanation, status: 'OPEN',
+          firstDetectedAt: now, lastDetectedAt: now, occurrenceCount: 1,
+          createdAt: now, updatedAt: now,
+        }).onConflictDoNothing().returning();
+        let caseId = inserted?.id;
+        if (inserted) {
+          created += 1;
+        } else {
+          const [active] = await db.select({ id: studentRiskAlertCases.id }).from(studentRiskAlertCases)
+            .where(and(
+              eq(studentRiskAlertCases.organizationId, orgId),
+              eq(studentRiskAlertCases.studentId, studentId),
+              eq(studentRiskAlertCases.indicator, signal.indicator),
+              inArray(studentRiskAlertCases.status, ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS']),
+            )).limit(1);
+          if (!active) continue;
+          const [updated] = await db.update(studentRiskAlertCases).set({
+            observedValue: signal.observedValue, threshold: signal.threshold,
+            windowDays: signal.windowDays, explanation: signal.explanation,
+            lastDetectedAt: now, occurrenceCount: sql`${studentRiskAlertCases.occurrenceCount} + 1`,
+            updatedAt: now,
+          }).where(and(eq(studentRiskAlertCases.id, active.id), eq(studentRiskAlertCases.organizationId, orgId))).returning();
+          caseId = updated?.id;
+          if (updated) refreshed += 1;
+        }
+        if (caseId) {
+          await db.insert(studentRiskAlertEvents).values({
+            id: 'risk_event_' + crypto.randomUUID(), organizationId: orgId,
+            caseId, eventType: 'DETECTED', actorUserId: req.user!.id,
+            newValue: JSON.stringify({ indicator: signal.indicator, observedValue: signal.observedValue, threshold: signal.threshold }),
+            note: '',
+          });
+        }
+      }
+    }
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_EARLY_WARNING_EVALUATED', entity: 'STUDENT_RISK_ALERT_CASE', entityId: orgId, details: JSON.stringify({ configured: true, evaluatedRules: evaluation.rules.length, created, refreshed }) });
+    return res.json({ configured: true, evaluatedRules: evaluation.rules.length, created, refreshed, generatedAt: evaluation.generatedAt });
+  } catch (err: any) { return sendError(res, err, req, 'EVALUATE_STUDENT_EARLY_WARNINGS'); }
+});
+
 // N03 — persistent early-warning case handling. Cases are created only by trusted evaluation workflows.
 const riskCaseNote = z.string().trim().min(1).max(3000);
 
