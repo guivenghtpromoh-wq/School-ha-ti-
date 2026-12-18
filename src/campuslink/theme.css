@@ -687,3 +687,45 @@
   .cl-profile-identity { gap: 12px; }
   .cl-profile-identity .cl-avatar { flex: 0 0 auto; }
 }
+
+
+/* TikTok-inspired profile navigation: icon-first, accessible labels and yellow active rail. */
+.cl-profile-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  align-items: stretch;
+  justify-content: stretch;
+  gap: 0;
+  width: 100%;
+  padding: 0 8px;
+  overflow: visible;
+  border-bottom: 1px solid #252525;
+  background: #000;
+}
+.cl-profile-tabs .cl-tab {
+  position: relative;
+  display: flex;
+  flex: initial;
+  min-width: 0;
+  min-height: 58px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-bottom: 3px solid transparent !important;
+  color: #888;
+  transition: color .16s ease, border-color .16s ease, background-color .16s ease;
+}
+.cl-profile-tabs .cl-tab[aria-selected=true] {
+  color: #f5f5f5;
+  border-bottom-color: var(--cl-yellow) !important;
+}
+.cl-profile-tabs .cl-tab-icon { width: 25px; height: 25px; }
+.cl-profile-tabs .cl-tab:active { background: #111; }
+@media (max-width: 380px) {
+  .cl-profile-tabs { padding-inline: 3px; }
+  .cl-profile-tabs .cl-tab { min-height: 54px; padding-inline: 4px; }
+  .cl-profile-tabs .cl-tab-icon { width: 23px; height: 23px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-profile-tabs .cl-tab { transition: none; }
+}

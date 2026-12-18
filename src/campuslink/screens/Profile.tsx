@@ -70,8 +70,15 @@ export default function ProfileScreen() {
 
   const fs = p.viewer.followStatus;
   const followLabel = fs === 'ACCEPTED' ? t('profile.unfollow') : fs === 'PENDING' ? t('profile.cancelRequest') : p.viewer.followsMe ? t('profile.followBack') : t('profile.follow');
-  const tabs: { id: Tab; label: string }[] = [{ id: 'posts', label: t('profile.posts') }, { id: 'videos', label: t('profile.videos') }];
-  if (self) tabs.push({ id: 'mentions', label: t('profile.mentions') }, { id: 'saved', label: t('profile.saved') }, { id: 'drafts', label: t('profile.drafts') });
+  const tabs: { id: Tab; label: string; icon: string }[] = [
+    { id: 'posts', label: t('profile.posts'), icon: 'profile/grid' },
+    { id: 'videos', label: t('profile.videos'), icon: 'media/video' },
+  ];
+  if (self) tabs.push(
+    { id: 'mentions', label: t('profile.mentions'), icon: 'profile/at' },
+    { id: 'saved', label: t('profile.saved'), icon: 'engagement/save' },
+    { id: 'drafts', label: t('profile.drafts'), icon: 'creation/draft' },
+  );
 
   return (
     <div className="cl-main">
@@ -132,7 +139,7 @@ export default function ProfileScreen() {
         : p.viewer.locked ? <Empty icon="profile/lock" title={t('profile.private')} body={t('profile.privateBody')} />
         : (
           <>
-            <Tabs<Tab> label={t('profile.posts')} value={tab} onChange={setTab} items={tabs} />
+            <Tabs<Tab> label={t('profile.posts')} value={tab} onChange={setTab} items={tabs} className="cl-profile-tabs" iconOnly />
             <ProfilePosts key={`${p.id}-${tab}`} profile={p} tab={tab} />
           </>
         )}

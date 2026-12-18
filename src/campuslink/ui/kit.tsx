@@ -122,12 +122,14 @@ export function Field({ label, hint, children, htmlFor }: { label: string; hint?
   );
 }
 
-export function Tabs<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: { id: T; label: string; badge?: number }[]; label: string }) {
+export function Tabs<T extends string>({ value, onChange, items, label, className, iconOnly = false }: { value: T; onChange: (v: T) => void; items: { id: T; label: string; badge?: number; icon?: string }[]; label: string; className?: string; iconOnly?: boolean }) {
   return (
-    <div className="cl-tabs" role="tablist" aria-label={label}>
+    <div className={`cl-tabs${className ? ` ${className}` : ''}`} role="tablist" aria-label={label}>
       {items.map((it) => (
-        <button key={it.id} role="tab" aria-selected={value === it.id} className="cl-tab" onClick={() => onChange(it.id)}>
-          {it.label}{it.badge ? <span className="cl-badge" style={{ marginLeft: 6 }}>{it.badge > 99 ? '99+' : it.badge}</span> : null}
+        <button key={it.id} type="button" role="tab" aria-selected={value === it.id} aria-label={it.label} title={it.label} className="cl-tab" onClick={() => onChange(it.id)}>
+          {it.icon && <Icon name={it.icon} size={24} className="cl-tab-icon" />}
+          {!iconOnly && <span className="cl-tab-label">{it.label}</span>}
+          {it.badge ? <span className="cl-badge" style={{ marginLeft: 6 }}>{it.badge > 99 ? '99+' : it.badge}</span> : null}
         </button>
       ))}
     </div>
