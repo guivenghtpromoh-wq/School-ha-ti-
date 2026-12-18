@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check, foreignKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check, foreignKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
@@ -984,7 +984,7 @@ export const documentSequences = pgTable('document_sequences', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   sequenceType: text('sequence_type').notNull(), // 'RECEIPT' | 'JOURNAL' | 'INVOICE'
-  currentValue: integer('current_value').default(0).notNull(),
+  currentValue: bigint('current_value', { mode: 'number' }).default(0).notNull(),
 });
 
 // 39. IDEMPOTENCY KEYS (Unique per organization and key)
