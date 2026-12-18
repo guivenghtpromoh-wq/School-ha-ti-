@@ -435,10 +435,12 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
     const linkedUserId = staff.userId || teacherLink?.userId || null;
 
     await db.transaction(async (tx: any) => {
-      await tx
+      const [suspendedPersonnel] = await tx
         .update(personnel)
         .set({ status: 'SUSPENDED', updatedAt: new Date() })
-        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId), eq(personnel.status, 'ACTIVE')))
+        .returning({ id: personnel.id });
+      if (!suspendedPersonnel) throw new Error('Le dossier du personnel a changé pendant la suspension. Actualisez puis réessayez.');
 
       // Keep the HR lifecycle aligned with the canonical personnel dossier.
       await tx.update(hrEmployees).set({ status: 'SUSPENDED' }).where(and(
@@ -516,10 +518,12 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
     const linkedUserId = staff.userId || teacherLink?.userId || null;
 
     await db.transaction(async (tx: any) => {
-      await tx
+      const [reactivatedPersonnel] = await tx
         .update(personnel)
         .set({ status: 'ACTIVE', updatedAt: new Date() })
-        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId), eq(personnel.status, 'SUSPENDED')))
+        .returning({ id: personnel.id });
+      if (!reactivatedPersonnel) throw new Error('Le dossier du personnel a changé pendant la réactivation. Actualisez puis réessayez.');
 
       // Reactivate only HR records suspended with the personnel dossier; ended records remain terminal.
       await tx.update(hrEmployees).set({ status: 'ACTIVE' }).where(and(
