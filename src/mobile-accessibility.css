@@ -143,3 +143,42 @@ body {
     break-inside: avoid;
   }
 }
+
+/* Print-to-PDF: isolate the official cash receipt and omit surrounding controls. */
+@page receipt {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  [data-print-root="receipt"],
+  [data-print-root="receipt"] * {
+    visibility: visible !important;
+  }
+
+  [data-print-root="receipt"] {
+    page: receipt;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: 125mm !important;
+    margin: 0 auto !important;
+    padding: 10mm !important;
+    border: 1px solid #333 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
+  }
+
+  [data-print-root="receipt"] * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
