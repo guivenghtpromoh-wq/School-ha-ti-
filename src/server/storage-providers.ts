@@ -48,6 +48,11 @@ export function getStorageProviderStatus() {
 }
 function unavailable(provider: string): never { throw new Error(`Le fournisseur de stockage ${provider} est sélectionné mais non configuré. Vérifiez ses secrets serveur; aucun repli automatique n'est autorisé.`); }
 
+async function removeStorageMetadata(provider: StorageProvider, key: string): Promise<void> {
+  const { client } = await import('../db/index.ts');
+  await client.query('DELETE FROM storage_objects WHERE provider = $1 AND object_key = $2', [provider, key]);
+}
+
 export function encodeStorageReference(provider: StorageProvider, key: string): string { return `storage://${provider.toLowerCase()}/${key}`; }
 export function parseStorageReference(reference: string): { provider: StorageProvider; key: string } | null {
   const match = /^storage:\/\/(appwrite|supabase|upstash|s3|local)\/(.+)$/i.exec(reference);
@@ -98,16 +103,16 @@ export async function readRemoteObject(provider: StorageProvider, key: string): 
 export async function deleteRemoteObject(provider: StorageProvider, key: string): Promise<void> {
   if (provider === 'APPWRITE') {
     if (!appwriteStorage) unavailable('APPWRITE');
-    await appwriteStorage.deleteFile({ bucketId: appwriteBucket, fileId: key }); return;
+    await appwriteStorage.deleteFile({ bucketId: appwriteBucket, fileId: key }); await removeStorageMetadata('APPWRITE', key); return;
   }
   if (provider === 'SUPABASE') {
     if (!supabase) unavailable('SUPABASE');
     const { error } = await supabase.storage.from(supabaseBucket).remove([key]);
-    if (error) throw new Error(`Suppression Supabase impossible: ${error.message}`); return;
+    if (error) throw new Error(`Suppression Supabase impossible: ${error.message}`); await removeStorageMetadata('SUPABASE', key); return;
   }
   if (provider === 'UPSTASH') {
     if (!upstash) unavailable('UPSTASH');
-    await upstash.del(key); return;
+    await upstash.del(key); await removeStorageMetadata('UPSTASH', key); return;
   }
   throw new Error(`Suppression distante non prise en charge pour ${provider}.`);
 }
