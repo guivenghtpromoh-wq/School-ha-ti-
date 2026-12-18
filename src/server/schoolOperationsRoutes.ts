@@ -1295,6 +1295,7 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
       const baseCents = moneyToCents(baseInput, 'Salaire de base');
       const deductionsCents = moneyToCents(deductionsInput, 'Déductions');
       const allowancesCents = moneyToCents(allowancesInput, 'Indemnités');
+      if (baseCents + allowancesCents > 999999999999) throw new Error('Le salaire brut dépasse la limite de montant autorisée.');
       if (deductionsCents > baseCents + allowancesCents) throw new Error('Les déductions ne peuvent pas dépasser le salaire et les indemnités.');
       const existing = await tx.select({ id: hrPayroll.id }).from(hrPayroll)
         .where(and(
