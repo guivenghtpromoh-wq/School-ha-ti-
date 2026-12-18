@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { KeyRound, Lock, ArrowLeft, ArrowRight } from 'lucide-react';
+import { KeyRound, Lock, ArrowLeft, ArrowRight } from '../icons/SchoolIcons';
 import { useNavigate } from 'react-router-dom';
 
 interface ActivateAccountProps {
