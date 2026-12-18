@@ -211,8 +211,19 @@ schoolOperationsRouter.patch('/operations/boarding/assignments/:id/status', ...b
     const status = String(req.body?.status || '');
     if (!['COMPLETED', 'CANCELLED'].includes(status)) throw new Error('Statut de sortie invalide.');
     const endDate = validDate(req.body?.endDate || new Date().toISOString().slice(0, 10), 'Date de fin');
-    const [row] = await db.update(boardingAssignments).set({ status, endDate, updatedAt: new Date() })
-      .where(and(eq(boardingAssignments.id, req.params.id), eq(boardingAssignments.organizationId, org), eq(boardingAssignments.status, 'ACTIVE'))).returning();
+    const row = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: boardingAssignments.id, startDate: boardingAssignments.startDate,
+      }).from(boardingAssignments).where(and(
+        eq(boardingAssignments.id, req.params.id), eq(boardingAssignments.organizationId, org),
+        eq(boardingAssignments.status, 'ACTIVE'),
+      )).for('update').limit(1);
+      if (!current) return null;
+      if (endDate < current.startDate) throw new Error('La date de fin ne peut pas précéder la date de début de l’affectation.');
+      const [updated] = await tx.update(boardingAssignments).set({ status, endDate, updatedAt: new Date() })
+        .where(and(eq(boardingAssignments.id, current.id), eq(boardingAssignments.organizationId, org), eq(boardingAssignments.status, 'ACTIVE'))).returning();
+      return updated || null;
+    });
     if (!row) return res.status(404).json({ error: 'Affectation active introuvable.' });
     await audit(req, org, 'BOARDING_ASSIGNMENT_CLOSED', 'BOARDING_ASSIGNMENT', row.id, status);
     return res.json(row);
