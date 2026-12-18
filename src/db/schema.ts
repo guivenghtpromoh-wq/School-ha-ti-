@@ -618,7 +618,10 @@ export const hrEmployees = pgTable('hr_employees', {
   baseSalary: numeric('base_salary', { precision: 12, scale: 2 }).notNull(),
   status: text('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('hr_employees_org_personnel_uq').on(table.organizationId, table.personnelId).where(sql`${table.personnelId} IS NOT NULL`),
+  index('hr_employees_org_status_idx').on(table.organizationId, table.status),
+]);
 
 export const hrContracts = pgTable('hr_contracts', {
   id: text('id').primaryKey(),
