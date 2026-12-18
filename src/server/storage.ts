@@ -202,7 +202,7 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
  * Generate a secure download/view URL or file path for an existing document.
  * In production or with S3, generates a short-lived presigned URL (5 min max).
  */
-export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName?: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName?: string): Promise<{ type: 'REDIRECT'; target: string } | { type: 'FILE'; target: string; temporary?: boolean }> {
   const remoteRef = parseStorageReference(fileUrlOrKey);
   if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
     return getRemoteDownload(remoteRef.provider, remoteRef.key, downloadFileName);
