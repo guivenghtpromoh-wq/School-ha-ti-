@@ -52,6 +52,143 @@ export function validateVtt(text: string): boolean {
   return /-->/.test(text);
 }
 
+
+interface Mp4Box { type: string; dataStart: number; end: number }
+
+function readMp4Box(buffer: Buffer, offset: number, limit: number): Mp4Box | null {
+  if (offset + 8 > limit) return null;
+  const size32 = buffer.readUInt32BE(offset);
+  const type = buffer.toString('ascii', offset + 4, offset + 8);
+  let headerSize = 8;
+  let size: number;
+  if (size32 === 1) {
+    if (offset + 16 > limit) return null;
+    const extended = buffer.readBigUInt64BE(offset + 8);
+    if (extended > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    size = Number(extended);
+    headerSize = 16;
+  } else {
+    size = size32 === 0 ? limit - offset : size32;
+  }
+  if (size < headerSize || offset + size > limit) return null;
+  return { type, dataStart: offset + headerSize, end: offset + size };
+}
+
+function findMp4Box(buffer: Buffer, start: number, end: number, type: string): Mp4Box | null {
+  let offset = start;
+  while (offset + 8 <= end) {
+    const box = readMp4Box(buffer, offset, end);
+    if (!box) return null;
+    if (box.type === type) return box;
+    offset = box.end;
+  }
+  return null;
+}
+
+function parseMp4DurationMs(buffer: Buffer): number | null {
+  let offset = 0;
+  while (offset + 8 <= buffer.length) {
+    const box = readMp4Box(buffer, offset, buffer.length);
+    if (!box) return null;
+    if (box.type === 'moov') {
+      const mvhd = findMp4Box(buffer, box.dataStart, box.end, 'mvhd');
+      if (!mvhd) return null;
+      const p = mvhd.dataStart;
+      if (p + 20 > mvhd.end) return null;
+      const version = buffer[p];
+      let timescale: number;
+      let duration: bigint;
+      if (version === 0) {
+        timescale = buffer.readUInt32BE(p + 12);
+        duration = BigInt(buffer.readUInt32BE(p + 16));
+        if (duration === 0xffffffffn) return null;
+      } else if (version === 1) {
+        if (p + 32 > mvhd.end) return null;
+        timescale = buffer.readUInt32BE(p + 20);
+        duration = buffer.readBigUInt64BE(p + 24);
+        if (duration === 0xffffffffffffffffn) return null;
+      } else return null;
+      if (!timescale || duration <= 0n || duration > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+      const milliseconds = Number(duration) * 1000 / timescale;
+      return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds : null;
+    }
+    offset = box.end;
+  }
+  return null;
+}
+
+interface EbmlVint { value: bigint; length: number; unknown: boolean }
+
+function readEbmlVint(buffer: Buffer, offset: number, isSize: boolean): EbmlVint | null {
+  if (offset >= buffer.length) return null;
+  const first = buffer[offset];
+  let marker = 0x80;
+  let length = 1;
+  while (length <= 8 && (first & marker) === 0) { marker >>= 1; length += 1; }
+  if (length > 8 || offset + length > buffer.length) return null;
+  let value = BigInt(isSize ? first & (marker - 1) : first);
+  for (let i = 1; i < length; i += 1) value = (value << 8n) | BigInt(buffer[offset + i]);
+  return { value, length, unknown: isSize && value === (1n << BigInt(7 * length)) - 1n };
+}
+
+interface EbmlElement { id: number; dataStart: number; end: number }
+
+function readEbmlElement(buffer: Buffer, offset: number, limit: number): EbmlElement | null {
+  const id = readEbmlVint(buffer, offset, false);
+  if (!id) return null;
+  const size = readEbmlVint(buffer, offset + id.length, true);
+  if (!size) return null;
+  const dataStart = offset + id.length + size.length;
+  const end = size.unknown ? limit : dataStart + Number(size.value);
+  if (!Number.isSafeInteger(end) || end < dataStart || end > limit) return null;
+  return { id: Number(id.value), dataStart, end };
+}
+
+function findEbmlElement(buffer: Buffer, start: number, end: number, id: number): EbmlElement | null {
+  let offset = start;
+  while (offset < end) {
+    const element = readEbmlElement(buffer, offset, end);
+    if (!element) return null;
+    if (element.id === id) return element;
+    if (element.end <= offset) return null;
+    offset = element.end;
+  }
+  return null;
+}
+
+function parseWebmDurationMs(buffer: Buffer): number | null {
+  const segment = findEbmlElement(buffer, 0, buffer.length, 0x18538067);
+  if (!segment) return null;
+  const info = findEbmlElement(buffer, segment.dataStart, segment.end, 0x1549a966);
+  if (!info) return null;
+  let timecodeScale = 1_000_000;
+  let duration: number | null = null;
+  let offset = info.dataStart;
+  while (offset < info.end) {
+    const element = readEbmlElement(buffer, offset, info.end);
+    if (!element) return null;
+    const length = element.end - element.dataStart;
+    if (element.id === 0x2ad7b1 && length >= 1 && length <= 8) {
+      let scale = 0n;
+      for (let i = element.dataStart; i < element.end; i += 1) scale = (scale << 8n) | BigInt(buffer[i]);
+      if (scale > 0n && scale <= BigInt(Number.MAX_SAFE_INTEGER)) timecodeScale = Number(scale);
+    } else if (element.id === 0x4489) {
+      if (length === 4) duration = buffer.readFloatBE(element.dataStart);
+      else if (length === 8) duration = buffer.readDoubleBE(element.dataStart);
+    }
+    offset = element.end;
+  }
+  if (!Number.isFinite(duration) || !duration || duration <= 0) return null;
+  const milliseconds = duration * timecodeScale / 1_000_000;
+  return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds : null;
+}
+
+/** Mesure la durée depuis les métadonnées du conteneur; aucun en-tête client n'est utilisé. */
+export function extractVideoDurationMs(buffer: Buffer, detected: DetectedMedia): number | null {
+  if (detected.kind !== 'VIDEO') return null;
+  return detected.mime === 'video/webm' ? parseWebmDurationMs(buffer) : parseMp4DurationMs(buffer);
+}
+
 async function canViewMedia(v: Viewer, mediaId: string): Promise<{ allowed: boolean; media?: any; viaModeration?: boolean }> {
   const media = await q1(sql`SELECT * FROM cl_media WHERE id = ${mediaId} AND status <> 'DELETED'`);
   if (!media) return { allowed: false };
@@ -135,8 +272,11 @@ export function mediaRouter(): Router {
       if (!purposeKind[purpose].includes(detected.kind)) fail(415, 'Ce type de fichier ne convient pas à cet usage.', 'WRONG_KIND');
       if (detected.kind === 'CAPTIONS' && !validateVtt(buf.toString('utf8'))) fail(422, 'Fichier de sous-titres invalide.', 'BAD_VTT');
 
-      const durationMs = Number.parseInt(String(req.headers['x-cl-duration'] || ''), 10);
-      if (detected.kind === 'VIDEO' && Number.isFinite(durationMs) && durationMs > MAX_VIDEO_DURATION_MS + 1500) {
+      const durationMs = detected.kind === 'VIDEO' ? extractVideoDurationMs(buf, detected) : null;
+      if (detected.kind === 'VIDEO' && (!Number.isFinite(durationMs) || !durationMs || durationMs <= 0)) {
+        fail(422, 'La durée de cette vidéo ne peut pas être vérifiée côté serveur. Réexporte-la dans un format MP4, MOV ou WebM standard.', 'DURATION_UNVERIFIED');
+      }
+      if (detected.kind === 'VIDEO' && durationMs! > MAX_VIDEO_DURATION_MS) {
         fail(422, 'La vidéo dépasse la durée maximale de 3 minutes.', 'TOO_LONG');
       }
       const width = Number.parseInt(String(req.headers['x-cl-width'] || ''), 10);
