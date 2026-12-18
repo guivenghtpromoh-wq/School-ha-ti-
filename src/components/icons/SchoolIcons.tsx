@@ -7,7 +7,7 @@ type IconName =
   | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
   | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
   | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
-  | 'scroll' | 'more';
+  | 'scroll' | 'more' | 'sun' | 'moon';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
@@ -45,6 +45,8 @@ const paths: Record<IconName, React.ReactNode> = {
   'shield-check': <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
   scroll: <><path d="M8 21h12a2 2 0 0 0 2-2V7H8a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3ZM5 10a2 2 0 1 1 0-4h15V4a2 2 0 0 0-2-2H8"/></>,
   more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></>,
+  moon: <><path d="M20.9 13A8.5 8.5 0 0 1 11 3.1 8.5 8.5 0 1 0 20.9 13Z"/></>,
 };
 
 export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
@@ -95,3 +97,6 @@ export const BarChart3 = makeIcon('chart');
 export const ShieldCheck = makeIcon('shield-check');
 export const ScrollText = makeIcon('scroll');
 export const MoreHorizontal = makeIcon('more');
+
+export const Sun = makeIcon('sun');
+export const Moon = makeIcon('moon');
