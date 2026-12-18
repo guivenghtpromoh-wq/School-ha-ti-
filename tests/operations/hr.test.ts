@@ -128,8 +128,10 @@ describe('School HR workflows (Phase 5 N05)', () => {
   it('enforces employee lifecycle and keeps ended records terminal', async () => {
     const created = await createEmployee(secondEmployeeUserId, 'EMP-002');
     expect(created.status).toBe(201);
-    const suspended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'SUSPENDED' });
+    const suspended = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/suspend', { reason: 'Test de synchronisation RH' });
     expect(suspended.status).toBe(200);
+    const afterSuspension = await direction().get('/api/operations/hr/employees');
+    expect(afterSuspension.body.find((row: any) => row.id === created.body.id)?.status).toBe('SUSPENDED');
     const reactivated = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/reactivate', {});
     expect(reactivated.status).toBe(200);
     const afterReactivation = await direction().get('/api/operations/hr/employees');
