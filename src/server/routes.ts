@@ -5009,6 +5009,8 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
           studentId: payments.studentId,
           cashierId: payments.cashierId,
           amountReceived: payments.amountReceived,
+          currency: payments.currency,
+          cashSessionId: payments.cashSessionId,
           paymentMethod: payments.paymentMethod,
           receiptNumber: payments.receiptNumber,
           createdAt: payments.createdAt,
