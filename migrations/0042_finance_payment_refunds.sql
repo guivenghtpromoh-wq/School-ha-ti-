@@ -9,9 +9,9 @@ CREATE TABLE IF NOT EXISTS payment_refunds (
   cashier_id TEXT NOT NULL REFERENCES users(id),
   original_journal_entry_id TEXT NOT NULL REFERENCES journal_entries(id),
   reversal_journal_entry_id TEXT NOT NULL REFERENCES journal_entries(id),
-  amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  amount NUMERIC(12,2) NOT NULL CONSTRAINT payment_refunds_amount_positive_check CHECK (amount > 0),
   currency TEXT NOT NULL,
-  reason TEXT NOT NULL CHECK (length(trim(reason)) > 0),
+  reason TEXT NOT NULL CONSTRAINT payment_refunds_reason_nonempty_check CHECK (length(trim(reason)) > 0),
   idempotency_key TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
