@@ -128,12 +128,24 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   it('enforces employee lifecycle and keeps ended records terminal', async () => {
     const created = await createEmployee(secondEmployeeUserId, 'EMP-002');
     expect(created.status).toBe(201);
-    const suspended = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/suspend', { reason: 'Test de synchronisation RH' });
+    const suspended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'SUSPENDED' });
     expect(suspended.status).toBe(200);
     const afterSuspension = await direction().get('/api/operations/hr/employees');
     expect(afterSuspension.body.find((row: any) => row.id === created.body.id)?.status).toBe('SUSPENDED');
-    const reactivated = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/reactivate', {});
+    const [suspendedStaff] = await db.select({ status: personnel.status }).from(personnel)
+      .where(eq(personnel.id, 'personnel_hr_p5_employee_2'));
+    const [suspendedUser] = await db.select({ isActive: users.isActive }).from(users)
+      .where(eq(users.id, secondEmployeeUserId));
+    expect(suspendedStaff.status).toBe('SUSPENDED');
+    expect(suspendedUser.isActive).toBe(false);
+    const reactivated = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
     expect(reactivated.status).toBe(200);
+    const [activeStaff] = await db.select({ status: personnel.status }).from(personnel)
+      .where(eq(personnel.id, 'personnel_hr_p5_employee_2'));
+    const [activeUser] = await db.select({ isActive: users.isActive }).from(users)
+      .where(eq(users.id, secondEmployeeUserId));
+    expect(activeStaff.status).toBe('ACTIVE');
+    expect(activeUser.isActive).toBe(true);
     const afterReactivation = await direction().get('/api/operations/hr/employees');
     expect(afterReactivation.body.find((row: any) => row.id === created.body.id)?.status).toBe('ACTIVE');
     const ended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ENDED' });
