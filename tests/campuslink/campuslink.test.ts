@@ -100,6 +100,7 @@ describe('CampusLink', () => {
     const up = await api('cl_teacher_a').upload(PNG);
     expect(up.status).toBe(201);
     expect((await api('cl_teacher_a').get(`/media/${up.body.id}`)).status).toBe(200);
+    expect((await api('cl_adult_b').del(`/media/${up.body.id}`)).status).toBe(404);
     const deleted = await api('cl_teacher_a').del(`/media/${up.body.id}`);
     expect(deleted.status).toBe(200);
     expect((await api('cl_teacher_a').get(`/media/${up.body.id}`)).status).toBe(404);
