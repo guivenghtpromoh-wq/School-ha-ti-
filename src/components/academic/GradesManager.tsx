@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 
 type Row = { id: string; firstName: string; lastName: string; matricule?: string };
 type Assessment = { id: string; classId: string; subjectId: string; termId: string; title: string; maxScore: number; weight: number; date: string; status: string };
@@ -9,6 +10,7 @@ type GradeValue = { score: string; comment: string };
 
 export const GradesManager: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
@@ -164,15 +166,21 @@ export const GradesManager: React.FC = () => {
 
   const saveGrades = async () => {
     if (!selectedAssessment || !students.length) return;
-    const gradesList = students.flatMap(student => {
-      const value = gradeValues[student.id];
-      if (!value || value.score.trim() === '') return [];
-      const score = Number(value.score);
-      if (!Number.isFinite(score) || score < 0 || score > Number(selectedAssessment.maxScore)) {
-        throw new Error(`La note de ${student.firstName} ${student.lastName} doit être comprise entre 0 et ${selectedAssessment.maxScore}.`);
-      }
-      return [{ studentId: student.id, score, comment: value.comment.trim() }];
-    });
+    let gradesList: { studentId: string; score: number; comment: string }[];
+    try {
+      gradesList = students.flatMap(student => {
+        const value = gradeValues[student.id];
+        if (!value || value.score.trim() === '') return [];
+        const score = Number(value.score);
+        if (!Number.isFinite(score) || score < 0 || score > Number(selectedAssessment.maxScore)) {
+          throw new Error(`La note de ${student.firstName} ${student.lastName} doit être comprise entre 0 et ${selectedAssessment.maxScore}.`);
+        }
+        return [{ studentId: student.id, score, comment: value.comment.trim() }];
+      });
+    } catch (error: any) {
+      showToast(error.message || 'Une note est invalide.', 'error');
+      return;
+    }
     if (!gradesList.length) {
       showToast('Saisissez au moins une note avant l’enregistrement.', 'error');
       return;
@@ -188,6 +196,34 @@ export const GradesManager: React.FC = () => {
       showToast(error.message || 'Enregistrement des notes impossible.', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const transitionAssessment = async () => {
+    if (!selectedAssessment) return;
+    const transitions: Record<string, string> = {
+      DRAFT: 'SUBMITTED',
+      SUBMITTED: 'APPROVED',
+      APPROVED: 'PUBLISHED',
+      PUBLISHED: 'LOCKED',
+    };
+    const targetStatus = transitions[selectedAssessment.status];
+    if (!targetStatus || (user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT')) return;
+    try {
+      await apiFetch(`/assessments/${encodeURIComponent(selectedAssessment.id)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: targetStatus }),
+      });
+      const rows = await apiFetch<Assessment[]>('/assessments');
+      const filtered = (rows || []).filter(item =>
+        item.classId === selectedClassId &&
+        (!selectedSubjectId || item.subjectId === selectedSubjectId) &&
+        (!selectedTermId || item.termId === selectedTermId)
+      );
+      setAssessments(filtered);
+      showToast(`Évaluation passée au statut ${targetStatus}.`, 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Transition de l’évaluation refusée.', 'error');
     }
   };
 
@@ -265,7 +301,11 @@ export const GradesManager: React.FC = () => {
         <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
           <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><p className="text-xs text-[#69736D]">Note maximale : {selectedAssessment.maxScore} · Coefficient : {selectedAssessment.weight} · Statut : {selectedAssessment.status}</p></div>
-            <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || selectedAssessment.status === 'LOCKED'} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>
+            <div className="flex flex-wrap gap-2">
+              {user?.role === 'DIRECTION' && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
+              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">Soumettre l’évaluation</button>}
+              <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !['DRAFT', 'SUBMITTED'].includes(selectedAssessment.status)} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>
+            </div>
           </div>
           {loading ? <p className="p-8 text-center text-sm text-[#69736D]">Chargement…</p> : students.length === 0 ? <p className="p-8 text-center text-sm text-[#69736D]">Aucun élève trouvé pour cette classe.</p> : (
             <div className="divide-y divide-[#E8ECEA]">
