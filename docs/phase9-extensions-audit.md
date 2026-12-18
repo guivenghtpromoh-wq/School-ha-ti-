@@ -58,7 +58,9 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Les routes de lecture et de configuration des règles existent; les règles restent désactivées tant que l'établissement ne les active pas.
 - Le calcul des signaux exploite les présences terminées, les devoirs publiés échus non remis et les évaluations publiées/verrouillées.
 - L'accès est réservé à la Direction avec la permission de lecture des dossiers élèves; les résultats sont limités à l'établissement et les consultations sont journalisées.
-- Le suivi persistant des alertes, leur déduplication entre évaluations successives et l'historique de prise en charge restent à concevoir et tester avant validation de cet axe.
+- Une première couche de dossiers persistants est maintenant présente via la migration `0060_student_risk_alert_cases.sql` : dossiers tenant-scoped, unicité des dossiers actifs par élève et indicateur, attribution à un utilisateur actif, états de traitement, notes et événements d'historique.
+- Les routes Direction permettent de consulter les dossiers, filtrer par état/élève, attribuer un responsable, changer l'état et consulter/ajouter l'historique. Les lectures sont privées sans cache, les mutations sont journalisées et les dossiers clôturés ne peuvent pas être réactivés.
+- Limite importante : le moteur de calcul existant n'est pas encore relié à la création/mise à jour automatique de ces dossiers. L'évaluation explicite, l'upsert dédupliqué des signaux et les tests de concurrence restent à terminer avant validation de l'axe.
 
 ### Compétences — brique existante renforcée, axe encore à valider
 - La migration `0047_competency_frameworks.sql`, l'API et `CompetencyFrameworkManager` existent.
