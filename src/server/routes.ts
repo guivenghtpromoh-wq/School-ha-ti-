@@ -4200,6 +4200,32 @@ apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION', 'COMP
   }
 });
 
+// List cash sessions for the authenticated establishment only.
+apiRouter.get('/finance/sessions', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({
+      id: cashSessions.id,
+      cashRegisterId: cashSessions.cashRegisterId,
+      registerName: cashRegisters.name,
+      cashierId: cashSessions.cashierId,
+      openingBalance: cashSessions.openingBalance,
+      theoreticalBalance: cashSessions.theoreticalBalance,
+      actualBalance: cashSessions.actualBalance,
+      variance: cashSessions.variance,
+      status: cashSessions.status,
+      openedAt: cashSessions.openedAt,
+      closedAt: cashSessions.closedAt,
+    }).from(cashSessions)
+      .innerJoin(cashRegisters, eq(cashRegisters.id, cashSessions.cashRegisterId))
+      .where(eq(cashRegisters.organizationId, req.user!.organizationId))
+      .orderBy(desc(cashSessions.openedAt))
+      .limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_CASH_SESSIONS');
+  }
+});
+
 // Open one cash session per register. The row lock serializes concurrent opening attempts;
 // the partial unique index is the final database-level guard.
 apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
