@@ -110,7 +110,7 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 
 ### Certificats — premier socle du registre en cours
 - Migration `0063_certificate_register.sql` : séquence de numérotation isolée par établissement et registre tenant-scoped avec numéro unique, élève, document officiel, type, année scolaire, émetteur, statut et données de révocation.
-- L'émission vérifie que l'élève est inscrit dans l'établissement et que le document téléversé appartient au même établissement et au même élève, avec la catégorie `CERTIFICAT`.
+- L'émission vérifie que l'élève est inscrit dans l'établissement; si un document est joint, il doit appartenir au même établissement et au même élève, avec la catégorie `CERTIFICAT` ou `CERTIFICATE`.
 - La numérotation est atomique via un upsert transactionnel; chaque certificat reçoit un jeton aléatoire de vérification dont seul le SHA-256 est conservé en base.
 - La vérification publique ne retourne pas l'identité de l'élève; elle indique seulement l'état valide/révoqué, le numéro, le type, l'établissement et la date d'émission. Les réponses sont sans cache.
 - La révocation est réservée à la Direction, exige une réauthentification récente, un motif et conserve l'état dans le registre; une seconde révocation est refusée.
@@ -118,4 +118,4 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - L'interface bilingue Direction/Administration permet d'émettre depuis les données d'un élève inscrit, de produire un QR code de vérification et d'imprimer un modèle de certificat avec l'option d'enregistrement PDF du navigateur. Un document déjà téléversé peut aussi être rattaché, mais n'est plus obligatoire.
 - **Limites avant validation :** le PDF créé par impression navigateur n'est pas automatiquement stocké dans l'archive documentaire; l'acceptation Android physique, les tests et la CI sur le SHA final restent à effectuer.
 
-- L'écran bilingue `CertificateManager` est maintenant intégré aux espaces Direction et Administration; il permet de sélectionner un élève, un document déjà téléversé, d'émettre un certificat, d'afficher/copier le lien de vérification et son QR code, de consulter le registre et de demander une révocation avec mot de passe.
+- L'écran bilingue `CertificateManager` est maintenant intégré aux espaces Direction et Administration; il permet de sélectionner un élève, de joindre éventuellement un document déjà téléversé, d'émettre un certificat, d'imprimer le certificat avec son QR code, d'afficher/copier le lien de vérification, de consulter le registre et de demander une révocation avec mot de passe.
