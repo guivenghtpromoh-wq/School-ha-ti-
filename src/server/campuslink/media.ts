@@ -259,26 +259,10 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
     await execFileAsync('ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
       '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-      '-q:v', '4', '-f', 'image2', outputPath.replace('normalized.mp4', 'unused.jpg'),
-    ], { timeout: 30000, maxBuffer: 1024 * 1024 }).catch(async () => {
-      // Re-run with an explicit thumbnail target if the initial command cannot create the target.
-      await execFileAsync('ffmpeg', [
-        '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
-        '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        '-q:v', '4', thumbnailPath,
-      ], { timeout: 30000, maxBuffer: 1024 * 1024 });
-    });
+      '-q:v', '4', thumbnailPath,
+    ], { timeout: 30000, maxBuffer: 1024 * 1024 });
     const output = await readFile(outputPath);
-    let thumbnail: Buffer;
-    try { thumbnail = await readFile(thumbnailPath); }
-    catch {
-      await execFileAsync('ffmpeg', [
-        '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(Math.min(0.5, durationSeconds / 3)),
-        '-i', inputPath, '-frames:v', '1', '-vf', "scale=w='min(720,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        '-q:v', '4', thumbnailPath,
-      ], { timeout: 30000, maxBuffer: 1024 * 1024 });
-      thumbnail = await readFile(thumbnailPath);
-    }
+    const thumbnail = await readFile(thumbnailPath);
     if (!output.length || !thumbnail.length || output.length > 120 * 1024 * 1024) throw new Error('Le résultat du traitement vidéo est invalide.');
 
     const normalized = await uploadFile({ fileName: 'campuslink-normalized.mp4', buffer: output, contentType: 'video/mp4', organizationId, category: 'campuslink' });
