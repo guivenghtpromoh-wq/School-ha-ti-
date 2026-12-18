@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
-  organizations, users, sessions, auditLogs, students, documents, certificateRecords,
+  organizations, users, sessions, auditLogs, students, documents, certificateRecords, certificateSequences,
 } from '../../src/db/schema.ts';
 import { createSession, createReauthToken } from '../../src/server/auth.ts';
 
@@ -63,6 +63,7 @@ describe('School certificate register (Phase 9)', () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
     await db.delete(certificateRecords).where(eq(certificateRecords.organizationId, org));
+    await db.delete(certificateSequences).where(eq(certificateSequences.organizationId, org));
     await db.delete(documents).where(eq(documents.organizationId, org));
     await db.delete(students).where(eq(students.organizationId, org));
     await db.delete(users).where(eq(users.organizationId, org));
