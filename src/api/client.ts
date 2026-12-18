@@ -137,6 +137,54 @@ export async function generateE2EEKeyPair(): Promise<{ publicKeyJwk: string; pri
   return { publicKeyJwk: jwkStr, privateKey: pair.privateKey, fingerprint: fp };
 }
 
+
+async function storePrivateKeysAtomically(
+  userId: string,
+  entries: Array<{ key: CryptoKey; publicKeyJwk: string }>,
+  current: { key: CryptoKey; publicKeyJwk: string },
+): Promise<void> {
+  const db = await getIndexedDB();
+  if (!db) throw new Error('Le stockage persistant des clés est indisponible sur cet appareil.');
+  const prepared = await Promise.all(entries.map(async (entry) => ({
+    id: `${userId}:${await computeFingerprint(entry.publicKeyJwk)}`,
+    key: entry.key,
+  })));
+  const currentId = `${userId}:${await computeFingerprint(current.publicKeyJwk)}`;
+  await new Promise<void>((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(STORE_PRIVATE_KEYS, 'readwrite');
+      const store = tx.objectStore(STORE_PRIVATE_KEYS);
+      for (const entry of prepared) store.put(entry.key, entry.id);
+      store.put(current.key, userId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(new Error('Impossible d’enregistrer atomiquement le trousseau E2EE.'));
+      tx.onabort = () => reject(new Error('Restauration du trousseau interrompue; aucune clé partielle n’a été validée.'));
+    } catch {
+      reject(new Error('Impossible d’accéder au stockage sécurisé du navigateur.'));
+    }
+  });
+  for (const entry of prepared) memPrivateKeys.set(entry.id, entry.key);
+  memPrivateKeys.set(currentId, current.key);
+  memPrivateKeys.set(userId, current.key);
+}
+
+export async function removePrivateKeyForPublicKey(userId: string, publicKeyJwk: string): Promise<void> {
+  const db = await getIndexedDB();
+  if (!db) throw new Error('Le stockage persistant des clés est indisponible sur cet appareil.');
+  const id = `${userId}:${await computeFingerprint(publicKeyJwk)}`;
+  await new Promise<void>((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE_PRIVATE_KEYS, 'readwrite');
+      tx.objectStore(STORE_PRIVATE_KEYS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(new Error('Impossible de nettoyer la clé temporaire.'));
+      tx.onabort = () => reject(new Error('Nettoyage de la clé temporaire interrompu.'));
+    } catch { reject(new Error('Impossible d’accéder au stockage sécurisé du navigateur.')); }
+  });
+  memPrivateKeys.delete(id);
+}
+
 export async function storePrivateKey(userId: string, key: CryptoKey, publicKeyJwk?: string): Promise<void> {
   const db = await getIndexedDB();
   if (!db) {
@@ -293,7 +341,7 @@ export async function restoreE2EERecoveryBackup(userId: string, backupText: stri
     if (!privateJwk.x || !privateJwk.y || privateJwk.x !== expected.x || privateJwk.y !== expected.y) {
       throw new Error('Cette sauvegarde ne correspond pas à la clé publique enregistrée pour ce compte.');
     }
-    await storePrivateKey(userId, privateKey, expectedPublicKeyJwk);
+    await storePrivateKeysAtomically(userId, [{ key: privateKey, publicKeyJwk: expectedPublicKeyJwk }], { key: privateKey, publicKeyJwk: expectedPublicKeyJwk });
     return;
   }
 
@@ -317,10 +365,9 @@ export async function restoreE2EERecoveryBackup(userId: string, backupText: stri
     imported.push({ key: privateKey, publicKeyJwk: item.publicKeyJwk, current: isCurrent });
   }
   if (!currentFound) throw new Error('La sauvegarde ne contient pas la clé publique actuellement enregistrée pour ce compte.');
-  // Écrit seulement après validation complète de toutes les entrées.
-  for (const item of imported) await storePrivateKey(userId, item.key, item.publicKeyJwk);
+  // Une seule transaction IndexedDB : aucune restauration partielle en cas d’échec.
   const current = imported.find((item) => item.current)!;
-  await storePrivateKey(userId, current.key, current.publicKeyJwk);
+  await storePrivateKeysAtomically(userId, imported, current);
 }
 export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<{ changed: boolean; currentFingerprint: string; previousFingerprint?: string }> {
   const fp = await computeFingerprint(peerPublicKeyJwk);
