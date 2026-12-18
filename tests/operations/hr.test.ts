@@ -25,6 +25,8 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   const fifthEmployeeUserId = 'usr_hr_p5_employee_5';
   const noLoginPersonnelId = 'personnel_hr_p5_no_login';
   const lateAccountUserId = 'usr_hr_p5_late_account';
+  const foreignEmployeeUserId = 'usr_hr_p5_foreign';
+  const foreignEmployeeId = 'hr_p5_foreign_employee';
   const csrf = 'csrf_hr_p5_test';
 
   const auth = (token: string) => {
@@ -54,6 +56,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       { id: fourthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-4', email: 'employee4.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Quatrième employé RH A', isActive: true },
       { id: fifthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-5', email: 'employee5.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Cinquième employé RH A', isActive: true },
       { id: lateAccountUserId, organizationId: orgA, institutionalId: 'EMP-HRA-LATE', email: 'late.account.hr.p5@test.ht', passwordHash: 'test', role: 'ADMINISTRATION', fullName: 'Compte lié après création RH', isActive: true },
+      { id: foreignEmployeeUserId, organizationId: orgB, institutionalId: 'EMP-HRB-1', email: 'foreign.employee.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Employé RH B', isActive: true },
     ]).onConflictDoNothing();
     await db.insert(personnel).values([
       { id: 'personnel_hr_p5_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-HRA', firstName: 'Direction', lastName: 'RH', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
@@ -64,7 +67,14 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       { id: 'personnel_hr_p5_employee_4', organizationId: orgA, userId: fourthEmployeeUserId, matricule: 'EMP-004', firstName: 'Quatrième', lastName: 'Employé', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
       { id: 'personnel_hr_p5_employee_5', organizationId: orgA, userId: fifthEmployeeUserId, matricule: 'EMP-005', firstName: 'Cinquième', lastName: 'Employé', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
       { id: noLoginPersonnelId, organizationId: orgA, userId: null, matricule: 'EMP-NOLOGIN', firstName: 'Sans', lastName: 'Compte', gender: 'F', functionTitle: 'Secrétariat', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_foreign', organizationId: orgB, userId: foreignEmployeeUserId, matricule: 'EMP-B-001', firstName: 'Employé', lastName: 'RH B', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
     ]).onConflictDoNothing();
+    await db.insert(hrEmployees).values({
+      id: foreignEmployeeId, organizationId: orgB, userId: foreignEmployeeUserId,
+      personnelId: 'personnel_hr_p5_foreign', matricule: 'EMP-B-001',
+      department: 'Pédagogie', position: 'Professeur', hireDate: '2026-01-01',
+      baseSalary: '45000.00', status: 'ACTIVE',
+    }).onConflictDoNothing();
     const permissions = ['hr.records.read', 'hr.records.manage', 'hr.payroll.read', 'hr.payroll.manage'];
     await db.insert(personnelPermissions).values(
       [directionId, reviewerId].flatMap((userId) => permissions.map((permission) => ({
@@ -102,6 +112,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     await db.delete(hrLeaves).where(eq(hrLeaves.organizationId, orgA));
     await db.delete(hrContracts).where(eq(hrContracts.organizationId, orgA));
     await db.delete(hrEmployees).where(eq(hrEmployees.organizationId, orgA));
+    await db.delete(hrEmployees).where(eq(hrEmployees.organizationId, orgB));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
     await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(users).where(eq(users.id, directionId));
@@ -112,6 +123,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     await db.delete(users).where(eq(users.id, fourthEmployeeUserId));
     await db.delete(users).where(eq(users.id, fifthEmployeeUserId));
     await db.delete(users).where(eq(users.id, lateAccountUserId));
+    await db.delete(users).where(eq(users.id, foreignEmployeeUserId));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
   });
@@ -134,6 +146,11 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     const employeeList = await direction().get('/api/operations/hr/employees');
     expect(employeeList.status).toBe(200);
     expect(employeeList.body.find((row: any) => row.id === first.body.id)?.firstName).toBe('Employé');
+    expect(employeeList.body.some((row: any) => row.id === foreignEmployeeId)).toBe(false);
+    const foreignContract = await direction().post('/api/operations/hr/contracts', {
+      employeeId: foreignEmployeeId, contractType: 'CDI', startDate: '2026-01-01',
+    });
+    expect(foreignContract.status).toBe(400);
     const duplicateAccount = await createEmployee(employeeUserId, 'EMP-002');
     expect(duplicateAccount.status).toBe(400);
     const duplicateMatricule = await createEmployee(secondEmployeeUserId, 'emp-001');
