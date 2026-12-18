@@ -583,6 +583,7 @@ export const journalLines = pgTable('journal_lines', {
 
 export const paymentRefunds = pgTable('payment_refunds', {
   id: text('id').primaryKey(),
+  refundNumber: text('refund_number').notNull().unique(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   paymentId: text('payment_id').references(() => payments.id).notNull(),
   invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
@@ -878,7 +879,7 @@ export const auditLogs = pgTable('audit_logs', {
 export const documentSequences = pgTable('document_sequences', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
-  sequenceType: text('sequence_type').notNull(), // 'RECEIPT' | 'JOURNAL' | 'INVOICE'
+  sequenceType: text('sequence_type').notNull(), // 'RECEIPT' | 'JOURNAL' | 'INVOICE' | 'REFUND'
   currentValue: integer('current_value').default(0).notNull(),
 });
 
