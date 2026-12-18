@@ -11,6 +11,8 @@ describe('mobile accessibility foundations', () => {
     expect(css).toContain('.mobile-field {\n    min-height: 48px;');
     expect(css).toContain('.n10-dashboard-nav-item {\n    min-height: 48px;');
     expect(css).toContain('.n10-mobile-dock button {\n    min-height: 48px;');
+    expect(css).toContain('[data-school-auth] :where(input, select, textarea)');
+    expect(css).toContain('font-size: 16px;');
   });
 
   it('provides keyboard skip navigation in school and platform dashboards', () => {
