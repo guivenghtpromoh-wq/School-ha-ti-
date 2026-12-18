@@ -281,7 +281,6 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
       </section>
     </section>
   );
-  );
 };
 
 export default RoleOverview;
