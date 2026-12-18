@@ -35,5 +35,25 @@ describe('Finance and HR database integrity constraints', () => {
     expect(payrollColumns.has('created_by_user_id')).toBe(true);
     expect(payrollColumns.has('approved_by_user_id')).toBe(true);
     expect(payrollColumns.has('approved_at')).toBe(true);
+
+    const refundTableResult: any = await db.execute(sql`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'payment_refunds'
+    `);
+    const refundColumns = new Set((refundTableResult.rows || refundTableResult).map((row: any) => row.column_name));
+    for (const column of ['refund_number', 'organization_id', 'payment_id', 'invoice_id', 'cash_session_id', 'cashier_id', 'original_journal_entry_id', 'reversal_journal_entry_id', 'amount', 'reason', 'idempotency_key']) {
+      expect(refundColumns.has(column), `payment_refunds.${column} exists`).toBe(true);
+    }
+
+    const refundIndexesResult: any = await db.execute(sql`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public'
+        AND indexname IN ('payment_refunds_org_idempotency_unique', 'payment_refunds_payment_created_idx')
+    `);
+    const refundIndexes = new Set((refundIndexesResult.rows || refundIndexesResult).map((row: any) => row.indexname));
+    expect(refundIndexes.has('payment_refunds_org_idempotency_unique')).toBe(true);
+    expect(refundIndexes.has('payment_refunds_payment_created_idx')).toBe(true);
   });
 });
