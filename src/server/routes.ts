@@ -4796,6 +4796,7 @@ apiRouter.get('/finance/refunds', requireAuth, requireRole(['DIRECTION', 'COMPTA
   try {
     const rows = await db.select({
       id: paymentRefunds.id,
+      refundNumber: paymentRefunds.refundNumber,
       paymentId: paymentRefunds.paymentId,
       invoiceId: paymentRefunds.invoiceId,
       amount: paymentRefunds.amount,
