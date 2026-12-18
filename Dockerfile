@@ -19,7 +19,7 @@ COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 COPY --from=build /app/drizzle.config.ts ./drizzle.config.ts
 # The non-production storage adapter creates data/uploads at startup; make that path writable for the non-root runtime user.
-RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
+RUN mkdir -p /app/data/uploads /app/node_modules/.vite && chown -R node:node /app/data /app/node_modules/.vite
 USER node
 EXPOSE 3000
 CMD ["npm", "start"]
