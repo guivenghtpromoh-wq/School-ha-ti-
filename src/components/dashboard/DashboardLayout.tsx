@@ -33,7 +33,7 @@ const StudentsManager = React.lazy(() => import('../direction/StudentsManager'))
 const DocumentsManager = React.lazy(() => import('../direction/DocumentsManager'));
 const AuditLogsView = React.lazy(() => import('../direction/AuditLogsView'));
 const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager'));
-const GradesManager = React.lazy(() => import('../academic/GradesManager'));
+const GradesManager = React.lazy(() => import('../academic/GradesManager'));\nconst CompetencyFrameworkManager = React.lazy(() => import('../academic/CompetencyFrameworkManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
 const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcademicRecords'));
@@ -101,7 +101,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
-          { id: 'GRADES', label: t('grades_exams'), icon: Award },
+          { id: 'GRADES', label: t('grades_exams'), icon: Award },\n          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Référentiel de compétences', icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
@@ -201,7 +201,7 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'EARLY_WARNING', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'COMPETENCIES', 'CAMPUSLINK'],
     ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
@@ -215,7 +215,7 @@ export const DashboardLayout: React.FC = () => {
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING'] },
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
       { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
@@ -358,7 +358,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
-            {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}
+            {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}\n            {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
