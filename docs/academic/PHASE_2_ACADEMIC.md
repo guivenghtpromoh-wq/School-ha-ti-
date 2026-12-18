@@ -19,11 +19,12 @@ Aucune donnée scolaire fictive n'est ajoutée.
 
 1. Une évaluation est créée pour une classe, une matière et une période scolaire existantes.
 2. Un professeur ne peut créer/soumettre que les évaluations pour lesquelles il est affecté.
-3. La direction choisit un enseignant réellement affecté à la classe et à la matière.
+3. La direction choisit un enseignant réellement affecté à la classe et à la matière via la liste des affectations disponibles.
 4. Les notes sont enregistrées via `POST /assessments/:id/grades` avec `gradesList` ; chaque élève ne peut apparaître qu'une fois par soumission.
-5. Les notes sont modifiables avant publication. Après approbation/publication, l'API refuse les modifications ordinaires.
-6. Les changements de score sont inscrits dans `grade_history` ; les commentaires peuvent aussi être corrigés avant publication.
-7. Le parcours de statut est `DRAFT → SUBMITTED → APPROVED → PUBLISHED → LOCKED`, avec contrôle du rôle et mise à jour conditionnelle pour éviter les transitions concurrentes.
+5. La soumission est refusée tant qu'un élève de la classe n'a pas de note pour cette évaluation ; une note nulle ou une justification doit être saisie explicitement.
+6. Les notes sont modifiables avant publication. Après approbation/publication, l'API refuse les modifications ordinaires.
+7. Les changements de score sont inscrits dans `grade_history` ; les commentaires peuvent aussi être corrigés avant publication.
+8. Le parcours de statut est `DRAFT → SUBMITTED → APPROVED → PUBLISHED → LOCKED`, avec contrôle du rôle et mise à jour conditionnelle pour éviter les transitions concurrentes.
 
 ## Bulletins
 
@@ -45,7 +46,8 @@ Aucune donnée scolaire fictive n'est ajoutée.
 
 ## Endpoints académiques utilisés
 
-- `GET /terms` : périodes réelles, année courante prioritaire.
+- `GET /terms` : périodes réelles, année scolaire courante prioritaire dans les sélecteurs.
+- `GET /classes` : classes limitées aux affectations du professeur ou aux enfants liés au compte.
 - `GET /assessments`, `POST /assessments`.
 - `PATCH /assessments/:id/status`.
 - `GET /assessments/:id/grades`, `POST /assessments/:id/grades`.
