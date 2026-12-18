@@ -142,14 +142,28 @@ describe('School maintenance workflow (Phase 5 N04)', () => {
       auth().patch(`/api/operations/maintenance/${created.body.id}/status`, { status: 'IN_PROGRESS' }),
       auth().patch(`/api/operations/maintenance/${created.body.id}/status`, { status: 'CANCELLED' }),
     ]);
-    expect(results.filter((result: any) => result.status === 200)).toHaveLength(1);
-    expect(results.filter((result: any) => result.status === 400)).toHaveLength(1);
+    const successful = results.filter((result: any) => result.status === 200);
+    const rejected = results.filter((result: any) => result.status === 400);
+    // These are two valid transitions from PENDING. If IN_PROGRESS is serialized first,
+    // CANCELLED is also valid from IN_PROGRESS; if CANCELLED wins first, IN_PROGRESS
+    // must be rejected. Both outcomes are valid serialized executions.
+    expect(successful.length).toBeGreaterThanOrEqual(1);
+    expect(successful.length).toBeLessThanOrEqual(2);
+    expect(rejected.length + successful.length).toBe(2);
     const [finalTicket] = await db.select({ status: maintenanceTickets.status })
       .from(maintenanceTickets)
       .where(eq(maintenanceTickets.id, created.body.id))
       .limit(1);
     expect(['IN_PROGRESS', 'CANCELLED']).toContain(finalTicket.status);
     const history = await auth().get(`/api/operations/maintenance/${created.body.id}/events`);
-    expect(history.body.filter((event: any) => event.eventType === 'STATUS_CHANGED')).toHaveLength(1);
+    const statusEvents = history.body.filter((event: any) => event.eventType === 'STATUS_CHANGED');
+    expect(statusEvents).toHaveLength(successful.length);
+    if (successful.length === 2) {
+      expect(statusEvents.map((event: any) => [event.previousStatus, event.nextStatus])).toEqual([
+        ['PENDING', 'IN_PROGRESS'],
+        ['IN_PROGRESS', 'CANCELLED'],
+      ]);
+      expect(finalTicket.status).toBe('CANCELLED');
+    }
   });
 });
