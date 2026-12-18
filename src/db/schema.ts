@@ -1486,3 +1486,39 @@ export const appointmentEvents = pgTable('appointment_events', {
   index('appointment_events_org_appointment_created_idx').on(table.organizationId, table.appointmentId, table.createdAt),
   check('appointment_events_type_check', sql`${table.eventType} IN ('REQUESTED', 'CONFIRMED', 'DECLINED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED', 'CANCELLED', 'COMPLETED')`),
 ]);
+
+
+// Phase 9: official certificate register and privacy-preserving verification.
+export const certificateSequences = pgTable('certificate_sequences', {
+  organizationId: text('organization_id').references(() => organizations.id).primaryKey(),
+  currentValue: integer('current_value').default(0).notNull(),
+});
+
+export const certificateRecords = pgTable('certificate_records', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  documentId: text('document_id').references(() => documents.id).notNull(),
+  certificateNumber: text('certificate_number').notNull(),
+  certificateType: text('certificate_type').notNull(),
+  title: text('title').notNull(),
+  academicYear: text('academic_year'),
+  verificationTokenHash: text('verification_token_hash').notNull().unique(),
+  status: text('status').default('ISSUED').notNull(),
+  issuedByUserId: text('issued_by_user_id').references(() => users.id).notNull(),
+  issuedAt: timestamp('issued_at').defaultNow().notNull(),
+  revokedByUserId: text('revoked_by_user_id').references(() => users.id),
+  revokedAt: timestamp('revoked_at'),
+  revocationReason: text('revocation_reason'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('certificate_records_org_number_uq').on(table.organizationId, table.certificateNumber),
+  index('certificate_records_org_status_issued_idx').on(table.organizationId, table.status, table.issuedAt),
+  index('certificate_records_org_student_idx').on(table.organizationId, table.studentId, table.issuedAt),
+  check('certificate_records_status_check', sql`${table.status} IN ('ISSUED', 'REVOKED')`),
+  check('certificate_records_revocation_state_check', sql`
+    (${table.status} = 'ISSUED' AND ${table.revokedAt} IS NULL AND ${table.revokedByUserId} IS NULL AND ${table.revocationReason} IS NULL)
+    OR
+    (${table.status} = 'REVOKED' AND ${table.revokedAt} IS NOT NULL AND ${table.revokedByUserId} IS NOT NULL AND ${table.revocationReason} IS NOT NULL)
+  `),
+]);
