@@ -150,7 +150,7 @@ export async function getRemoteDownload(provider: StorageProvider, key: string, 
   if (provider === 'APPWRITE') {
     // Appwrite's Node SDK returns file bytes, not a signed URL. Stream through a short-lived
     // server temp file; the authenticated School Haïti route remains the authorization boundary.
-    const bytes = await readRemoteObject(provider, key);
+    const bytes = await readRemoteObject(provider, key, organizationId);
     const filePath = path.join(os.tmpdir(), `school-haiti-${crypto.randomUUID()}`);
     await fs.writeFile(filePath, bytes, { mode: 0o600 });
     return { type: 'FILE', target: filePath, temporary: true };
