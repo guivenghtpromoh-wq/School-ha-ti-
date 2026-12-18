@@ -1,7 +1,7 @@
 -- Cash refunds are immutable compensating transactions. Original payments and receipts are retained.
 CREATE TABLE IF NOT EXISTS payment_refunds (
   id TEXT PRIMARY KEY,
-  refund_number TEXT NOT NULL UNIQUE,
+  refund_number TEXT NOT NULL,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   payment_id TEXT NOT NULL REFERENCES payments(id),
   invoice_id TEXT NOT NULL REFERENCES invoices(id),
@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS payment_refunds (
   idempotency_key TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS payment_refunds_org_number_unique
+  ON payment_refunds (organization_id, refund_number);
 
 CREATE UNIQUE INDEX IF NOT EXISTS payment_refunds_org_idempotency_unique
   ON payment_refunds (organization_id, idempotency_key)
