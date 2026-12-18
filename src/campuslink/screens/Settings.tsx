@@ -108,7 +108,8 @@ function EncryptionSettings() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      // Android WebView may need a short window to begin the download before revocation.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setBackupReady(true);
       setMessage(ht ? 'Sovgad chifreman an telechaje. Kenbe li yon kote ki an sekirite.' : 'Sauvegarde du trousseau téléchargée. Conservez-la dans un endroit sûr.');
     } catch (err: any) {
@@ -191,8 +192,38 @@ function EncryptionSettings() {
         <section className="cl-panel cl-col">
           <b>{ht ? 'Retabli kle sou yon nouvo aparèy' : 'Restaurer les clés sur un nouvel appareil'}</b>
           <label className="cl-field">
-            <span>{ht ? 'Kontni fichye sovgad la' : 'Contenu du fichier de sauvegarde'}</span>
-            <textarea rows={5} value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder={ht ? 'Kole kontni JSON la isit la' : 'Collez ici le contenu JSON du fichier'} />
+            <span>{ht ? 'Chwazi fichye sovgad la' : 'Sélectionner le fichier de sauvegarde'}</span>
+            <input
+              type="file"
+              accept=".json,application/json"
+              disabled={busy}
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                if (!file) return;
+                setError('');
+                setMessage('');
+                if (file.size > 1_100_000) {
+                  setError(ht ? 'Fichye a twò gwo.' : 'Le fichier dépasse la taille maximale autorisée.');
+                  input.value = '';
+                  return;
+                }
+                try {
+                  const text = await file.text();
+                  JSON.parse(text);
+                  setBackupText(text);
+                  setMessage(ht ? 'Fichye sovgad la pare pou retabli.' : 'Fichier de sauvegarde chargé et prêt à être restauré.');
+                } catch {
+                  setError(ht ? 'Fichye JSON sa a pa valab.' : 'Ce fichier JSON est invalide ou illisible.');
+                } finally {
+                  input.value = '';
+                }
+              }}
+            />
+          </label>
+          <label className="cl-field">
+            <span>{ht ? 'Oswa kole kontni JSON la' : 'Ou coller le contenu JSON'}</span>
+            <textarea rows={5} value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder={ht ? 'Kole kontni JSON la isit la' : 'Collez ici le contenu du fichier'} />
           </label>
           <button className="cl-btn cl-btn-secondary" disabled={busy || !backupText.trim() || passphrase.length < 12 || !user?.publicKeyE2ee} onClick={restoreBackup}>
             {ht ? 'Retabli kle yo' : 'Restaurer les clés'}
