@@ -119,3 +119,37 @@
   html, body, #root { background-color: var(--sh-bg); color: var(--sh-text); }
   :focus-visible { outline-color: var(--sh-focus); }
 }
+
+
+/* N10 — adaptation des surfaces existantes au thème sélectionné. */
+:root[data-theme="dark"] [data-school-shell] {
+  background: var(--sh-bg);
+  color: var(--sh-text);
+}
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-white"],
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#FCFDFC]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F4F7F4]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F8FAF8]"] {
+  background-color: var(--sh-surface-raised) !important;
+}
+:root[data-theme="dark"] [data-school-shell] main [class*="border-[#"] {
+  border-color: var(--sh-border) !important;
+}
+:root[data-theme="dark"] [data-school-shell] main [class*="text-[#"] {
+  color: var(--sh-text) !important;
+}
+:root[data-theme="dark"] [data-school-shell] header {
+  border-color: var(--sh-border);
+  background-color: var(--sh-surface);
+}
+:root[data-theme="dark"] [data-school-shell] input,
+:root[data-theme="dark"] [data-school-shell] select,
+:root[data-theme="dark"] [data-school-shell] textarea {
+  border-color: var(--sh-border);
+  background-color: var(--sh-surface-raised);
+  color: var(--sh-text);
+}
+:root[data-theme="dark"] [data-school-shell] input::placeholder,
+:root[data-theme="dark"] [data-school-shell] textarea::placeholder {
+  color: var(--sh-text-muted);
+}
