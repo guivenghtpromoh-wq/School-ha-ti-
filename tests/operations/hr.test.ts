@@ -138,6 +138,12 @@ describe('School HR workflows (Phase 5 N05)', () => {
     expect(afterReactivation.body.find((row: any) => row.id === created.body.id)?.status).toBe('ACTIVE');
     const ended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ENDED' });
     expect(ended.status).toBe(200);
+    const [archivedStaff] = await db.select({ status: personnel.status }).from(personnel)
+      .where(eq(personnel.id, 'personnel_hr_p5_employee_2'));
+    const [disabledUser] = await db.select({ isActive: users.isActive }).from(users)
+      .where(eq(users.id, secondEmployeeUserId));
+    expect(archivedStaff.status).toBe('ARCHIVED');
+    expect(disabledUser.isActive).toBe(false);
     const reopened = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
     expect(reopened.status).toBe(409);
   });
