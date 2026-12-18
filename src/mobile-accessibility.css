@@ -183,3 +183,10 @@ body {
     box-shadow: none !important;
   }
 }
+
+@media print {
+  [data-school-shell] main {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}
