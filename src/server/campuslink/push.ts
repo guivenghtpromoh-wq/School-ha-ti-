@@ -25,7 +25,8 @@ function validatePushEndpoint(value: string): URL {
     'push.services.mozilla.com',
     'web.push.apple.com',
   ]);
-  if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase())) {
+  if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase()) ||
+      (url.port !== '' && url.port !== '443') || url.username || url.password || url.hash) {
     throw new Error('Fournisseur push non autorisé.');
   }
   return url;
