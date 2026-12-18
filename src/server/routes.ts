@@ -3149,7 +3149,7 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
     if (!framework) return res.status(404).json({ error: 'Référentiel introuvable.' });
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!teacher || !framework.subjectId) return res.status(403).json({ error: 'Accès non autorisé à ce référentiel.' });
+      if (!teacher || !framework.subjectId || framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Accès non autorisé à ce référentiel.' });
       const [assignment] = await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(
         eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.subjectId, framework.subjectId)
       )).limit(1);
