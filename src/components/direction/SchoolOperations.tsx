@@ -3,7 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
-import { RefreshCw, Plus, Search, BookOpen, Bus, Utensils, Package, Wrench, Users, HeartPulse, ShieldCheck, Bell, ClipboardList, BedDouble, DoorOpen } from 'lucide-react';
+import { RefreshCw, Plus, Search, BookOpen, Bus, Utensils, Package, Wrench, Users, HeartPulse, ShieldCheck, Bell, ClipboardList, BedDouble, DoorOpen } from '../icons/SchoolIcons';
 
 type Field = { name: string; label: string; type?: 'text' | 'number' | 'date' | 'email' | 'textarea' | 'select'; required?: boolean; options?: { value: string; label: string }[] };
 type ModuleConfig = { id: string; title: string; description: string; endpoint: string; fields: Field[]; summary: string[]; icon: React.ComponentType<any> };
