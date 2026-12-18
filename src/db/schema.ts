@@ -784,12 +784,40 @@ export const maintenanceTickets = pgTable('maintenance_tickets', {
   title: text('title').notNull(),
   description: text('description').notNull(),
   asset: text('asset').notNull(),
-  priority: text('priority').default('MEDIUM').notNull(), // 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
-  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+  assetType: text('asset_type').default('EQUIPMENT').notNull(),
+  priority: text('priority').default('MEDIUM').notNull(),
+  status: text('status').default('PENDING').notNull(),
   assignedTo: text('assigned_to').default(''),
-  cost: numeric('cost', { precision: 12, scale: 2 }).default('0.00'),
+  assignedToUserId: text('assigned_to_user_id').references(() => users.id),
+  dueDate: text('due_date'),
+  cost: numeric('cost', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  actualCost: numeric('actual_cost', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  reportedByUserId: text('reported_by_user_id').references(() => users.id),
+  completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('maintenance_tickets_org_status_idx').on(table.organizationId, table.status, table.createdAt),
+  index('maintenance_tickets_org_assignee_idx').on(table.organizationId, table.assignedToUserId, table.status),
+  check('maintenance_tickets_priority_check', sql`${table.priority} IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')`),
+  check('maintenance_tickets_asset_type_check', sql`${table.assetType} IN ('EQUIPMENT', 'ROOM', 'BUILDING', 'OTHER')`),
+  check('maintenance_tickets_status_check', sql`${table.status} IN ('PENDING', 'IN_PROGRESS', 'SUSPENDED', 'COMPLETED', 'CANCELLED')`),
+  check('maintenance_tickets_cost_check', sql`${table.cost} >= 0 AND ${table.actualCost} >= 0`),
+]);
+
+export const maintenanceTicketEvents = pgTable('maintenance_ticket_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ticketId: text('ticket_id').references(() => maintenanceTickets.id).notNull(),
+  eventType: text('event_type').notNull(),
+  previousStatus: text('previous_status'),
+  nextStatus: text('next_status'),
+  note: text('note').default('').notNull(),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('maintenance_ticket_events_org_ticket_idx').on(table.organizationId, table.ticketId, table.createdAt),
+]);
 
 // 34. INTERNAT SCOLAIRE
 export const boardingRooms = pgTable('boarding_rooms', {
