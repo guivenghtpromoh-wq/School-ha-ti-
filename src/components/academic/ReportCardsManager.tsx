@@ -92,8 +92,8 @@ export const ReportCardsManager: React.FC = () => {
   const selectedTerm = terms.find(item => item.id === selectedTermId);
 
   return (
-    <section className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+    <section className="n10-screen space-y-6">
+      <header className="n10-screen-hero flex flex-col gap-4 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div className="max-w-xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Résultats académiques</p>
           <h2 className="mt-1 text-2xl font-bold">Bulletins scolaires</h2>
