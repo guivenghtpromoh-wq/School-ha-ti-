@@ -17,6 +17,7 @@ import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
 import { redisClient } from './src/server/redis.ts';
+import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 
@@ -104,6 +105,7 @@ export async function createExpressApp() {
   const generalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: isTest ? 10000 : 1000,
+    store: createRedisRateLimitStore('api-general'),
     standardHeaders: true,
     legacyHeaders: true,
     validate: { xForwardedForHeader: false, forwardedHeader: false },
@@ -115,6 +117,7 @@ export async function createExpressApp() {
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: isTest ? 5000 : 40,
+    store: createRedisRateLimitStore('api-auth'),
     standardHeaders: true,
     legacyHeaders: true,
     validate: { xForwardedForHeader: false, forwardedHeader: false },
