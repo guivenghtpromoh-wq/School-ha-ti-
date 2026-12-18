@@ -713,6 +713,7 @@ export const transportRoutes = pgTable('transport_routes', {
   name: text('name').notNull(), // e.g. "Ligne Pétion-Ville - Centre-Ville"
   stops: text('stops').notNull(),
   scheduleTime: text('schedule_time').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
