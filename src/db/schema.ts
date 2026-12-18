@@ -597,7 +597,7 @@ export const paymentRefunds = pgTable('payment_refunds', {
   idempotencyKey: text('idempotency_key'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
-  unique('payment_refunds_org_number_unique').on(table.organizationId, table.refundNumber),
+  uniqueIndex('payment_refunds_org_number_unique').on(table.organizationId, table.refundNumber),
   uniqueIndex('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey).where(sql`${table.idempotencyKey} IS NOT NULL`),
 ]);
 
