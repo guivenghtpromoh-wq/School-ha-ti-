@@ -11,7 +11,7 @@ describe('Competency framework foundation (N03)', () => {
   let tokenA: string;
   const orgA = 'org_competency_n03_a';
   const orgB = 'org_competency_n03_b';
-  const directionId = 'usr_competency_n03_dir';
+  const directionId = 'usr_competency_n03_dir';\n  const csrf = 'csrf_competency_n03_test';
 
   beforeAll(async () => {
     await initDatabase();
@@ -59,10 +59,10 @@ describe('Competency framework foundation (N03)', () => {
     expect(list.status).toBe(200);
     expect(list.body.some((item: any) => item.id === created.body.id)).toBe(true);
 
-    const otherTenant = await db.insert(competencyFrameworks).values({
+    await db.insert(competencyFrameworks).values({
       id: 'cf_competency_other_tenant', organizationId: orgB, name: 'Privé B',
       description: '', status: 'DRAFT', createdByUserId: directionId,
-    }).catch(() => null);
+    });
     const inaccessible = await auth()(request(app).get('/api/competency-frameworks/cf_competency_other_tenant'));
     expect(inaccessible.status).toBe(404);
   });
