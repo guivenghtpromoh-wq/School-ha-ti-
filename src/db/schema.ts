@@ -505,6 +505,7 @@ export const cashRegisters = pgTable('cash_registers', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   name: text('name').notNull(), // "Caisse Principale"
+  currency: text('currency').default('HTG').notNull(),
   currentBalance: numeric('current_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
   isOpen: boolean('is_open').default(false).notNull(),
 });
