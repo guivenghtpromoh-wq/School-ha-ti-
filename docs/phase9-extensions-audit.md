@@ -141,3 +141,9 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - **Limites avant validation :** les validations CI et l'acceptation Android restent à effectuer sur le SHA final.
 
 - Ajustement de cohérence des rendez-vous : les actions de réponse ne sont visibles que pour le membre du personnel affecté au rendez-vous; l'API refuse aussi la création d'un rendez-vous parental pour un élève qui n'est plus inscrit.
+
+
+### N.O.01 — exigence à identifier avant clôture de la Phase 9
+- La demande de l'utilisateur est d'intégrer `N.O.01` à la première partie de la Phase 9, avant la Phase 9.1 consacrée aux graphiques réels et au motion design.
+- Les recherches dans le dépôt, les spécifications et le rapport d'audit V0–V8 disponible n'ont pas permis de retrouver une définition fonctionnelle de `N.O.01`. L'échange antérieur le décrit seulement comme un nouveau module ou composant, sans nom développé, acteurs, données ni workflow.
+- **Ne pas inventer son périmètre.** Cette exigence reste explicitement ouverte et doit être précisée avant de déclarer la Phase 9 terminée ou de commencer la Phase 9.1.
