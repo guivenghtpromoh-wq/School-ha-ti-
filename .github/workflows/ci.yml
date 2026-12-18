@@ -13,7 +13,21 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: school_ci
+          POSTGRES_PASSWORD: school_ci
+          POSTGRES_DB: school_haiti_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U school_ci -d school_haiti_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       NODE_ENV: test
       SESSION_SECRET: test_session_secret_for_vitest_isolated_runs_32_chars
@@ -56,6 +70,12 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const fs=require('fs'); const report=JSON.parse(fs.readFileSync('npm-audit.json','utf8')); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log('[npm audit]', name, 'severity='+item.severity, 'direct='+item.isDirect, 'range='+item.range, 'via='+JSON.stringify(item.via), 'fix='+JSON.stringify(item.fixAvailable)); console.log('[npm audit] totals', JSON.stringify(report.metadata?.vulnerabilities || {}));"
+      - name: Validate full migration chain on isolated PostgreSQL 16
+        env:
+          NODE_ENV: development
+          DATABASE_URL: postgres://school_ci:school_ci@127.0.0.1:5432/school_haiti_ci
+        run: |
+          npx tsx -e 'import { initDatabase, client } from "./src/db/index.ts"; await initDatabase(); const result = await client.query("SELECT indexname FROM pg_indexes WHERE schemaname = '\''public'\'' AND indexname IN ('\''grades_assessment_student_uq'\'', '\''attendance_records_session_student_uq'\'', '\''attendance_sessions_org_class_date_subject_uq'\'', '\''report_cards_org_student_term_uq'\'') ORDER BY indexname"); const expected = ["attendance_records_session_student_uq", "attendance_sessions_org_class_date_subject_uq", "grades_assessment_student_uq", "report_cards_org_student_term_uq"]; const actual = (result.rows || result).map((row) => row.indexname); if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`PostgreSQL academic indexes mismatch: ${JSON.stringify(actual)}`); console.log("PostgreSQL 16 migration chain and all four academic unique indexes verified."); process.exit(0);'
       - name: Validate committed migration chain
         run: |
           node -e "const fs=require('fs'); const files=fs.readdirSync('migrations').filter(file=>file.endsWith('.sql')).sort(); if (!files.includes('0012_initial_schema.sql')) throw new Error('Committed baseline migration 0012_initial_schema.sql is missing'); if (!files.includes('0037_storage_objects.sql')) throw new Error('Migration 0037_storage_objects.sql is missing'); if (!files.includes('0038_backfill_storage_ownership.sql')) throw new Error('Migration 0038_backfill_storage_ownership.sql is missing'); if (!files.includes('0039_academic_integrity_constraints.sql')) throw new Error('Migration 0039_academic_integrity_constraints.sql is missing'); const runner=fs.readFileSync('src/db/migrate.ts','utf8'); if (!runner.includes(\"filter((f) => f.endsWith('.sql'))\") || !runner.includes('.sort()')) throw new Error('Migration runner no longer applies sorted SQL migration files'); console.log('Validated '+files.length+' committed SQL migrations, including 0037_storage_objects, with the custom sorted migration runner.');"
