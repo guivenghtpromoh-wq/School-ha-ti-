@@ -10,6 +10,7 @@ export const organizations = pgTable('organizations', {
   phone: text('phone').default(''),
   email: text('email').default(''),
   currency: text('currency').default('HTG').notNull(),
+  timezone: text('timezone').default('America/Port-au-Prince').notNull(),
   status: text('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
