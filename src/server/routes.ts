@@ -3539,6 +3539,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
       .innerJoin(classes, and(eq(classes.id, assessments.classId), eq(classes.organizationId, orgId)))
       .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
       .innerJoin(terms, eq(terms.id, assessments.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
       .where(and(
         inArray(grades.studentId, visibleStudentIds),
         inArray(assessments.status, ['PUBLISHED', 'LOCKED'])
@@ -4024,9 +4025,10 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
         termName: terms.name,
       })
       .from(reportCards)
-      .innerJoin(students, eq(students.id, reportCards.studentId))
-      .innerJoin(classes, eq(classes.id, reportCards.classId))
+      .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
+      .innerJoin(classes, and(eq(classes.id, reportCards.classId), eq(classes.organizationId, orgId)))
       .innerJoin(terms, eq(terms.id, reportCards.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
       .where(and(...rpcConditions))
       .orderBy(desc(reportCards.generatedAt));
 
