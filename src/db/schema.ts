@@ -704,7 +704,10 @@ export const transportVehicles = pgTable('transport_vehicles', {
   driverPhone: text('driver_phone').notNull(),
   status: text('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  organizationPlateUnique: uniqueIndex('transport_vehicles_org_plate_uq')
+    .on(table.organizationId, sql`UPPER(TRIM(${table.plateNumber}))`),
+}));
 
 export const transportRoutes = pgTable('transport_routes', {
   id: text('id').primaryKey(),
