@@ -1924,7 +1924,7 @@ schoolOperationsRouter.post('/appointments/slots', requireAuth, requireRole([...
     if (startsAt <= new Date() || duration < 15 * 60000 || duration > 4 * 60 * 60000) throw new Error('Le créneau doit être futur et durer entre 15 minutes et 4 heures.');
     const id = 'appointment_slot_' + crypto.randomUUID();
     await db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.user!.id}))`);
+      await tx.select({ id: users.id }).from(users).where(and(eq(users.id, req.user!.id), eq(users.organizationId, org))).for('update');
       const overlaps = await tx.select({ id: appointmentSlots.id }).from(appointmentSlots).where(and(
         eq(appointmentSlots.organizationId, org), eq(appointmentSlots.staffUserId, req.user!.id),
         sql`${appointmentSlots.status} IN ('OPEN', 'BOOKED')`,
