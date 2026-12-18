@@ -1043,18 +1043,23 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
         .for('update').limit(1);
       if (!current) return { kind: 'NOT_FOUND' as const };
       if (current.status === 'ENDED') return { kind: 'TERMINAL' as const };
-      const allowed: Record<string, string[]> = { ACTIVE: ['ENDED'], SUSPENDED: ['ENDED'] };
+      const allowed: Record<string, string[]> = { ACTIVE: ['SUSPENDED', 'ENDED'], SUSPENDED: ['ACTIVE', 'ENDED'] };
       if (current.status === status) return { kind: 'UNCHANGED' as const };
       if (!(allowed[current.status] || []).includes(status)) return { kind: 'INVALID' as const };
+      const [canonicalPersonnel] = current.personnelId
+        ? await tx.select({ status: personnel.status }).from(personnel)
+            .where(and(eq(personnel.id, current.personnelId), eq(personnel.organizationId, org))).limit(1)
+        : [];
+      if (status === 'ACTIVE' && canonicalPersonnel?.status === 'ARCHIVED') return { kind: 'TERMINAL' as const };
       const [row] = await tx.update(hrEmployees).set({ status })
         .where(and(eq(hrEmployees.id, current.id), eq(hrEmployees.organizationId, org), eq(hrEmployees.status, current.status)))
         .returning();
       if (!row) return { kind: 'CONFLICT' as const };
-      if (status === 'ENDED') {
+      if (status === 'SUSPENDED' || status === 'ENDED') {
         if (current.personnelId) {
-          await tx.update(personnel).set({ status: 'ARCHIVED', updatedAt: new Date() }).where(and(
-            eq(personnel.id, current.personnelId), eq(personnel.organizationId, org),
-          ));
+          await tx.update(personnel).set({
+            status: status === 'ENDED' ? 'ARCHIVED' : 'SUSPENDED', updatedAt: new Date(),
+          }).where(and(eq(personnel.id, current.personnelId), eq(personnel.organizationId, org)));
         }
         if (current.userId) {
           await tx.update(users).set({ isActive: false }).where(and(eq(users.id, current.userId), eq(users.organizationId, org)));
@@ -1068,6 +1073,15 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
           eq(activationCodes.isUsed, false),
           eq(activationCodes.isRevoked, false),
         ));
+      } else if (status === 'ACTIVE' && canonicalPersonnel?.status === 'SUSPENDED') {
+        if (current.personnelId) {
+          await tx.update(personnel).set({ status: 'ACTIVE', updatedAt: new Date() }).where(and(
+            eq(personnel.id, current.personnelId), eq(personnel.organizationId, org),
+          ));
+        }
+        if (current.userId) {
+          await tx.update(users).set({ isActive: true }).where(and(eq(users.id, current.userId), eq(users.organizationId, org)));
+        }
       }
       return { kind: 'UPDATED' as const, row };
     });
