@@ -70,6 +70,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'CERTIFICATES', label: language === 'ht' ? 'Sètifika ofisyèl' : 'Certificats officiels', icon: Award },
+          { id: 'CERTIFICATES', label: language === 'ht' ? 'Sètifika ofisyèl' : 'Certificats officiels', icon: Award },
                     { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: Layers },
           { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
           { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Layers },
