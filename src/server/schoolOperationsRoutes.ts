@@ -2593,7 +2593,7 @@ schoolOperationsRouter.post('/operations/purchases/:id/receive', ...purchaseRece
         const lineId = requiredText(rawLine?.lineId, 'Ligne de demande', 128);
         const quantity = positiveInt(rawLine?.quantityReceived, 'Quantité reçue', 1000000);
         const lineResult = await tx.execute(sql`
-          SELECT l.id, l.item_id, l.quantity_requested, l.quantity_received,
+          SELECT l.id, l.item_id, l.quantity_requested, l.quantity_received, l.unit_cost,
                  i.name AS item_name
           FROM purchase_request_lines l
           INNER JOIN inventory_items i ON i.id = l.item_id AND i.organization_id = l.organization_id
@@ -2612,7 +2612,11 @@ schoolOperationsRouter.post('/operations/purchases/:id/receive', ...purchaseRece
           WHERE id = ${lineId} AND organization_id = ${org}
         `);
         await tx.execute(sql`
-          UPDATE inventory_items SET quantity = quantity + ${quantity}
+          UPDATE inventory_items
+          SET unit_value = CASE WHEN quantity + ${quantity} > 0
+                THEN ((quantity * unit_value + ${quantity} * ${line.unit_cost}) / (quantity + ${quantity}))
+                ELSE unit_value END,
+              quantity = quantity + ${quantity}
           WHERE id = ${line.item_id} AND organization_id = ${org}
         `);
         await tx.execute(sql`
