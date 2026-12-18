@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { UserCheck, Check, X, Clock, AlertCircle } from 'lucide-react';
 
+const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+
 export const AttendanceManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -12,7 +14,7 @@ export const AttendanceManager: React.FC = () => {
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
-  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [attendanceDate, setAttendanceDate] = useState(getLocalDateString());
   const [records, setRecords] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -42,13 +44,19 @@ export const AttendanceManager: React.FC = () => {
     async function loadStudentsAndAttendance() {
       setLoading(true);
       try {
-        const [stRes, attRes] = await Promise.all([
-          apiFetch<any[]>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100`),
-          apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`),
-        ]);
-        setStudents(stRes || []);
+        const stRes: any[] = [];
+        let page = 1;
+        let hasMore = true;
+        while (hasMore) {
+          const pageResult = await apiFetch<any>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100&page=${page}&paginated=true`);
+          stRes.push(...(pageResult?.data || []));
+          hasMore = Boolean(pageResult?.pagination?.hasMore);
+          page += 1;
+        }
+        const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`);
+        setStudents(stRes);
         const recMap: Record<string, string> = {};
-        (stRes || []).forEach((s) => {
+        stRes.forEach((s) => {
           recMap[s.id] = 'PRESENT';
         });
         (attRes || []).forEach((a) => {
