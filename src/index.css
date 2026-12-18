@@ -213,3 +213,39 @@
   border-color: var(--sh-border);
   background: var(--sh-surface);
 }
+
+
+/* N10 — écran d'authentification : même système adaptatif que les espaces connectés. */
+[data-school-auth] {
+  background: var(--sh-bg);
+  color: var(--sh-text);
+}
+:root[data-theme="dark"] [data-school-auth] [class~="bg-white"],
+:root[data-theme="dark"] [data-school-auth] [class~="bg-[#F7F8F7]"] {
+  background-color: var(--sh-surface-raised) !important;
+}
+:root[data-theme="dark"] [data-school-auth] [class*="border-[#"] {
+  border-color: var(--sh-border) !important;
+}
+:root[data-theme="dark"] [data-school-auth] [class~="text-[#0A0A0A]"],
+:root[data-theme="dark"] [data-school-auth] [class~="text-[#0B3D2E]"] {
+  color: var(--sh-text) !important;
+}
+:root[data-theme="dark"] [data-school-auth] [class~="text-[#69736D]"] {
+  color: var(--sh-text-muted) !important;
+}
+:root[data-theme="dark"] [data-school-auth] input,
+:root[data-theme="dark"] [data-school-auth] textarea {
+  color: var(--sh-text);
+  background-color: var(--sh-surface);
+  border-color: var(--sh-border);
+}
+:root[data-theme="dark"] [data-school-auth] input::placeholder {
+  color: var(--sh-text-muted);
+}
+:root[data-theme="dark"] [data-school-auth] button[class*="bg-[#0B3D2E]"] {
+  background-color: var(--sh-primary);
+}
+:root[data-theme="dark"] [data-school-auth] button[class*="bg-white"] {
+  color: var(--sh-text);
+}
