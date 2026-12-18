@@ -1491,7 +1491,7 @@ export const appointmentEvents = pgTable('appointment_events', {
 // Phase 9: official certificate register and privacy-preserving verification.
 export const certificateSequences = pgTable('certificate_sequences', {
   organizationId: text('organization_id').references(() => organizations.id).primaryKey(),
-  currentValue: integer('current_value').default(0).notNull(),
+  currentValue: bigint('current_value', { mode: 'number' }).default(0).notNull(),
 });
 
 export const certificateRecords = pgTable('certificate_records', {
