@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
+import { printSection } from '../../utils/print';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { Banknote, Receipt, Plus, Printer, CheckCircle2, History } from '../icons/SchoolIcons';
@@ -215,7 +216,7 @@ export const CashFinance: React.FC = () => {
   };
 
   const handlePrintReceipt = () => {
-    window.print();
+    printSection('receipt');
   };
 
   return (
