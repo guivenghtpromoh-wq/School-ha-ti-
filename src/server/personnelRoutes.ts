@@ -588,12 +588,26 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
     if ((staff.userId && staff.userId !== targetUser.id) || (teacherProfile?.userId && teacherProfile.userId !== targetUser.id)) {
       return res.status(409).json({ error: 'Cette fiche ou son profil enseignant est déjà lié à un autre compte.' });
     }
+    const [hrRecord] = await db.select({ id: hrEmployees.id, userId: hrEmployees.userId })
+      .from(hrEmployees).where(and(eq(hrEmployees.organizationId, orgId), eq(hrEmployees.personnelId, id))).limit(1);
+    if (hrRecord?.userId && hrRecord.userId !== targetUser.id) {
+      return res.status(409).json({ error: 'Le dossier RH est déjà lié à un autre compte.' });
+    }
+    const [otherHrRecord] = await db.select({ id: hrEmployees.id, personnelId: hrEmployees.personnelId })
+      .from(hrEmployees).where(and(eq(hrEmployees.organizationId, orgId), eq(hrEmployees.userId, targetUser.id))).limit(1);
+    if (otherHrRecord && otherHrRecord.personnelId !== id) {
+      return res.status(409).json({ error: 'Ce compte est déjà associé à un autre dossier RH.' });
+    }
 
     await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${orgId}), hashtext(${`personnel-account-link:${targetUser.id}`}))`);
       await tx.update(personnel).set({ userId: targetUser.id, updatedAt: new Date() })
         .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
       await tx.update(teachers).set({ userId: targetUser.id })
         .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)));
+      await tx.update(hrEmployees).set({ userId: targetUser.id }).where(and(
+        eq(hrEmployees.organizationId, orgId), eq(hrEmployees.personnelId, id),
+      ));
       await tx.insert(personnelHistory).values({
         id: 'ph_' + crypto.randomUUID(), organizationId: orgId, personnelId: id,
         action: 'ACCOUNT_LINKED', performedByUserId: req.user!.id,
