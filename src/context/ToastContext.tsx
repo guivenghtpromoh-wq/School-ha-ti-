@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info';
@@ -17,11 +17,19 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const activeToastKeys = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((message: string, type: ToastType = 'info') => {
-    const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `t_${Date.now()}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+    const normalizedMessage = message.trim();
+    if (!normalizedMessage) return;
+    const dedupeKey = `${type}:${normalizedMessage}`;
+    if (activeToastKeys.current.has(dedupeKey)) return;
+
+    activeToastKeys.current.add(dedupeKey);
+    const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `t_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, message: normalizedMessage, type }]);
     setTimeout(() => {
+      activeToastKeys.current.delete(dedupeKey);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
   }, []);
