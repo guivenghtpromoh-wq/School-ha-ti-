@@ -999,6 +999,7 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-personnel:${staff.id}`}))`);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-matricule:${staff.matricule.toLowerCase()}`}))`);
       if (userId) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-user:${userId}`}))`);
         const [u] = await tx.select({ id: users.id }).from(users)
           .where(and(eq(users.id, userId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
         if (!u) throw new Error('Le compte lié au dossier doit être actif dans cet établissement.');
