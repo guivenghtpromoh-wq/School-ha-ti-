@@ -9,7 +9,7 @@ type Competency = { id: string; domainId: string; code: string; title: string; d
 type Level = { id: string; code: string; name: string; description: string; rank: number };
 type Student = { id: string; firstName: string; lastName: string; matricule: string };
 type Term = { id: string; name: string };
-type Subject = { id: string; name: string };
+type Subject = { id: string; name: string };\ntype SchoolClass = { id: string; name: string };
 
 const CompetencyFrameworkManager: React.FC = () => {
   const { user } = useAuth();
@@ -22,7 +22,7 @@ const CompetencyFrameworkManager: React.FC = () => {
   const [domains, setDomains] = useState<Domain[]>([]);
   const [competencies, setCompetencies] = useState<Competency[]>([]);
   const [levels, setLevels] = useState<Level[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);\n  const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [classId, setClassId] = useState('');
@@ -166,7 +166,7 @@ const CompetencyFrameworkManager: React.FC = () => {
         <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
           <h3 className="font-bold text-[#14251C]">{ht ? 'Anrejistre evalyasyon' : 'Enregistrer une évaluation'}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className={label}>{ht ? 'Klas' : 'Classe'}<select className={field} value={classId} onChange={e => setClassId(e.target.value)}><option value="">{ht ? 'Chwazi klas' : 'Choisir une classe'}</option>{/* class list is loaded from the authenticated school API */}</select></label>
+            <label className={label}>{ht ? 'Klas' : 'Classe'}<select className={field} value={classId} onChange={e => setClassId(e.target.value)}><option value="">{ht ? 'Chwazi klas' : 'Choisir une classe'}</option>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label className={label}>{ht ? 'Elèv' : 'Élève'}<select className={field} value={studentId} onChange={e => setStudentId(e.target.value)}><option value="">{ht ? 'Chwazi elèv' : 'Choisir un élève'}</option>{students.map(s => <option key={s.id} value={s.id}>{s.firstName} {s.lastName} · {s.matricule}</option>)}</select></label>
             <label className={label}>{ht ? 'Konpetans' : 'Compétence'}<select className={field} value={competencyId} onChange={e => setCompetencyId(e.target.value)}><option value="">{ht ? 'Chwazi konpetans' : 'Choisir une compétence'}</option>{availableCompetencies.map(c => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
             <label className={label}>{ht ? 'Nivo' : 'Niveau de maîtrise'}<select className={field} value={masteryLevelId} onChange={e => setMasteryLevelId(e.target.value)}><option value="">{ht ? 'Chwazi nivo' : 'Choisir un niveau'}</option>{levels.map(l => <option key={l.id} value={l.id}>{l.rank}. {l.name}</option>)}</select></label>
