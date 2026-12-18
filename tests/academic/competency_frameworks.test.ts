@@ -3,7 +3,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, auditLogs, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
+import { organizations, users, sessions, auditLogs, academicYears, terms, classes, subjects, teachers, students, assessments, grades, studentRiskRules, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
 describe('Competency framework foundation (N03)', () => {
@@ -36,6 +36,16 @@ describe('Competency framework foundation (N03)', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
+    await db.delete(studentRiskRules).where(eq(studentRiskRules.organizationId, orgA));
+    await db.delete(grades).where(eq(grades.studentId, 'student_risk_enrolled'));
+    await db.delete(grades).where(eq(grades.studentId, 'student_risk_suspended'));
+    await db.delete(assessments).where(eq(assessments.organizationId, orgA));
+    await db.delete(students).where(eq(students.organizationId, orgA));
+    await db.delete(teachers).where(eq(teachers.organizationId, orgA));
+    await db.delete(subjects).where(eq(subjects.organizationId, orgA));
+    await db.delete(classes).where(eq(classes.organizationId, orgA));
+    await db.delete(terms).where(eq(terms.academicYearId, 'academic_year_risk'));
+    await db.delete(academicYears).where(eq(academicYears.id, 'academic_year_risk'));
     await db.delete(competencyFrameworks).where(eq(competencyFrameworks.id, 'cf_competency_other_tenant'));
     await db.delete(competencyEvidence).where(eq(competencyEvidence.organizationId, orgA));
     await db.delete(competencyEvaluations).where(eq(competencyEvaluations.organizationId, orgA));
@@ -59,6 +69,45 @@ describe('Competency framework foundation (N03)', () => {
       patch: (path: string) => applyAuth(request(app).patch(path)),
     };
   };
+
+  it('excludes non-enrolled students from grade-decline early-warning signals', async () => {
+    await db.insert(classes).values({ id: 'class_risk_n03', organizationId: orgA, name: 'Classe risque', level: 'Secondaire' });
+    await db.insert(subjects).values({ id: 'subject_risk_n03', organizationId: orgA, name: 'Mathématiques', code: 'MATH-RISK' });
+    await db.insert(teachers).values({ id: 'teacher_risk_n03', organizationId: orgA, matricule: 'T-RISK-N03' });
+    await db.insert(academicYears).values({
+      id: 'academic_year_risk', organizationId: orgA, name: '2026-2027',
+      startDate: '2026-09-01', endDate: '2027-07-31', isCurrent: true,
+    });
+    await db.insert(terms).values({
+      id: 'term_risk_n03', academicYearId: 'academic_year_risk', name: 'Trimestre 1',
+      termNumber: 1, startDate: '2026-09-01', endDate: '2027-01-31',
+    });
+    await db.insert(students).values([
+      { id: 'student_risk_enrolled', organizationId: orgA, matricule: 'S-RISK-1', firstName: 'Élève', lastName: 'Actif', gender: 'M', birthDate: '2010-01-01', classId: 'class_risk_n03', status: 'ENROLLED' },
+      { id: 'student_risk_suspended', organizationId: orgA, matricule: 'S-RISK-2', firstName: 'Élève', lastName: 'Suspendu', gender: 'M', birthDate: '2010-01-02', classId: 'class_risk_n03', status: 'SUSPENDED' },
+    ]);
+    const now = new Date();
+    const date = (offsetDays: number) => new Date(now.getTime() + offsetDays * 86400000).toISOString().slice(0, 10);
+    await db.insert(assessments).values([
+      { id: 'assessment_risk_previous', organizationId: orgA, classId: 'class_risk_n03', subjectId: 'subject_risk_n03', teacherId: 'teacher_risk_n03', termId: 'term_risk_n03', title: 'Évaluation précédente', maxScore: 100, weight: 1, date: date(-10), status: 'PUBLISHED' },
+      { id: 'assessment_risk_current', organizationId: orgA, classId: 'class_risk_n03', subjectId: 'subject_risk_n03', teacherId: 'teacher_risk_n03', termId: 'term_risk_n03', title: 'Évaluation récente', maxScore: 100, weight: 1, date: date(0), status: 'PUBLISHED' },
+    ]);
+    await db.insert(grades).values([
+      { id: 'grade_risk_enrolled_previous', assessmentId: 'assessment_risk_previous', studentId: 'student_risk_enrolled', score: 90 },
+      { id: 'grade_risk_enrolled_current', assessmentId: 'assessment_risk_current', studentId: 'student_risk_enrolled', score: 40 },
+      { id: 'grade_risk_suspended_previous', assessmentId: 'assessment_risk_previous', studentId: 'student_risk_suspended', score: 90 },
+      { id: 'grade_risk_suspended_current', assessmentId: 'assessment_risk_current', studentId: 'student_risk_suspended', score: 40 },
+    ]);
+    await db.insert(studentRiskRules).values({
+      id: 'risk_rule_grade_n03', organizationId: orgA, indicator: 'GRADE_DECLINE',
+      threshold: 20, windowDays: 7, enabled: true, createdByUserId: directionId, updatedByUserId: directionId,
+    });
+
+    const response = await auth().get('/api/students/at-risk');
+    expect(response.status).toBe(200);
+    expect(response.body.students.map((student: any) => student.id)).toContain('student_risk_enrolled');
+    expect(response.body.students.map((student: any) => student.id)).not.toContain('student_risk_suspended');
+  });
 
   it('creates a tenant-scoped framework and prevents cross-tenant reads', async () => {
     const created = await auth().post('/api/competency-frameworks').send({
