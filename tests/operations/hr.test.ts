@@ -280,6 +280,11 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     });
     expect(duplicatePayroll.status).toBe(400);
     expect(payroll.body.netSalary).toBe('46000.00');
+    const defaultsPayroll = await direction().post('/api/operations/hr/payroll', {
+      employeeId: employee.body.id, period: '2026-10', baseSalary: '', allowances: '', deductions: '',
+    });
+    expect(defaultsPayroll.status).toBe(201);
+    expect(defaultsPayroll.body.netSalary).toBe('45000.00');
     const selfApproval = await direction().post(`/api/operations/hr/payroll/${payroll.body.id}/approve`, {});
     expect(selfApproval.status).toBe(403);
     const paidBeforeApproval = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-09-30' });
