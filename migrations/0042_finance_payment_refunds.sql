@@ -1,6 +1,7 @@
 -- Cash refunds are immutable compensating transactions. Original payments and receipts are retained.
 CREATE TABLE IF NOT EXISTS payment_refunds (
   id TEXT PRIMARY KEY,
+  refund_number TEXT NOT NULL UNIQUE,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   payment_id TEXT NOT NULL REFERENCES payments(id),
   invoice_id TEXT NOT NULL REFERENCES invoices(id),
