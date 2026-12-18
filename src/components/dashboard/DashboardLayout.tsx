@@ -150,7 +150,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
-          { id: 'GRADES', label: t('grades_entry'), icon: Award },
+          { id: 'GRADES', label: t('grades_entry'), icon: Award },\n          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -206,7 +206,7 @@ export const DashboardLayout: React.FC = () => {
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'CAMPUSLINK'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'COMPETENCIES', 'CAMPUSLINK'],
     ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES', 'CAMPUSLINK'],
     PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE', 'CAMPUSLINK'],
   };
