@@ -1111,7 +1111,7 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
       const lockKey = `hr-contract:${org}:${employeeId}`;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
       const [employee] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status }).from(hrEmployees)
-        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).for('update').limit(1);
       if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer un contrat.');
       const overlapping = await tx.select({ id: hrContracts.id }).from(hrContracts).where(and(
         eq(hrContracts.organizationId, org),
@@ -1178,7 +1178,7 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: Au
       const lockKey = `hr-leave:${org}:${employeeId}`;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
       const [employee] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status }).from(hrEmployees)
-        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).for('update').limit(1);
       if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour enregistrer un congé.');
       const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
         eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, employeeId),
@@ -1213,6 +1213,10 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
       if (current.status !== 'PENDING') return { kind: 'CONFLICT' as const };
       const lockKey = `hr-leave:${org}:${current.employeeId}`;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select({ status: hrEmployees.status }).from(hrEmployees)
+        .where(and(eq(hrEmployees.id, current.employeeId), eq(hrEmployees.organizationId, org)))
+        .for('update').limit(1);
+      if (!employee || employee.status !== 'ACTIVE') return { kind: 'EMPLOYEE_INACTIVE' as const };
       if (status === 'APPROVED') {
         const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
           eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, current.employeeId),
@@ -1232,6 +1236,7 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
     if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Demande de congé introuvable.' });
     if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Cette demande a déjà été traitée ou modifiée.' });
     if (result.kind === 'OVERLAP') return res.status(409).json({ error: 'Un congé déjà approuvé chevauche cette période.' });
+    if (result.kind === 'EMPLOYEE_INACTIVE') return res.status(409).json({ error: 'Le dossier employé doit être actif pour approuver ou traiter cette demande de congé.' });
     await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', result.row.id, status);
     return res.json(result.row);
   } catch (e) { return fail(res, e); }
