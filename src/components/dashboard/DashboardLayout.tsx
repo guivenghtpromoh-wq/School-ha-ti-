@@ -262,8 +262,8 @@ export const DashboardLayout: React.FC = () => {
   return (
     <div data-school-shell="dashboard" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
-      <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
-        <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
+      <aside className={'n10-dashboard-sidebar fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+        <div className="n10-dashboard-brand flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white p-1"><img src="/school-haiti.svg" alt="School Haïti" className="h-full w-full object-contain" /></div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold tracking-wide">{organization?.name || 'SCHOOL HAÏT'}</p>
@@ -271,7 +271,7 @@ export const DashboardLayout: React.FC = () => {
           </div>
           <button onClick={() => setMobileMenuOpen(false)} className="rounded-md p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
-        <div className="border-b border-white/10 px-5 py-4">
+        <div className="n10-dashboard-user border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">{(user?.name || user?.email || 'SH').slice(0, 2).toUpperCase()}</div>
             <div className="min-w-0">
@@ -280,25 +280,25 @@ export const DashboardLayout: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className="px-4 pt-4">
+        <div className="n10-dashboard-search px-4 pt-4">
           <label className="flex h-11 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 text-white/70 focus-within:border-white/40">
             <Search className="h-4 w-4 shrink-0" />
             <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher dans le menu..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-white/55 outline-none" />
           </label>
         </div>
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+        <nav className="n10-dashboard-navigation min-h-0 flex-1 overflow-y-auto px-3 py-4">
           {navigationGroups.map((group) => {
             const visibleItems = group.items.filter((item) => !normalizedMenuSearch || item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch));
             if (!visibleItems.length) return null;
             return (
-              <div key={group.title} className="mb-5">
+              <div key={group.title} className="n10-dashboard-nav-group mb-5">
                 <p className="px-3 pb-2 text-[10px] font-bold tracking-[0.13em] text-white/45">{group.title}</p>
                 <div className="space-y-1">
                   {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#E5B94F] text-[#202B27] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'n10-dashboard-nav-item flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#E5B94F] text-[#202B27] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -310,14 +310,14 @@ export const DashboardLayout: React.FC = () => {
           })}
           {normalizedMenuSearch && navigationGroups.every((group) => group.items.every((item) => !item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch))) && <p className="px-3 py-4 text-sm text-white/55">Aucune rubrique trouvée.</p>}
         </nav>
-        <div className="border-t border-white/10 p-3">
+        <div className="n10-dashboard-logout border-t border-white/10 p-3">
           <button onClick={async () => { await logout(); }} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white">
             <LogOut className="h-[18px] w-[18px]" strokeWidth={1.8} /><span>{t('logout') || 'Déconnexion'}</span>
           </button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
+        <header className="n10-dashboard-topbar sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E2E8E3] p-2 text-[#153D32] hover:bg-[#EDF4EF] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
@@ -372,7 +372,7 @@ export const DashboardLayout: React.FC = () => {
           </React.Suspense>
         </main>
       </div>
-      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8E3] bg-[#FFFFFF]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+      <nav aria-label="Navigation principale mobile" className="n10-mobile-dock fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8E3] bg-[#FFFFFF]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
           {mobileNavItems.map((item) => {
             if (!item) return null;
