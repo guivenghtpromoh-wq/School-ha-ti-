@@ -37,16 +37,17 @@ jobs:
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci
           mkdir -p /tmp/drizzle-smoke-migrations
-          cat > /tmp/drizzle-smoke.config.ts <<'EOF'
+          cat > .drizzle-smoke.config.ts <<'EOF'
           import { defineConfig } from 'drizzle-kit';
           export default defineConfig({
-            schema: `${process.cwd()}/src/db/schema.ts`,
+            schema: './src/db/schema.ts',
             out: '/tmp/drizzle-smoke-migrations',
             dialect: 'postgresql',
             dbCredentials: { url: 'postgres://test:test@127.0.0.1:5432/test' },
           });
           EOF
-          npx drizzle-kit generate --config=/tmp/drizzle-smoke.config.ts --name=ci-smoke
+          npx drizzle-kit generate --config=.drizzle-smoke.config.ts --name=ci-smoke
+          rm .drizzle-smoke.config.ts
       - name: Audit dependency vulnerabilities
         run: |
           npm audit --json > npm-audit.json || true
