@@ -1219,11 +1219,12 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
     const result = await db.transaction(async (tx: any) => {
       const [current] = await tx.select({
         id: hrLeaves.id, status: hrLeaves.status, employeeId: hrLeaves.employeeId,
-        startDate: hrLeaves.startDate, endDate: hrLeaves.endDate,
+        startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, createdByUserId: hrLeaves.createdByUserId,
       }).from(hrLeaves).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
         .for('update').limit(1);
       if (!current) return { kind: 'NOT_FOUND' as const };
       if (current.status !== 'PENDING') return { kind: 'CONFLICT' as const };
+      if (current.createdByUserId && current.createdByUserId === req.user!.id) return { kind: 'SELF_APPROVAL' as const };
       const lockKey = `hr-leave:${org}:${current.employeeId}`;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
       const [employee] = await tx.select({ status: hrEmployees.status }).from(hrEmployees)
@@ -1248,6 +1249,7 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
     });
     if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Demande de congé introuvable.' });
     if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Cette demande a déjà été traitée ou modifiée.' });
+    if (result.kind === 'SELF_APPROVAL') return res.status(403).json({ error: 'La personne qui a créé une demande de congé ne peut pas approuver sa propre demande.' });
     if (result.kind === 'OVERLAP') return res.status(409).json({ error: 'Un congé déjà approuvé chevauche cette période.' });
     if (result.kind === 'EMPLOYEE_INACTIVE') return res.status(409).json({ error: 'Le dossier employé doit être actif pour approuver ou traiter cette demande de congé.' });
     await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', result.row.id, status);
