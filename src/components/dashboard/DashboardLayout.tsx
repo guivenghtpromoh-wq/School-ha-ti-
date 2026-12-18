@@ -33,6 +33,7 @@ const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'
 const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
 const AppointmentManager = React.lazy(() => import('../appointments/AppointmentManager'));
+const CertificateManager = React.lazy(() => import('../direction/CertificateManager'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
@@ -68,6 +69,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
+          { id: 'CERTIFICATES', label: language === 'ht' ? 'Sètifika ofisyèl' : 'Certificats officiels', icon: Award },
                     { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: Layers },
           { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
           { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Layers },
@@ -210,7 +212,7 @@ export const DashboardLayout: React.FC = () => {
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES', 'APPOINTMENTS'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
-      { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
+      { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS', 'CERTIFICATES'] },
       { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
       { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
       { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SUPPORT'] },
@@ -236,7 +238,7 @@ export const DashboardLayout: React.FC = () => {
     ADMINISTRATION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW', 'APPOINTMENTS'] },
-      { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
+      { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS', 'CERTIFICATES'] },
       { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'APPOINTMENTS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
@@ -360,6 +362,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}
             {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
+            {activeTab === 'CERTIFICATES' && (role === 'DIRECTION' || role === 'ADMINISTRATION') && <CertificateManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
             {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
