@@ -26,7 +26,7 @@ export async function decryptMessage(m: WireMessage, priv: CryptoKey | null, use
   if (!messageKey) return null;
   const text = await decryptE2EEMessage(m.ciphertext, m.iv, messageKey, peerKey).catch(() => FAIL_MARK);
   const out = text === FAIL_MARK ? null : text;
-  cache.set(m.id, out);
+  if (out !== null) cache.set(m.id, out);
   return out;
 }
 
