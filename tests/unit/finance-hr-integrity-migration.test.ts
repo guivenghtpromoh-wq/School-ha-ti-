@@ -36,6 +36,24 @@ describe('Finance and HR database integrity constraints', () => {
     expect(payrollColumns.has('approved_by_user_id')).toBe(true);
     expect(payrollColumns.has('approved_at')).toBe(true);
 
+    const leaveAuditColumnsResult: any = await db.execute(sql`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'hr_leaves'
+        AND column_name IN ('created_by_user_id', 'decided_by_user_id', 'decided_at')
+    `);
+    const leaveAuditColumns = new Set((leaveAuditColumnsResult.rows || leaveAuditColumnsResult).map((row: any) => row.column_name));
+    expect(leaveAuditColumns.has('created_by_user_id')).toBe(true);
+    expect(leaveAuditColumns.has('decided_by_user_id')).toBe(true);
+    expect(leaveAuditColumns.has('decided_at')).toBe(true);
+
+    const leaveIndexResult: any = await db.execute(sql`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = 'public' AND indexname = 'hr_leaves_org_status_created_idx'
+    `);
+    expect((leaveIndexResult.rows || leaveIndexResult).length).toBe(1);
+
     const refundTableResult: any = await db.execute(sql`
       SELECT column_name
       FROM information_schema.columns
