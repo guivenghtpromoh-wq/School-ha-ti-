@@ -23,6 +23,11 @@ describe('mobile accessibility foundations', () => {
     expect(schoolDashboard).toContain('id="main-content" tabIndex={-1}');
     expect(platformDashboard).toContain('href="#platform-main-content"');
     expect(platformDashboard).toContain('id="platform-main-content" tabIndex={-1}');
+
+    const campusLink = readProjectFile('../../src/campuslink/CampusLinkApp.tsx');
+    expect(campusLink).toContain('href="#cl-main"');
+    expect(campusLink).toContain('id="cl-main" tabIndex={-1}');
+    expect(campusLink).toContain('href="#cl-platform-main"');
   });
 
   it('preserves a clearly visible keyboard focus indicator', () => {
