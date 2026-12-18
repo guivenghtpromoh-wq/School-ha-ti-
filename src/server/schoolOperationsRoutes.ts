@@ -2278,6 +2278,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
       issuedAt: issued.issued_at,
       verificationToken: issued.verificationToken,
       verificationPath: '/api/certificates/verify/' + issued.verificationToken,
+      publicPagePath: '/verify/certificate/' + issued.verificationToken,
     });
   } catch (e) { return fail(res, e); }
 });
