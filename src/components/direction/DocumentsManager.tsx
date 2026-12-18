@@ -3,6 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { SCHOOL_DOCUMENT_ACCEPT, validateSchoolDocumentSelection } from '../../utils/schoolDocumentUpload';
 
 type SchoolDocument = {
   id: string;
@@ -70,6 +71,7 @@ export const DocumentsManager: React.FC = () => {
   const [category, setCategory] = useState('ADMINISTRATIVE');
   const [studentId, setStudentId] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<'empty' | 'too_large' | 'unsupported_type' | null>(null);
 
   const canRead = user?.role === 'DIRECTION' || permissions.includes('documents.read');
   const canManage = user?.role === 'DIRECTION' || permissions.includes('documents.manage');
@@ -129,6 +131,11 @@ export const DocumentsManager: React.FC = () => {
       showToast(ht ? 'Antre yon tit epi chwazi yon fichye.' : 'Indiquez un titre et sélectionnez un fichier.', 'error');
       return;
     }
+    const selectionError = validateSchoolDocumentSelection(file);
+    if (selectionError) {
+      setFileError(selectionError);
+      return;
+    }
     setUploading(true);
     try {
       const fileData = await readFileAsBase64(file);
@@ -147,6 +154,7 @@ export const DocumentsManager: React.FC = () => {
       setCategory('ADMINISTRATIVE');
       setStudentId('');
       setFile(null);
+      setFileError(null);
       const input = document.getElementById('school-document-file') as HTMLInputElement | null;
       if (input) input.value = '';
       showToast(ht ? 'Dokiman an voye epi anrejistre.' : 'Document téléversé et enregistré.', 'success');
@@ -198,7 +206,33 @@ export const DocumentsManager: React.FC = () => {
             </label>
             <label className="space-y-1">
               <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Fichye' : 'Fichier'}</span>
-              <input id="school-document-file" required type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white" />
+              <input
+                id="school-document-file"
+                required
+                type="file"
+                accept={SCHOOL_DOCUMENT_ACCEPT}
+                aria-describedby="school-document-file-help"
+                onChange={(event) => {
+                  const selected = event.currentTarget.files?.[0] || null;
+                  const error = selected ? validateSchoolDocumentSelection(selected) : null;
+                  setFileError(error);
+                  setFile(error ? null : selected);
+                  if (error) event.currentTarget.value = '';
+                }}
+                className="min-h-12 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white"
+              />
+              <p id="school-document-file-help" className="text-xs text-[#69736D]">
+                {ht ? '15 Mo maksimòm. PDF, imaj, Word, Excel, TXT ak CSV.' : '15 Mo maximum. PDF, images, Word, Excel, TXT et CSV.'}
+              </p>
+              {fileError && (
+                <p role="alert" aria-live="polite" className="text-xs font-medium text-red-700">
+                  {fileError === 'empty'
+                    ? (ht ? 'Fichye a vid.' : 'Le fichier est vide.')
+                    : fileError === 'too_large'
+                      ? (ht ? 'Fichye a depase limit 15 Mo.' : 'Le fichier dépasse la limite de 15 Mo.')
+                      : (ht ? 'Kalite fichye sa a pa aksepte.' : 'Ce type de fichier n’est pas accepté.')}
+                </p>
+              )}
             </label>
           </div>
           <div className="flex justify-end">
