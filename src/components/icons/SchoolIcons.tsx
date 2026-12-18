@@ -7,7 +7,7 @@ type IconName =
   | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
   | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
   | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
-  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left' | 'calculator' | 'trophy' | 'clipboard-list' | 'calendar-days' | 'activity' | 'list-filter' | 'check-check' | 'settings-sliders' | 'bus' | 'utensils' | 'package' | 'wrench' | 'heart-pulse' | 'bed-double' | 'door-open' | 'mic' | 'mic-off' | 'video-off' | 'phone-off' | 'wifi' | 'wifi-off';
+  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left' | 'calculator' | 'trophy' | 'clipboard-list' | 'calendar-days' | 'activity' | 'list-filter' | 'check-check' | 'settings-sliders' | 'bus' | 'utensils' | 'package' | 'wrench' | 'heart-pulse' | 'bed-double' | 'door-open' | 'mic' | 'mic-off' | 'video-off' | 'phone-off' | 'wifi' | 'wifi-off' | 'clipboard-check' | 'wallet';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
@@ -89,6 +89,8 @@ const paths: Record<IconName, React.ReactNode> = {
   'phone-off': <><path d="M10.6 10.6a16 16 0 0 0 2.8 2.8m3.2-.8 2.8.4a2 2 0 0 1 1.6 1.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 1.1 2.2M2 2l20 20"/></>,
   wifi: <><path d="M5 12.5a11 11 0 0 1 14 0M2 9a16 16 0 0 1 20 0m-14 7a6 6 0 0 1 8 0m-4 4h.01"/></>,
   'wifi-off': <><path d="M2 9a16 16 0 0 1 13-2m4 1a16 16 0 0 1 3 1m-17 3a11 11 0 0 1 5-2m5 1a11 11 0 0 1 3 2m-9 2a6 6 0 0 1 5 0m-2 4h.01M2 2l20 20"/></>,
+  'clipboard-check': <><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2m-7 9 2 2 5-5"/></>,
+  wallet: <><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-5 5h2"/></>,
 };
 
 export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
@@ -187,3 +189,5 @@ export const VideoOff = makeIcon('video-off');
 export const PhoneOff = makeIcon('phone-off');
 export const Wifi = makeIcon('wifi');
 export const WifiOff = makeIcon('wifi-off');
+export const ClipboardCheck = makeIcon('clipboard-check');
+export const Wallet = makeIcon('wallet');
