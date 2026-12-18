@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { Building2, X, Send, CheckCircle2 } from 'lucide-react';
+import { Building2, X, Send, CheckCircle2 } from '../icons/SchoolIcons';
 
 interface SchoolRequestModalProps {
   isOpen: boolean;
