@@ -18,14 +18,14 @@ Base : phase 6, commit `60edf8e3179dd33254e6a38e48288ebb1600ef3e`
 - CampusLink réutilise la session School Haïti et ses identités existantes.
 - Les signalements sont vérifiés par rapport à la visibilité réelle de la cible.
 - Les recours et les files de modération ont des contrôles de périmètre tenant ; les tests existants vérifient notamment le refus d'un recours d'un autre établissement.
-- Le serveur vérifie la signature binaire des fichiers et mesure la durée MP4/WebM à partir du conteneur, sans faire confiance à un en-tête client.
+- Le serveur vérifie la signature binaire, mesure la durée depuis le conteneur, puis contrôle les métadonnées avec ffprobe et normalise les vidéos avec FFmpeg. Les miniatures sont générées côté serveur.
 - Les notifications internes sont séparées par catégories et disposent de préférences utilisateur.
 - Le chiffrement E2EE ECDH P-256/AES-GCM est déjà en place. Des fonctions locales de sauvegarde chiffrée et de restauration existent dans le client.
 
 ### Écarts et risques à traiter
-- Aucun transcodage serveur, génération de miniatures serveur ou file de traitement durable n'est présent. Le Dockerfile ne fournit pas FFmpeg/ffprobe.
-- Les fonctions locales de sauvegarde/restauration E2EE ne constituent pas à elles seules un parcours produit de récupération. L'identité serveur ne conserve qu'une clé publique courante par compte ; il n'existe pas de registre de clés par appareil ni d'historique de clés publiques. L'initialisation automatique peut générer une nouvelle paire quand la clé privée locale manque, ce qui peut rendre l'ancien historique illisible.
-- Les notifications push ne sont pas disponibles ; l'écran de préférences l'indique explicitement.
+- Un pipeline de traitement vidéo est déjà présent : FFmpeg/ffprobe dans l'image runtime, validation de durée, normalisation MP4, miniature, statut PROCESSING/READY et reprise après verrou expiré. Il s'exécute actuellement dans le flux de publication ; il faut encore vérifier sa résilience aux redémarrages, ses limites CPU/mémoire, les médias orphelins et le comportement sous concurrence. Ce n'est pas encore une file de travail distribuée durable.
+- Les fonctions locales de sauvegarde/restauration E2EE existent déjà ; les changements de cette phase ajoutent un trousseau versionné, la sélection de la clé historique correspondant à chaque message et un écran de récupération/rotation. Ces nouveaux parcours doivent être validés par tests automatisés et essais multi-appareils avant toute acceptation. L'identité serveur ne conserve qu'une clé publique courante par compte ; il n'existe pas de registre de clés par appareil ni d'historique de clés publiques. L'initialisation automatique peut générer une nouvelle paire quand la clé privée locale manque, ce qui peut rendre l'ancien historique illisible.
+- Les notifications push Web Push/VAPID sont déjà implémentées, avec opt-in, abonnements par appareil, désabonnement et suppression des endpoints expirés. Les payloads sont génériques. Il reste à vérifier les scénarios de révocation, les préférences, la gestion des clés VAPID, la livraison réelle Android et la politique de rétention des appareils.
 - Les tests existants couvrent plusieurs scénarios multi-écoles, mais doivent être étendus aux nouveaux flux de médias, appareils E2EE, abonnements push, révocation et récupération.
 - Les contrôles tenant, les notifications post-transaction et les accès modération aux médias doivent être revalidés ensemble, sans exposer les messages E2EE.
 
