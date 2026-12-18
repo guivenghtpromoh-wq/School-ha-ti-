@@ -235,7 +235,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
       .set('x-csrf-token', csrfToken)
       .send(payload);
     expect(first.status).toBe(201);
-    expect(first.body.refundNumber).toMatch(/^REM-\d{4}-[A-F0-9]{8}$/);
+    expect(first.body.refundNumber).toMatch(/^REM-\d{4}-[A-F0-9]{12}$/);
     expect(first.body.amount).toBe('500.00');
 
     const replay = await request(app)
