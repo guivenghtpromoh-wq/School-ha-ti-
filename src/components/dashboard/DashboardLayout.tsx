@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useSchoolTheme } from '../../context/ThemeContext';
 import { apiFetch } from '../../api/client';
 import RoleOverview from './RoleOverview';
 import {
   LayoutDashboard, Users, GraduationCap, Layers, Calendar, UserCheck, Award, FileText,
   BookOpen, Banknote, MessageSquare, Bell, Globe, ShieldAlert, LogOut, Building2, Menu, X,
-  Search, UserRound, LockKeyhole,
+  Search, UserRound, LockKeyhole, Sun, Moon,
 } from '../icons/SchoolIcons';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
@@ -36,6 +37,7 @@ const AccountSecuritySettings = React.lazy(() => import('./AccountSecuritySettin
 export const DashboardLayout: React.FC = () => {
   const { user, organization, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
+  const { theme, toggleTheme } = useSchoolTheme();
 
   const role = user?.role || 'ELEVE';
   const [stats, setStats] = useState<any>(null);
@@ -258,7 +260,7 @@ export const DashboardLayout: React.FC = () => {
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
 
   return (
-    <div className="min-h-screen bg-[#F4F7F4] flex text-[#17211C]">
+    <div data-school-shell="dashboard" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
       <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
@@ -315,7 +317,7 @@ export const DashboardLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC]/95 px-3 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E3EAE5] p-2 text-[#31564A] hover:bg-[#F1F6F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
@@ -323,9 +325,10 @@ export const DashboardLayout: React.FC = () => {
               <p className="hidden text-xs text-[#87928C] sm:block">Espace de travail sécurisé</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-[#E3EAE5] bg-[#F1F6F2] p-1 text-xs font-semibold">
+          <div className="flex items-center gap-2"><button type="button" onClick={toggleTheme} aria-label={theme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"} title={theme === "dark" ? "Thème clair" : "Thème sombre"} className="flex h-10 w-10 items-center justify-center rounded-md border border-[var(--sh-border)] text-[var(--sh-text)] hover:bg-[var(--sh-surface-raised)]">{theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button><div className="flex items-center gap-2 rounded-md border border-[var(--sh-border)] bg-[var(--sh-surface-raised)] p-1 text-xs font-semibold">
             <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#087C4B] shadow-sm' : 'text-[#69736D]')}>FR</button>
             <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>HT</button>
+            </div>
           </div>
         </header>
         <main className="min-w-0 flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-7 sm:pb-10 lg:px-9 lg:py-8">
