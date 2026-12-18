@@ -25,6 +25,7 @@ if (isProduction && (!databaseUrl || databaseUrl.trim() === '')) {
 
 let clientInstance: any;
 let dbInstance: any;
+let withPostgresMigrationLock: ((work: (lockedClient: any) => Promise<void>) => Promise<void>) | null = null;
 
 if (databaseUrl) {
   const requiresSsl = isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech');
@@ -39,6 +40,32 @@ if (databaseUrl) {
     },
   };
   dbInstance = drizzlePg(pool, { schema });
+
+  // Serialize schema initialization across all application instances sharing PostgreSQL.
+  // The lock and every migration statement use the same checked-out connection.
+  const MIGRATION_ADVISORY_LOCK_ID = 734821906;
+  withPostgresMigrationLock = async (work) => {
+    const connection = await pool.connect();
+    let acquired = false;
+    try {
+      await connection.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_ID]);
+      acquired = true;
+      await work({
+        query: (sql: string, params?: any[]) => connection.query(sql, params),
+        exec: async (sql: string) => { await connection.query(sql); },
+      });
+    } finally {
+      if (acquired) {
+        try {
+          await connection.query('SELECT pg_advisory_unlock($1)', [MIGRATION_ADVISORY_LOCK_ID]);
+        } finally {
+          connection.release();
+        }
+      } else {
+        connection.release();
+      }
+    }
+  };
 } else {
   if (isProduction) {
     console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
@@ -63,35 +90,52 @@ export const db = dbInstance;
 
 // PostgreSQL Schema Migration & Initialization (Strictly versioned via migrations/*.sql)
 export async function initDatabase() {
-  // A full baseline migration is safe only for an empty database. Existing deployments
-  // may have been provisioned outside this repository; never replay a baseline over them.
-  const existingSchemaResult = await client.query(
-    "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migrations') AS has_existing_schema;"
-  );
-  const existingSchemaRows = existingSchemaResult.rows || existingSchemaResult;
-  const hasExistingSchema = Boolean(existingSchemaRows?.[0]?.has_existing_schema);
-
-  let appliedVersions: string[] = [];
-  try {
-    const appliedResult = await client.query('SELECT version FROM schema_migrations;');
-    const appliedRows = appliedResult.rows || appliedResult;
-    appliedVersions = (appliedRows || []).map((row: any) => row.version);
-  } catch {
-    appliedVersions = [];
-  }
-
-  if (hasExistingSchema && !appliedVersions.includes('0012_initial_schema')) {
-    throw new Error(
-      'Schéma PostgreSQL existant détecté sans migration baseline 0012_initial_schema. ' +
-      'Arrêt volontaire: comparez le schéma réel à src/db/schema.ts et marquez la baseline comme appliquée uniquement après validation et sauvegarde restaurable.'
+  const initialize = async (migrationClient: any = client) => {
+    // A full baseline migration is safe only for an empty database. Existing deployments
+    // may have been provisioned outside this repository; never replay a baseline over them.
+    const existingSchemaResult = await migrationClient.query(
+      "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migrations') AS has_existing_schema;"
     );
-  }
+    const existingSchemaRows = existingSchemaResult.rows || existingSchemaResult;
+    const hasExistingSchema = Boolean(existingSchemaRows?.[0]?.has_existing_schema);
 
-  await runMigrations(
-    async (sql: string) => {
-      await client.exec(sql);
-    },
-    async () => appliedVersions
-  );
-  console.log('PostgreSQL database schema initialized successfully via versioned migrations.');
+    let appliedVersions: string[] = [];
+    try {
+      const appliedResult = await migrationClient.query('SELECT version FROM schema_migrations;');
+      const appliedRows = appliedResult.rows || appliedResult;
+      appliedVersions = (appliedRows || []).map((row: any) => row.version);
+    } catch {
+      appliedVersions = [];
+    }
+
+    if (hasExistingSchema && !appliedVersions.includes('0012_initial_schema')) {
+      throw new Error(
+        'Schéma PostgreSQL existant détecté sans migration baseline 0012_initial_schema. ' +
+        'Arrêt volontaire: comparez le schéma réel à src/db/schema.ts et marquez la baseline comme appliquée uniquement après validation et sauvegarde restaurable.'
+      );
+    }
+
+    await runMigrations(
+      async (sql: string) => {
+        if (typeof migrationClient.exec === 'function') {
+          await migrationClient.exec(sql);
+        } else {
+          await migrationClient.query(sql);
+        }
+      },
+      async () => {
+        const appliedResult = await migrationClient.query('SELECT version FROM schema_migrations;');
+        const appliedRows = appliedResult.rows || appliedResult;
+        return (appliedRows || []).map((row: any) => row.version);
+      }
+    );
+    console.log('PostgreSQL database schema initialized successfully via versioned migrations.');
+  };
+
+  if (withPostgresMigrationLock) {
+    await withPostgresMigrationLock(initialize);
+  } else {
+    // PGlite is process-local in test mode and uses a single embedded database instance.
+    await initialize(client);
+  }
 }
