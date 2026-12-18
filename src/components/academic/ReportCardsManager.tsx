@@ -99,20 +99,20 @@ export const ReportCardsManager: React.FC = () => {
           <h2 className="mt-1 text-2xl font-bold">Bulletins scolaires</h2>
           <p className="mt-2 text-sm text-white/80">Les bulletins utilisent les périodes scolaires réelles et les résultats calculés par le serveur.</p>
         </div>
-        {user?.role === 'DIRECTION' && <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
+        <div className="flex flex-wrap gap-2">
+          {user?.role === 'DIRECTION' && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
-          </button>
+          </button>}
           <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
             <Printer className="h-4 w-4" />Imprimer
           </button>
-        </div>}
+        </div>
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><Users className="h-4 w-4" />Bulletins disponibles</div><p className="mt-2 text-2xl font-bold tabular-nums">{bulletins.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><Trophy className="h-4 w-4" />Meilleure moyenne</div><p className="mt-2 text-2xl font-bold tabular-nums">{bestAverage === null ? '—' : bestAverage.toFixed(2)}<span className="ml-1 text-sm font-medium text-[#87918A]">/100</span></p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><GraduationCap className="h-4 w-4" />Classe</div><p className="mt-2 truncate text-lg font-bold">{selectedClass?.name || 'Aucune classe'}</p></div>
+        {!isFamilyView && <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><GraduationCap className="h-4 w-4" />Classe</div><p className="mt-2 truncate text-lg font-bold">{selectedClass?.name || 'Aucune classe'}</p></div>}
       </div>
 
       {!isFamilyView && <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
