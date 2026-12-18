@@ -2227,7 +2227,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
       const documentResult = await tx.execute(sql`
         SELECT id FROM documents
         WHERE id = ${documentId} AND organization_id = ${org}
-          AND student_id = ${studentId} AND category = 'CERTIFICAT'
+          AND student_id = ${studentId} AND category IN ('CERTIFICAT', 'CERTIFICATE')
         FOR UPDATE
       `);
       const documentRows = (documentResult as any).rows || documentResult;
