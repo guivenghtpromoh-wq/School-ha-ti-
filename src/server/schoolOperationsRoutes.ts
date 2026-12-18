@@ -1061,6 +1061,19 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
             status: status === 'ENDED' ? 'ARCHIVED' : 'SUSPENDED', updatedAt: new Date(),
           }).where(and(eq(personnel.id, current.personnelId), eq(personnel.organizationId, org)));
         }
+        if (status === 'ENDED') {
+          await tx.update(hrContracts).set({ status: 'TERMINATED' }).where(and(
+            eq(hrContracts.organizationId, org), eq(hrContracts.employeeId, current.id),
+            eq(hrContracts.status, 'ACTIVE'),
+          ));
+          await tx.update(hrLeaves).set({
+            status: 'REJECTED', approvedByUserId: null,
+            decidedByUserId: req.user!.id, decidedAt: new Date(),
+          }).where(and(
+            eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, current.id),
+            eq(hrLeaves.status, 'PENDING'),
+          ));
+        }
         if (current.userId) {
           await tx.update(users).set({ isActive: false }).where(and(eq(users.id, current.userId), eq(users.organizationId, org)));
           await tx.update(sessions).set({ isRevoked: true }).where(and(
