@@ -756,6 +756,42 @@ schoolOperationsRouter.post('/operations/hr/payroll/:id/approve', ...payrollMana
   } catch (e) { return fail(res, e); }
 });
 
+// Private payslips: an authenticated employee can retrieve only their own approved or paid records.
+schoolOperationsRouter.get('/operations/hr/me/payslips', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({
+      id: hrPayroll.id,
+      period: hrPayroll.period,
+      baseSalary: hrPayroll.baseSalary,
+      allowances: hrPayroll.allowances,
+      deductions: hrPayroll.deductions,
+      netSalary: hrPayroll.netSalary,
+      status: hrPayroll.status,
+      approvedAt: hrPayroll.approvedAt,
+      paymentDate: hrPayroll.paymentDate,
+      employeeName: users.fullName,
+      employeeMatricule: hrEmployees.matricule,
+      department: hrEmployees.department,
+      position: hrEmployees.position,
+    }).from(hrPayroll)
+      .innerJoin(hrEmployees, and(eq(hrEmployees.id, hrPayroll.employeeId), eq(hrEmployees.organizationId, org)))
+      .innerJoin(users, and(eq(users.id, hrEmployees.userId), eq(users.organizationId, org)))
+      .where(and(
+        eq(hrPayroll.organizationId, org),
+        eq(hrEmployees.userId, req.user!.id),
+        sql`${hrPayroll.status} IN ('APPROVED', 'PAID')`,
+      ))
+      .orderBy(desc(hrPayroll.period));
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    await audit(req, org, 'HR_OWN_PAYSLIPS_VIEWED', 'HR_PAYROLL', req.user!.id, `Consultation de ${rows.length} bulletin(s) personnel(s).`);
+    return res.json(rows);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger vos bulletins de paie.' });
+  }
+});
+
 // 8. Confidential student health records (direction only; never expose to parent/teacher lists)
 schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
