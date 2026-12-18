@@ -115,6 +115,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     await db.delete(hrEmployees).where(eq(hrEmployees.organizationId, orgB));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
     await db.delete(personnel).where(eq(personnel.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgB));
     await db.delete(users).where(eq(users.id, directionId));
     await db.delete(users).where(eq(users.id, reviewerId));
     await db.delete(users).where(eq(users.id, employeeUserId));
