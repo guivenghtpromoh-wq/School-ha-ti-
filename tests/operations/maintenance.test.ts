@@ -137,11 +137,19 @@ describe('School maintenance workflow (Phase 5 N04)', () => {
       title: 'Porte bloquée', description: 'Serrure à remplacer',
       asset: 'Entrée principale', assetType: 'BUILDING', priority: 'HIGH',
     });
+    expect(created.status).toBe(201);
     const results = await Promise.all([
       auth().patch(`/api/operations/maintenance/${created.body.id}/status`, { status: 'IN_PROGRESS' }),
       auth().patch(`/api/operations/maintenance/${created.body.id}/status`, { status: 'CANCELLED' }),
     ]);
     expect(results.filter((result: any) => result.status === 200)).toHaveLength(1);
     expect(results.filter((result: any) => result.status === 400)).toHaveLength(1);
+    const [finalTicket] = await db.select({ status: maintenanceTickets.status })
+      .from(maintenanceTickets)
+      .where(eq(maintenanceTickets.id, created.body.id))
+      .limit(1);
+    expect(['IN_PROGRESS', 'CANCELLED']).toContain(finalTicket.status);
+    const history = await auth().get(`/api/operations/maintenance/${created.body.id}/events`);
+    expect(history.body.filter((event: any) => event.eventType === 'STATUS_CHANGED')).toHaveLength(1);
   });
 });
