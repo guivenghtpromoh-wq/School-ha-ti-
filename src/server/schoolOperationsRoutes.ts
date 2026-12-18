@@ -2047,7 +2047,7 @@ schoolOperationsRouter.get('/appointments', requireAuth, async (req: Authenticat
   } catch { return res.status(500).json({ error: 'Impossible de charger les rendez-vous.' }); }
 });
 
-schoolOperationsRouter.patch('/appointments/:id/respond', requireAuth, requireRole(appointmentStaffRoles), async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.patch('/appointments/:id/respond', requireAuth, requireRole([...appointmentStaffRoles]), async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const action = requiredText(req.body?.action, 'Action', 30);
