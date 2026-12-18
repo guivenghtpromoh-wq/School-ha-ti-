@@ -2250,7 +2250,14 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
     }
 
     const studentIds = [...signals.keys()];
-    if (!studentIds.length) return res.json({ configured: true, students: [], evaluatedRules: rules.length });
+    if (!studentIds.length) {
+      await logAudit({
+        organizationId: orgId, userId: req.user!.id, action: 'STUDENT_EARLY_WARNING_VIEWED',
+        entity: 'STUDENT', entityId: orgId,
+        details: JSON.stringify({ studentsReturned: 0, enabledRules: rules.length }),
+      });
+      return res.json({ configured: true, students: [], evaluatedRules: rules.length, generatedAt: new Date().toISOString() });
+    }
     const studentRows = await db.select({
       id: students.id, firstName: students.firstName, lastName: students.lastName,
       matricule: students.matricule, classId: students.classId, className: classes.name,
