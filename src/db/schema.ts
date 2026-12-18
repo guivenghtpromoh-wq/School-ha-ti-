@@ -665,6 +665,7 @@ export const hrPayroll = pgTable('hr_payroll', {
   createdByUserId: text('created_by_user_id').references(() => users.id),
   approvedByUserId: text('approved_by_user_id').references(() => users.id),
   approvedAt: timestamp('approved_at'),
+  paidByUserId: text('paid_by_user_id').references(() => users.id),
   paymentDate: text('payment_date'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
