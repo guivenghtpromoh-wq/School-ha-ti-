@@ -48,3 +48,10 @@ body {
     font-size: max(16px, 1em);
   }
 }
+
+/* Consistent form control sizing prevents Android auto-zoom and improves touch use. */
+[data-school-shell] main :where(input, select, textarea),
+[data-school-auth] :where(input, select, textarea) {
+  min-height: 48px;
+  font-size: 16px;
+}
