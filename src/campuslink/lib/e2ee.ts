@@ -1,4 +1,4 @@
-import { decryptE2EEMessage, encryptE2EEMessage, getPrivateKey } from '../../api/client';
+import { decryptE2EEMessage, encryptE2EEMessage, getPrivateKey, getPrivateKeyForPublicKey } from '../../api/client';
 
 /**
  * Chiffrement de bout en bout réutilisant les clés School Haïti (ECDH + AES-GCM).
@@ -14,13 +14,17 @@ export async function myKey(userId: string): Promise<CryptoKey | null> {
 export interface WireMessage { id: string; mine: boolean; ciphertext: string; iv: string; senderPublicKey: string; recipientPublicKey: string; status: string }
 
 /** Retourne le texte clair, ou null si le message ne peut pas être déchiffré sur cet appareil. */
-export async function decryptMessage(m: WireMessage, priv: CryptoKey | null): Promise<string | null> {
+export async function decryptMessage(m: WireMessage, priv: CryptoKey | null, userId?: string): Promise<string | null> {
   if (m.status === 'DELETED' || !m.ciphertext) return '';
   if (cache.has(m.id)) return cache.get(m.id)!;
-  if (!priv) return null;
+  const ownPublicKey = m.mine ? m.senderPublicKey : m.recipientPublicKey;
   const peerKey = m.mine ? m.recipientPublicKey : m.senderPublicKey;
-  if (!peerKey) return null;
-  const text = await decryptE2EEMessage(m.ciphertext, m.iv, priv, peerKey).catch(() => FAIL_MARK);
+  if (!peerKey || !ownPublicKey) return null;
+  // Les anciens messages restent déchiffrables après rotation si l'ancienne clé est conservée
+  // dans le trousseau local. Le serveur ne reçoit jamais cette clé privée.
+  const messageKey = userId ? await getPrivateKeyForPublicKey(userId, ownPublicKey) : priv;
+  if (!messageKey) return null;
+  const text = await decryptE2EEMessage(m.ciphertext, m.iv, messageKey, peerKey).catch(() => FAIL_MARK);
   const out = text === FAIL_MARK ? null : text;
   cache.set(m.id, out);
   return out;
