@@ -166,7 +166,7 @@ export const DocumentsManager: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="n10-screen space-y-5">
       <header>
         <h2 className="text-base font-bold text-[#14231D]">{ht ? 'Dokiman lekòl' : 'Documents scolaires'}</h2>
         <p className="text-xs text-[#69736D] mt-1">{ht ? 'Rasanble dokiman administratif, pedagojik, sètifika ak dosye elèv etablisman an.' : 'Centralisez les documents administratifs, pédagogiques, certificats et dossiers des élèves de votre établissement.'}</p>
