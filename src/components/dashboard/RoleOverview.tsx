@@ -1,5 +1,6 @@
 import React from 'react';
 import { AnimatedCounter } from '../../animations';
+import { AnimatedList } from '../../animations/components/AnimatedList';
 import {
   Activity,
   Award,
@@ -266,7 +267,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
           </div>
           <div className="n10-overview-count"><strong>{String(content.actions.length).padStart(2, '0')}</strong><span>{language === 'fr' ? 'rubriques' : 'seksyon'}</span></div>
         </div>
-        <div className="n10-overview-actions">
+        <AnimatedList className="n10-overview-actions">
           {content.actions.map((action: Action, index: number) => {
             const Icon = action.icon;
             return (
@@ -278,7 +279,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
               </button>
             );
           })}
-        </div>
+        </AnimatedList>
       </section>
     </section>
   );
