@@ -153,6 +153,8 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
   const [hrUsers, setHrUsers] = useState<any[]>([]);
   const [maintenanceStaff, setMaintenanceStaff] = useState<any[]>([]);
+  const [maintenanceCostDrafts, setMaintenanceCostDrafts] = useState<Record<string, string>>({});
+  const [maintenanceEvents, setMaintenanceEvents] = useState<Record<string, any[]>>({});
   const [admissionClasses, setAdmissionClasses] = useState<any[]>([]);
 
 
@@ -350,6 +352,29 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut.', 'error'); }
   };
 
+  const saveMaintenanceCost = async (id: string) => {
+    if (!canManage) return;
+    try {
+      const actualCost = Number(maintenanceCostDrafts[id]);
+      await apiFetch('/operations/maintenance/' + encodeURIComponent(id) + '/costs', {
+        method: 'PATCH', body: JSON.stringify({ actualCost, note: 'Coût réel saisi depuis le module Maintenance' }),
+      });
+      showToast('Coût réel enregistré.', 'success');
+      await load();
+    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer le coût réel.', 'error'); }
+  };
+
+  const toggleMaintenanceHistory = async (id: string) => {
+    if (maintenanceEvents[id]) {
+      setMaintenanceEvents(current => { const next = { ...current }; delete next[id]; return next; });
+      return;
+    }
+    try {
+      const events = await apiFetch<any[]>('/operations/maintenance/' + encodeURIComponent(id) + '/events');
+      setMaintenanceEvents(current => ({ ...current, [id]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de charger l’historique.', 'error'); }
+  };
+
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -497,7 +522,12 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
             {activeId === 'canteen' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'DRAFT' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'PUBLISHED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Publier le menu</button> : row.status === 'PUBLISHED' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'ARCHIVED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Archiver le menu</button> : <span className="text-[10px] text-[#69736D]">Menu archivé</span>}</div>}
             {activeId === 'transport' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'ACTIVE' ? <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'MAINTENANCE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Mettre en maintenance</button> : <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'ACTIVE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Remettre en service</button>}</div>}
             {activeId === 'admissions' && canManage && ['PENDING', 'UNDER_REVIEW'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'UNDER_REVIEW')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En étude</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'ACCEPTED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Accepter</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'REJECTED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div>}
-            {activeId === 'maintenance' && canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'PENDING' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Démarrer</button>}{row.status === 'IN_PROGRESS' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'SUSPENDED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Suspendre</button>}{row.status === 'SUSPENDED' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Reprendre</button>}{['PENDING','IN_PROGRESS'].includes(row.status) && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'COMPLETED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Terminer</button>}<button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'CANCELLED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Annuler</button></div>}
+            {activeId === 'maintenance' && <div className="border-t border-[#E8ECEA] mt-3 pt-3 space-y-2">
+              {canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) && <div className="flex flex-wrap gap-2">{row.status === 'PENDING' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Démarrer</button>}{row.status === 'IN_PROGRESS' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'SUSPENDED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Suspendre</button>}{row.status === 'SUSPENDED' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Reprendre</button>}{['PENDING','IN_PROGRESS'].includes(row.status) && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'COMPLETED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Terminer</button>}<button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'CANCELLED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Annuler</button></div>}
+              {canManage && row.status !== 'CANCELLED' && <div className="flex gap-2"><input aria-label="Coût réel" type="number" min="0" step="0.01" value={maintenanceCostDrafts[row.id] ?? row.actualCost ?? '0'} onChange={e => setMaintenanceCostDrafts(current => ({ ...current, [row.id]: e.target.value }))} className="min-w-0 flex-1 border border-[#DCE5DF] px-2 py-1 text-xs" /><button type="button" onClick={() => saveMaintenanceCost(row.id)} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Enregistrer le coût réel</button></div>}
+              <button type="button" onClick={() => toggleMaintenanceHistory(row.id)} className="text-[10px] font-semibold text-[#0B3D2E] underline">{maintenanceEvents[row.id] ? 'Masquer l’historique' : 'Voir l’historique'}</button>
+              {maintenanceEvents[row.id] && <ol className="space-y-1 bg-[#F7F8F7] p-2 text-[10px]">{maintenanceEvents[row.id].map((event: any) => <li key={event.id}>{event.createdAt ? new Date(event.createdAt).toLocaleString() : ''} — {event.eventType}{event.nextStatus ? ' : ' + event.nextStatus : ''}{event.note ? ' — ' + event.note : ''}{event.performerName ? ' · ' + event.performerName : ''}</li>)}</ol>}
+            </div>}
             {activeId === 'boardingAssignments' && row.status === 'ACTIVE' && canManage && <div className="flex gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => closeBoardingAssignment(row.id, 'COMPLETED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E] rounded-lg">Enregistrer la sortie</button><button type="button" onClick={() => closeBoardingAssignment(row.id, 'CANCELLED')} className="px-3 py-2 text-[10px] font-semibold border border-[#E8ECEA] text-[#69736D] rounded-lg">Annuler</button></div>}
           </div>)}
           {!filtered.length && <div className="md:col-span-2 xl:col-span-3 text-center py-10 text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucun enregistrement trouvé pour le moment.'}</div>}
