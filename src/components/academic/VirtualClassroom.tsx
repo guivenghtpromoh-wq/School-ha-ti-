@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Users, Wifi, WifiOff } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Users, Wifi, WifiOff } from '../icons/SchoolIcons';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch } from '../../api/client';
 import { useLanguage } from '../../context/LanguageContext';
