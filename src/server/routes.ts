@@ -44,6 +44,7 @@ import {
   cashRegisters,
   cashSessions,
   payments,
+  paymentRefunds,
   receipts,
   accounts,
   journalEntries,
@@ -4787,6 +4788,158 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
     res.status(201).json(responsePayload.body);
   } catch (err: any) {
     return sendError(res, err, req, 'PROCESS_PAYMENT');
+  }
+});
+
+// List immutable cash refunds for the current establishment.
+apiRouter.get('/finance/refunds', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rows = await db.select({
+      id: paymentRefunds.id,
+      paymentId: paymentRefunds.paymentId,
+      invoiceId: paymentRefunds.invoiceId,
+      amount: paymentRefunds.amount,
+      currency: paymentRefunds.currency,
+      reason: paymentRefunds.reason,
+      cashierId: paymentRefunds.cashierId,
+      cashSessionId: paymentRefunds.cashSessionId,
+      originalJournalEntryId: paymentRefunds.originalJournalEntryId,
+      reversalJournalEntryId: paymentRefunds.reversalJournalEntryId,
+      createdAt: paymentRefunds.createdAt,
+      receiptNumber: payments.receiptNumber,
+    }).from(paymentRefunds)
+      .innerJoin(payments, eq(payments.id, paymentRefunds.paymentId))
+      .where(eq(paymentRefunds.organizationId, req.user!.organizationId))
+      .orderBy(desc(paymentRefunds.createdAt))
+      .limit(100);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_FINANCE_REFUNDS');
+  }
+});
+
+// Execute a cash refund as a compensating transaction. The original payment and receipt are never edited or deleted.
+apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.payments.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const paymentId = req.params.id;
+    const amountValue = req.body?.amount;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    const cashSessionId = typeof req.body?.cashSessionId === 'string' ? req.body.cashSessionId.trim() : '';
+    const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
+    const amount = typeof amountValue === 'number' || typeof amountValue === 'string' ? Number(amountValue) : Number.NaN;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99) return res.status(400).json({ error: 'Montant du remboursement invalide.' });
+    if (!reason || reason.length > 500) return res.status(400).json({ error: 'Un motif précis de 1 à 500 caractères est requis.' });
+    if (!cashSessionId) return res.status(400).json({ error: 'Une session de caisse ouverte est obligatoire pour enregistrer la sortie d’espèces.' });
+    if (idempotencyKey.length > 200) return res.status(400).json({ error: 'Clé idempotente trop longue.' });
+
+    const orgId = req.user!.organizationId;
+    const refundId = 'refund_' + crypto.randomUUID();
+    let result: any = null;
+
+    await db.transaction(async (tx: any) => {
+      if (idempotencyKey) {
+        const replay = await tx.execute(sql`SELECT id, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
+        const replayRows = replay.rows || replay;
+        if (replayRows.length) { result = { replay: true, refund: replayRows[0] }; return; }
+      }
+
+      const paymentResult = await tx.execute(sql`SELECT id, invoice_id, student_id, amount_received, currency, receipt_number FROM payments WHERE id = ${paymentId} AND organization_id = ${orgId} FOR UPDATE`);
+      const paymentRows = paymentResult.rows || paymentResult;
+      if (!paymentRows.length) throw { status: 404, message: 'Paiement introuvable dans votre établissement.' };
+      const payment = paymentRows[0];
+
+      if (idempotencyKey) {
+        const replay = await tx.execute(sql`SELECT id, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
+        const replayRows = replay.rows || replay;
+        if (replayRows.length) { result = { replay: true, refund: replayRows[0] }; return; }
+      }
+
+      const invoiceResult = await tx.execute(sql`SELECT id, amount, balance, currency FROM invoices WHERE id = ${payment.invoice_id} AND organization_id = ${orgId} FOR UPDATE`);
+      const invoiceRows = invoiceResult.rows || invoiceResult;
+      if (!invoiceRows.length) throw { status: 409, message: 'Facture d’origine introuvable. Remboursement bloqué.' };
+      const invoice = invoiceRows[0];
+
+      const refundedResult = await tx.execute(sql`SELECT COALESCE(SUM(amount), 0) AS refunded_total FROM payment_refunds WHERE organization_id = ${orgId} AND payment_id = ${paymentId}`);
+      const refundedRows = refundedResult.rows || refundedResult;
+      const originalCents = Math.round(Number(payment.amount_received) * 100);
+      const alreadyRefundedCents = Math.round(Number(refundedRows[0]?.refunded_total || 0) * 100);
+      const refundCents = Math.round(amount * 100);
+      if (!Number.isSafeInteger(refundCents) || refundCents <= 0 || alreadyRefundedCents + refundCents > originalCents) {
+        throw { status: 400, message: 'Le montant dépasse le montant encore remboursable de ce paiement.' };
+      }
+      if ((payment.currency || 'HTG') !== (invoice.currency || 'HTG')) throw { status: 409, message: 'La devise du paiement et de la facture ne correspond pas.' };
+
+      const sessionResult = await tx.execute(sql`SELECT s.id, s.theoretical_balance, s.status, s.cash_register_id, r.current_balance FROM cash_sessions s INNER JOIN cash_registers r ON r.id = s.cash_register_id WHERE s.id = ${cashSessionId} AND r.organization_id = ${orgId} FOR UPDATE OF s, r`);
+      const sessionRows = sessionResult.rows || sessionResult;
+      if (!sessionRows.length || sessionRows[0].status !== 'OPEN') throw { status: 409, message: 'Session de caisse ouverte introuvable dans cet établissement.' };
+      const session = sessionRows[0];
+      if (Math.round(Number(session.theoretical_balance) * 100) < refundCents || Math.round(Number(session.current_balance) * 100) < refundCents) {
+        throw { status: 409, message: 'Solde de caisse insuffisant pour enregistrer cette sortie d’espèces.' };
+      }
+
+      const journalResult = await tx.execute(sql`SELECT id FROM journal_entries WHERE organization_id = ${orgId} AND reference = ${payment.receipt_number} FOR UPDATE`);
+      const journalRows = journalResult.rows || journalResult;
+      if (journalRows.length !== 1) throw { status: 409, message: 'Écriture comptable d’origine absente ou ambiguë. Aucun remboursement n’a été enregistré.' };
+      const originalJournalId = journalRows[0].id;
+      const linesResult = await tx.execute(sql`SELECT account_id, debit, credit FROM journal_lines WHERE journal_entry_id = ${originalJournalId} ORDER BY id FOR UPDATE`);
+      const originalLines = linesResult.rows || linesResult;
+      const debitLines = originalLines.filter((line: any) => Number(line.debit) > 0 && Number(line.credit) === 0);
+      const creditLines = originalLines.filter((line: any) => Number(line.credit) > 0 && Number(line.debit) === 0);
+      const debitCents = Math.round(originalLines.reduce((sum: number, line: any) => sum + Number(line.debit || 0), 0) * 100);
+      const creditCents = Math.round(originalLines.reduce((sum: number, line: any) => sum + Number(line.credit || 0), 0) * 100);
+      if (originalLines.length !== 2 || debitLines.length !== 1 || creditLines.length !== 1 || debitCents !== originalCents || creditCents !== originalCents) {
+        throw { status: 409, message: 'Écriture d’origine non équilibrée ou non conforme au modèle attendu. Remboursement bloqué pour contrôle comptable.' };
+      }
+
+      const newInvoiceBalanceCents = Math.round(Number(invoice.balance) * 100) + refundCents;
+      const invoiceTotalCents = Math.round(Number(invoice.amount) * 100);
+      if (newInvoiceBalanceCents > invoiceTotalCents) throw { status: 409, message: 'Le remboursement ferait dépasser le montant initial de la facture.' };
+      const newInvoiceStatus = newInvoiceBalanceCents === invoiceTotalCents ? 'PENDING' : 'PARTIAL';
+      const newSessionBalance = (Math.round(Number(session.theoretical_balance) * 100) - refundCents) / 100;
+      const newRegisterBalance = (Math.round(Number(session.current_balance) * 100) - refundCents) / 100;
+
+      const year = new Date().getFullYear();
+      const journalNumber = await getNextSequenceNumber(tx, orgId, 'JOURNAL');
+      const reversalJournalId = 'je_' + crypto.randomUUID();
+      const entryNumber = `ECR-${year}-${String(journalNumber).padStart(6, '0')}`;
+      await tx.insert(journalEntries).values({
+        id: reversalJournalId,
+        organizationId: orgId,
+        entryNumber,
+        date: new Date().toISOString().slice(0, 10),
+        description: `Remboursement espèces du paiement ${payment.receipt_number}`,
+        reference: `REFUND:${refundId}`,
+      });
+      await tx.insert(journalLines).values([
+        { id: 'jl_' + crypto.randomUUID(), journalEntryId: reversalJournalId, accountId: debitLines[0].account_id, debit: '0.00', credit: (refundCents / 100).toFixed(2) },
+        { id: 'jl_' + crypto.randomUUID(), journalEntryId: reversalJournalId, accountId: creditLines[0].account_id, debit: (refundCents / 100).toFixed(2), credit: '0.00' },
+      ]);
+
+      await tx.insert(paymentRefunds).values({
+        id: refundId,
+        organizationId: orgId,
+        paymentId,
+        invoiceId: payment.invoice_id,
+        cashSessionId,
+        cashierId: req.user!.id,
+        originalJournalEntryId: originalJournalId,
+        reversalJournalEntryId: reversalJournalId,
+        amount: (refundCents / 100).toFixed(2),
+        currency: payment.currency || 'HTG',
+        reason,
+        idempotencyKey: idempotencyKey || null,
+      });
+      await tx.update(invoices).set({ balance: newInvoiceBalanceCents / 100 .toFixed?.(2), status: newInvoiceStatus }).where(and(eq(invoices.id, payment.invoice_id), eq(invoices.organizationId, orgId)));
+      await tx.update(cashSessions).set({ theoreticalBalance: newSessionBalance.toFixed(2) }).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN')));
+      await tx.update(cashRegisters).set({ currentBalance: newRegisterBalance.toFixed(2) }).where(and(eq(cashRegisters.id, session.cash_register_id), eq(cashRegisters.organizationId, orgId)));
+      result = { replay: false, refund: { id: refundId, paymentId, amount: (refundCents / 100).toFixed(2), currency: payment.currency || 'HTG', reversalJournalEntryId: reversalJournalId } };
+    });
+
+    if (result.replay) return res.status(200).json(result.refund);
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'CASH_PAYMENT_REFUNDED', entity: 'PAYMENT_REFUND', entityId: refundId, details: `Remboursement de ${result.refund.amount} ${result.refund.currency} du paiement ${paymentId}. Motif : ${reason}` });
+    return res.status(201).json(result.refund);
+  } catch (err: any) {
+    return sendError(res, err, req, 'REFUND_CASH_PAYMENT');
   }
 });
 
