@@ -115,6 +115,11 @@ describe('School discipline incidents (Phase 5 N07)', () => {
       studentId: foreignStudentId, incidentDate: '2026-12-01', description: 'Description factuelle', severity: 'MAJOR',
     });
     expect(foreign.status).toBe(400);
+    const foreignAssignee = await authorized().post('/api/operations/discipline', {
+      studentId, incidentDate: '2026-12-01', description: 'Test responsable externe.',
+      severity: 'MINOR', assignedToUserId: foreignReporterId,
+    });
+    expect(foreignAssignee.status).toBe(400);
     const created = await authorized().post('/api/operations/discipline', {
       studentId, incidentDate: '2026-12-01', incidentType: 'BEHAVIOR',
       description: 'Description factuelle confidentielle.', severity: 'MODERATE',
