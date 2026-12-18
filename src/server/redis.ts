@@ -116,6 +116,8 @@ export const redisClient = {
       }
     }
 
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Aucun client Redis opérationnel pour le Pub/Sub.');
+
     // In local non-production environments only: fan-out to local subscribers
     if (!isProduction) {
       const subscribers = memPubSub.get(channel);
@@ -162,6 +164,8 @@ export const redisClient = {
       };
     }
 
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Le stockage Pub/Sub en mémoire est interdit en production.');
+
     if (!memPubSub.has(channel)) {
       memPubSub.set(channel, new Set());
     }
@@ -205,11 +209,15 @@ export const redisClient = {
       }
     }
 
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Le rate limiting en mémoire est interdit en production.');
+
     const now = Date.now();
     const existing = memStore.get(key);
     const active = existing && (!existing.expiresAt || existing.expiresAt > now);
     const totalHits = active ? Number(existing.value) + 1 : 1;
     const resetAt = active && existing.expiresAt ? existing.expiresAt : now + windowMs;
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Le stockage clé-valeur en mémoire est interdit en production.');
+
     memStore.set(key, { value: String(totalHits), expiresAt: resetAt });
     return { totalHits, resetTime: new Date(resetAt) };
   },
@@ -240,6 +248,8 @@ export const redisClient = {
         if (isProduction) throw err;
       }
     }
+
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Le compteur mémoire est interdit en production.');
 
     const existing = memStore.get(key);
     if (!existing) return;
@@ -329,10 +339,14 @@ export const redisClient = {
       }
     }
 
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] La lecture mémoire Redis est interdite en production.');
+
     const item = memStore.get(key);
     if (!item) return null;
     if (item.expiresAt && Date.now() > item.expiresAt) {
-      memStore.delete(key);
+      if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] La suppression mémoire Redis est interdite en production.');
+
+    memStore.delete(key);
       return null;
     }
     try {
@@ -414,6 +428,8 @@ export const redisClient = {
         if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock acquisition failed in production.');
       }
     }
+
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Les verrous mémoire sont interdits en production.');
 
     const existing = memStore.get(fullKey);
     if (existing && (!existing.expiresAt || existing.expiresAt > Date.now())) {
