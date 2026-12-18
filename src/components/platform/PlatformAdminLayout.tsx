@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import { useSchoolTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { AnimatePresence } from 'motion/react';
 import AnimatedPage from '../../animations/components/AnimatedPage';
 import LoadingSkeleton from '../../animations/components/LoadingSkeleton';
@@ -46,6 +47,7 @@ const platformPermissionOptions = [
 export const PlatformAdminLayout: React.FC = () => {
   const { user, logout, reauthenticate } = useAuth();
   const { theme, toggleTheme } = useSchoolTheme();
+  const { language } = useLanguage();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -461,7 +463,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
   return (
     <div data-school-shell="platform" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
-      <a href="#platform-main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">Aller au contenu principal · Ale nan kontni prensipal la</a>
+      <a href="#platform-main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">{language === 'ht' ? 'Ale nan kontni prensipal la' : 'Aller au contenu principal'}</a>
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
       <aside className={'n10-platform-sidebar fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="n10-platform-brand flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
