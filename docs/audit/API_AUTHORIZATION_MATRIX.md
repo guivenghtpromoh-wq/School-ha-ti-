@@ -307,8 +307,9 @@ Les chemins et middlewares ci-dessous sont extraits des déclarations de routes 
 | `GET` | `'/operations/inventory/transactions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.read` |
 | `POST` | `'/operations/inventory/transactions'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `inventory.manage` |
 | `GET/POST/PATCH` | `'/operations/maintenance'` et `'/operations/maintenance/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/SERVICES_SCOLAIRES + `maintenance.read/manage` selon méthode |
+| `GET` | `'/operations/hr/personnel'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read`; retourne les dossiers administratifs actifs qui ne possèdent pas encore de dossier RH |
 | `GET` | `'/operations/hr/users'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read`; retourne uniquement les comptes actifs du personnel |
-| `GET/POST` | `'/operations/hr/employees'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage`; la création d’un dossier n’exige pas le droit de paie |
+| `GET/POST` | `'/operations/hr/employees'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage`; la création d’un dossier exige un dossier administratif actif du même établissement ; le compte de connexion reste facultatif |
 | `GET/POST` | `'/operations/hr/contracts'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage` selon méthode |
 | `GET/POST/PATCH` | `'/operations/hr/leaves'` et `'/operations/hr/leaves/:id/status'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.records.read/manage` selon méthode |
 | `GET/POST` | `'/operations/hr/payroll'` | `src/server/schoolOperationsRoutes.ts` | Session + tenant + rôle DIRECTION/RH + `hr.payroll.read/manage` selon méthode ; permissions distinctes des dossiers RH |
