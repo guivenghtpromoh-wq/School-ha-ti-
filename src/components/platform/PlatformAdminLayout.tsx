@@ -461,6 +461,7 @@ export const PlatformAdminLayout: React.FC = () => {
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
   return (
     <div data-school-shell="platform" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
+      <a href="#platform-main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">Aller au contenu principal · Ale nan kontni prensipal la</a>
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
       <aside className={'n10-platform-sidebar fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="n10-platform-brand flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
@@ -532,7 +533,7 @@ export const PlatformAdminLayout: React.FC = () => {
           </button></div>
         </header>
       {/* Main Content Body */}
-      <main className="n10-platform-main mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
+      <main id="platform-main-content" tabIndex={-1} className="n10-platform-main mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
         <AnimatePresence mode="wait" initial={false}>
           <AnimatedPage key={activeTab} pageKey={activeTab} className="min-w-0">
 
