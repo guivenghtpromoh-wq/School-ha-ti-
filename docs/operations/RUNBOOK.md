@@ -1,11 +1,11 @@
 # Guide d'exploitation — SCHOOL HAÏTI
 
 ## Démarrage et configuration
-- Utiliser Node.js 22 et les commandes définies dans `package.json`.
+- Utiliser Node.js 24.12 ou une version ultérieure compatible avec `package.json` et les commandes définies dans `package.json`.
 - Fournir les variables requises par `src/server/env.ts` via le gestionnaire de secrets de l'hébergeur.
 - Ne jamais copier de secrets dans un ticket, un commit ou une capture d'écran.
-- En production, le serveur doit recevoir `PORT` depuis l'hébergeur, avoir PostgreSQL TLS validé, Redis protégé et S3 configuré.
-- Le stockage local est réservé au développement/test. En production, une erreur S3 doit faire échouer l'upload.
+- En production, le serveur doit recevoir `PORT` depuis l'hébergeur, avoir PostgreSQL TLS validé, Redis protégé et le fournisseur de stockage sélectionné explicitement configuré.
+- Le stockage local est réservé au développement/test. En production, une erreur du fournisseur de stockage sélectionné doit faire échouer l'upload sans repli local ou inter-fournisseur.
 
 ## Vérifications quotidiennes
 1. Contrôler l'état du service et du health check.
