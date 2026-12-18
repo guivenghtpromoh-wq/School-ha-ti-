@@ -2847,19 +2847,43 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       });
     }
 
-    const sessionId = 'att_' + crypto.randomUUID();
+    const proposedSessionId = 'att_' + crypto.randomUUID();
+    let sessionId = proposedSessionId;
+    let updatedExistingSession = false;
 
-    // Point 7: Single atomic transaction for session + records
+    // Re-saving the same class/date/subject updates the existing register instead of
+    // creating duplicate attendance sessions or duplicate marks.
     await db.transaction(async (tx: any) => {
-      await tx.insert(attendanceSessions).values({
-        id: sessionId,
-        organizationId: orgId,
-        classId,
-        subjectId: subjectId || null,
-        teacherId,
-        date,
-        status: 'COMPLETED',
-      });
+      const sessionConditions = [
+        eq(attendanceSessions.organizationId, orgId),
+        eq(attendanceSessions.classId, classId),
+        eq(attendanceSessions.date, date),
+        subjectId ? eq(attendanceSessions.subjectId, subjectId) : isNull(attendanceSessions.subjectId),
+      ];
+      const existingSessions = await tx
+        .select({ id: attendanceSessions.id })
+        .from(attendanceSessions)
+        .where(and(...sessionConditions))
+        .limit(1);
+
+      if (existingSessions.length > 0) {
+        sessionId = existingSessions[0].id;
+        updatedExistingSession = true;
+        await tx.update(attendanceSessions)
+          .set({ teacherId, status: 'COMPLETED' })
+          .where(and(eq(attendanceSessions.id, sessionId), eq(attendanceSessions.organizationId, orgId)));
+        await tx.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, sessionId));
+      } else {
+        await tx.insert(attendanceSessions).values({
+          id: sessionId,
+          organizationId: orgId,
+          classId,
+          subjectId: subjectId || null,
+          teacherId,
+          date,
+          status: 'COMPLETED',
+        });
+      }
 
       for (const rec of records) {
         await tx.insert(attendanceRecords).values({
@@ -2881,7 +2905,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       details: `Appel validé pour la classe ID ${classId} le ${date} (${records.length} élèves enregistrés)`,
     });
 
-    res.status(201).json({ success: true, sessionId, count: records.length });
+    res.status(updatedExistingSession ? 200 : 201).json({ success: true, sessionId, count: records.length, updated: updatedExistingSession });
   } catch (err: any) {
     return sendError(res, err, req, 'RECORD_ATTENDANCE');
   }
