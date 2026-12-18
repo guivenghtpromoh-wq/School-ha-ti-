@@ -3151,6 +3151,7 @@ apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION'])
     if (academicYearId && !(await db.select({ id: academicYears.id }).from(academicYears).where(and(eq(academicYears.id, academicYearId), eq(academicYears.organizationId, orgId))).limit(1)).length) return res.status(400).json({ error: 'Année scolaire invalide.' });
     const id = 'cf_' + crypto.randomUUID();
     await db.insert(competencyFrameworks).values({ id, organizationId: orgId, name, description, subjectId, academicYearId, createdByUserId: req.user!.id });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_FRAMEWORK_CREATED', entity: 'COMPETENCY_FRAMEWORK', entityId: id, details: JSON.stringify({ subjectId, academicYearId }) });
     res.setHeader('Cache-Control', 'private, no-store');
     return res.status(201).json((await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, id), eq(competencyFrameworks.organizationId, orgId))).limit(1))[0]);
   } catch (err: any) {
@@ -3220,6 +3221,7 @@ apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requi
     const [existing] = await db.select({ id: competencyFrameworks.id }).from(competencyFrameworks).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
     if (!existing) return res.status(404).json({ error: 'Référentiel introuvable.' });
     await db.update(competencyFrameworks).set({ status, updatedAt: new Date() }).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId)));
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_FRAMEWORK_STATUS_UPDATED', entity: 'COMPETENCY_FRAMEWORK', entityId: frameworkId, details: JSON.stringify({ status }) });
     return res.json({ id: frameworkId, status });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_COMPETENCY_FRAMEWORK_STATUS'); }
 });
@@ -3233,6 +3235,7 @@ apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requi
     if (!framework) return res.status(404).json({ error: 'Référentiel introuvable.' });
     const id = 'cd_' + crypto.randomUUID();
     await db.insert(competencyDomains).values({ id, organizationId: orgId, frameworkId, name, description: String(req.body?.description || '').slice(0, 2000), orderIndex: Number.isInteger(req.body?.orderIndex) ? req.body.orderIndex : 0 });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_DOMAIN_CREATED', entity: 'COMPETENCY_DOMAIN', entityId: id, details: JSON.stringify({ frameworkId, orderIndex: Number.isInteger(req.body?.orderIndex) ? req.body.orderIndex : 0 }) });
     return res.status(201).json({ id, frameworkId, name });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_DOMAIN'); }
 });
@@ -3248,6 +3251,7 @@ apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth
     if (!/^[A-Z0-9_-]{1,24}$/.test(code) || !name || name.length > 100 || !Number.isInteger(rank) || rank < 1 || rank > 20) return res.status(400).json({ error: 'Code, nom ou rang de maîtrise invalide.' });
     const id = 'cml_' + crypto.randomUUID();
     await db.insert(competencyMasteryLevels).values({ id, organizationId: orgId, frameworkId, code, name, rank, description: String(req.body?.description || '').slice(0, 1000) });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_MASTERY_LEVEL_CREATED', entity: 'COMPETENCY_MASTERY_LEVEL', entityId: id, details: JSON.stringify({ frameworkId, code, rank }) });
     return res.status(201).json({ id, code, name, rank });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_MASTERY_LEVEL'); }
 });
@@ -3262,6 +3266,7 @@ apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requir
     if (!/^[A-Z0-9._-]{1,32}$/.test(code) || !title || title.length > 180) return res.status(400).json({ error: 'Code ou intitulé invalide.' });
     const id = 'cmp_' + crypto.randomUUID();
     await db.insert(competencies).values({ id, organizationId: orgId, domainId, code, title, description: String(req.body?.description || '').slice(0, 2000), courseId: typeof req.body?.courseId === 'string' ? req.body.courseId : null, orderIndex: Number.isInteger(req.body?.orderIndex) ? req.body.orderIndex : 0 });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_CREATED', entity: 'COMPETENCY', entityId: id, details: JSON.stringify({ domainId, code, courseId: typeof req.body?.courseId === 'string' ? req.body.courseId : null }) });
     return res.status(201).json({ id, domainId, code, title });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY'); }
 });
@@ -3314,6 +3319,7 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
       courseId,
       assessmentId,
     });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_EVALUATION_CREATED', entity: 'COMPETENCY_EVALUATION', entityId: id, details: JSON.stringify({ frameworkId, competencyId, studentId, termId, masteryLevelId, courseId, assessmentId }) });
     res.setHeader('Cache-Control', 'private, no-store');
     return res.status(201).json({ id });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVALUATION'); }
@@ -3344,6 +3350,7 @@ apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, re
     }
     const id = 'cev_' + crypto.randomUUID();
     await db.insert(competencyEvidence).values({ id, organizationId: orgId, evaluationId, title, description: String(req.body?.description || '').slice(0, 2000), sourceType, sourceId, createdByUserId: req.user!.id });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'COMPETENCY_EVIDENCE_CREATED', entity: 'COMPETENCY_EVIDENCE', entityId: id, details: JSON.stringify({ evaluationId, sourceType, sourceId }) });
     return res.status(201).json({ id });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVIDENCE'); }
 });
