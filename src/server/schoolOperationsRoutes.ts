@@ -1908,7 +1908,7 @@ schoolOperationsRouter.get('/appointments/slots', requireAuth, async (req: Authe
       staffName: users.fullName, startsAt: appointmentSlots.startsAt, endsAt: appointmentSlots.endsAt,
     }).from(appointmentSlots)
       .innerJoin(users, and(eq(users.id, appointmentSlots.staffUserId), eq(users.organizationId, org)))
-      .where(and(eq(appointmentSlots.organizationId, org), eq(appointmentSlots.staffUserId, staffId),
+      .where(and(eq(appointmentSlots.organizationId, org), eq(appointmentSlots.staffUserId, staffId), eq(users.isActive, true),
         eq(appointmentSlots.status, 'OPEN'), sql`${appointmentSlots.startsAt} > now()`))
       .orderBy(appointmentSlots.startsAt);
     return res.set('Cache-Control', 'private, no-store').json(rows);
@@ -2072,4 +2072,28 @@ schoolOperationsRouter.post('/appointments/:id/cancel', requireAuth, async (req:
     await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_CANCELLED', entity: 'APPOINTMENT', entityId: req.params.id });
     return res.json({ id: req.params.id, status: 'CANCELLED' });
   } catch (e) { return fail(res, e); }
+});
+
+
+schoolOperationsRouter.get('/appointments/:id/events', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [access] = await db.select({ requesterUserId: appointments.requesterUserId, staffUserId: appointmentSlots.staffUserId })
+      .from(appointments).innerJoin(appointmentSlots, eq(appointmentSlots.id, appointments.slotId))
+      .where(and(eq(appointments.id, req.params.id), eq(appointments.organizationId, org))).limit(1);
+    if (!access) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+    const isStaff = appointmentStaffRoles.some((role) => role === req.user!.role);
+    if (access.requesterUserId !== req.user!.id && !(isStaff && (
+      ['DIRECTION', 'ADMINISTRATION'].includes(req.user!.role || '') || access.staffUserId === req.user!.id
+    ))) return res.status(403).json({ error: 'Accès refusé à cet historique.' });
+    const events = await db.select({
+      id: appointmentEvents.id, eventType: appointmentEvents.eventType,
+      note: appointmentEvents.note, createdAt: appointmentEvents.createdAt,
+      actorName: users.fullName,
+    }).from(appointmentEvents)
+      .innerJoin(users, eq(users.id, appointmentEvents.actorUserId))
+      .where(and(eq(appointmentEvents.organizationId, org), eq(appointmentEvents.appointmentId, req.params.id)))
+      .orderBy(appointmentEvents.createdAt);
+    return res.set('Cache-Control', 'private, no-store').json(events);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique du rendez-vous.' }); }
 });
