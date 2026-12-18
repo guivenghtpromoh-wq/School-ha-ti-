@@ -4915,7 +4915,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
       const newRegisterBalance = (Math.round(Number(session.current_balance) * 100) - refundCents) / 100;
 
       const year = new Date().getFullYear();
-      const refundNumber = `REM-${year}-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
+      const refundNumber = `REM-${year}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
       const journalNumber = await getNextSequenceNumber(tx, orgId, 'JOURNAL');
       const reversalJournalId = 'je_' + crypto.randomUUID();
       const entryNumber = `ECR-${year}-${String(journalNumber).padStart(6, '0')}`;
