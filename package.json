@@ -16,6 +16,7 @@
     "prebuild": "npm run typecheck"
   },
   "dependencies": {
+    "express-rate-limit": "^8.7.0",
     "@aws-sdk/client-s3": "^3.1140.0",
     "@aws-sdk/s3-request-presigner": "^3.1140.0",
     "@electric-sql/pglite": "^0.5.8",
