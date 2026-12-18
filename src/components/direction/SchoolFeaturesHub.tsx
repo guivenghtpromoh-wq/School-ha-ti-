@@ -145,7 +145,7 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) =
   if (loading && !features.length) return <div className="p-6 text-sm text-[#69736D]">Chargement des modules scolaires…</div>;
 
   return (
-    <section className="space-y-6">
+    <section className="n10-screen space-y-6">
       {!featureKey && <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gestion des services</p>
         <h2 className="mt-1 text-xl font-bold sm:text-2xl">Modules complémentaires</h2>
