@@ -3,12 +3,14 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, auditLogs, academicYears, terms, classes, subjects, teachers, students, assessments, grades, studentRiskRules, studentRiskAlertCases, studentRiskAlertEvents, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
+import { organizations, users, sessions, auditLogs, academicYears, terms, classes, subjects, teachers, students, assessments, grades, studentRiskRules, studentRiskAlertCases, studentRiskAlertEvents, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence, teacherAssignments } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
 describe('Competency framework foundation (N03)', () => {
   let app: any;
   let tokenA: string;
+  let assignedTeacherToken = '';
+  let unassignedTeacherToken = '';
   const orgA = 'org_competency_n03_a';
   const orgB = 'org_competency_n03_b';
   const directionId = 'usr_competency_n03_dir';
@@ -36,6 +38,9 @@ describe('Competency framework foundation (N03)', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_competency_teacher_assigned'));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_competency_teacher_unassigned'));
+    await db.delete(teacherAssignments).where(eq(teacherAssignments.organizationId, orgA));
     await db.delete(studentRiskRules).where(eq(studentRiskRules.organizationId, orgA));
     await db.delete(studentRiskAlertEvents).where(eq(studentRiskAlertEvents.organizationId, orgA));
     await db.delete(studentRiskAlertCases).where(eq(studentRiskAlertCases.organizationId, orgA));
@@ -244,4 +249,80 @@ describe('Competency framework foundation (N03)', () => {
     const inaccessible = await auth().get('/api/competency-frameworks/cf_competency_other_tenant');
     expect(inaccessible.status).toBe(404);
   });
+
+  it('enforces teacher assignment and active-framework permissions for competency access, evaluation and evidence', async () => {
+    const assignedUserId = 'usr_competency_teacher_assigned';
+    const unassignedUserId = 'usr_competency_teacher_unassigned';
+    await db.insert(users).values([
+      { id: assignedUserId, organizationId: orgA, institutionalId: 'T-CMP-ASSIGNED', email: 'teacher.assigned.competency@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Professeur affecté', isActive: true },
+      { id: unassignedUserId, organizationId: orgA, institutionalId: 'T-CMP-UNASSIGNED', email: 'teacher.unassigned.competency@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Professeur non affecté', isActive: true },
+    ]).onConflictDoNothing();
+    await db.insert(teachers).values([
+      { id: 'teacher_competency_assigned', organizationId: orgA, userId: assignedUserId, matricule: 'T-CMP-ASSIGNED' },
+      { id: 'teacher_competency_unassigned', organizationId: orgA, userId: unassignedUserId, matricule: 'T-CMP-UNASSIGNED' },
+    ]).onConflictDoNothing();
+    await db.insert(teacherAssignments).values({
+      id: 'assignment_competency_assigned', organizationId: orgA,
+      teacherId: 'teacher_competency_assigned', subjectId: 'subject_risk_n03', classId: 'class_risk_n03',
+    }).onConflictDoNothing();
+
+    assignedTeacherToken = await createSession({
+      id: assignedUserId, organizationId: orgA, institutionalId: 'T-CMP-ASSIGNED',
+      email: 'teacher.assigned.competency@test.ht', role: 'PROFESSEUR',
+      fullName: 'Professeur affecté', phone: '', avatarUrl: '', isActive: true,
+      createdAt: new Date().toISOString(),
+    } as any);
+    unassignedTeacherToken = await createSession({
+      id: unassignedUserId, organizationId: orgA, institutionalId: 'T-CMP-UNASSIGNED',
+      email: 'teacher.unassigned.competency@test.ht', role: 'PROFESSEUR',
+      fullName: 'Professeur non affecté', phone: '', avatarUrl: '', isActive: true,
+      createdAt: new Date().toISOString(),
+    } as any);
+    const teacherAuth = (token: string) => ({
+      get: (path: string) => request(app).get(path).set('Cookie', [`sh_session=${token}`, `sh_csrf=${csrf}`]).set('x-csrf-token', csrf),
+      post: (path: string) => request(app).post(path).set('Cookie', [`sh_session=${token}`, `sh_csrf=${csrf}`]).set('x-csrf-token', csrf),
+    });
+
+    const framework = await auth().post('/api/competency-frameworks').send({
+      name: 'Référentiel professeur', subjectId: 'subject_risk_n03',
+    });
+    expect(framework.status).toBe(201);
+    const frameworkId = framework.body.id;
+    await auth().patch(`/api/competency-frameworks/${frameworkId}/status`).send({ status: 'ACTIVE' });
+    const domain = await auth().post(`/api/competency-frameworks/${frameworkId}/domains`).send({ name: 'Expression' });
+    const level = await auth().post(`/api/competency-frameworks/${frameworkId}/mastery-levels`).send({ code: 'ACQ', name: 'Acquis', rank: 1 });
+    const competency = await auth().post(`/api/competency-domains/${domain.body.id}/competencies`).send({ code: 'EXPR-01', title: 'Exprimer une idée' });
+    expect(domain.status).toBe(201);
+    expect(level.status).toBe(201);
+    expect(competency.status).toBe(201);
+
+    const assignedList = await teacherAuth(assignedTeacherToken).get('/api/competency-frameworks');
+    const unassignedList = await teacherAuth(unassignedTeacherToken).get('/api/competency-frameworks');
+    expect(assignedList.body.some((row: any) => row.id === frameworkId)).toBe(true);
+    expect(unassignedList.body.some((row: any) => row.id === frameworkId)).toBe(false);
+    expect((await teacherAuth(assignedTeacherToken).get(`/api/competency-frameworks/${frameworkId}`)).status).toBe(200);
+    expect((await teacherAuth(unassignedTeacherToken).get(`/api/competency-frameworks/${frameworkId}`)).status).toBe(403);
+
+    const evaluationPayload = {
+      frameworkId, competencyId: competency.body.id, studentId: 'student_risk_enrolled',
+      termId: 'term_risk_n03', masteryLevelId: level.body.id,
+    };
+    const evaluation = await teacherAuth(assignedTeacherToken).post('/api/competency-evaluations').send(evaluationPayload);
+    expect(evaluation.status).toBe(201);
+    expect((await teacherAuth(unassignedTeacherToken).post('/api/competency-evaluations').send(evaluationPayload)).status).toBe(403);
+
+    const evidencePayload = { title: 'Observation en classe', sourceType: 'OBSERVATION' };
+    expect((await teacherAuth(unassignedTeacherToken).post(`/api/competency-evaluations/${evaluation.body.id}/evidence`).send(evidencePayload)).status).toBe(403);
+    expect((await teacherAuth(assignedTeacherToken).post(`/api/competency-evaluations/${evaluation.body.id}/evidence`).send(evidencePayload)).status).toBe(201);
+
+    const draft = await auth().post('/api/competency-frameworks').send({
+      name: 'Référentiel brouillon', subjectId: 'subject_risk_n03',
+    });
+    expect(draft.status).toBe(201);
+    expect((await teacherAuth(assignedTeacherToken).get(`/api/competency-frameworks/${draft.body.id}`)).status).toBe(403);
+    expect((await teacherAuth(assignedTeacherToken).post('/api/competency-evaluations').send({
+      ...evaluationPayload, frameworkId: draft.body.id,
+    })).status).toBe(403);
+  });
+
 });
