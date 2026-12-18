@@ -202,6 +202,36 @@ describe('CampusLink', () => {
     expect(((audit as any).rows ?? audit)[0].n).toBeGreaterThan(0);
   });
 
+  it('isole les recours issus d’une action directe sans signalement par établissement', async () => {
+    const directAction = await api('cl_director_a').post('/moderation/actions', {
+      targetType: 'PROFILE',
+      targetId: 'cl_teacher_a',
+      action: 'WARN_USER',
+      reason: 'Vérification du périmètre de recours',
+    });
+    expect(directAction.status).toBe(201);
+
+    const appeal = await api('cl_teacher_a').post('/appeals', {
+      actionId: directAction.body.id,
+      message: 'Je demande une révision de cette décision directe.',
+    });
+    expect(appeal.status).toBe(201);
+
+    const queueB = await api('cl_mod_b').get('/moderation/appeals');
+    expect(queueB.status).toBe(200);
+    expect(queueB.body.items.some((item: any) => item.id === appeal.body.id)).toBe(false);
+
+    const queueA = await api('cl_director_a').get('/moderation/appeals');
+    expect(queueA.status).toBe(200);
+    expect(queueA.body.items.some((item: any) => item.id === appeal.body.id)).toBe(true);
+
+    const foreignDecision = await api('cl_mod_b').post(`/moderation/appeals/${appeal.body.id}/decide`, {
+      decision: 'UPHELD',
+      reason: 'Test de refus inter-établissements',
+    });
+    expect(foreignDecision.status).toBe(404);
+  });
+
   it('commentaires, réponses et suppression par l’auteur', async () => {
     const { res } = await publishImage('cl_teacher_a', 'PUBLIC');
     const postId = res.body.post.id;
