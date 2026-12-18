@@ -7,7 +7,7 @@ type IconName =
   | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
   | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
   | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
-  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send';
+  | 'scroll' | 'more' | 'sun' | 'moon' | 'alert-circle' | 'info' | 'arrow-left' | 'arrow-right' | 'mail' | 'help-circle' | 'sparkles' | 'key' | 'copy' | 'alert-triangle' | 'send' | 'check' | 'clock' | 'external-link' | 'user-x' | 'link' | 'receipt' | 'printer' | 'history' | 'phone' | 'video' | 'chevron-left';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
@@ -57,6 +57,17 @@ const paths: Record<IconName, React.ReactNode> = {
   copy: <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>,
   'alert-triangle': <><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></>,
   send: <><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></>,
+  check: <><path d="m5 12 4 4L19 6"/></>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  'external-link': <><path d="M14 3h7v7m0-7-9 9"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
+  'user-x': <><circle cx="9" cy="8" r="4"/><path d="M3 21v-2a6 6 0 0 1 8.5-5.5M16 16l5 5m0-5-5 5"/></>,
+  link: <><path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/></>,
+  receipt: <><path d="M4 3v18l4-2 4 2 4-2 4 2V3l-4 2-4-2-4 2-4-2Z"/><path d="M8 9h8M8 13h6"/></>,
+  printer: <><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h.01"/></>,
+  history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></>,
+  phone: <><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.4 2.8a2 2 0 0 1-.6 1.7L7.6 9.5a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.7-.6l2.8.4a2 2 0 0 1 1.6 1.9Z"/></>,
+  video: <><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></>,
+  'chevron-left': <><path d="m15 18-6-6 6-6"/></>,
 };
 
 export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
@@ -122,3 +133,14 @@ export const Key = makeIcon('key');
 export const Copy = makeIcon('copy');
 export const AlertTriangle = makeIcon('alert-triangle');
 export const Send = makeIcon('send');
+export const Check = makeIcon('check');
+export const Clock = makeIcon('clock');
+export const ExternalLink = makeIcon('external-link');
+export const UserX = makeIcon('user-x');
+export const Link2 = makeIcon('link');
+export const Receipt = makeIcon('receipt');
+export const Printer = makeIcon('printer');
+export const History = makeIcon('history');
+export const Phone = makeIcon('phone');
+export const Video = makeIcon('video');
+export const ChevronLeft = makeIcon('chevron-left');
