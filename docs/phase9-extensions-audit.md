@@ -182,3 +182,16 @@ Aucun merge, pull request ou déploiement n'est autorisé implicitement.
 ### Phase 9.1 / N.O.0
 
 `N.O.0` désigne la Phase 9.1. Elle vient après la fermeture de la Phase 9 et doit produire de vrais graphiques colorés, interactifs et animés à partir des agrégations réelles validées, sans données fictives.
+
+### Point de contrôle ciblé — permissions Compétences
+
+La revue de `src/server/routes.ts` confirme que les routes d'évaluation appliquent côté serveur l'affectation enseignant + classe + matière, et que la consultation des référentiels actifs est filtrée selon les matières attribuées. L'ajout de preuves vérifie également l'affectation de l'enseignant à la classe et à la matière de l'élève.
+
+Cependant, le fichier `tests/academic/competency_frameworks.test.ts` ne contient actuellement que trois scénarios principaux et ne couvre pas explicitement ces parcours enseignant. Avant de fermer cet axe, ajouter des tests d'intégration qui démontrent :
+- un professeur affecté peut consulter le référentiel actif de sa matière et évaluer un élève de sa classe;
+- un professeur non affecté à la matière ou à la classe reçoit un refus;
+- un professeur ne peut pas ajouter une preuve à une évaluation hors de ses affectations;
+- un référentiel brouillon/archivé n'est pas accessible au professeur;
+- les évaluations et preuves restent isolées par établissement.
+
+Il s'agit d'un manque de couverture de tests identifié, pas d'une vulnérabilité démontrée par la revue statique.
