@@ -179,13 +179,13 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div data-school-auth className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
+    <div data-school-auth className="min-h-screen bg-[#F5F7F5] flex flex-col justify-between p-4 md:p-6">
       <header className="max-w-5xl mx-auto w-full flex items-center justify-between pb-4">
         <div className="flex items-center gap-3">
           <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
           <div>
             <h1 className="text-sm font-bold text-[#0A0A0A]">SCHOOL HAÏT</h1>
-            <p className="text-[11px] text-[#69736D]">Tout l’établissement. Un seul système.</p>
+            <p className="text-[11px] text-[#65736A]">Tout l’établissement. Un seul système.</p>
           </div>
         </div>
 
@@ -195,33 +195,33 @@ export const AuthScreen: React.FC = () => {
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'}
             title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
-            className="h-10 w-10 inline-flex items-center justify-center rounded-xl border border-[#E8ECEA] bg-white text-[#0B3D2E] transition"
+            className="h-10 w-10 inline-flex items-center justify-center rounded-xl border border-[#E2E8E3] bg-white text-[#153D32] transition"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
           <button
             onClick={() => setRequestModalOpen(true)}
-            className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+            className="px-3.5 py-2 border border-[#E2E8E3] bg-white hover:bg-[#F5F7F5] text-xs font-semibold text-[#153D32] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
           >
-            <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
+            <Building2 className="w-3.5 h-3.5 text-[#287A59]" />
             <span>Inscrire une école</span>
           </button>
         </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center py-6">
-        <div className="bg-white rounded-2xl border border-[#E8ECEA] p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-6">
+        <div className="bg-white rounded-2xl border border-[#E2E8E3] p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-6">
           {authMode === 'LOGIN' && (
             <>
               {/* Space Selector Tabs */}
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F7F8F7] border border-[#E8ECEA] text-xs font-semibold">
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F5F7F5] border border-[#E2E8E3] text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => handleSpaceChange('PERSONNEL')}
                   className={`py-2 rounded-lg transition cursor-pointer ${
                     space === 'PERSONNEL'
-                      ? 'bg-white text-[#0B3D2E] shadow-xs'
-                      : 'text-[#69736D] hover:text-[#0A0A0A]'
+                      ? 'bg-white text-[#153D32] shadow-xs'
+                      : 'text-[#65736A] hover:text-[#0A0A0A]'
                   }`}
                 >
                   Personnel
@@ -231,8 +231,8 @@ export const AuthScreen: React.FC = () => {
                   onClick={() => handleSpaceChange('STUDENT_GUARDIAN')}
                   className={`py-2 rounded-lg transition cursor-pointer ${
                     space === 'STUDENT_GUARDIAN'
-                      ? 'bg-white text-[#0B3D2E] shadow-xs'
-                      : 'text-[#69736D] hover:text-[#0A0A0A]'
+                      ? 'bg-white text-[#153D32] shadow-xs'
+                      : 'text-[#65736A] hover:text-[#0A0A0A]'
                   }`}
                 >
                   Élève & Parent
@@ -243,7 +243,7 @@ export const AuthScreen: React.FC = () => {
                 <h2 className="text-lg font-bold text-[#0A0A0A]">
                   {space === 'PERSONNEL' ? 'Espace Personnel' : 'Espace Élève & Famille'}
                 </h2>
-                <p className="text-xs text-[#69736D]">
+                <p className="text-xs text-[#65736A]">
                   {space === 'PERSONNEL'
                     ? 'Administration, Direction et Corps Enseignant.'
                     : 'Accès au carnet de notes, devoirs et bulletins.'}
@@ -256,13 +256,13 @@ export const AuthScreen: React.FC = () => {
                     Code Établissement (laissez ce champ libre si non requis)
                   </label>
                   <div className="relative">
-                    <Building2 className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <Building2 className="w-4 h-4 text-[#65736A] absolute left-3.5 top-3" />
                     <input
                       type="text"
                       placeholder="Ex: SH (ou laissez ce champ libre)"
                       value={schoolCode}
                       onChange={(e) => setSchoolCode(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E2E8E3] text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -272,14 +272,14 @@ export const AuthScreen: React.FC = () => {
                     Adresse Email *
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <Mail className="w-4 h-4 text-[#65736A] absolute left-3.5 top-3" />
                     <input
                       type="email"
                       required
                       placeholder="nom@exemple.ht"
                       value={email}
                       onChange={(e) => { setEmail(e.target.value); setAuthFeedback(''); }}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E2E8E3] text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -292,20 +292,20 @@ export const AuthScreen: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setAuthMode('FORGOT_PASSWORD')}
-                      className="text-[11px] font-semibold text-[#18A66A] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#287A59] hover:underline cursor-pointer"
                     >
                       Mot de passe oublié ?
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <Lock className="w-4 h-4 text-[#65736A] absolute left-3.5 top-3" />
                     <input
                       type="password"
                       required
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => { setPassword(e.target.value); setAuthFeedback(''); }}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E2E8E3] text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -313,21 +313,21 @@ export const AuthScreen: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer shadow-md"
+                  className="w-full py-3 rounded-xl bg-[#153D32] hover:bg-[#287A59] text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer shadow-md"
                 >
                   <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                {authFeedback && <p role="status" aria-live="polite" className="pt-1 text-center text-[11px] text-[#69736D]">{authFeedback}</p>}
+                {authFeedback && <p role="status" aria-live="polite" className="pt-1 text-center text-[11px] text-[#65736A]">{authFeedback}</p>}
               </form>
 
               {space === 'PERSONNEL' && (
-                <div className="pt-3 border-t border-[#E8ECEA] text-center">
+                <div className="pt-3 border-t border-[#E2E8E3] text-center">
                   <button
                     onClick={() => navigate('/auth/activate')}
-                    className="text-xs font-semibold text-[#0B3D2E] hover:text-[#18A66A] cursor-pointer flex items-center justify-center gap-1.5 mx-auto"
+                    className="text-xs font-semibold text-[#153D32] hover:text-[#287A59] cursor-pointer flex items-center justify-center gap-1.5 mx-auto"
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-[#18A66A]" />
+                    <KeyRound className="w-3.5 h-3.5 text-[#287A59]" />
                     <span>Première connexion ? Activer mon compte</span>
                   </button>
                 </div>
@@ -337,13 +337,13 @@ export const AuthScreen: React.FC = () => {
 
           {authMode === 'MFA_CHALLENGE' && (
             <div className="space-y-5 animate-in fade-in">
-              <div className="flex items-center gap-3 pb-3 border-b border-[#E8ECEA]">
-                <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold">
-                  <ShieldCheck className="w-5 h-5 text-[#18A66A]" />
+              <div className="flex items-center gap-3 pb-3 border-b border-[#E2E8E3]">
+                <div className="w-10 h-10 rounded-xl bg-[#153D32] text-white flex items-center justify-center font-bold">
+                  <ShieldCheck className="w-5 h-5 text-[#287A59]" />
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-[#0A0A0A]">Vérification de sécurité (MFA)</h2>
-                  <p className="text-xs text-[#69736D]">Double facteur requis pour ce compte</p>
+                  <p className="text-xs text-[#65736A]">Double facteur requis pour ce compte</p>
                 </div>
               </div>
 
@@ -360,7 +360,7 @@ export const AuthScreen: React.FC = () => {
                       placeholder="ex: 123456"
                       value={totpCode}
                       onChange={(e) => { setTotpCode(e.target.value); setAuthFeedback(''); }}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-center tracking-widest text-base focus:border-[#18A66A] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8E3] font-mono text-center tracking-widest text-base focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                 ) : (
@@ -374,7 +374,7 @@ export const AuthScreen: React.FC = () => {
                       placeholder="ex: XXXX-XXXX-XXXX"
                       value={recoveryCode}
                       onChange={(e) => { setRecoveryCode(e.target.value); setAuthFeedback(''); }}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-center text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8E3] font-mono text-center text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                 )}
@@ -383,14 +383,14 @@ export const AuthScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setUseRecovery(!useRecovery)}
-                    className="text-[#18A66A] hover:underline cursor-pointer font-semibold"
+                    className="text-[#287A59] hover:underline cursor-pointer font-semibold"
                   >
                     {useRecovery ? 'Utiliser un code TOTP' : 'Utiliser un code de secours'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setAuthMode('LOGIN')}
-                    className="text-[#69736D] hover:text-[#0A0A0A] cursor-pointer"
+                    className="text-[#65736A] hover:text-[#0A0A0A] cursor-pointer"
                   >
                     Annuler
                   </button>
@@ -399,31 +399,31 @@ export const AuthScreen: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer shadow-md"
+                  className="w-full py-3 rounded-xl bg-[#153D32] hover:bg-[#287A59] text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer shadow-md"
                 >
                   <span>{loading ? 'Validation...' : 'Confirmer la vérification'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                {authFeedback && <p role="status" aria-live="polite" className="pt-1 text-center text-[11px] text-[#69736D]">{authFeedback}</p>}
+                {authFeedback && <p role="status" aria-live="polite" className="pt-1 text-center text-[11px] text-[#65736A]">{authFeedback}</p>}
               </form>
             </div>
           )}
 
           {authMode === 'FORGOT_PASSWORD' && (
             <div className="space-y-5 animate-in fade-in">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E8ECEA]">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2E8E3]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold">
-                    <HelpCircle className="w-5 h-5 text-[#18A66A]" />
+                  <div className="w-10 h-10 rounded-xl bg-[#153D32] text-white flex items-center justify-center font-bold">
+                    <HelpCircle className="w-5 h-5 text-[#287A59]" />
                   </div>
                   <div>
                     <h2 className="text-base font-bold text-[#0A0A0A]">Récupération d'accès</h2>
-                    <p className="text-xs text-[#69736D]">Réinitialisation de mot de passe</p>
+                    <p className="text-xs text-[#65736A]">Réinitialisation de mot de passe</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setAuthMode('LOGIN')}
-                  className="p-1.5 text-[#69736D] hover:text-[#0A0A0A] rounded-lg cursor-pointer"
+                  className="p-1.5 text-[#65736A] hover:text-[#0A0A0A] rounded-lg cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
@@ -440,7 +440,7 @@ export const AuthScreen: React.FC = () => {
                       placeholder="Ex: SH"
                       value={resetSchoolCode}
                       onChange={(e) => setResetSchoolCode(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8E3] text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -453,14 +453,14 @@ export const AuthScreen: React.FC = () => {
                       placeholder="nom@exemple.ht"
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8E3] text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <button
                       type="button"
                       onClick={() => setForgotStep('SUBMIT')}
-                      className="text-[#18A66A] hover:underline cursor-pointer"
+                      className="text-[#287A59] hover:underline cursor-pointer"
                     >
                       J’ai déjà reçu un lien ou un jeton
                     </button>
@@ -468,7 +468,7 @@ export const AuthScreen: React.FC = () => {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md"
+                    className="w-full py-3 rounded-xl bg-[#153D32] hover:bg-[#287A59] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md"
                   >
                     {loading ? 'Génération...' : 'Demander la réinitialisation'}
                   </button>
@@ -485,7 +485,7 @@ export const AuthScreen: React.FC = () => {
                       placeholder="Le jeton est rempli depuis le lien reçu par email"
                       value={resetToken}
                       onChange={(e) => setResetToken(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8E3] font-mono text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -498,13 +498,13 @@ export const AuthScreen: React.FC = () => {
                       placeholder="Min. 8 caractères"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8E3] text-xs focus:border-[#287A59] focus:outline-none"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md"
+                    className="w-full py-3 rounded-xl bg-[#153D32] hover:bg-[#287A59] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shadow-md"
                   >
                     {loading ? 'Mise à jour...' : 'Enregistrer le nouveau mot de passe'}
                   </button>
@@ -515,7 +515,7 @@ export const AuthScreen: React.FC = () => {
         </div>
       </main>
 
-      <footer className="text-center py-3 text-xs text-[#69736D]">
+      <footer className="text-center py-3 text-xs text-[#65736A]">
         SCHOOL HAÏT — Plateforme Nationale de Gestion Scolaire Sécurisée
       </footer>
 
