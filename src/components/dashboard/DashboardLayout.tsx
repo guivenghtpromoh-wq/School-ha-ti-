@@ -32,6 +32,7 @@ const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'))
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
+const AppointmentManager = React.lazy(() => import('../appointments/AppointmentManager'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
@@ -63,6 +64,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'APPOINTMENTS', label: language === 'ht' ? 'Randevou' : 'Rendez-vous', icon: Calendar },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
@@ -193,21 +195,21 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'COMPETENCIES', 'CAMPUSLINK'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'APPOINTMENTS', 'CAMPUSLINK'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'APPOINTMENTS', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
-    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'COMPETENCIES', 'CAMPUSLINK'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES', 'CAMPUSLINK'],
-    PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE', 'CAMPUSLINK'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS', 'CAMPUSLINK'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS', 'CAMPUSLINK'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'APPOINTMENTS', 'GRADES', 'CAMPUSLINK'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'APPOINTMENTS', 'GRADES', 'CAMPUSLINK'],
+    PARENT: ['OVERVIEW', 'GRADES', 'APPOINTMENTS', 'FINANCE', 'CAMPUSLINK'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES'] },
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES', 'APPOINTMENTS'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
       { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
@@ -216,27 +218,27 @@ export const DashboardLayout: React.FC = () => {
     ],
     PROFESSEUR: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'TIMETABLE'] },
+      { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'TIMETABLE', 'APPOINTMENTS'] },
       { title: 'SUIVI PÉDAGOGIQUE', ids: ['ATTENDANCE', 'GRADES', 'COURSES', 'ASSIGNMENTS', 'BULLETINS'] },
-      { title: 'COMMUNICATION', ids: ['MESSAGES'] },
+      { title: 'COMMUNICATION', ids: ['MESSAGES', 'APPOINTMENTS'] },
     ],
     ELEVE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'MON ESPACE', ids: ['OVERVIEW', 'TIMETABLE'] },
+      { title: 'MON ESPACE', ids: ['OVERVIEW', 'TIMETABLE', 'APPOINTMENTS'] },
       { title: 'APPRENTISSAGE', ids: ['COURSES', 'ASSIGNMENTS', 'GRADES', 'BULLETINS'] },
-      { title: 'VIE SCOLAIRE', ids: ['ATTENDANCE', 'MESSAGES'] },
+      { title: 'VIE SCOLAIRE', ids: ['ATTENDANCE', 'APPOINTMENTS', 'MESSAGES'] },
     ],
     PARENT: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ATTENDANCE', 'TIMETABLE'] },
+      { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ATTENDANCE', 'TIMETABLE', 'APPOINTMENTS'] },
       { title: 'SCOLARITÉ', ids: ['GRADES', 'ASSIGNMENTS', 'BULLETINS', 'FINANCE'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
     ADMINISTRATION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'ACCUEIL', ids: ['OVERVIEW'] },
+      { title: 'ACCUEIL', ids: ['OVERVIEW', 'APPOINTMENTS'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
-      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'MESSAGES'] },
+      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'APPOINTMENTS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
@@ -245,12 +247,12 @@ export const DashboardLayout: React.FC = () => {
     ],
     RH: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'RESSOURCES HUMAINES', ids: ['OVERVIEW', 'OPERATIONS'] },
+      { title: 'RESSOURCES HUMAINES', ids: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
     SERVICES_SCOLAIRES: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS'] },
+      { title: 'SERVICES', ids: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
   };
@@ -351,6 +353,7 @@ export const DashboardLayout: React.FC = () => {
 
           <React.Suspense fallback={<div className="max-w-3xl py-5"><LoadingSkeleton lines={5} height={16} gap={14} /></div>}>
             {activeTab === 'NOTIFICATIONS' && <NotificationCenter />}
+            {activeTab === 'APPOINTMENTS' && <AppointmentManager />}
             {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
