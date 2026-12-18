@@ -4929,7 +4929,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
         reason,
         idempotencyKey: idempotencyKey || null,
       });
-      await tx.update(invoices).set({ balance: newInvoiceBalanceCents / 100 .toFixed?.(2), status: newInvoiceStatus }).where(and(eq(invoices.id, payment.invoice_id), eq(invoices.organizationId, orgId)));
+      await tx.update(invoices).set({ balance: (newInvoiceBalanceCents / 100).toFixed(2), status: newInvoiceStatus }).where(and(eq(invoices.id, payment.invoice_id), eq(invoices.organizationId, orgId)));
       await tx.update(cashSessions).set({ theoreticalBalance: newSessionBalance.toFixed(2) }).where(and(eq(cashSessions.id, cashSessionId), eq(cashSessions.status, 'OPEN')));
       await tx.update(cashRegisters).set({ currentBalance: newRegisterBalance.toFixed(2) }).where(and(eq(cashRegisters.id, session.cash_register_id), eq(cashRegisters.organizationId, orgId)));
       result = { replay: false, refund: { id: refundId, paymentId, amount: (refundCents / 100).toFixed(2), currency: payment.currency || 'HTG', reversalJournalEntryId: reversalJournalId } };
