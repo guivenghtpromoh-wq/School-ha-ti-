@@ -6,16 +6,16 @@
  */
 :root {
   color-scheme: light;
-  --school-forest: #071C15;
-  --school-emerald: #00B96B;
-  --school-emerald-deep: #087C4B;
-  --school-yellow: #F2C94C;
-  --school-mint: #EAF7EF;
-  --school-paper: #F4F7F4;
-  --school-surface: #FCFDFC;
-  --school-ink: #17251D;
-  --school-muted: #69766F;
-  --school-border: #E3EAE5;
+  --school-forest: #153D32;
+  --school-emerald: #287A59;
+  --school-emerald-deep: #153D32;
+  --school-yellow: #E5B94F;
+  --school-mint: #EDF4EF;
+  --school-paper: #F5F7F5;
+  --school-surface: #FFFFFF;
+  --school-ink: #202B27;
+  --school-muted: #65736A;
+  --school-border: #E2E8E3;
 }
 
 @layer base {
