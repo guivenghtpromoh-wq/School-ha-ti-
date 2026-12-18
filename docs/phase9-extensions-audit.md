@@ -90,6 +90,6 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 
 
 ### Complément de contrôle des alertes — 18 décembre 2026
-- La route de consultation journalise maintenant aussi les résultats vides, afin qu'une absence de signal ne contourne pas la traçabilité des accès.
-- Le test N03 couvre la configuration d'une règle, sa mise à jour, sa trace d'audit, le filtrage des élèves non inscrits et la journalisation d'une évaluation sans résultat.
+- La route de consultation journalise maintenant aussi les résultats vides et les cas où aucune règle n'est activée, afin qu'une absence de signal ou de configuration ne contourne pas la traçabilité des accès.
+- Le test N03 couvre la configuration d'une règle, sa mise à jour, sa trace d'audit, le filtrage des élèves non inscrits, la journalisation d'une évaluation sans résultat et la consultation sans règle active.
 - La persistance des alertes comme dossiers de suivi avec déduplication et événements de prise en charge n'est pas encore implémentée; elle reste une exigence de sortie.
