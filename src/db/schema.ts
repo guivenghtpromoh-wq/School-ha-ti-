@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check, foreignKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
@@ -622,6 +622,11 @@ export const hrEmployees = pgTable('hr_employees', {
   uniqueIndex('hr_employees_org_personnel_uq').on(table.organizationId, table.personnelId).where(sql`${table.personnelId} IS NOT NULL`),
   uniqueIndex('hr_employees_org_user_uq').on(table.organizationId, table.userId).where(sql`${table.userId} IS NOT NULL`),
   index('hr_employees_org_status_idx').on(table.organizationId, table.status),
+  foreignKey({
+    columns: [table.organizationId, table.personnelId],
+    foreignColumns: [personnel.organizationId, personnel.id],
+    name: 'hr_employees_org_personnel_fk',
+  }),
 ]);
 
 export const hrContracts = pgTable('hr_contracts', {
