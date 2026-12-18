@@ -80,4 +80,25 @@ fi
 BACKUP_FILE="$BACKUP_FILE" RESTORE_TARGET_APPROVED=YES MOCK_TABLE_COUNT=0 bash "$ROOT_DIR/scripts/restore-postgres.sh"
 [[ "$(cat "$MOCK_RESTORE_CALLS")" == 'restored' ]]
 
+# Corrupted backup bytes must be rejected by the checksum before restore.
+cp "$BACKUP_FILE" "$TEMP_DIR/original.dump.enc"
+printf 'tamper' >> "$BACKUP_FILE"
+if BACKUP_FILE="$BACKUP_FILE" RESTORE_TARGET_APPROVED=YES bash "$ROOT_DIR/scripts/restore-postgres.sh" >/dev/null 2>&1; then
+  echo 'Restore unexpectedly accepted a checksum mismatch.' >&2
+  exit 1
+fi
+[[ "$(cat "$MOCK_RESTORE_CALLS")" == 'restored' ]]
+mv "$TEMP_DIR/original.dump.enc" "$BACKUP_FILE"
+
+# A failed pg_dump must not leave a partial or apparently complete backup.
+mkdir -p "$TEMP_DIR/failed-backups"
+if MOCK_PG_DUMP_FAIL=1 BACKUP_DIR="$TEMP_DIR/failed-backups" bash "$ROOT_DIR/scripts/backup-postgres.sh" >/dev/null 2>&1; then
+  echo 'Backup unexpectedly succeeded after pg_dump failed.' >&2
+  exit 1
+fi
+if find "$TEMP_DIR/failed-backups" -type f | grep -q .; then
+  echo 'Failed backup left an artifact behind.' >&2
+  exit 1
+fi
+
 echo 'PostgreSQL backup/restore safety smoke tests passed (mocked PostgreSQL; no real database touched).'
