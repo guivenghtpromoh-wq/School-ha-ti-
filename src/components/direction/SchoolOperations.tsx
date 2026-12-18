@@ -607,7 +607,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
                 <div><strong>Allergies et réactions :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].allergies || 'Non renseigné'}</p></div>
                 <div><strong>Consignes d’urgence :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].emergencyInstructions || 'Non renseigné'}</p></div>
                 <div><strong>Notes médicales :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].medicalNotes || 'Non renseigné'}</p></div>
-                <div className="border-t border-[#DCE5DF] pt-2"><strong>Historique des accès et modifications :</strong>
+                <div className="border-t border-[#DCE5DF] pt-2"><strong>Historique des modifications et vérifications :</strong>
                   <ol className="mt-1 space-y-1">{(healthEvents[row.studentId] || []).map((event: any) => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} — {event.eventType}{event.changedFields?.length ? ' (' + event.changedFields.map((field: string) => labels[field] || field).join(', ') + ')' : ''} · {event.performerName}</li>)}</ol>
                 </div>
               </section>}
