@@ -3,7 +3,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, students, sessions, transportVehicles, transportRoutes, transportAssignments } from '../../src/db/schema.ts';
+import { organizations, users, students, sessions, auditLogs, transportVehicles, transportRoutes, transportAssignments } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
 describe('School transport lifecycle (Phase 5 N01)', () => {
@@ -52,6 +52,7 @@ describe('School transport lifecycle (Phase 5 N01)', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
     await db.delete(transportAssignments).where(eq(transportAssignments.organizationId, orgA));
     await db.delete(transportRoutes).where(eq(transportRoutes.organizationId, orgA));
     await db.delete(transportVehicles).where(eq(transportVehicles.organizationId, orgA));
