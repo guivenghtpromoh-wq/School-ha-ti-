@@ -1899,6 +1899,30 @@ async function appointmentEvent(tx: any, org: string, appointmentId: string, act
   });
 }
 
+
+schoolOperationsRouter.get('/appointments/staff', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)))
+      .orderBy(users.fullName);
+    return res.set('Cache-Control', 'private, no-store').json(rows.filter((row) => appointmentStaffRoles.some((role) => role === row.role)));
+  } catch { return res.status(500).json({ error: 'Impossible de charger le personnel disponible.' }); }
+});
+
+schoolOperationsRouter.get('/appointments/children', requireAuth, requireRole(['PARENT']), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
+      .from(studentGuardians)
+      .innerJoin(guardians, and(eq(guardians.id, studentGuardians.guardianId), eq(guardians.organizationId, org)))
+      .innerJoin(students, and(eq(students.id, studentGuardians.studentId), eq(students.organizationId, org)))
+      .where(and(eq(studentGuardians.organizationId, org), eq(guardians.userId, req.user!.id), eq(students.status, 'ENROLLED')))
+      .orderBy(students.lastName, students.firstName);
+    return res.set('Cache-Control', 'private, no-store').json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les élèves liés à votre compte.' }); }
+});
+
 schoolOperationsRouter.get('/appointments/slots', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
