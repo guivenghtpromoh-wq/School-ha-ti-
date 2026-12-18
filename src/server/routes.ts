@@ -3263,6 +3263,24 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
     if (!framework || !competency || !student || !term || !level || !student.classId) return res.status(400).json({ error: 'Une des références est invalide ou hors établissement.' });
     const [domain] = await db.select({ id: competencyDomains.id }).from(competencyDomains).where(and(eq(competencyDomains.id, competency.domainId), eq(competencyDomains.frameworkId, framework.id), eq(competencyDomains.organizationId, orgId))).limit(1);
     if (!domain || level.frameworkId !== framework.id) return res.status(400).json({ error: 'Compétence ou niveau non rattaché au référentiel.' });
+    const courseId = typeof req.body.courseId === 'string' && req.body.courseId.trim() ? req.body.courseId.trim() : null;
+    const assessmentId = typeof req.body.assessmentId === 'string' && req.body.assessmentId.trim() ? req.body.assessmentId.trim() : null;
+    if (courseId) {
+      const [course] = await db.select({ id: courses.id }).from(courses).where(and(
+        eq(courses.id, courseId), eq(courses.organizationId, orgId),
+        eq(courses.classId, student.classId),
+        ...(framework.subjectId ? [eq(courses.subjectId, framework.subjectId)] : [])
+      )).limit(1);
+      if (!course) return res.status(400).json({ error: 'Cours non valide pour cet élève et ce référentiel.' });
+    }
+    if (assessmentId) {
+      const [assessment] = await db.select({ id: assessments.id }).from(assessments).where(and(
+        eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId),
+        eq(assessments.classId, student.classId),
+        ...(framework.subjectId ? [eq(assessments.subjectId, framework.subjectId)] : [])
+      )).limit(1);
+      if (!assessment) return res.status(400).json({ error: 'Évaluation scolaire non valide pour cet élève et ce référentiel.' });
+    }
     if (req.user!.role === 'PROFESSEUR') {
       if (!framework.subjectId || framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Ce référentiel n’est pas accessible aux enseignants.' });
       const teacher = await getTeacherForUser(req.user!.id, orgId);
