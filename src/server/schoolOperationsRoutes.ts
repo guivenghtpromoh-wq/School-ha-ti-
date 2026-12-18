@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, classes, students, users, sessions, activationCodes,
+  admissions, classes, students, users, sessions, activationCodes, guardians, studentGuardians, appointmentSlots, appointments, appointmentEvents,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -1876,4 +1876,199 @@ schoolOperationsRouter.post('/operations/notifications/:id/read', requireAuth, a
   const org = orgId(req, res); if (!org) return;
   try { const [row] = await db.update(notifications).set({ isRead: true, readAt: new Date() }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning(); return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' }); }
   catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
+});
+
+
+// 9. Appointment scheduling: school-scoped slots, parent/student requests and audited lifecycle.
+const appointmentStaffRoles = ['DIRECTION', 'PROFESSEUR', 'RH', 'ADMINISTRATION', 'SECRETARIAT'];
+const appointmentRequesterRoles = ['PARENT', 'ELEVE'];
+
+function appointmentDate(value: unknown, label: string): Date {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) {
+    throw new Error(label + ' doit être une date ISO-8601 avec fuseau horaire.');
+  }
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) throw new Error(label + ' invalide.');
+  return parsed;
+}
+
+async function appointmentEvent(tx: any, org: string, appointmentId: string, actor: string, type: string, note = '') {
+  await tx.insert(appointmentEvents).values({
+    id: 'appointment_event_' + crypto.randomUUID(), organizationId: org,
+    appointmentId, actorUserId: actor, eventType: type, note: note.slice(0, 500),
+  });
+}
+
+schoolOperationsRouter.get('/appointments/slots', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const staffId = typeof req.query.staffUserId === 'string' ? req.query.staffUserId : req.user!.id;
+    const rows = await db.select({
+      id: appointmentSlots.id, staffUserId: appointmentSlots.staffUserId,
+      staffName: users.fullName, startsAt: appointmentSlots.startsAt, endsAt: appointmentSlots.endsAt,
+    }).from(appointmentSlots)
+      .innerJoin(users, and(eq(users.id, appointmentSlots.staffUserId), eq(users.organizationId, org)))
+      .where(and(eq(appointmentSlots.organizationId, org), eq(appointmentSlots.staffUserId, staffId),
+        eq(appointmentSlots.status, 'OPEN'), sql`${appointmentSlots.startsAt} > now()`))
+      .orderBy(appointmentSlots.startsAt);
+    return res.set('Cache-Control', 'private, no-store').json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les créneaux.' }); }
+});
+
+schoolOperationsRouter.post('/appointments/slots', requireAuth, requireRole(appointmentStaffRoles), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const startsAt = appointmentDate(req.body?.startsAt, 'Début');
+    const endsAt = appointmentDate(req.body?.endsAt, 'Fin');
+    const duration = endsAt.getTime() - startsAt.getTime();
+    if (startsAt <= new Date() || duration < 15 * 60000 || duration > 4 * 60 * 60000) throw new Error('Le créneau doit être futur et durer entre 15 minutes et 4 heures.');
+    const id = 'appointment_slot_' + crypto.randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.user!.id}))`);
+      const overlaps = await tx.select({ id: appointmentSlots.id }).from(appointmentSlots).where(and(
+        eq(appointmentSlots.organizationId, org), eq(appointmentSlots.staffUserId, req.user!.id),
+        sql`${appointmentSlots.status} IN ('OPEN', 'BOOKED')`,
+        sql`${appointmentSlots.startsAt} < ${endsAt} AND ${appointmentSlots.endsAt} > ${startsAt}`,
+      )).limit(1);
+      if (overlaps.length) throw new Error('Ce créneau chevauche une disponibilité existante.');
+      await tx.insert(appointmentSlots).values({
+        id, organizationId: org, staffUserId: req.user!.id, startsAt, endsAt,
+        createdByUserId: req.user!.id, status: 'OPEN',
+      });
+    });
+    await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_SLOT_CREATED', entity: 'APPOINTMENT_SLOT', entityId: id });
+    return res.status(201).json({ id, startsAt, endsAt, status: 'OPEN' });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/appointments', requireAuth, requireRole(appointmentRequesterRoles), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const slotId = requiredText(req.body?.slotId, 'Créneau', 120);
+    const subject = requiredText(req.body?.subject, 'Objet', 160);
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 1500) : '';
+    let studentId: string | null = req.body?.studentId ? requiredText(req.body.studentId, 'Élève', 120) : null;
+    if (req.user!.role === 'ELEVE') {
+      const own = await db.select({ id: students.id }).from(students)
+        .where(and(eq(students.organizationId, org), eq(students.userId, req.user!.id), eq(students.status, 'ENROLLED'))).limit(1);
+      if (!own.length) return res.status(403).json({ error: 'Profil élève actif introuvable.' });
+      if (studentId && studentId !== own[0].id) return res.status(403).json({ error: 'Vous ne pouvez demander un rendez-vous que pour votre propre dossier.' });
+      studentId = own[0].id;
+    } else {
+      if (!studentId) throw new Error('Veuillez sélectionner l’élève concerné.');
+      const linked = await db.select({ studentId: studentGuardians.studentId }).from(studentGuardians)
+        .innerJoin(guardians, and(eq(guardians.id, studentGuardians.guardianId), eq(guardians.organizationId, org)))
+        .where(and(eq(studentGuardians.organizationId, org), eq(studentGuardians.studentId, studentId), eq(guardians.userId, req.user!.id))).limit(1);
+      if (!linked.length) return res.status(403).json({ error: 'Cet élève ne figure pas parmi vos enfants autorisés.' });
+    }
+    const id = 'appointment_' + crypto.randomUUID();
+    await db.transaction(async (tx) => {
+      const [slot] = await tx.select().from(appointmentSlots)
+        .where(and(eq(appointmentSlots.id, slotId), eq(appointmentSlots.organizationId, org))).for('update');
+      if (!slot || slot.status !== 'OPEN' || slot.startsAt <= new Date()) throw new Error('Ce créneau n’est plus disponible.');
+      await tx.update(appointmentSlots).set({ status: 'BOOKED' })
+        .where(and(eq(appointmentSlots.id, slotId), eq(appointmentSlots.organizationId, org), eq(appointmentSlots.status, 'OPEN')));
+      await tx.insert(appointments).values({
+        id, organizationId: org, slotId, requesterUserId: req.user!.id, studentId,
+        subject, message, status: 'PENDING',
+      });
+      await appointmentEvent(tx, org, id, req.user!.id, 'REQUESTED');
+    });
+    await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_REQUESTED', entity: 'APPOINTMENT', entityId: id });
+    return res.status(201).json({ id, status: 'PENDING' });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/appointments', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const isStaff = appointmentStaffRoles.includes(req.user!.role || '');
+    const conditions = [eq(appointments.organizationId, org)];
+    if (!isStaff) conditions.push(eq(appointments.requesterUserId, req.user!.id));
+    const rows = await db.select({
+      id: appointments.id, subject: appointments.subject, message: appointments.message,
+      status: appointments.status, responseNote: appointments.responseNote,
+      createdAt: appointments.createdAt, requesterUserId: appointments.requesterUserId,
+      requesterName: users.fullName, studentId: appointments.studentId,
+      slotId: appointments.slotId, startsAt: appointmentSlots.startsAt, endsAt: appointmentSlots.endsAt,
+      staffUserId: appointmentSlots.staffUserId,
+    }).from(appointments)
+      .innerJoin(appointmentSlots, eq(appointmentSlots.id, appointments.slotId))
+      .innerJoin(users, eq(users.id, appointments.requesterUserId))
+      .where(and(...conditions)).orderBy(desc(appointments.createdAt)).limit(200);
+    return res.set('Cache-Control', 'private, no-store').json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les rendez-vous.' }); }
+});
+
+schoolOperationsRouter.patch('/appointments/:id/respond', requireAuth, requireRole(appointmentStaffRoles), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const action = requiredText(req.body?.action, 'Action', 30);
+    if (!['CONFIRM', 'DECLINE', 'PROPOSE', 'COMPLETE'].includes(action)) throw new Error('Action de rendez-vous invalide.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const result = await db.transaction(async (tx) => {
+      const [row] = await tx.select({ appointment: appointments, slot: appointmentSlots })
+        .from(appointments).innerJoin(appointmentSlots, eq(appointmentSlots.id, appointments.slotId))
+        .where(and(eq(appointments.id, req.params.id), eq(appointments.organizationId, org), eq(appointmentSlots.staffUserId, req.user!.id)))
+        .for('update');
+      if (!row) throw new Error('Rendez-vous introuvable ou non autorisé.');
+      const current = row.appointment;
+      if (action === 'CONFIRM' && current.status === 'PENDING') {
+        await tx.update(appointments).set({ status: 'CONFIRMED', responseNote: note, respondedByUserId: req.user!.id, respondedAt: new Date(), updatedAt: new Date() }).where(eq(appointments.id, current.id));
+        await appointmentEvent(tx, org, current.id, req.user!.id, 'CONFIRMED', note);
+      } else if (action === 'DECLINE' && ['PENDING', 'PROPOSED'].includes(current.status)) {
+        await tx.update(appointments).set({ status: 'DECLINED', responseNote: note, respondedByUserId: req.user!.id, respondedAt: new Date(), updatedAt: new Date() }).where(eq(appointments.id, current.id));
+        await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, current.slotId), eq(appointmentSlots.status, 'BOOKED')));
+        if (current.proposedSlotId) await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, current.proposedSlotId), eq(appointmentSlots.status, 'BOOKED')));
+        await appointmentEvent(tx, org, current.id, req.user!.id, 'DECLINED', note);
+      } else if (action === 'PROPOSE' && current.status === 'PENDING') {
+        const proposedSlotId = requiredText(req.body?.proposedSlotId, 'Créneau alternatif', 120);
+        const [alternative] = await tx.select().from(appointmentSlots)
+          .where(and(eq(appointmentSlots.id, proposedSlotId), eq(appointmentSlots.organizationId, org), eq(appointmentSlots.staffUserId, req.user!.id))).for('update');
+        if (!alternative || alternative.status !== 'OPEN' || alternative.startsAt <= new Date()) throw new Error('Le créneau alternatif n’est plus disponible.');
+        await tx.update(appointmentSlots).set({ status: 'BOOKED' }).where(and(eq(appointmentSlots.id, proposedSlotId), eq(appointmentSlots.status, 'OPEN')));
+        await tx.update(appointments).set({ status: 'PROPOSED', proposedSlotId, responseNote: note, respondedByUserId: req.user!.id, respondedAt: new Date(), updatedAt: new Date() }).where(eq(appointments.id, current.id));
+        await appointmentEvent(tx, org, current.id, req.user!.id, 'ALTERNATIVE_PROPOSED', note);
+      } else if (action === 'COMPLETE' && current.status === 'CONFIRMED') {
+        await tx.update(appointments).set({ status: 'COMPLETED', updatedAt: new Date() }).where(eq(appointments.id, current.id));
+        await appointmentEvent(tx, org, current.id, req.user!.id, 'COMPLETED', note);
+      } else throw new Error('Cette transition de statut n’est pas autorisée.');
+      return { id: current.id, action };
+    });
+    await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_' + result.action, entity: 'APPOINTMENT', entityId: result.id, details: note });
+    return res.json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/appointments/:id/accept-proposal', requireAuth, requireRole(appointmentRequesterRoles), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(appointments)
+        .where(and(eq(appointments.id, req.params.id), eq(appointments.organizationId, org), eq(appointments.requesterUserId, req.user!.id))).for('update');
+      if (!row || row.status !== 'PROPOSED' || !row.proposedSlotId) throw new Error('Aucune proposition active pour ce rendez-vous.');
+      await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, row.slotId), eq(appointmentSlots.status, 'BOOKED')));
+      await tx.update(appointments).set({ slotId: row.proposedSlotId, proposedSlotId: null, status: 'CONFIRMED', updatedAt: new Date() }).where(eq(appointments.id, row.id));
+      await appointmentEvent(tx, org, row.id, req.user!.id, 'ALTERNATIVE_ACCEPTED');
+    });
+    await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_ALTERNATIVE_ACCEPTED', entity: 'APPOINTMENT', entityId: req.params.id });
+    return res.json({ id: req.params.id, status: 'CONFIRMED' });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/appointments/:id/cancel', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(appointments)
+        .where(and(eq(appointments.id, req.params.id), eq(appointments.organizationId, org), eq(appointments.requesterUserId, req.user!.id))).for('update');
+      if (!row || !['PENDING', 'PROPOSED', 'CONFIRMED'].includes(row.status)) throw new Error('Ce rendez-vous ne peut plus être annulé.');
+      await tx.update(appointments).set({ status: 'CANCELLED', updatedAt: new Date() }).where(eq(appointments.id, row.id));
+      await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, row.slotId), eq(appointmentSlots.status, 'BOOKED')));
+      if (row.proposedSlotId) await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, row.proposedSlotId), eq(appointmentSlots.status, 'BOOKED')));
+      await appointmentEvent(tx, org, row.id, req.user!.id, 'CANCELLED');
+    });
+    await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_CANCELLED', entity: 'APPOINTMENT', entityId: req.params.id });
+    return res.json({ id: req.params.id, status: 'CANCELLED' });
+  } catch (e) { return fail(res, e); }
 });
