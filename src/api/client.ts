@@ -246,6 +246,7 @@ export async function exportE2EERecoveryBackup(userId: string, passphrase: strin
     } catch { reject(new Error('Impossible d’accéder au trousseau E2EE.')); }
   });
   const unique = new Map<string, { publicKeyJwk: string; privateKey: string; current: boolean }>();
+  records.sort((a, b) => Number(a.id === userId) - Number(b.id === userId));
   for (const record of records) {
     if (!record.key || !record.key.extractable) throw new Error('Une clé du trousseau ne peut pas être sauvegardée.');
     const privateJwk = await crypto.subtle.exportKey('jwk', record.key);
