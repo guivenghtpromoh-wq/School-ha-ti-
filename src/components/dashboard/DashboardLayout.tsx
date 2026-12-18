@@ -197,8 +197,8 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), ...(['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role) ? [{ id: 'APPOINTMENTS', label: language === 'ht' ? 'Randevou' : 'Rendez-vous', icon: Calendar }] : []), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'APPOINTMENTS', 'CAMPUSLINK'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'APPOINTMENTS', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'CERTIFICATES', 'CAMPUSLINK'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'CERTIFICATES', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS', 'CAMPUSLINK'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS', 'CAMPUSLINK'],
