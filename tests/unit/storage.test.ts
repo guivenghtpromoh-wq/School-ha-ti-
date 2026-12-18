@@ -47,6 +47,11 @@ describe('Resilient Storage Subsystem', () => {
     const ref = encodeStorageReference('SUPABASE', 'organizations/org_1/files/report.pdf');
     expect(ref).toBe('storage://supabase/organizations/org_1/files/report.pdf');
     expect(parseStorageReference(ref)).toEqual({ provider: 'SUPABASE', key: 'organizations/org_1/files/report.pdf' });
+    expect(parseStorageReference('storage://supabase/organizations/org_1/files/report%20final.pdf')).toEqual({
+      provider: 'SUPABASE',
+      key: 'organizations/org_1/files/report%20final.pdf',
+    });
+    expect(parseStorageReference('storage://supabase/%')).toEqual({ provider: 'SUPABASE', key: '%' });
     expect(parseStorageReference('https://example.test/file.pdf')).toBeNull();
   });
 
