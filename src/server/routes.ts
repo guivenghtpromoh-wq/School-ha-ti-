@@ -6859,40 +6859,49 @@ apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']
 
 apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (!req.user?.organizationId) {
+    const orgId = req.user?.organizationId;
+    if (!orgId || req.user?.scope !== 'SCHOOL') {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
     }
-    const orgId = req.user.organizationId;
 
-    const [studentsResult, teachersResult, classesResult, invoicesResult, paymentsResult, registersResult] = await Promise.all([
+    // Aggregate figures are tenant-scoped. Financial figures are returned only to
+    // Direction and Accounting; other school roles must never receive cash balances.
+    const [studentsResult, teachersResult, classesResult] = await Promise.all([
       db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
       db.select({ count: count() }).from(teachers).where(eq(teachers.organizationId, orgId)),
       db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
-      db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
-      db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
-      db.select().from(cashRegisters).where(eq(cashRegisters.organizationId, orgId)),
     ]);
 
-    const studentsCount = Number(studentsResult[0]?.count || 0);
-    const teachersCount = Number(teachersResult[0]?.count || 0);
-    const classesCount = Number(classesResult[0]?.count || 0);
-    const invoicesCount = Number(invoicesResult[0]?.count || 0);
-    const paymentsCount = Number(paymentsResult[0]?.count || 0);
+    const response: Record<string, number | boolean | string> = {
+      studentsCount: Number(studentsResult[0]?.count || 0),
+      teachersCount: Number(teachersResult[0]?.count || 0),
+      classesCount: Number(classesResult[0]?.count || 0),
+    };
 
-    const hasOpenRegister = registersResult.some((r: any) => r.isOpen);
-    const totalCashBalance = registersResult.reduce((sum: number, r: any) => sum + parseFloat(r.currentBalance || '0'), 0);
+    if (req.user!.role === 'DIRECTION' || req.user!.role === 'COMPTABILITE') {
+      const [invoicesResult, paymentsResult, registersResult] = await Promise.all([
+        db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
+        db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
+        db.select({ isOpen: cashRegisters.isOpen, currentBalance: cashRegisters.currentBalance })
+          .from(cashRegisters).where(eq(cashRegisters.organizationId, orgId)),
+      ]);
+      const totalCashBalance = registersResult.reduce((sum: number, register) => {
+        const balance = Number(register.currentBalance || 0);
+        return sum + (Number.isFinite(balance) ? balance : 0);
+      }, 0);
+      Object.assign(response, {
+        invoicesCount: Number(invoicesResult[0]?.count || 0),
+        paymentsCount: Number(paymentsResult[0]?.count || 0),
+        hasOpenRegister: registersResult.some(register => register.isOpen),
+        totalCashBalance: totalCashBalance.toFixed(2),
+      });
+    }
 
-    res.json({
-      studentsCount,
-      teachersCount,
-      classesCount,
-      invoicesCount,
-      paymentsCount,
-      hasOpenRegister,
-      totalCashBalance: totalCashBalance.toFixed(2),
-    });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    return res.json(response);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_DASHBOARD_STATS');
   }
 });
 
