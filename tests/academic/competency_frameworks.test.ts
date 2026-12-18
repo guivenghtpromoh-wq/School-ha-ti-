@@ -198,7 +198,7 @@ describe('Competency framework foundation (N03)', () => {
 
     const foreign = await auth().get('/api/students/at-risk/cases/case_from_other_tenant/events');
     expect(foreign.status).toBe(404);
-    const closed = await auth().patch(`/api/students/at-risk/cases/${caseId}`).send({ status: 'RESOLVED' });
+    const closed = await auth().patch(`/api/students/at-risk/cases/${caseId}`).send({ status: 'RESOLVED', resolutionNote: 'Situation suivie et objectifs atteints.' });
     expect(closed.status).toBe(200);
     const rejectedNote = await auth().post(`/api/students/at-risk/cases/${caseId}/events`).send({ note: 'Après clôture' });
     expect(rejectedNote.status).toBe(409);
