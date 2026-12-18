@@ -137,15 +137,29 @@ export async function generateE2EEKeyPair(): Promise<{ publicKeyJwk: string; pri
   return { publicKeyJwk: jwkStr, privateKey: pair.privateKey, fingerprint: fp };
 }
 
-export async function storePrivateKey(userId: string, key: CryptoKey): Promise<void> {
+export async function storePrivateKey(userId: string, key: CryptoKey, publicKeyJwk?: string): Promise<void> {
   const db = await getIndexedDB();
   if (!db) {
     throw new Error('Le stockage persistant des clés est indisponible sur cet appareil. Le chiffrement ne sera pas activé.');
   }
+  let publicJwk: any;
+  try {
+    if (publicKeyJwk) publicJwk = JSON.parse(publicKeyJwk);
+    else {
+      const privateJwk = await getWebCrypto().subtle.exportKey('jwk', key);
+      publicJwk = { kty: privateJwk.kty, crv: privateJwk.crv, x: privateJwk.x, y: privateJwk.y };
+    }
+  } catch {
+    throw new Error('Impossible d’identifier la clé publique associée à cette clé privée.');
+  }
+  const fingerprint = await computeFingerprint(publicJwk);
+  const versionedId = `${userId}:${fingerprint}`;
   await new Promise<void>((resolve, reject) => {
     try {
       const tx = db.transaction(STORE_PRIVATE_KEYS, 'readwrite');
-      tx.objectStore(STORE_PRIVATE_KEYS).put(key, userId);
+      const store = tx.objectStore(STORE_PRIVATE_KEYS);
+      store.put(key, versionedId);
+      store.put(key, userId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(new Error('Impossible d’enregistrer la clé privée dans le stockage sécurisé du navigateur.'));
       tx.onabort = () => reject(new Error('Enregistrement de la clé privée interrompu.'));
@@ -154,6 +168,35 @@ export async function storePrivateKey(userId: string, key: CryptoKey): Promise<v
     }
   });
   memPrivateKeys.set(userId, key);
+  memPrivateKeys.set(versionedId, key);
+}
+
+export async function getPrivateKeyForPublicKey(userId: string, publicKeyJwk: string): Promise<CryptoKey | null> {
+  const fingerprint = await computeFingerprint(publicKeyJwk);
+  const versionedId = `${userId}:${fingerprint}`;
+  if (memPrivateKeys.has(versionedId)) return memPrivateKeys.get(versionedId) || null;
+  const db = await getIndexedDB();
+  if (!db) return null;
+  const versioned = await new Promise<CryptoKey | null>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_PRIVATE_KEYS, 'readonly');
+      const req = tx.objectStore(STORE_PRIVATE_KEYS).get(versionedId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  if (versioned) {
+    memPrivateKeys.set(versionedId, versioned);
+    return versioned;
+  }
+  const current = await getPrivateKey(userId);
+  if (!current) return null;
+  try {
+    const jwk = await getWebCrypto().subtle.exportKey('jwk', current);
+    const expected = JSON.parse(publicKeyJwk);
+    if (jwk.x === expected.x && jwk.y === expected.y) return current;
+  } catch {}
+  return null;
 }
 
 export async function getPrivateKey(userId: string): Promise<CryptoKey | null> {
