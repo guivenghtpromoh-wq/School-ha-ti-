@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import { firebaseSignIn } from '../../firebaseAuth';
-import { LockKeyhole, ShieldCheck } from 'lucide-react';
+import { LockKeyhole, ShieldCheck } from '../icons/SchoolIcons';
 
 const AccountSecuritySettings: React.FC = () => {
   const { user, refreshUser } = useAuth();
