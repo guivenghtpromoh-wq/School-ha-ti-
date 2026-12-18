@@ -3294,8 +3294,8 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
     await db.insert(competencyEvaluations).values({
       id, organizationId: orgId, frameworkId, competencyId, studentId, termId, masteryLevelId,
       evaluatorUserId: req.user!.id, comment: typeof req.body.comment === 'string' ? req.body.comment.trim().slice(0, 2000) : '',
-      courseId: typeof req.body.courseId === 'string' ? req.body.courseId : null,
-      assessmentId: typeof req.body.assessmentId === 'string' ? req.body.assessmentId : null,
+      courseId,
+      assessmentId,
     });
     res.setHeader('Cache-Control', 'private, no-store');
     return res.status(201).json({ id });
