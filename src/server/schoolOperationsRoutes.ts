@@ -2160,7 +2160,7 @@ schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
       INNER JOIN organizations o ON o.id = c.organization_id
       WHERE c.verification_token_hash = ${tokenHash}
       LIMIT 1
-    \`);
+    `);
     const rows = (result as any).rows || result;
     const certificate = rows[0];
     res.set('Cache-Control', 'no-store, private').set('Referrer-Policy', 'no-referrer');
@@ -2194,7 +2194,7 @@ schoolOperationsRouter.get('/certificates', requireAuth, requireRole(['DIRECTION
         AND (${studentId} = '' OR c.student_id = ${studentId})
       ORDER BY c.issued_at DESC
       LIMIT 200
-    \`);
+    `);
     const rows = (result as any).rows || result;
     return res.set('Cache-Control', 'private, no-store').json(rows);
   } catch {
@@ -2220,7 +2220,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
         SELECT id FROM students
         WHERE id = ${studentId} AND organization_id = ${org} AND status = 'ENROLLED'
         FOR SHARE
-      \`);
+      `);
       const studentRows = (studentResult as any).rows || studentResult;
       if (!studentRows.length) throw new Error('Élève actif introuvable dans cet établissement.');
 
@@ -2229,7 +2229,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
         WHERE id = ${documentId} AND organization_id = ${org}
           AND student_id = ${studentId} AND category = 'CERTIFICAT'
         FOR UPDATE
-      \`);
+      `);
       const documentRows = (documentResult as any).rows || documentResult;
       if (!documentRows.length) throw new Error('Le document doit être un certificat téléversé pour cet élève.');
 
@@ -2239,7 +2239,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
         ON CONFLICT (organization_id)
         DO UPDATE SET current_value = certificate_sequences.current_value + 1
         RETURNING current_value
-      \`);
+      `);
       const sequenceRows = (sequenceResult as any).rows || sequenceResult;
       const sequence = Number(sequenceRows[0]?.current_value);
       if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Impossible de réserver un numéro de certificat.');
@@ -2260,7 +2260,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
           'ISSUED', ${req.user!.id}
         )
         RETURNING id, certificate_number, status, issued_at
-      \`);
+      `);
       const insertedRows = (insertResult as any).rows || insertResult;
       return { ...insertedRows[0], verificationToken };
     });
@@ -2289,7 +2289,7 @@ schoolOperationsRouter.post('/certificates/:id/revoke', requireAuth, requireRole
         SELECT id, certificate_number, status FROM certificate_records
         WHERE id = ${id} AND organization_id = ${org}
         FOR UPDATE
-      \`);
+      `);
       const rows = (result as any).rows || result;
       if (!rows.length) throw new Error('Certificat introuvable.');
       if (rows[0].status !== 'ISSUED') throw new Error('Seul un certificat émis peut être révoqué.');
@@ -2299,7 +2299,7 @@ schoolOperationsRouter.post('/certificates/:id/revoke', requireAuth, requireRole
             revocation_reason = ${reason}
         WHERE id = ${id} AND organization_id = ${org}
         RETURNING id, certificate_number, status, revoked_at
-      \`);
+      `);
       const updatedRows = (update as any).rows || update;
       return updatedRows[0];
     });
