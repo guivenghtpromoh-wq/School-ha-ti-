@@ -3318,8 +3318,15 @@ apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, re
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
     const sourceType = req.body?.sourceType;
     if (!title || title.length > 160 || !['COURSE', 'ASSESSMENT', 'OBSERVATION', 'DOCUMENT'].includes(sourceType)) return res.status(400).json({ error: 'Titre ou type de preuve invalide.' });
+    const sourceId = typeof req.body?.sourceId === 'string' && req.body.sourceId.trim() ? req.body.sourceId.trim() : null;
+    if (sourceType === 'COURSE') {
+      if (!sourceId || evaluation.courseId !== sourceId || !(await db.select({ id: courses.id }).from(courses).where(and(eq(courses.id, sourceId), eq(courses.organizationId, orgId))).limit(1)).length) return res.status(400).json({ error: 'La preuve doit référencer le cours associé à cette évaluation.' });
+    }
+    if (sourceType === 'ASSESSMENT') {
+      if (!sourceId || evaluation.assessmentId !== sourceId || !(await db.select({ id: assessments.id }).from(assessments).where(and(eq(assessments.id, sourceId), eq(assessments.organizationId, orgId))).limit(1)).length) return res.status(400).json({ error: 'La preuve doit référencer l’évaluation scolaire associée.' });
+    }
     const id = 'cev_' + crypto.randomUUID();
-    await db.insert(competencyEvidence).values({ id, organizationId: orgId, evaluationId, title, description: String(req.body?.description || '').slice(0, 2000), sourceType, sourceId: typeof req.body?.sourceId === 'string' ? req.body.sourceId.slice(0, 160) : null, createdByUserId: req.user!.id });
+    await db.insert(competencyEvidence).values({ id, organizationId: orgId, evaluationId, title, description: String(req.body?.description || '').slice(0, 2000), sourceType, sourceId, createdByUserId: req.user!.id });
     return res.status(201).json({ id });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVIDENCE'); }
 });
