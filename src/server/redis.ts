@@ -216,8 +216,6 @@ export const redisClient = {
     const active = existing && (!existing.expiresAt || existing.expiresAt > now);
     const totalHits = active ? Number(existing.value) + 1 : 1;
     const resetAt = active && existing.expiresAt ? existing.expiresAt : now + windowMs;
-    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Le stockage clé-valeur en mémoire est interdit en production.');
-
     memStore.set(key, { value: String(totalHits), expiresAt: resetAt });
     return { totalHits, resetTime: new Date(resetAt) };
   },
@@ -292,6 +290,8 @@ export const redisClient = {
       }
     }
 
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Le stockage clé-valeur en mémoire est interdit en production.');
+
     memStore.set(key, {
       value: serialized,
       expiresAt: options?.ex ? Date.now() + options.ex * 1000 : undefined,
@@ -344,9 +344,7 @@ export const redisClient = {
     const item = memStore.get(key);
     if (!item) return null;
     if (item.expiresAt && Date.now() > item.expiresAt) {
-      if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] La suppression mémoire Redis est interdite en production.');
-
-    memStore.delete(key);
+      memStore.delete(key);
       return null;
     }
     try {
@@ -379,6 +377,8 @@ export const redisClient = {
         if (isProduction) throw err;
       }
     }
+
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] La suppression mémoire Redis est interdite en production.');
 
     memStore.delete(key);
   },
