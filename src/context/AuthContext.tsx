@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
+import { apiFetch, getPrivateKey, getPrivateKeyForPublicKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
 import { firebaseSignIn, firebaseCreateOrSignIn } from '../firebaseAuth';
 
 export interface User {
@@ -50,16 +50,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const checkE2EEKeys = async (u: User) => {
     try {
-      if (await getPrivateKey(u.id)) return;
-      // Une clé publique existe déjà côté serveur : ne jamais la remplacer automatiquement
-      // lorsqu'une clé privée locale manque. L'utilisateur doit restaurer sa sauvegarde.
-      if (u.publicKeyE2ee) return;
+      if (u.publicKeyE2ee) {
+        // Le serveur garde l'autorité sur la clé active. Une clé locale ancienne ne doit
+        // jamais remplacer silencieusement la clé publique courante d'un autre appareil.
+        if (await getPrivateKeyForPublicKey(u.id, u.publicKeyE2ee)) return;
+        return; // restauration explicite requise sur cet appareil
+      }
+      const local = await getPrivateKey(u.id);
+      if (local) {
+        const jwk = await window.crypto.subtle.exportKey('jwk', local);
+        if (!jwk.x || !jwk.y) return;
+        const publicKeyJwk = JSON.stringify({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y });
+        await apiFetch('/auth/update-public-key', { method: 'POST', body: JSON.stringify({ publicKeyE2ee: publicKeyJwk }) });
+        u.publicKeyE2ee = publicKeyJwk;
+        return;
+      }
       const { publicKeyJwk, privateKey } = await generateE2EEKeyPair();
       await storePrivateKey(u.id, privateKey, publicKeyJwk);
-      await apiFetch('/auth/update-public-key', {
-        method: 'POST',
-        body: JSON.stringify({ publicKeyE2ee: publicKeyJwk }),
-      });
+      await apiFetch('/auth/update-public-key', { method: 'POST', body: JSON.stringify({ publicKeyE2ee: publicKeyJwk }) });
       u.publicKeyE2ee = publicKeyJwk;
     } catch (err) {
       console.warn('E2EE key initialization check:', err);
