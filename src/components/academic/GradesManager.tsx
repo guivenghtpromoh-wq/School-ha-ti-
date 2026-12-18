@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 
 type Row = { id: string; firstName: string; lastName: string; matricule?: string };
 type Assessment = { id: string; classId: string; subjectId: string; termId: string; title: string; maxScore: number; weight: number; date: string; status: string };
-type Term = { id: string; name: string; termNumber: number };
+type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type GradeValue = { score: string; comment: string };
 const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 
@@ -296,7 +296,7 @@ export const GradesManager: React.FC = () => {
       <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs font-semibold text-[#46534B]">Classe
           <select value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
-            {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            {classes.map(item => <option key={item.id} value={item.id}>{item.name} · {item.academicYearName || 'Année scolaire'}</option>)}
           </select>
         </label>
         <label className="text-xs font-semibold text-[#46534B]">Matière
