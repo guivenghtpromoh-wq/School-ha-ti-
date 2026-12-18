@@ -3,7 +3,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
+import { organizations, users, sessions, auditLogs, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
 describe('Competency framework foundation (N03)', () => {
@@ -64,6 +64,9 @@ describe('Competency framework foundation (N03)', () => {
     });
     expect(created.status).toBe(201);
     expect(created.body.organizationId).toBe(orgA);
+    const [creationAudit] = await db.select().from(auditLogs).where(eq(auditLogs.entityId, created.body.id));
+    expect(creationAudit?.action).toBe('COMPETENCY_FRAMEWORK_CREATED');
+    expect(creationAudit?.organizationId).toBe(orgA);
 
     const list = await auth().get('/api/competency-frameworks');
     expect(list.status).toBe(200);
