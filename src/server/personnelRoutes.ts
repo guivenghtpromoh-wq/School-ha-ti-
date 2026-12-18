@@ -783,7 +783,27 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
     });
 
     res.setHeader('Cache-Control', 'private, no-store');
-    const download = await getDocumentDownload(doc.fileUrl);
+
+    // Personnel attachments may reference an existing protected school-document URL.
+    // Resolve that URL to its same-tenant storage record before accessing the storage layer;
+    // never pass an application route URL to the storage adapter as if it were a file key.
+    let storageFileUrl = doc.fileUrl;
+    const protectedDocumentMatch = /^\\/api\\/documents\\/([^/]+)\\/download$/.exec(doc.fileUrl);
+    if (protectedDocumentMatch) {
+      const sourceDocumentId = decodeURIComponent(protectedDocumentMatch[1]);
+      const [sourceDocument] = await db
+        .select({ fileUrl: documents.fileUrl })
+        .from(documents)
+        .where(and(
+          eq(documents.id, sourceDocumentId),
+          eq(documents.organizationId, orgId),
+        ))
+        .limit(1);
+      if (!sourceDocument) return res.status(404).json({ error: 'Document source introuvable.' });
+      storageFileUrl = sourceDocument.fileUrl;
+    }
+
+    const download = await getDocumentDownload(storageFileUrl);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
     if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
