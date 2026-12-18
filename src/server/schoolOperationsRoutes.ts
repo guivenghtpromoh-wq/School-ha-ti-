@@ -1002,12 +1002,12 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
             id: personnel.id, userId: personnel.userId, matricule: personnel.matricule,
             departmentName: personnel.departmentName, functionTitle: personnel.functionTitle,
             status: personnel.status,
-          }).from(personnel).where(and(eq(personnel.id, requestedPersonnelId), eq(personnel.organizationId, org))).limit(1)
+          }).from(personnel).where(and(eq(personnel.id, requestedPersonnelId), eq(personnel.organizationId, org))).for('update').limit(1)
         : await tx.select({
             id: personnel.id, userId: personnel.userId, matricule: personnel.matricule,
             departmentName: personnel.departmentName, functionTitle: personnel.functionTitle,
             status: personnel.status,
-          }).from(personnel).where(and(eq(personnel.userId, requestedUserId!), eq(personnel.organizationId, org))).limit(2);
+          }).from(personnel).where(and(eq(personnel.userId, requestedUserId!), eq(personnel.organizationId, org))).for('update').limit(2);
       if (linkedRows.length !== 1) throw new Error('Le dossier administratif du personnel est introuvable ou ambigu dans cet établissement.');
       const staff = linkedRows[0];
       if (staff.status !== 'ACTIVE') throw new Error('Le dossier administratif doit être actif avant la création du dossier RH.');
