@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, classes, students, users, sessions, activationCodes, guardians, studentGuardians, appointmentSlots, appointments, appointmentEvents,
+  admissions, classes, students, users, sessions, activationCodes, guardians, studentGuardians, appointmentSlots, appointments, appointmentEvents, organizations,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -1899,6 +1899,14 @@ async function appointmentEvent(tx: any, org: string, appointmentId: string, act
   });
 }
 
+
+schoolOperationsRouter.get('/appointments/timezone', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [row] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, org)).limit(1);
+    return res.set('Cache-Control', 'private, no-store').json({ timezone: row?.timezone || 'America/Port-au-Prince' });
+  } catch { return res.status(500).json({ error: 'Impossible de charger le fuseau horaire de l’établissement.' }); }
+});
 
 schoolOperationsRouter.get('/appointments/staff', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
