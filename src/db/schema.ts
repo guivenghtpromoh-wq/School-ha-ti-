@@ -1123,3 +1123,23 @@ export const storageObjects = pgTable('storage_objects', {
   providerBucketKeyUnique: unique().on(table.provider, table.bucket, table.objectKey),
   organizationCreatedIdx: index('idx_storage_objects_org').on(table.organizationId, table.createdAt),
 }));
+
+// Configurable early-warning indicators. Rules are disabled until explicitly enabled by the school.
+export const studentRiskRules = pgTable('student_risk_rules', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  indicator: text('indicator').notNull(),
+  threshold: doublePrecision('threshold').notNull(),
+  windowDays: integer('window_days').notNull(),
+  enabled: boolean('enabled').default(false).notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  updatedByUserId: text('updated_by_user_id').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('student_risk_rules_org_indicator_uq').on(table.organizationId, table.indicator),
+  index('student_risk_rules_org_enabled_idx').on(table.organizationId, table.enabled),
+  check('student_risk_rules_indicator_check', sql`${table.indicator} IN ('ABSENCES', 'TARDINESS', 'GRADE_DECLINE', 'MISSED_ASSIGNMENTS')`),
+  check('student_risk_rules_threshold_check', sql`${table.threshold} > 0`),
+  check('student_risk_rules_window_days_check', sql`${table.windowDays} BETWEEN 1 AND 365`),
+]);
