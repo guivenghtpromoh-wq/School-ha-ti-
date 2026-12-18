@@ -47,7 +47,7 @@ const CompetencyFrameworkManager: React.FC = () => {
   const [competencyId, setCompetencyId] = useState('');
   const [masteryLevelId, setMasteryLevelId] = useState('');
   const [termId, setTermId] = useState('');
-  const [comment, setComment] = useState('');
+  const [comment, setComment] = useState('');\n  const [evidenceTitle, setEvidenceTitle] = useState('');\n  const [evidenceType, setEvidenceType] = useState('OBSERVATION');\n  const [evidenceSourceId, setEvidenceSourceId] = useState('');
 
   const loadFrameworks = useCallback(async () => {
     const rows = await apiFetch<Framework[]>('/competency-frameworks');
@@ -131,7 +131,11 @@ const CompetencyFrameworkManager: React.FC = () => {
   }, ht ? 'Nivo metriz la ajoute.' : 'Niveau de maîtrise ajouté.');
 
   const evaluate = () => run(async () => {
-    await apiFetch('/competency-evaluations', { method: 'POST', body: JSON.stringify({ frameworkId: selectedId, competencyId, studentId, termId, masteryLevelId, comment }) });
+    const created = await apiFetch<{ id: string }>('/competency-evaluations', { method: 'POST', body: JSON.stringify({ frameworkId: selectedId, competencyId, studentId, termId, masteryLevelId, comment }) });
+    if (evidenceTitle.trim()) {
+      await apiFetch(`/competency-evaluations/${created.id}/evidence`, { method: 'POST', body: JSON.stringify({ title: evidenceTitle, sourceType: evidenceType, sourceId: evidenceSourceId || null }) });
+      setEvidenceTitle(''); setEvidenceSourceId('');
+    }
     setComment('');
   }, ht ? 'Evalyasyon an anrejistre.' : 'Évaluation enregistrée.');
 
@@ -186,6 +190,11 @@ const CompetencyFrameworkManager: React.FC = () => {
             <label className={label}>{ht ? 'Nivo' : 'Niveau de maîtrise'}<select className={field} value={masteryLevelId} onChange={e => setMasteryLevelId(e.target.value)}><option value="">{ht ? 'Chwazi nivo' : 'Choisir un niveau'}</option>{levels.map(l => <option key={l.id} value={l.id}>{l.rank}. {l.name}</option>)}</select></label>
             <label className={label}>{ht ? 'Peryòd' : 'Période scolaire'}<select className={field} value={termId} onChange={e => setTermId(e.target.value)}><option value="">{ht ? 'Chwazi peryòd' : 'Choisir une période'}</option>{terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
             <label className={label + ' sm:col-span-2'}>{ht ? 'Obsèvasyon' : 'Observation'}<textarea className={field + ' min-h-20 py-2'} value={comment} onChange={e => setComment(e.target.value)} maxLength={2000} /></label>
+            <label className={label + ' sm:col-span-2'}>{ht ? 'Tit prèv (opsyonèl)' : 'Titre de la preuve (facultatif)'}<input className={field} value={evidenceTitle} onChange={e => setEvidenceTitle(e.target.value)} maxLength={160} placeholder={ht ? 'Egzanp: travay pratik, egzèsis...' : 'Ex. : travail pratique, exercice observé…'} /></label>
+            {evidenceTitle.trim() && <>
+              <label className={label}>{ht ? 'Kalite prèv' : 'Type de preuve'}<select className={field} value={evidenceType} onChange={e => setEvidenceType(e.target.value)}><option value="OBSERVATION">{ht ? 'Obsèvasyon' : 'Observation'}</option><option value="COURSE">{ht ? 'Kou' : 'Cours'}</option><option value="ASSESSMENT">{ht ? 'Evalyasyon' : 'Évaluation scolaire'}</option><option value="DOCUMENT">{ht ? 'Dokiman' : 'Document'}</option></select></label>
+              <label className={label}>{ht ? 'ID sous (si genyen)' : 'Identifiant de la source (si applicable)'}<input className={field} value={evidenceSourceId} onChange={e => setEvidenceSourceId(e.target.value)} maxLength={160} /></label>
+            </>}
           </div>
           <button onClick={evaluate} disabled={busy || !studentId || !competencyId || !masteryLevelId || !termId} className="min-h-11 bg-[#176B43] px-4 text-sm font-semibold text-white disabled:opacity-50">{ht ? 'Anrejistre evalyasyon' : 'Enregistrer l’évaluation'}</button>
         </section>
