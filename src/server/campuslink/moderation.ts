@@ -106,6 +106,15 @@ function moderationScopeSql(v: Viewer) {
   return sql`r.organization_id IN (${sql.join(orgs.map((o) => sql`${o}`), sql`, `)})`;
 }
 
+/** Direct moderation actions have no report row; scope them through the target owner's institution. */
+function appealModerationScopeSql(v: Viewer) {
+  if (v.scope === 'PLATFORM') return sql`TRUE`;
+  if (v.moderatorScopes.some((m) => m.scope === 'GLOBAL')) return sql`TRUE`;
+  const orgs = v.moderatorScopes.filter((m) => m.scope === 'ORGANIZATION').map((m) => m.organizationId);
+  if (!orgs.length) return sql`FALSE`;
+  return sql`COALESCE(r.organization_id, target_owner.organization_id) IN (${sql.join(orgs.map((o) => sql`${o}`), sql`, `)})`;
+}
+
 function requireModerator(req: ClRequest, res: any, next: any) {
   if (!req.viewer || !isAnyModerator(req.viewer)) return res.status(403).json({ error: 'Espace réservé aux modérateurs CampusLink désignés.', code: 'NOT_MODERATOR' });
   next();
@@ -226,7 +235,8 @@ export function moderationRouter(): Router {
     const appeals = await q1(sql`
       SELECT COUNT(*)::int AS n FROM cl_appeals ap JOIN cl_moderation_actions a ON a.id = ap.action_id
       LEFT JOIN cl_reports r ON r.id = a.report_id
-      WHERE ap.status = 'PENDING' AND a.actor_id <> ${v.id} AND (${moderationScopeSql(v)} OR r.id IS NULL)
+      LEFT JOIN cl_profiles target_owner ON target_owner.user_id = a.target_owner_id
+      WHERE ap.status = 'PENDING' AND a.actor_id <> ${v.id} AND ${appealModerationScopeSql(v)}
     `);
     res.json({
       scopes: v.scope === 'PLATFORM' ? [{ scope: 'PLATFORM' }] : v.moderatorScopes,
@@ -325,8 +335,9 @@ export function moderationRouter(): Router {
     const rows = await q(sql`
       SELECT ap.*, a.action, a.reason AS action_reason, a.target_type, a.target_id, a.actor_id, p.handle
       FROM cl_appeals ap JOIN cl_moderation_actions a ON a.id = ap.action_id LEFT JOIN cl_reports r ON r.id = a.report_id
+      LEFT JOIN cl_profiles target_owner ON target_owner.user_id = a.target_owner_id
       LEFT JOIN cl_profiles p ON p.user_id = ap.user_id
-      WHERE ap.status = 'PENDING' AND a.actor_id <> ${v.id} AND ap.user_id <> ${v.id} AND (${moderationScopeSql(v)} OR r.id IS NULL)
+      WHERE ap.status = 'PENDING' AND a.actor_id <> ${v.id} AND ap.user_id <> ${v.id} AND ${appealModerationScopeSql(v)}
       ORDER BY ap.created_at ASC LIMIT 100
     `);
     res.json({ items: rows.map((x) => ({ id: x.id, message: x.message, createdAt: toIso(x.created_at), user: { id: x.user_id, handle: x.handle }, action: { action: x.action, reason: x.action_reason, targetType: x.target_type, targetId: x.target_id } })) });
@@ -335,12 +346,17 @@ export function moderationRouter(): Router {
   r.post('/moderation/appeals/:id/decide', requireModerator, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
     const body = z.object({ decision: z.enum(['UPHELD', 'OVERTURNED']), reason: z.string().trim().min(5).max(1000) }).parse(req.body || {});
-    const ap = await q1(sql`SELECT ap.*, a.action, a.target_type, a.target_id, a.target_owner_id, a.actor_id, a.report_id, r.organization_id
-      FROM cl_appeals ap JOIN cl_moderation_actions a ON a.id = ap.action_id LEFT JOIN cl_reports r ON r.id = a.report_id WHERE ap.id = ${req.params.id}`);
+    const ap = await q1(sql`SELECT ap.*, a.action, a.target_type, a.target_id, a.target_owner_id, a.actor_id, a.report_id,
+      COALESCE(r.organization_id, target_owner.organization_id) AS organization_id
+      FROM cl_appeals ap
+      JOIN cl_moderation_actions a ON a.id = ap.action_id
+      LEFT JOIN cl_reports r ON r.id = a.report_id
+      LEFT JOIN cl_profiles target_owner ON target_owner.user_id = a.target_owner_id
+      WHERE ap.id = ${req.params.id}`);
     if (!ap || ap.status !== 'PENDING') fail(404, 'Recours introuvable.', 'NOT_FOUND');
     if (ap.actor_id === v.id || ap.user_id === v.id) fail(403, 'Un recours doit être examiné par une autre personne que l’auteur de la décision.', 'CONFLICT_OF_INTEREST');
-    const orgId = ap.organization_id ?? (await q1(sql`SELECT organization_id FROM cl_profiles WHERE user_id = ${ap.user_id}`))?.organization_id ?? '';
-    if (!canModerateOrg(v, orgId)) fail(403, 'Hors de ton périmètre.', 'OUT_OF_SCOPE');
+    const orgId = ap.organization_id || '';
+    if (!canModerateOrg(v, orgId)) fail(404, 'Recours introuvable.', 'NOT_FOUND');
     if (body.decision === 'OVERTURNED') {
       if (ap.action === 'REMOVE_CONTENT') await applyContentStatus(ap.target_type, ap.target_id, false);
       if ((ap.action === 'RESTRICT_USER' || ap.action === 'SUSPEND_USER') && ap.target_owner_id) await applyUserStatus(ap.target_owner_id, 'ACTIVE');
