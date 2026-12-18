@@ -22,6 +22,18 @@ parsed AS (
   ) AS match_result
   WHERE organization_id IS NOT NULL
     AND match_result.captures[2] <> ''
+),
+-- If a legacy key is referenced by more than one school, ownership is ambiguous.
+-- Deliberately omit it: failing closed is safer than assigning another school's file.
+unambiguous AS (
+  SELECT
+    provider,
+    object_key,
+    MIN(organization_id) AS organization_id,
+    MIN(content_type) AS content_type
+  FROM parsed
+  GROUP BY provider, object_key
+  HAVING COUNT(DISTINCT organization_id) = 1
 )
 INSERT INTO storage_objects (
   id, provider, bucket, object_key, content_type, is_private, organization_id
@@ -34,11 +46,11 @@ SELECT
   content_type,
   TRUE,
   organization_id
-FROM parsed
+FROM unambiguous
 WHERE NOT EXISTS (
   SELECT 1
   FROM storage_objects existing
-  WHERE existing.provider = parsed.provider
-    AND existing.object_key = parsed.object_key
+  WHERE existing.provider = unambiguous.provider
+    AND existing.object_key = unambiguous.object_key
 )
 ON CONFLICT (provider, bucket, object_key) DO NOTHING;
