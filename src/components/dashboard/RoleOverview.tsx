@@ -1,4 +1,5 @@
 import React from 'react';
+import { AnimatedCounter } from '../../animations';
 import {
   Activity,
   Award,
@@ -250,7 +251,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
             <article key={metric.label} className="n10-overview-metric">
               <span className="n10-overview-metric-index">{metric.index}</span>
               <p className="n10-overview-metric-label">{metric.label}</p>
-              <p className="n10-overview-metric-value">{typeof metric.value === 'number' ? metric.value : words.noData}</p>
+              <p className="n10-overview-metric-value">{typeof metric.value === 'number' ? <AnimatedCounter value={metric.value} /> : words.noData}</p>
             </article>
           ))}
         </section>
