@@ -2370,7 +2370,7 @@ apiRouter.patch('/students/at-risk/cases/:caseId', requireAuth, requireRole(['DI
     const [current] = await db.select().from(studentRiskAlertCases)
       .where(and(eq(studentRiskAlertCases.id, req.params.caseId), eq(studentRiskAlertCases.organizationId, orgId))).limit(1);
     if (!current) return res.status(404).json({ error: 'Dossier introuvable.' });
-    if (current.status === 'DISMISSED' && parsed.data.status && parsed.data.status !== 'DISMISSED') return res.status(409).json({ error: 'Un dossier écarté ne peut pas être réactivé.' });
+    if (['RESOLVED', 'DISMISSED'].includes(current.status) && parsed.data.status && parsed.data.status !== current.status) return res.status(409).json({ error: 'Un dossier clôturé ne peut pas être réactivé. Une nouvelle détection devra créer un nouveau dossier.' });
     if (parsed.data.assignedToUserId) {
       const [assignee] = await db.select({ id: users.id }).from(users)
         .where(and(eq(users.id, parsed.data.assignedToUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
