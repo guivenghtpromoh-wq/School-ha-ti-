@@ -2,9 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
+import { useSchoolTheme } from '../../context/ThemeContext';
 import {
   ShieldAlert, Building2, Inbox, Lock, LogOut, CheckCircle2, XCircle, Plus, RefreshCw,
-  Search, Menu, X, LayoutDashboard, Users, UserCog, UserPlus, Headset, Settings, KeyRound,
+  Search, Menu, X, LayoutDashboard, Users, UserCog, UserPlus, Headset, Settings, KeyRound, Sun, Moon,
   BarChart3, ShieldCheck, ScrollText, GraduationCap, UserRound, MoreHorizontal,
 } from '../icons/SchoolIcons';
 import { useNavigate } from 'react-router-dom';
@@ -41,6 +42,7 @@ const platformPermissionOptions = [
 
 export const PlatformAdminLayout: React.FC = () => {
   const { user, logout, reauthenticate } = useAuth();
+  const { theme, toggleTheme } = useSchoolTheme();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -455,7 +457,7 @@ export const PlatformAdminLayout: React.FC = () => {
   ];
   const normalizedMenuSearch = menuSearch.trim().toLocaleLowerCase('fr');
   return (
-    <div className="min-h-screen bg-[#F4F7F4] flex text-[#17211C]">
+    <div data-school-shell="platform" className="min-h-screen flex bg-[var(--sh-bg)] text-[var(--sh-text)]">
       {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 md:hidden" />}
       <aside className={'fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#075448] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[280px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex min-h-[82px] items-center gap-3 border-b border-white/10 px-5">
@@ -514,7 +516,7 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[#E3EAE5] bg-[#FCFDFC]/95 px-3 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-md border border-[#E5EAE7] p-2 text-[#31564A] hover:bg-[#F5F7F6] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
@@ -522,9 +524,9 @@ export const PlatformAdminLayout: React.FC = () => {
               <p className="hidden text-xs text-[#87928C] sm:block">Gestion centrale de la plateforme</p>
             </div>
           </div>
-          <button onClick={loadData} disabled={loading} className="inline-flex items-center gap-2 rounded-md border border-[#E5EAE7] px-3 py-2 text-xs font-medium text-[#496458] transition hover:bg-[#F5F7F6] disabled:opacity-50" title="Actualiser les données">
+          <div className="flex items-center gap-2"><button type="button" onClick={toggleTheme} aria-label={theme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"} title={theme === "dark" ? "Thème clair" : "Thème sombre"} className="flex h-10 w-10 items-center justify-center rounded-md border border-[var(--sh-border)] text-[var(--sh-text)] hover:bg-[var(--sh-surface-raised)]">{theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button><button onClick={loadData} disabled={loading} className="inline-flex items-center gap-2 rounded-md border border-[var(--sh-border)] px-3 py-2 text-xs font-medium text-[var(--sh-text)] transition hover:bg-[var(--sh-surface-raised)] disabled:opacity-50" title="Actualiser les données">
             <RefreshCw className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} /><span className="hidden sm:inline">Actualiser</span>
-          </button>
+          </button></div>
         </header>
       {/* Main Content Body */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-6">
