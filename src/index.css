@@ -153,3 +153,63 @@
 :root[data-theme="dark"] [data-school-shell] textarea::placeholder {
   color: var(--sh-text-muted);
 }
+
+
+/* N10 — finitions transversales et ergonomie adaptative. */
+:root {
+  --sh-radius-control: 8px;
+  --sh-radius-panel: 12px;
+  --sh-content-width: 1440px;
+}
+[data-school-shell] aside {
+  background-color: var(--sh-primary);
+}
+[data-school-shell] button,
+[data-school-shell] a {
+  -webkit-tap-highlight-color: transparent;
+}
+[data-school-shell] button:focus-visible,
+[data-school-shell] a:focus-visible,
+[data-school-shell] input:focus-visible,
+[data-school-shell] select:focus-visible,
+[data-school-shell] textarea:focus-visible {
+  outline: 2px solid var(--sh-focus);
+  outline-offset: 2px;
+}
+[data-school-shell] main {
+  color: var(--sh-text);
+}
+[data-school-shell] main :where(table) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+[data-school-shell] main :where(th) {
+  font-weight: 650;
+}
+[data-school-shell] main :where(input, select, textarea) {
+  min-height: 44px;
+  border-radius: var(--sh-radius-control);
+}
+@media (max-width: 640px) {
+  [data-school-shell] main {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  [data-school-shell] main :where(h1) {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+}
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#EAF7EF]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F1F6F2]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F4F7F4]"] {
+  background-color: #171D19 !important;
+}
+:root[data-theme="dark"] [data-school-shell] main [class*="text-white/"] {
+  color: var(--sh-text-muted);
+}
+:root[data-theme="dark"] [data-school-shell] nav[aria-label] {
+  border-color: var(--sh-border);
+  background: var(--sh-surface);
+}
