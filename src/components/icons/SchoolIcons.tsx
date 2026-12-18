@@ -1,0 +1,97 @@
+import React from 'react';
+
+type IconProps = React.SVGProps<SVGSVGElement>;
+type IconName =
+  | 'dashboard' | 'users' | 'graduation-cap' | 'layers' | 'calendar' | 'user-check'
+  | 'award' | 'file-text' | 'book-open' | 'banknote' | 'message-square' | 'bell'
+  | 'globe' | 'shield-alert' | 'log-out' | 'building' | 'menu' | 'close' | 'search'
+  | 'user' | 'lock' | 'inbox' | 'check-circle' | 'x-circle' | 'plus' | 'refresh'
+  | 'user-cog' | 'user-plus' | 'headset' | 'settings' | 'key' | 'chart' | 'shield-check'
+  | 'scroll' | 'more';
+
+const paths: Record<IconName, React.ReactNode> = {
+  dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></>,
+  users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
+  'graduation-cap': <><path d="m2 10 10-6 10 6-10 6-10-6Z"/><path d="M6 12.5V17c3 2.5 9 2.5 12 0v-4.5M22 10v6"/></>,
+  layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></>,
+  'user-check': <><circle cx="9" cy="8" r="4"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 11l2 2 4-4"/></>,
+  award: <><circle cx="12" cy="8" r="6"/><path d="m8.2 13-1.2 8 5-3 5 3-1.2-8"/></>,
+  'file-text': <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></>,
+  'book-open': <><path d="M12 7v14M3 5a2 2 0 0 1 2-2h3a4 4 0 0 1 4 4 4 4 0 0 1 4-4h3a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1h-4a4 4 0 0 0-4 2 4 4 0 0 0-4-2H4a1 1 0 0 1-1-1Z"/></>,
+  banknote: <><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9h.01M18 15h.01"/></>,
+  'message-square': <><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
+  globe: <><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></>,
+  'shield-alert': <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="M12 8v4M12 16h.01"/></>,
+  'log-out': <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></>,
+  building: <><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 21V9h6v12M7 7h.01M17 7h.01M7 11h.01M17 11h.01"/></>,
+  menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
+  close: <><path d="m18 6-12 12M6 6l12 12"/></>,
+  search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
+  user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
+  lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>,
+  inbox: <><path d="M4 4h16l2 12h-6l-2 3h-4l-2-3H2L4 4Z"/><path d="M2 16h6l2 3h4l2-3h6"/></>,
+  'check-circle': <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,
+  'x-circle': <><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></>,
+  plus: <><path d="M12 5v14M5 12h14"/></>,
+  refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 12-2L20 12M4 12l2.4 5a7 7 0 0 0 12-2"/></>,
+  'user-cog': <><circle cx="9" cy="8" r="4"/><path d="M3 21v-2a6 6 0 0 1 9-5.2M19 15l1 1 2-1-1 2 1 2-2-1-1 1-1-2 1-2-1-1Z"/></>,
+  'user-plus': <><circle cx="9" cy="8" r="4"/><path d="M3 21v-2a6 6 0 0 1 9-5.2M19 8v6M16 11h6"/></>,
+  headset: <><path d="M3 13v-2a9 9 0 0 1 18 0v2"/><path d="M5 13h2v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Zm14 0h-2v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2Z"/></>,
+  settings: <><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/></>,
+  key: <><circle cx="8" cy="15" r="5"/><path d="m12 11 9-9m-4 4 3 3m-6-1 3 3"/></>,
+  chart: <><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="13" y="8" width="3" height="10" rx="1"/><rect x="19" y="4" width="3" height="14" rx="1"/></>,
+  'shield-check': <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
+  scroll: <><path d="M8 21h12a2 2 0 0 0 2-2V7H8a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3ZM5 10a2 2 0 1 1 0-4h15V4a2 2 0 0 0-2-2H8"/></>,
+  more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+};
+
+export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...props }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...props}>
+    {paths[name]}
+  </svg>
+);
+
+const makeIcon = (name: IconName) => {
+  const Component: React.FC<IconProps> = (props) => <SchoolIcon name={name} {...props} />;
+  Component.displayName = name.replace(/(^|-)([a-z])/g, (_, _dash, letter) => letter.toUpperCase());
+  return Component;
+};
+
+export const LayoutDashboard = makeIcon('dashboard');
+export const Users = makeIcon('users');
+export const GraduationCap = makeIcon('graduation-cap');
+export const Layers = makeIcon('layers');
+export const Calendar = makeIcon('calendar');
+export const UserCheck = makeIcon('user-check');
+export const Award = makeIcon('award');
+export const FileText = makeIcon('file-text');
+export const BookOpen = makeIcon('book-open');
+export const Banknote = makeIcon('banknote');
+export const MessageSquare = makeIcon('message-square');
+export const Bell = makeIcon('bell');
+export const Globe = makeIcon('globe');
+export const ShieldAlert = makeIcon('shield-alert');
+export const LogOut = makeIcon('log-out');
+export const Building2 = makeIcon('building');
+export const Menu = makeIcon('menu');
+export const X = makeIcon('close');
+export const Search = makeIcon('search');
+export const UserRound = makeIcon('user');
+export const LockKeyhole = makeIcon('lock');
+export const Inbox = makeIcon('inbox');
+export const Lock = makeIcon('lock');
+export const CheckCircle2 = makeIcon('check-circle');
+export const XCircle = makeIcon('x-circle');
+export const Plus = makeIcon('plus');
+export const RefreshCw = makeIcon('refresh');
+export const UserCog = makeIcon('user-cog');
+export const UserPlus = makeIcon('user-plus');
+export const Headset = makeIcon('headset');
+export const Settings = makeIcon('settings');
+export const KeyRound = makeIcon('key');
+export const BarChart3 = makeIcon('chart');
+export const ShieldCheck = makeIcon('shield-check');
+export const ScrollText = makeIcon('scroll');
+export const MoreHorizontal = makeIcon('more');
