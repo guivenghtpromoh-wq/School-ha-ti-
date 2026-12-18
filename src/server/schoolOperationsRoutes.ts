@@ -527,6 +527,9 @@ schoolOperationsRouter.patch('/operations/transport/assignments/:id/status', ...
         .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
         .where(and(eq(transportAssignments.id, req.params.id), eq(transportAssignments.organizationId, org))).limit(1);
       if (!assignment) return null;
+      if (assignment.status === 'ENDED' && status !== 'ENDED') {
+        throw new Error('Une affectation terminée est définitive. Créez une nouvelle affectation pour reprendre le transport.');
+      }
       if (status === 'ACTIVE' && assignment.status !== 'ACTIVE') {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.studentId}))`);
         const [student] = await tx.select({ id: students.id }).from(students)
