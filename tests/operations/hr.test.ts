@@ -274,6 +274,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     expect(paid.status).toBe(200);
     expect(paid.body.status).toBe('PAID');
     expect(paid.body.paymentDate).toBe('2026-09-30');
+    expect(paid.body.paidByUserId).toBe(reviewerId);
     const duplicatePayment = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-10-01' });
     expect(duplicatePayment.status).toBe(409);
   });
