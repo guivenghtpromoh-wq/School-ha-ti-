@@ -87,3 +87,9 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Scan historique des secrets sur le même commit: succès.
 - Une exécution antérieure avait échoué pendant le nettoyage du test à cause de la référence étrangère `audit_logs.user_id`; le nettoyage du fixture a été corrigé et la validation du commit suivant est passée.
 - Cette validation est intermédiaire: elle ne signifie ni fin de la Phase 9, ni acceptation Android physique, ni déploiement.
+
+
+### Complément de contrôle des alertes — 18 décembre 2026
+- La route de consultation journalise maintenant aussi les résultats vides, afin qu'une absence de signal ne contourne pas la traçabilité des accès.
+- Le test N03 couvre la configuration d'une règle, sa mise à jour, sa trace d'audit, le filtrage des élèves non inscrits et la journalisation d'une évaluation sans résultat.
+- La persistance des alertes comme dossiers de suivi avec déduplication et événements de prise en charge n'est pas encore implémentée; elle reste une exigence de sortie.
