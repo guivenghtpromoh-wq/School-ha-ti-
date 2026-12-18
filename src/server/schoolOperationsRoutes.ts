@@ -861,6 +861,8 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanc
     if (!['PENDING', 'IN_PROGRESS', 'SUSPENDED', 'COMPLETED', 'CANCELLED'].includes(status)) throw new Error('Statut invalide.');
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
     const row = await db.transaction(async (tx) => {
+      // Serialize all lifecycle changes for this ticket, including competing requests.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.params.id}))`);
       const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
         .from(maintenanceTickets).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
         .for('update').limit(1);
@@ -875,7 +877,12 @@ schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanc
       if (!(allowed[current.status] || []).includes(status)) throw new Error('Transition de statut non autorisée pour cette intervention.');
       const completedAt = status === 'COMPLETED' ? new Date() : null;
       const [updated] = await tx.update(maintenanceTickets).set({ status, completedAt, updatedAt: new Date() })
-        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+        .where(and(
+          eq(maintenanceTickets.id, current.id),
+          eq(maintenanceTickets.organizationId, org),
+          eq(maintenanceTickets.status, current.status),
+        )).returning();
+      if (!updated) throw new Error('Cette intervention a été modifiée par une autre opération. Rechargez-la avant de réessayer.');
       await tx.insert(maintenanceTicketEvents).values({
         id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: current.id,
         eventType: 'STATUS_CHANGED', previousStatus: current.status, nextStatus: status,
