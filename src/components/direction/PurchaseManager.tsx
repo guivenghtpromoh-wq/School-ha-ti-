@@ -301,6 +301,7 @@ const PurchaseManager: React.FC = () => {
                   <button type="button" onClick={() => void openDetail(purchase.id)} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs">{ht ? 'Detay' : 'Détails'}</button>
                   {purchase.status === 'SUBMITTED' && isFinance && purchase.requester_user_id !== user?.id && (
                     <>
+                      <textarea value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} maxLength={500} rows={2} placeholder={ht ? 'Nòt pou desizyon an (obligatwa pou refi)' : 'Note de décision (obligatoire pour un refus)'} className="min-h-10 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] p-2 text-sm" />
                       <button type="button" disabled={saving} onClick={() => void decide(purchase, 'APPROVED')} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-xs font-semibold text-white">{ht ? 'Apwouve' : 'Approuver'}</button>
                       <button type="button" disabled={saving} onClick={() => void decide(purchase, 'REJECTED')} className="min-h-10 rounded-lg border border-red-500/40 px-3 text-xs text-red-600">{ht ? 'Refize' : 'Refuser'}</button>
                     </>
