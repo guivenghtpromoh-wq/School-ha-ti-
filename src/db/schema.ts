@@ -1434,3 +1434,54 @@ export const studentRiskAlertEvents = pgTable('student_risk_alert_events', {
   index('student_risk_alert_events_org_case_idx').on(table.organizationId, table.caseId, table.createdAt),
   check('student_risk_alert_events_type_check', sql`${table.eventType} IN ('DETECTED', 'ASSIGNED', 'STATUS_CHANGED', 'NOTE_ADDED')`),
 ]);
+
+
+// Phase 9 — appointment scheduling. All timestamps are stored as UTC instants.
+export const appointmentSlots = pgTable('appointment_slots', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  staffUserId: text('staff_user_id').references(() => users.id).notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  status: text('status').default('OPEN').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('appointment_slots_org_staff_start_idx').on(table.organizationId, table.staffUserId, table.startsAt),
+  check('appointment_slots_status_check', sql`${table.status} IN ('OPEN', 'BOOKED', 'CLOSED')`),
+  check('appointment_slots_interval_check', sql`${table.endsAt} > ${table.startsAt}`),
+]);
+
+export const appointments = pgTable('appointments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  slotId: text('slot_id').references(() => appointmentSlots.id).notNull(),
+  proposedSlotId: text('proposed_slot_id').references(() => appointmentSlots.id),
+  requesterUserId: text('requester_user_id').references(() => users.id).notNull(),
+  studentId: text('student_id').references(() => students.id),
+  subject: text('subject').notNull(),
+  message: text('message').default('').notNull(),
+  status: text('status').default('PENDING').notNull(),
+  responseNote: text('response_note').default('').notNull(),
+  respondedByUserId: text('responded_by_user_id').references(() => users.id),
+  respondedAt: timestamp('responded_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('appointments_org_requester_created_idx').on(table.organizationId, table.requesterUserId, table.createdAt),
+  index('appointments_org_status_created_idx').on(table.organizationId, table.status, table.createdAt),
+  check('appointments_status_check', sql`${table.status} IN ('PENDING', 'CONFIRMED', 'DECLINED', 'PROPOSED', 'CANCELLED', 'COMPLETED')`),
+]);
+
+export const appointmentEvents = pgTable('appointment_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  appointmentId: text('appointment_id').references(() => appointments.id).notNull(),
+  eventType: text('event_type').notNull(),
+  actorUserId: text('actor_user_id').references(() => users.id).notNull(),
+  note: text('note').default('').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('appointment_events_org_appointment_created_idx').on(table.organizationId, table.appointmentId, table.createdAt),
+  check('appointment_events_type_check', sql`${table.eventType} IN ('REQUESTED', 'CONFIRMED', 'DECLINED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED', 'CANCELLED', 'COMPLETED')`),
+]);
