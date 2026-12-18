@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  uploadFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference,
+  uploadFile, deleteFile, getLocalFilePath, getPresignedUploadUrl, isLocalStorageReference,
 } from '../../src/server/storage.ts';
 import { encodeStorageReference, parseStorageReference, getStorageProviderStatus } from '../../src/server/storage-providers.ts';
 
@@ -22,6 +22,8 @@ describe('Resilient Storage Subsystem', () => {
     if (result.storageType === 'LOCAL') {
       const filePath = getLocalFilePath(result.storageKey);
       expect(filePath).not.toBeNull();
+      await deleteFile(result.fileUrl, 'org_test_123');
+      expect(getLocalFilePath(result.storageKey)).toBeNull();
     }
   });
   it('rejects unsupported MIME types for direct uploads', async () => {
