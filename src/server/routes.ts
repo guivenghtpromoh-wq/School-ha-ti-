@@ -21,6 +21,12 @@ import {
   studentSupportGoals,
   studentSupportActions,
   studentSupportReviews,
+  competencyFrameworks,
+  competencyDomains,
+  competencies,
+  competencyMasteryLevels,
+  competencyEvaluations,
+  competencyEvidence,
   guardians,
   studentGuardians,
   timetables,
@@ -3095,6 +3101,164 @@ apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRE
 });
 
 // ============================================================
+// N03 — competency frameworks and student mastery history.
+apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const orgId = req.user!.organizationId;
+    const rows = await db.select().from(competencyFrameworks)
+      .where(eq(competencyFrameworks.organizationId, orgId))
+      .orderBy(desc(competencyFrameworks.updatedAt));
+    if (req.user!.role === 'DIRECTION') return res.json(rows);
+    const teacher = await getTeacherForUser(req.user!.id, orgId);
+    if (!teacher) return res.json([]);
+    const assigned = await db.select({ subjectId: teacherAssignments.subjectId })
+      .from(teacherAssignments)
+      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id)));
+    const subjectIds = [...new Set(assigned.map(row => row.subjectId))];
+    return res.json(rows.filter(row => row.subjectId && subjectIds.includes(row.subjectId) && row.status === 'ACTIVE'));
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_COMPETENCY_FRAMEWORKS');
+  }
+});
+
+apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    const subjectId = typeof req.body?.subjectId === 'string' && req.body.subjectId ? req.body.subjectId : null;
+    const academicYearId = typeof req.body?.academicYearId === 'string' && req.body.academicYearId ? req.body.academicYearId : null;
+    if (!name || name.length > 160 || description.length > 2000) return res.status(400).json({ error: 'Nom et description invalides.' });
+    if (subjectId && !(await db.select({ id: subjects.id }).from(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1)).length) return res.status(400).json({ error: 'Matière invalide.' });
+    if (academicYearId && !(await db.select({ id: academicYears.id }).from(academicYears).where(and(eq(academicYears.id, academicYearId), eq(academicYears.organizationId, orgId))).limit(1)).length) return res.status(400).json({ error: 'Année scolaire invalide.' });
+    const id = 'cf_' + crypto.randomUUID();
+    await db.insert(competencyFrameworks).values({ id, organizationId: orgId, name, description, subjectId, academicYearId, createdByUserId: req.user!.id });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(201).json((await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, id), eq(competencyFrameworks.organizationId, orgId))).limit(1))[0]);
+  } catch (err: any) {
+    return sendError(res, err, req, 'CREATE_COMPETENCY_FRAMEWORK');
+  }
+});
+
+apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const frameworkId = String(req.params.frameworkId);
+    const [framework] = await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
+    if (!framework) return res.status(404).json({ error: 'Référentiel introuvable.' });
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || !framework.subjectId) return res.status(403).json({ error: 'Accès non autorisé à ce référentiel.' });
+      const [assignment] = await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(
+        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.subjectId, framework.subjectId)
+      )).limit(1);
+      if (!assignment) return res.status(403).json({ error: 'Vous n’êtes pas affecté à cette matière.' });
+    }
+    const [domains, levels, evaluations] = await Promise.all([
+      db.select().from(competencyDomains).where(and(eq(competencyDomains.organizationId, orgId), eq(competencyDomains.frameworkId, frameworkId))).orderBy(asc(competencyDomains.orderIndex)),
+      db.select().from(competencyMasteryLevels).where(and(eq(competencyMasteryLevels.organizationId, orgId), eq(competencyMasteryLevels.frameworkId, frameworkId))).orderBy(asc(competencyMasteryLevels.rank)),
+      db.select().from(competencyEvaluations).where(and(eq(competencyEvaluations.organizationId, orgId), eq(competencyEvaluations.frameworkId, frameworkId))).orderBy(desc(competencyEvaluations.evaluatedAt)).limit(500),
+    ]);
+    const domainIds = domains.map(row => row.id);
+    const competencyRows = domainIds.length ? await db.select().from(competencies).where(and(eq(competencies.organizationId, orgId), inArray(competencies.domainId, domainIds))).orderBy(asc(competencies.orderIndex)) : [];
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ framework, domains, competencies: competencyRows, masteryLevels: levels, evaluations });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_COMPETENCY_FRAMEWORK');
+  }
+});
+
+apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name || name.length > 120) return res.status(400).json({ error: 'Nom de domaine invalide.' });
+    const [framework] = await db.select({ id: competencyFrameworks.id }).from(competencyFrameworks).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
+    if (!framework) return res.status(404).json({ error: 'Référentiel introuvable.' });
+    const id = 'cd_' + crypto.randomUUID();
+    await db.insert(competencyDomains).values({ id, organizationId: orgId, frameworkId, name, description: String(req.body?.description || '').slice(0, 2000), orderIndex: Number.isInteger(req.body?.orderIndex) ? req.body.orderIndex : 0 });
+    return res.status(201).json({ id, frameworkId, name });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_DOMAIN'); }
+});
+
+apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const rank = Number(req.body?.rank);
+    const [framework] = await db.select({ id: competencyFrameworks.id }).from(competencyFrameworks).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
+    if (!framework) return res.status(404).json({ error: 'Référentiel introuvable.' });
+    if (!/^[A-Z0-9_-]{1,24}$/.test(code) || !name || name.length > 100 || !Number.isInteger(rank) || rank < 1 || rank > 20) return res.status(400).json({ error: 'Code, nom ou rang de maîtrise invalide.' });
+    const id = 'cml_' + crypto.randomUUID();
+    await db.insert(competencyMasteryLevels).values({ id, organizationId: orgId, frameworkId, code, name, rank, description: String(req.body?.description || '').slice(0, 1000) });
+    return res.status(201).json({ id, code, name, rank });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_MASTERY_LEVEL'); }
+});
+
+apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId, domainId = String(req.params.domainId);
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const [domain] = await db.select({ id: competencyDomains.id }).from(competencyDomains).where(and(eq(competencyDomains.id, domainId), eq(competencyDomains.organizationId, orgId))).limit(1);
+    if (!domain) return res.status(404).json({ error: 'Domaine introuvable.' });
+    if (!/^[A-Z0-9._-]{1,32}$/.test(code) || !title || title.length > 180) return res.status(400).json({ error: 'Code ou intitulé invalide.' });
+    const id = 'cmp_' + crypto.randomUUID();
+    await db.insert(competencies).values({ id, organizationId: orgId, domainId, code, title, description: String(req.body?.description || '').slice(0, 2000), courseId: typeof req.body?.courseId === 'string' ? req.body.courseId : null, orderIndex: Number.isInteger(req.body?.orderIndex) ? req.body.orderIndex : 0 });
+    return res.status(201).json({ id, domainId, code, title });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY'); }
+});
+
+apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const { frameworkId, competencyId, studentId, termId, masteryLevelId } = req.body || {};
+    if (![frameworkId, competencyId, studentId, termId, masteryLevelId].every(value => typeof value === 'string' && value.trim())) return res.status(400).json({ error: 'Référentiel, compétence, élève, période et niveau requis.' });
+    const [framework] = await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
+    const [competency] = await db.select().from(competencies).where(and(eq(competencies.id, competencyId), eq(competencies.organizationId, orgId))).limit(1);
+    const [student] = await db.select().from(students).where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
+    const [level] = await db.select().from(competencyMasteryLevels).where(and(eq(competencyMasteryLevels.id, masteryLevelId), eq(competencyMasteryLevels.organizationId, orgId))).limit(1);
+    const [term] = await db.select({ id: terms.id }).from(terms).innerJoin(academicYears, eq(academicYears.id, terms.academicYearId)).where(and(eq(terms.id, termId), eq(academicYears.organizationId, orgId))).limit(1);
+    if (!framework || !competency || !student || !term || !level || !student.classId) return res.status(400).json({ error: 'Une des références est invalide ou hors établissement.' });
+    const [domain] = await db.select({ id: competencyDomains.id }).from(competencyDomains).where(and(eq(competencyDomains.id, competency.domainId), eq(competencyDomains.frameworkId, framework.id), eq(competencyDomains.organizationId, orgId))).limit(1);
+    if (!domain || level.frameworkId !== framework.id) return res.status(400).json({ error: 'Compétence ou niveau non rattaché au référentiel.' });
+    if (framework.subjectId && (await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, student.classId), eq(teacherAssignments.subjectId, framework.subjectId))).limit(1)).length === 0 && req.user!.role === 'PROFESSEUR') return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+    if (req.user!.role === 'PROFESSEUR' && framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Ce référentiel n’est pas actif.' });
+    const id = 'ce_' + crypto.randomUUID();
+    await db.insert(competencyEvaluations).values({
+      id, organizationId: orgId, frameworkId, competencyId, studentId, termId, masteryLevelId,
+      evaluatorUserId: req.user!.id, comment: typeof req.body.comment === 'string' ? req.body.comment.trim().slice(0, 2000) : '',
+      courseId: typeof req.body.courseId === 'string' ? req.body.courseId : null,
+      assessmentId: typeof req.body.assessmentId === 'string' ? req.body.assessmentId : null,
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(201).json({ id });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVALUATION'); }
+});
+
+apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId, evaluationId = String(req.params.evaluationId);
+    const [evaluation] = await db.select().from(competencyEvaluations).where(and(eq(competencyEvaluations.id, evaluationId), eq(competencyEvaluations.organizationId, orgId))).limit(1);
+    if (!evaluation) return res.status(404).json({ error: 'Évaluation introuvable.' });
+    if (req.user!.role === 'PROFESSEUR') {
+      const [framework] = await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, evaluation.frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
+      if (!framework?.subjectId) return res.status(403).json({ error: 'Accès non autorisé.' });
+      const [student] = await db.select().from(students).where(and(eq(students.id, evaluation.studentId), eq(students.organizationId, orgId))).limit(1);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!student?.classId || !teacher || !(await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.classId, student.classId), eq(teacherAssignments.subjectId, framework.subjectId))).limit(1)).length) return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+    }
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const sourceType = req.body?.sourceType;
+    if (!title || title.length > 160 || !['COURSE', 'ASSESSMENT', 'OBSERVATION', 'DOCUMENT'].includes(sourceType)) return res.status(400).json({ error: 'Titre ou type de preuve invalide.' });
+    const id = 'cev_' + crypto.randomUUID();
+    await db.insert(competencyEvidence).values({ id, organizationId: orgId, evaluationId, title, description: String(req.body?.description || '').slice(0, 2000), sourceType, sourceId: typeof req.body?.sourceId === 'string' ? req.body.sourceId.slice(0, 160) : null, createdByUserId: req.user!.id });
+    return res.status(201).json({ id });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVIDENCE'); }
+});
+
 // 3. ACADEMIC: ATTENDANCE, ASSESSMENTS, GRADES, TIMETABLE & REPORT CARDS
 // ============================================================
 
