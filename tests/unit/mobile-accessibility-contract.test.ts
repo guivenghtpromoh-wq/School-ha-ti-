@@ -33,6 +33,14 @@ describe('mobile accessibility foundations', () => {
     expect(documents).toContain('aria-label={ht ?');
     expect(documents).toContain('rel="noopener noreferrer"');
     expect(documents).toContain('min-h-12 shrink-0');
+
+    const auth = readProjectFile('../../src/components/auth/AuthScreen.tsx');
+    expect(auth).toContain('href="#auth-main-content"');
+    expect(auth).toContain('id="auth-main-content" tabIndex={-1}');
+
+    const onboarding = readProjectFile('../../src/components/onboarding/OnboardingScreen.tsx');
+    expect(onboarding).toContain('href="#onboarding-main-content"');
+    expect(onboarding).toContain('id="onboarding-main-content" tabIndex={-1}');
   });
 
   it('preserves a clearly visible keyboard focus indicator', () => {
