@@ -16,6 +16,7 @@ export const AnimatedPage: React.FC<AnimatedPageProps> = ({ pageKey, children, .
       key={pageKey}
       initial={reducedMotion ? false : { opacity: 0, y: 7 }}
       animate={{ opacity: 1, y: 0 }}
+      exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
       transition={reducedMotion ? { duration: 0 } : pageTransition}
       {...props}
     >
