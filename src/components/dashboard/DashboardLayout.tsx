@@ -64,7 +64,6 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
-          { id: 'APPOINTMENTS', label: language === 'ht' ? 'Randevou' : 'Rendez-vous', icon: Calendar },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
@@ -192,7 +191,7 @@ export const DashboardLayout: React.FC = () => {
   };
 
   // CampusLink est un espace intégré, accessible sous son propre nom.
-  const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
+  const menuItems = [...getMenuItems(), ...(['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role) ? [{ id: 'APPOINTMENTS', label: language === 'ht' ? 'Randevou' : 'Rendez-vous', icon: Calendar }] : []), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
     DIRECTION: ['OVERVIEW', 'STUDENTS', 'APPOINTMENTS', 'CAMPUSLINK'],
