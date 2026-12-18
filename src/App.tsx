@@ -4,6 +4,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CallProvider, CallModal } from './components/CallModal';
+import { ThemeProvider } from './context/ThemeContext';
 
 import AuthScreen from './components/auth/AuthScreen';
 import ActivateAccount from './components/auth/ActivateAccount';
@@ -104,6 +105,7 @@ const MainRoutes: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
+      <ThemeProvider>
       <LanguageProvider>
         <ToastProvider>
           <AuthProvider>
@@ -113,6 +115,7 @@ export const App: React.FC = () => {
           </AuthProvider>
         </ToastProvider>
       </LanguageProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 };
