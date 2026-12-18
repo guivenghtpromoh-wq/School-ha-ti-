@@ -3205,6 +3205,34 @@ apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
+// Direction can only assign assessments to teachers actually assigned to the selected class and subject.
+apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    const subjectId = typeof req.query.subjectId === 'string' ? req.query.subjectId.trim() : '';
+    if (!classId || !subjectId) return res.status(400).json({ error: 'Classe et matière requises.' });
+
+    const rows = await db.select({
+      id: teachers.id,
+      matricule: teachers.matricule,
+      fullName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), NULLIF(CONCAT(${personnel.firstName}, ' ', ${personnel.lastName}), ' '), ${teachers.matricule})`,
+    })
+      .from(teacherAssignments)
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .leftJoin(personnel, and(eq(personnel.id, teachers.personnelId), eq(personnel.organizationId, orgId)))
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId)
+      ));
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_ELIGIBLE_ASSESSMENT_TEACHERS');
+  }
+});
+
 // Get Assessments (Role-scoped access control)
 apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -3279,7 +3307,7 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
 // Create Assessment (Direction or Assigned Professor)
 apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { classId, subjectId, title, maxScore, weight, date, termId } =
+    const { classId, subjectId, teacherId: requestedTeacherId, title, maxScore, weight, date, termId } =
       assessmentCreateSchema.parse(req.body);
 
     const orgId = req.user!.organizationId;
@@ -3341,12 +3369,27 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
         return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas assigné à cette matière pour cette classe.' });
       }
     } else {
-      const t = await db.select().from(teachers).where(eq(teachers.organizationId, orgId)).limit(1);
-      if (t[0]) teacherId = t[0].id;
+      if (!requestedTeacherId) {
+        return res.status(400).json({ error: 'Sélectionnez un enseignant affecté à cette classe et à cette matière.' });
+      }
+      const [assignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+        .from(teacherAssignments)
+        .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+        .where(and(
+          eq(teacherAssignments.organizationId, orgId),
+          eq(teacherAssignments.classId, classId),
+          eq(teacherAssignments.subjectId, subjectId),
+          eq(teacherAssignments.teacherId, requestedTeacherId)
+        ))
+        .limit(1);
+      if (!assignment) {
+        return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe et à cette matière.' });
+      }
+      teacherId = assignment.teacherId;
     }
 
     if (!teacherId) {
-      return res.status(400).json({ error: 'Un enseignant enregistré est requis pour créer une évaluation.' });
+      return res.status(400).json({ error: 'Un enseignant enregistré et affecté est requis pour créer une évaluation.' });
     }
 
     const id = 'asm_' + crypto.randomUUID();
