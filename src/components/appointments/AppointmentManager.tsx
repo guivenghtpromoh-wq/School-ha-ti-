@@ -287,7 +287,7 @@ const AppointmentManager: React.FC = () => {
             {item.message && <p className="mt-3 text-sm text-[var(--sh-muted)]">{item.message}</p>}
             {item.responseNote && <p className="mt-2 rounded-lg bg-[var(--sh-bg)] p-3 text-sm">{item.responseNote}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
-              {isStaff && item.status === 'PENDING' && <>
+              {isStaff && item.staffUserId === user?.id && item.status === 'PENDING' && <>
                 <button disabled={saving} onClick={() => respond(item.id, 'CONFIRM')} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-xs font-semibold text-white">{isHt ? 'Konfime' : 'Confirmer'}</button>
                 <button disabled={saving} onClick={() => respond(item.id, 'DECLINE')} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs">{isHt ? 'Refize' : 'Refuser'}</button>
                 <select aria-label={isHt ? 'Chwazi lòt lè' : 'Choisir un autre créneau'} value={alternativeByAppointment[item.id] || ''} onChange={(e) => setAlternativeByAppointment((current) => ({ ...current, [item.id]: e.target.value }))} className="min-h-10 max-w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-2 text-xs">
@@ -298,7 +298,7 @@ const AppointmentManager: React.FC = () => {
               </>}
               {!isStaff && item.status === 'PROPOSED' && <button disabled={saving} onClick={() => acceptProposal(item.id)} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-xs font-semibold text-white">{isHt ? 'Aksepte nouvo lè a' : 'Accepter le nouvel horaire'}</button>}
               {!isStaff && ['PENDING', 'PROPOSED', 'CONFIRMED'].includes(item.status) && <button disabled={saving} onClick={() => cancel(item.id)} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs">{isHt ? 'Anile' : 'Annuler'}</button>}
-              {isStaff && item.status === 'CONFIRMED' && <button disabled={saving} onClick={() => respond(item.id, 'COMPLETE')} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs">{isHt ? 'Make kòm fini' : 'Marquer terminé'}</button>}
+              {isStaff && item.staffUserId === user?.id && item.status === 'CONFIRMED' && <button disabled={saving} onClick={() => respond(item.id, 'COMPLETE')} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs">{isHt ? 'Make kòm fini' : 'Marquer terminé'}</button>}
               <button onClick={() => toggleEvents(item.id)} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs">{eventsFor === item.id ? (isHt ? 'Kache istorik' : 'Masquer l’historique') : (isHt ? 'Gade istorik' : 'Voir l’historique')}</button>
             </div>
             {eventsFor === item.id && <ol className="mt-3 space-y-2 border-l-2 border-[var(--sh-border)] pl-4">{events.map((event) => <li key={event.id} className="text-xs"><span className="font-semibold">{event.eventType}</span> · {event.actorName} · {formatDate(event.createdAt)}{event.note && <p className="mt-1 text-[var(--sh-muted)]">{event.note}</p>}</li>)}</ol>}
