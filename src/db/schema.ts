@@ -1124,6 +1124,80 @@ export const storageObjects = pgTable('storage_objects', {
   organizationCreatedIdx: index('idx_storage_objects_org').on(table.organizationId, table.createdAt),
 }));
 
+
+ 
+// Individual student support plans. Sensitive notes remain restricted to authorized school leadership.
+export const studentSupportPlans = pgTable('student_support_plans', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  title: text('title').notNull(),
+  context: text('context').default('').notNull(),
+  status: text('status').default('DRAFT').notNull(),
+  responsibleUserId: text('responsible_user_id').references(() => users.id).notNull(),
+  startDate: text('start_date'),
+  targetDate: text('target_date'),
+  closedAt: timestamp('closed_at'),
+  closedByUserId: text('closed_by_user_id').references(() => users.id),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_plans_org_student_idx').on(table.organizationId, table.studentId, table.createdAt),
+  index('student_support_plans_org_status_idx').on(table.organizationId, table.status),
+  check('student_support_plans_status_check', sql`${table.status} IN ('DRAFT', 'ACTIVE', 'CLOSED')`),
+]);
+
+export const studentSupportGoals = pgTable('student_support_goals', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  planId: text('plan_id').references(() => studentSupportPlans.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  successCriteria: text('success_criteria').default('').notNull(),
+  targetDate: text('target_date'),
+  status: text('status').default('OPEN').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_goals_org_plan_idx').on(table.organizationId, table.planId),
+  check('student_support_goals_status_check', sql`${table.status} IN ('OPEN', 'IN_PROGRESS', 'ACHIEVED', 'CANCELLED')`),
+]);
+
+export const studentSupportActions = pgTable('student_support_actions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  planId: text('plan_id').references(() => studentSupportPlans.id).notNull(),
+  goalId: text('goal_id').references(() => studentSupportGoals.id),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  responsibleUserId: text('responsible_user_id').references(() => users.id).notNull(),
+  dueDate: text('due_date'),
+  status: text('status').default('TODO').notNull(),
+  completedAt: timestamp('completed_at'),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_actions_org_plan_idx').on(table.organizationId, table.planId),
+  index('student_support_actions_org_assignee_idx').on(table.organizationId, table.responsibleUserId, table.status),
+  check('student_support_actions_status_check', sql`${table.status} IN ('TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED')`),
+]);
+
+export const studentSupportReviews = pgTable('student_support_reviews', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  planId: text('plan_id').references(() => studentSupportPlans.id).notNull(),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id).notNull(),
+  progressSummary: text('progress_summary').notNull(),
+  nextSteps: text('next_steps').default('').notNull(),
+  reviewedAt: timestamp('reviewed_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_reviews_org_plan_idx').on(table.organizationId, table.planId, table.reviewedAt),
+]);
+
 // Configurable early-warning indicators. Rules are disabled until explicitly enabled by the school.
 export const studentRiskRules = pgTable('student_risk_rules', {
   id: text('id').primaryKey(),
