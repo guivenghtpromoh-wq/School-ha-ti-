@@ -65,7 +65,7 @@ const PurchaseManager: React.FC = () => {
     try {
       const tasks = [
         apiFetch<Supplier[]>('/operations/purchases/suppliers'),
-        apiFetch<Item[]>('/operations/inventory/items'),
+        canRequest ? apiFetch<Item[]>('/operations/purchase-items') : Promise.resolve([] as Item[]),
         apiFetch<Purchase[]>('/operations/purchases'),
       ];
       const results = await Promise.all(tasks);
@@ -79,7 +79,7 @@ const PurchaseManager: React.FC = () => {
     } catch (error: any) {
       showToast(error?.message || (ht ? 'Pa kapab chaje acha yo.' : 'Impossible de charger les achats.'), 'error');
     } finally { setLoading(false); }
-  }, [isFinance, showToast, ht]);
+  }, [isFinance, canRequest, showToast, ht]);
 
   useEffect(() => { void load(); }, [load]);
 
