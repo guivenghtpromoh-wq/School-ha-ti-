@@ -275,8 +275,8 @@ export const PersonnelManager: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+    <div className="n10-screen space-y-6">
+      <header className="n10-screen-hero flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Ressources humaines</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Gestion du personnel</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Gérez les fiches administratives, les accès et les profils professionnels de l’établissement.</p></div>
         <button
           onClick={() => {
