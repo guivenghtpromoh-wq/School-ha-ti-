@@ -96,7 +96,7 @@ const EarlyWarningManager: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
+    <div className="n10-screen mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64736A]">{isKreyol ? 'Suivi pedagojik' : 'Suivi pédagogique'}</p>
