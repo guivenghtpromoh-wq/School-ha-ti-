@@ -5,6 +5,7 @@
  * enregistrement effectif et validation du média.
  */
 import { Router } from 'express';
+import { processUploadedVideo } from './media.ts';
 import { z } from 'zod';
 import { sql, SQL } from 'drizzle-orm';
 import {
@@ -24,7 +25,7 @@ export function postSelect(v: Viewer): SQL {
     SELECT p.*, ap.handle, ap.display_name, ap.avatar_media_id, ap.is_verified, ap.show_institution, ap.is_minor AS author_minor,
       o.name AS org_name, isp.is_verified AS org_verified,
       c.name AS community_name, c.slug AS community_slug, c.kind AS community_kind,
-      m.mime AS media_mime, m.width AS media_width, m.height AS media_height, m.status AS media_status,
+      m.mime AS media_mime, m.width AS media_width, m.height AS media_height, m.status AS media_status, m.thumbnail_ref AS media_thumbnail_ref,
       ev.title AS event_title,
       (SELECT COUNT(*) FROM cl_likes l WHERE l.post_id = p.id)::int AS like_count,
       (SELECT COUNT(*) FROM cl_comments cc WHERE cc.post_id = p.id AND cc.status = 'VISIBLE')::int AS comment_count,
@@ -225,17 +226,18 @@ async function processAndPublish(v: Viewer, postId: string): Promise<{ status: s
         await q(sql`UPDATE cl_posts SET status = 'REJECTED', failure_reason = 'Média refusé par les contrôles de sécurité.' WHERE id = ${postId}`);
         return { status: 'REJECTED', reason: 'Média refusé par les contrôles de sécurité.' };
       }
-      const duration = post.duration_ms ?? media.duration_ms;
-      if (post.kind === 'VIDEO' && duration && duration > MAX_VIDEO_DURATION_MS + 1500) {
-        await q(sql`UPDATE cl_posts SET status = 'REJECTED', failure_reason = 'Durée supérieure à 3 minutes.' WHERE id = ${postId}`);
-        return { status: 'REJECTED', reason: 'Durée supérieure à 3 minutes.' };
+      if (post.kind === 'VIDEO') {
+        const measured = await processUploadedVideo(media.id, media.organization_id || v.organizationId || '');
+        if (!measured.durationMs || measured.durationMs > MAX_VIDEO_DURATION_MS) {
+          await q(sql`UPDATE cl_posts SET status = 'REJECTED', failure_reason = 'Durée supérieure à trois minutes ou non vérifiable.' WHERE id = ${postId}`);
+          return { status: 'REJECTED', reason: 'Durée supérieure à trois minutes ou non vérifiable.' };
+        }
+        await q(sql`UPDATE cl_posts SET duration_ms = ${measured.durationMs} WHERE id = ${postId}`);
+      } else {
+        await q(sql`UPDATE cl_media SET status = 'READY', purpose = 'POST' WHERE id = ${media.id} AND organization_id = ${v.organizationId}`);
       }
-      await q(sql`UPDATE cl_media SET status = 'READY', purpose = 'POST' WHERE id = ${media.id}`);
       for (const extra of [post.cover_media_id, post.captions_media_id].filter(Boolean)) {
-        await q(sql`UPDATE cl_media SET status = 'READY' WHERE id = ${extra} AND owner_id = ${v.id}`);
-      }
-      if (post.kind === 'VIDEO' && !post.duration_ms && media.duration_ms) {
-        await q(sql`UPDATE cl_posts SET duration_ms = ${media.duration_ms} WHERE id = ${postId}`);
+        await q(sql`UPDATE cl_media SET status = 'READY' WHERE id = ${extra} AND owner_id = ${v.id} AND organization_id = ${v.organizationId}`);
       }
     }
     await q(sql`UPDATE cl_posts SET status = 'AVAILABLE', failure_reason = '', published_at = NOW(), updated_at = NOW() WHERE id = ${postId}`);
