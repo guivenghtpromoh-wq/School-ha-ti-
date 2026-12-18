@@ -39,6 +39,8 @@ const CertificateManager: React.FC = () => {
   const [title, setTitle] = useState('Certificat de scolarité');
   const [academicYear, setAcademicYear] = useState('');
   const [issuedCertificate, setIssuedCertificate] = useState<IssuedCertificate | null>(null);
+  const [issuedStudent, setIssuedStudent] = useState<Student | null>(null);
+  const [issuedDetails, setIssuedDetails] = useState<{ title: string; academicYear: string; certificateType: string } | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [revokeId, setRevokeId] = useState('');
   const [revokeReason, setRevokeReason] = useState('');
@@ -95,6 +97,8 @@ const CertificateManager: React.FC = () => {
         body: JSON.stringify({ studentId, documentId: documentId || null, certificateType, title: title.trim(), academicYear: academicYear.trim() || null }),
       });
       setIssuedCertificate(result);
+      setIssuedStudent(students.find((item) => item.id === studentId) || null);
+      setIssuedDetails({ title: title.trim(), academicYear: academicYear.trim(), certificateType });
       const publicUrl = window.location.origin + result.verificationPath;
       const qr = await QRCode.toDataURL(publicUrl, { width: 220, margin: 1, errorCorrectionLevel: 'M' });
       setQrDataUrl(qr);
@@ -133,22 +137,26 @@ const CertificateManager: React.FC = () => {
 
   const printCertificate = () => {
     if (!issuedCertificate || !qrDataUrl) return;
-    const student = students.find((item) => item.id === studentId);
-    if (!student) return;
+    const student = issuedStudent;
+    if (!student || !issuedDetails) return;
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
       showToast(ht ? 'Pèmèt fenèt pop-up yo pou enprime.' : 'Autorisez les fenêtres pop-up pour imprimer.', 'error');
       return;
     }
-    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    }[character] || character));
-    const certificateTypeLabel = types.find((item) => item.value === certificateType);
+    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => {
+      if (character === '&') return '&amp;';
+      if (character === '<') return '&lt;';
+      if (character === '>') return '&gt;';
+      if (character === '"') return '&quot;';
+      return '&#39;';
+    });
+    const certificateTypeLabel = types.find((item) => item.value === issuedDetails.certificateType);
     const schoolName = escapeHtml(organization?.name || '');
     const studentName = escapeHtml(student.firstName + ' ' + student.lastName);
-    const typeLabel = escapeHtml(certificateTypeLabel ? (ht ? certificateTypeLabel.ht : certificateTypeLabel.fr) : title);
+    const typeLabel = escapeHtml(issuedDetails.title || (certificateTypeLabel ? (ht ? certificateTypeLabel.ht : certificateTypeLabel.fr) : 'Certificat'));
     const number = escapeHtml(issuedCertificate.certificateNumber);
-    const year = escapeHtml(academicYear || '—');
+    const year = escapeHtml(issuedDetails.academicYear || '—');
     const date = escapeHtml(new Intl.DateTimeFormat(ht ? 'ht-HT' : 'fr-FR', { dateStyle: 'long' }).format(new Date(issuedCertificate.issuedAt)));
     const matricule = escapeHtml(student.matricule);
     const qr = escapeHtml(qrDataUrl);
