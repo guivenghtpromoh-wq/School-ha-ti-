@@ -76,6 +76,34 @@ describe('CampusLink', () => {
     expect(anon.status).toBe(401);
   });
 
+  it('exige une version explicite pour renouveler une clé E2EE existante', async () => {
+    const auth = { Authorization: `Bearer ${tokens.cl_teacher_a}` };
+    const makePublicKey = (seed: string) => JSON.stringify({
+      kty: 'EC', crv: 'P-256',
+      x: Buffer.from(seed.repeat(32).slice(0, 32)).toString('base64url').padEnd(43, 'A').slice(0, 43),
+      y: Buffer.from(seed.toUpperCase().repeat(32).slice(0, 32)).toString('base64url').padEnd(43, 'B').slice(0, 43),
+    });
+    const initial = await request(app).post('/api/auth/update-public-key').set(auth)
+      .send({ publicKeyE2ee: makePublicKey('a') });
+    expect(initial.status).toBe(200);
+    const version = initial.body.keyVersion as number;
+    expect(version).toBeGreaterThan(1);
+
+    const rotation = await request(app).post('/api/auth/update-public-key').set(auth)
+      .send({ publicKeyE2ee: makePublicKey('c'), expectedKeyVersion: version });
+    expect(rotation.status).toBe(200);
+    expect(rotation.body.keyVersion).toBe(version + 1);
+
+    const stale = await request(app).post('/api/auth/update-public-key').set(auth)
+      .send({ publicKeyE2ee: makePublicKey('d'), expectedKeyVersion: version });
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe('KEY_VERSION_CONFLICT');
+
+    const missingConfirmation = await request(app).post('/api/auth/update-public-key').set(auth)
+      .send({ publicKeyE2ee: makePublicKey('e') });
+    expect(missingConfirmation.status).toBe(409);
+  });
+
   it('applique les protections mineurs par défaut', async () => {
     const res = await api('cl_student_a').get('/me');
     expect(res.body.capabilities.isMinor).toBe(true);
