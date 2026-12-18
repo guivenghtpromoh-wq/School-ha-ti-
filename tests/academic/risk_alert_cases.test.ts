@@ -62,7 +62,9 @@ describe('Early warning case lifecycle', () => {
     const note = await auth('post', '/api/students/at-risk/cases/' + caseId + '/events', { note: 'Rencontre planifiée avec la famille.' });
     expect(note.status).toBe(201);
     await auth('patch', '/api/students/at-risk/cases/' + caseId, { status: 'IN_PROGRESS' });
-    const resolved = await auth('patch', '/api/students/at-risk/cases/' + caseId, { status: 'RESOLVED' });
+    const missingResolution = await auth('patch', '/api/students/at-risk/cases/' + caseId, { status: 'RESOLVED' });
+    expect(missingResolution.status).toBe(400);
+    const resolved = await auth('patch', '/api/students/at-risk/cases/' + caseId, { status: 'RESOLVED', resolutionNote: 'Situation suivie et objectifs atteints.' });
     expect(resolved.body.resolvedAt).toBeTruthy();
 
     const events = await auth('get', '/api/students/at-risk/cases/' + caseId + '/events');
