@@ -3907,7 +3907,10 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
           }
         }
 
-        const avg = totalWeight > 0 ? totalWeightedScore / totalWeight : 0;
+        if (totalWeight <= 0) {
+          throw { status: 409, message: 'Calcul impossible : les coefficients des évaluations doivent être positifs.' };
+        }
+        const avg = totalWeightedScore / totalWeight;
         studentAverages.push({
           studentId: std.id,
           avg: Math.round(avg * 100) / 100,
