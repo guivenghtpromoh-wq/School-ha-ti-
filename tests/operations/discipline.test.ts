@@ -20,8 +20,10 @@ describe('School discipline incidents (Phase 5 N07)', () => {
   const deniedDirectionId = 'usr_discipline_p7_denied';
   const servicesId = 'usr_discipline_p7_services';
   const teacherId = 'usr_discipline_p7_teacher';
+  const foreignReporterId = 'usr_discipline_p7_foreign';
   const studentId = 'student_discipline_p7_a';
   const foreignStudentId = 'student_discipline_p7_b';
+  const foreignIncidentId = 'incident_discipline_p7_foreign';
   const csrf = 'csrf_discipline_p7_test';
 
   const auth = (token: string) => {
@@ -48,6 +50,7 @@ describe('School discipline incidents (Phase 5 N07)', () => {
       { id: deniedDirectionId, organizationId: orgA, institutionalId: 'DIR-DSA-2', email: 'denied.discipline.p7@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction sans accès', isActive: true },
       { id: servicesId, organizationId: orgA, institutionalId: 'SERV-DSA', email: 'services.discipline.p7@test.ht', passwordHash: 'test', role: 'SERVICES_SCOLAIRES', fullName: 'Responsable vie scolaire', isActive: true },
       { id: teacherId, organizationId: orgA, institutionalId: 'PROF-DSA', email: 'teacher.discipline.p7@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Professeur DSA', isActive: true },
+      { id: foreignReporterId, organizationId: orgB, institutionalId: 'DIR-DSB', email: 'direction.foreign.discipline.p7@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction école B', isActive: true },
     ]).onConflictDoNothing();
     await db.insert(personnel).values([
       { id: 'personnel_discipline_p7_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-DSA', firstName: 'Direction', lastName: 'Discipline', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
@@ -64,6 +67,11 @@ describe('School discipline incidents (Phase 5 N07)', () => {
       { id: studentId, organizationId: orgA, matricule: 'DSA-001', firstName: 'Élève', lastName: 'Discipline', gender: 'F', birthDate: '2012-04-05', status: 'ENROLLED' },
       { id: foreignStudentId, organizationId: orgB, matricule: 'DSB-001', firstName: 'Autre', lastName: 'École', gender: 'M', birthDate: '2011-06-10', status: 'ENROLLED' },
     ]).onConflictDoNothing();
+    await db.insert(disciplineIncidents).values({
+      id: foreignIncidentId, organizationId: orgB, studentId: foreignStudentId,
+      reportedByUserId: foreignReporterId, incidentDate: '2026-12-03',
+      incidentType: 'BEHAVIOR', description: 'Dossier école B', severity: 'MINOR', status: 'RECORDED',
+    }).onConflictDoNothing();
 
     const base = { phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString() };
     authorizedToken = await createSession({ ...base, id: directionId, organizationId: orgA, institutionalId: 'DIR-DSA', email: 'direction.discipline.p7@test.ht', role: 'DIRECTION', fullName: 'Direction Discipline A' } as any);
@@ -78,6 +86,7 @@ describe('School discipline incidents (Phase 5 N07)', () => {
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, orgA));
     await db.delete(disciplineIncidentEvents).where(eq(disciplineIncidentEvents.organizationId, orgA));
     await db.delete(disciplineIncidents).where(eq(disciplineIncidents.organizationId, orgA));
+    await db.delete(disciplineIncidents).where(eq(disciplineIncidents.organizationId, orgB));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
     await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(students).where(and(eq(students.organizationId, orgA), eq(students.id, studentId)));
@@ -86,6 +95,7 @@ describe('School discipline incidents (Phase 5 N07)', () => {
     await db.delete(users).where(eq(users.id, deniedDirectionId));
     await db.delete(users).where(eq(users.id, servicesId));
     await db.delete(users).where(eq(users.id, teacherId));
+    await db.delete(users).where(eq(users.id, foreignReporterId));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
   });
@@ -150,8 +160,25 @@ describe('School discipline incidents (Phase 5 N07)', () => {
     expect(events.body.map((event: any) => event.toStatus)).toContain('RESOLVED');
   });
 
+  it('serializes simultaneous status transitions so only one transition can win', async () => {
+    const created = await authorized().post('/api/operations/discipline', {
+      studentId, incidentDate: '2026-12-04', description: 'Incident concurrent.', severity: 'MINOR',
+    });
+    const id = created.body.id;
+    const responses = await Promise.all([
+      authorized().patch('/api/operations/discipline/' + id + '/status', { status: 'UNDER_REVIEW' }),
+      authorized().patch('/api/operations/discipline/' + id + '/status', { status: 'UNDER_REVIEW' }),
+    ]);
+    expect(responses.filter((response: any) => response.status === 200)).toHaveLength(1);
+    expect(responses.filter((response: any) => response.status === 400)).toHaveLength(1);
+    const events = await authorized().get('/api/operations/discipline/' + id + '/events');
+    expect(events.body.filter((event: any) => event.eventType === 'STATUS_CHANGED')).toHaveLength(1);
+  });
+
   it('does not expose incidents from another organization', async () => {
-    const created = await authorized().get('/api/operations/discipline/incident_not_in_this_school');
-    expect(created.status).toBe(404);
+    const foreignRead = await authorized().get('/api/operations/discipline/' + foreignIncidentId);
+    const foreignHistory = await authorized().get('/api/operations/discipline/' + foreignIncidentId + '/events');
+    expect(foreignRead.status).toBe(404);
+    expect(foreignHistory.status).toBe(404);
   });
 });
