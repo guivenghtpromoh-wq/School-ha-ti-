@@ -186,7 +186,7 @@ export const AttendanceManager: React.FC = () => {
                   const currentStatus = records[st.id] || 'PRESENT';
                   return (
                     <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
-                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name}</td>
+                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</td>
                       <td className="p-3.5">
                         <div className="flex items-center gap-1.5">
                           <button
