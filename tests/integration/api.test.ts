@@ -140,6 +140,9 @@ describe('Institutional Setup & API Flow Integration', () => {
       '/api/operations/admissions/classes',
       '/api/operations/inventory/transactions',
       '/api/operations/hr/users',
+      '/api/grades/my-results',
+      '/api/attendance/my-records',
+      '/api/academic/eligible-teachers',
     ];
     for (const endpoint of endpoints) {
       const response = await request(app).get(endpoint);
