@@ -74,7 +74,7 @@ const CompetencyFrameworkManager: React.FC = () => {
       loadFrameworks(),
       apiFetch<Subject[]>('/subjects'),
       apiFetch<Term[]>('/terms'),
-      apiFetch<any[]>('/classes'),
+      apiFetch<SchoolClass[]>('/classes?limit=100'),
     ]).then(([, subjectRows, termRows, classRows]) => {
       if (!active) return;
       setSubjects(subjectRows || []);
