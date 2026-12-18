@@ -2666,6 +2666,77 @@ apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRE
 // 3. ACADEMIC: ATTENDANCE, ASSESSMENTS, GRADES, TIMETABLE & REPORT CARDS
 // ============================================================
 
+// Student/guardian attendance history is scoped to the authenticated student's linked records.
+apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const role = req.user!.role;
+    const orgId = req.user!.organizationId;
+    const requestedStudentId = typeof req.query.studentId === 'string' ? req.query.studentId.trim() : '';
+    const conditions: any[] = [eq(attendanceSessions.organizationId, orgId)];
+
+    if (role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      if (requestedStudentId && requestedStudentId !== student.id) {
+        return res.status(403).json({ error: 'Accès refusé aux présences d’un autre élève.' });
+      }
+      conditions.push(eq(attendanceRecords.studentId, student.id));
+    } else if (role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      if (requestedStudentId && !childIds.includes(requestedStudentId)) {
+        return res.status(403).json({ error: 'Cet élève n’est pas lié à votre compte parent.' });
+      }
+      conditions.push(requestedStudentId
+        ? eq(attendanceRecords.studentId, requestedStudentId)
+        : inArray(attendanceRecords.studentId, childIds));
+    } else if (role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!assignedClassIds.length) return res.json([]);
+      const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+      if (classId && !assignedClassIds.includes(classId)) {
+        return res.status(403).json({ error: 'Accès refusé à cette classe.' });
+      }
+      conditions.push(classId
+        ? eq(attendanceSessions.classId, classId)
+        : inArray(attendanceSessions.classId, assignedClassIds));
+    } else if (role === 'DIRECTION') {
+      const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+      if (classId) conditions.push(eq(attendanceSessions.classId, classId));
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé.' });
+    }
+
+    const limit = Math.min(200, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
+    const rows = await db.select({
+      id: attendanceRecords.id,
+      sessionId: attendanceSessions.id,
+      studentId: attendanceRecords.studentId,
+      status: attendanceRecords.status,
+      note: attendanceRecords.note,
+      date: attendanceSessions.date,
+      classId: attendanceSessions.classId,
+      className: classes.name,
+      subjectName: subjects.name,
+      studentFirstName: students.firstName,
+      studentLastName: students.lastName,
+      studentMatricule: students.matricule,
+    })
+      .from(attendanceRecords)
+      .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+      .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
+      .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+      .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(desc(attendanceSessions.date))
+      .limit(limit);
+
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_MY_ATTENDANCE_RECORDS');
+  }
+});
+
 // Get Attendance Sessions (Role-scoped access control)
 apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
