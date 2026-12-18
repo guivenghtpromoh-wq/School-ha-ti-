@@ -27,6 +27,12 @@ Une base neuve peut ne pas avoir les tables métier attendues. Une base existant
 Aucun accès à la base de production ni export de son schéma n'était disponible pendant cette passe. La baseline est donc validée uniquement pour une base vide; l'adoption sur une base existante reste bloquée jusqu'à comparaison et sauvegarde.
 
 
+## Exécution concurrente des migrations
+
+Sur PostgreSQL, `initDatabase()` acquiert un verrou consultatif PostgreSQL dédié avant de lire l'état du schéma et conserve la même connexion jusqu'à la fin des migrations. Les autres instances attendent ce verrou au lieu d'exécuter simultanément les mêmes fichiers SQL. Le verrou est libéré dans un bloc `finally` même lorsqu'une migration échoue.
+
+En mode test, chaque processus utilise une instance PGlite en mémoire et ignore `DATABASE_URL` afin qu'une variable d'environnement locale ne puisse pas rediriger les tests vers une base distante.
+
 ## Garde-fou pour une base existante
 Au démarrage, `initDatabase()` vérifie si le schéma PostgreSQL contient déjà des tables métier. Si oui et si `0012_initial_schema` n'est pas enregistrée comme appliquée, le démarrage s'arrête volontairement. Cela évite de rejouer une baseline sur une base de production préexistante.
 
