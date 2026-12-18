@@ -23,6 +23,7 @@ export const AuthScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [authFeedback, setAuthFeedback] = useState('');
 
   // MFA Challenge state
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
@@ -78,6 +79,7 @@ export const AuthScreen: React.FC = () => {
   const handleSpaceChange = (newSpace: 'PERSONNEL' | 'STUDENT_GUARDIAN') => {
     setSpace(newSpace);
     setAuthMode('LOGIN');
+    setAuthFeedback('');
     if (typeof window !== 'undefined') {
       const target = newSpace === 'PERSONNEL' ? '/auth/personnel' : '/auth/eleve-parent';
       if (window.location.pathname !== target) {
@@ -89,6 +91,7 @@ export const AuthScreen: React.FC = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setAuthFeedback('');
     try {
       const res = await login({
         identifier: email.trim(),
@@ -100,12 +103,9 @@ export const AuthScreen: React.FC = () => {
       if (res && res.mfaRequired && res.mfaChallengeToken) {
         setMfaChallengeToken(res.mfaChallengeToken);
         setAuthMode('MFA_CHALLENGE');
-        showToast('Vérification MFA requise.', 'info');
-      } else {
-        showToast('Connexion réussie !', 'success');
       }
-    } catch (err: any) {
-      showToast(err.message || 'Identifiants invalides ou école introuvable.', 'error');
+    } catch {
+      setAuthFeedback('Vérifiez vos informations de connexion puis réessayez.');
     } finally {
       setLoading(false);
     }
@@ -115,16 +115,16 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     if (!mfaChallengeToken) return;
     setLoading(true);
+    setAuthFeedback('');
     try {
       await verifyMfa({
         challengeToken: mfaChallengeToken,
         code: useRecovery ? '' : totpCode.trim(),
         recoveryCode: useRecovery ? recoveryCode.trim() : undefined,
       });
-      showToast('Authentification MFA réussie !', 'success');
       navigate(window.location.pathname.startsWith('/campuslink') ? window.location.pathname : '/');
-    } catch (err: any) {
-      showToast(err.message || 'Code de vérification invalide.', 'error');
+    } catch {
+      setAuthFeedback('Vérifiez le code puis réessayez.');
     } finally {
       setLoading(false);
     }
@@ -265,7 +265,7 @@ export const AuthScreen: React.FC = () => {
                       required
                       placeholder="nom@exemple.ht"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => { setEmail(e.target.value); setAuthFeedback(''); }}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
                     />
                   </div>
@@ -291,7 +291,7 @@ export const AuthScreen: React.FC = () => {
                       required
                       placeholder="••••••••"
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => { setPassword(e.target.value); setAuthFeedback(''); }}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
                     />
                   </div>
@@ -305,6 +305,7 @@ export const AuthScreen: React.FC = () => {
                   <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
+                {authFeedback && <p role="status" aria-live="polite" className="pt-1 text-center text-[11px] text-[#69736D]">{authFeedback}</p>}
               </form>
 
               {space === 'PERSONNEL' && (
@@ -345,7 +346,7 @@ export const AuthScreen: React.FC = () => {
                       maxLength={8}
                       placeholder="ex: 123456"
                       value={totpCode}
-                      onChange={(e) => setTotpCode(e.target.value)}
+                      onChange={(e) => { setTotpCode(e.target.value); setAuthFeedback(''); }}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-center tracking-widest text-base focus:border-[#18A66A] focus:outline-none"
                     />
                   </div>
@@ -359,7 +360,7 @@ export const AuthScreen: React.FC = () => {
                       required
                       placeholder="ex: XXXX-XXXX-XXXX"
                       value={recoveryCode}
-                      onChange={(e) => setRecoveryCode(e.target.value)}
+                      onChange={(e) => { setRecoveryCode(e.target.value); setAuthFeedback(''); }}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8ECEA] font-mono text-center text-xs focus:border-[#18A66A] focus:outline-none"
                     />
                   </div>
@@ -390,6 +391,7 @@ export const AuthScreen: React.FC = () => {
                   <span>{loading ? 'Validation...' : 'Confirmer la vérification'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
+                {authFeedback && <p role="status" aria-live="polite" className="pt-1 text-center text-[11px] text-[#69736D]">{authFeedback}</p>}
               </form>
             </div>
           )}
