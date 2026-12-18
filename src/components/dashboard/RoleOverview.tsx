@@ -217,8 +217,16 @@ const copy = {
 } as const;
 
 const labels = {
-  fr: { students: 'Élèves inscrits', teachers: 'Enseignants', classes: 'Classes actives', noData: 'Donnée non disponible' },
-  ht: { students: 'Elèv ki enskri', teachers: 'Pwofesè', classes: 'Klas aktif', noData: 'Done pa disponib' },
+  fr: {
+    students: 'Élèves inscrits', teachers: 'Enseignants', classes: 'Classes actives',
+    invoices: 'Factures', payments: 'Paiements', cashBalance: 'Solde des caisses',
+    registerOpen: 'Caisse ouverte', registerClosed: 'Aucune caisse ouverte', noData: 'Donnée non disponible',
+  },
+  ht: {
+    students: 'Elèv ki enskri', teachers: 'Pwofesè', classes: 'Klas aktif',
+    invoices: 'Fakti', payments: 'Peman', cashBalance: 'Balans kès yo',
+    registerOpen: 'Kès ouvè', registerClosed: 'Pa gen kès ki ouvè', noData: 'Done pa disponib',
+  },
 };
 
 export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, language }) => {
@@ -242,17 +250,23 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
         </div>
       </header>
 
-      {role === 'DIRECTION' && (
+      {(role === 'DIRECTION' || role === 'COMPTABILITE') && (
         <section className="n10-overview-metrics" aria-label={language === 'fr' ? 'Indicateurs de l’établissement' : 'Endikatè etablisman an'}>
           {[
-            { label: words.students, value: stats?.studentsCount, index: '01' },
-            { label: words.teachers, value: stats?.teachersCount, index: '02' },
-            { label: words.classes, value: stats?.classesCount, index: '03' },
+            ...(role === 'DIRECTION' ? [
+              { label: words.students, value: stats?.studentsCount, index: '01' },
+              { label: words.teachers, value: stats?.teachersCount, index: '02' },
+              { label: words.classes, value: stats?.classesCount, index: '03' },
+            ] : []),
+            { label: words.invoices, value: stats?.invoicesCount, index: '04' },
+            { label: words.payments, value: stats?.paymentsCount, index: '05' },
+            { label: words.cashBalance, value: stats?.totalCashBalance, index: '06' },
+            { label: language === 'fr' ? 'État de la caisse' : 'Eta kès la', value: stats?.hasOpenRegister === undefined ? undefined : (stats.hasOpenRegister ? words.registerOpen : words.registerClosed), index: '07' },
           ].map((metric) => (
             <article key={metric.label} className="n10-overview-metric">
               <span className="n10-overview-metric-index">{metric.index}</span>
               <p className="n10-overview-metric-label">{metric.label}</p>
-              <p className="n10-overview-metric-value">{typeof metric.value === 'number' ? <AnimatedCounter value={metric.value} /> : words.noData}</p>
+              <p className="n10-overview-metric-value">{typeof metric.value === 'number' ? <AnimatedCounter value={metric.value} /> : (typeof metric.value === 'string' && metric.value.length > 0 ? metric.value : words.noData)}</p>
             </article>
           ))}
         </section>
