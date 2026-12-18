@@ -1,0 +1,232 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { eq } from 'drizzle-orm';
+import { createExpressApp } from '../../server.ts';
+import { db, initDatabase } from '../../src/db/index.ts';
+import {
+  academicYears,
+  assessments,
+  attendanceRecords,
+  attendanceSessions,
+  classes,
+  grades,
+  guardians,
+  organizations,
+  studentGuardians,
+  students,
+  subjects,
+  teacherAssignments,
+  teachers,
+  terms,
+  users,
+  sessions,
+} from '../../src/db/schema.ts';
+import { createSession } from '../../src/server/auth.ts';
+
+const ids = {
+  org: 'academic_roles_org',
+  year: 'academic_roles_year',
+  term: 'academic_roles_term',
+  class: 'academic_roles_class',
+  subject: 'academic_roles_subject',
+  direction: 'academic_roles_direction',
+  teacherUser: 'academic_roles_teacher_user',
+  studentUserA: 'academic_roles_student_user_a',
+  studentUserB: 'academic_roles_student_user_b',
+  outsiderUser: 'academic_roles_outsider_user',
+  parentUser: 'academic_roles_parent_user',
+  teacher: 'academic_roles_teacher',
+  studentA: 'academic_roles_student_a',
+  studentB: 'academic_roles_student_b',
+  outsiderStudent: 'academic_roles_outsider_student',
+  guardian: 'academic_roles_guardian',
+  assignment: 'academic_roles_assignment',
+  publishedAssessment: 'academic_roles_published_assessment',
+  draftAssessment: 'academic_roles_draft_assessment',
+  attendance: 'academic_roles_attendance',
+};
+
+describe('Academic role access with isolated school records', () => {
+  let app: any;
+  let directionToken: string;
+  let teacherToken: string;
+  let studentToken: string;
+  let parentToken: string;
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+
+    await db.insert(organizations).values({
+      id: ids.org, name: 'Établissement de test académique', code: 'ACR',
+      status: 'ACTIVE',
+    }).onConflictDoNothing();
+
+    await db.insert(users).values([
+      { id: ids.direction, organizationId: ids.org, institutionalId: 'DIR-ACR', email: 'direction.acr@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction ACR', phone: '', isActive: true },
+      { id: ids.teacherUser, organizationId: ids.org, institutionalId: 'PROF-ACR', email: 'teacher.acr@test.ht', passwordHash: 'test_hash', role: 'PROFESSEUR', fullName: 'Professeur ACR', phone: '', isActive: true },
+      { id: ids.studentUserA, organizationId: ids.org, institutionalId: 'ELE-ACR-A', email: 'student.a.acr@test.ht', passwordHash: 'test_hash', role: 'ELEVE', fullName: 'Élève ACR A', phone: '', isActive: true },
+      { id: ids.studentUserB, organizationId: ids.org, institutionalId: 'ELE-ACR-B', email: 'student.b.acr@test.ht', passwordHash: 'test_hash', role: 'ELEVE', fullName: 'Élève ACR B', phone: '', isActive: true },
+      { id: ids.outsiderUser, organizationId: ids.org, institutionalId: 'ELE-ACR-X', email: 'student.x.acr@test.ht', passwordHash: 'test_hash', role: 'ELEVE', fullName: 'Élève ACR X', phone: '', isActive: true },
+      { id: ids.parentUser, organizationId: ids.org, institutionalId: 'PAR-ACR', email: 'parent.acr@test.ht', passwordHash: 'test_hash', role: 'PARENT', fullName: 'Parent ACR', phone: '', isActive: true },
+    ]).onConflictDoNothing();
+
+    const [direction] = await db.select().from(users).where(eq(users.id, ids.direction)).limit(1);
+    const [teacherUser] = await db.select().from(users).where(eq(users.id, ids.teacherUser)).limit(1);
+    const [studentUser] = await db.select().from(users).where(eq(users.id, ids.studentUserA)).limit(1);
+    const [parentUser] = await db.select().from(users).where(eq(users.id, ids.parentUser)).limit(1);
+    directionToken = await createSession(direction);
+    teacherToken = await createSession(teacherUser);
+    studentToken = await createSession(studentUser);
+    parentToken = await createSession(parentUser);
+
+    await db.insert(academicYears).values({
+      id: ids.year, organizationId: ids.org, name: '2026-2027',
+      startDate: '2026-09-01', endDate: '2027-06-30', isCurrent: true, status: 'ACTIVE',
+    }).onConflictDoNothing();
+    await db.insert(terms).values({
+      id: ids.term, academicYearId: ids.year, name: 'Premier trimestre',
+      termNumber: 1, startDate: '2026-09-01', endDate: '2026-12-20',
+    }).onConflictDoNothing();
+    await db.insert(classes).values({
+      id: ids.class, organizationId: ids.org, name: '9e ACR', level: 'Fondamental', section: 'A',
+    }).onConflictDoNothing();
+    await db.insert(subjects).values({
+      id: ids.subject, organizationId: ids.org, name: 'Mathématiques ACR', code: 'MATH-ACR', coefficient: 2,
+    }).onConflictDoNothing();
+    await db.insert(teachers).values({
+      id: ids.teacher, organizationId: ids.org, userId: ids.teacherUser, matricule: 'T-ACR-01', specialty: 'Mathématiques',
+    }).onConflictDoNothing();
+    await db.insert(teacherAssignments).values({
+      id: ids.assignment, organizationId: ids.org, teacherId: ids.teacher,
+      subjectId: ids.subject, classId: ids.class,
+    }).onConflictDoNothing();
+
+    await db.insert(students).values([
+      { id: ids.studentA, organizationId: ids.org, userId: ids.studentUserA, matricule: 'S-ACR-A', firstName: 'Élève', lastName: 'A', gender: 'M', birthDate: '2012-01-10', classId: ids.class, status: 'ENROLLED' },
+      { id: ids.studentB, organizationId: ids.org, userId: ids.studentUserB, matricule: 'S-ACR-B', firstName: 'Élève', lastName: 'B', gender: 'F', birthDate: '2012-02-10', classId: ids.class, status: 'ENROLLED' },
+      { id: ids.outsiderStudent, organizationId: ids.org, userId: ids.outsiderUser, matricule: 'S-ACR-X', firstName: 'Élève', lastName: 'X', gender: 'M', birthDate: '2012-03-10', classId: ids.class, status: 'ENROLLED' },
+    ]).onConflictDoNothing();
+
+    await db.insert(guardians).values({
+      id: ids.guardian, organizationId: ids.org, userId: ids.parentUser, relationship: 'Parent',
+    }).onConflictDoNothing();
+    await db.insert(studentGuardians).values([
+      { id: 'academic_roles_link_a', organizationId: ids.org, studentId: ids.studentA, guardianId: ids.guardian, isPrimary: true },
+      { id: 'academic_roles_link_b', organizationId: ids.org, studentId: ids.studentB, guardianId: ids.guardian, isPrimary: true },
+    ]).onConflictDoNothing();
+
+    await db.insert(assessments).values([
+      { id: ids.publishedAssessment, organizationId: ids.org, classId: ids.class, subjectId: ids.subject, teacherId: ids.teacher, termId: ids.term, title: 'Évaluation publiée', maxScore: 20, weight: 1, date: '2026-11-10', status: 'PUBLISHED' },
+      { id: ids.draftAssessment, organizationId: ids.org, classId: ids.class, subjectId: ids.subject, teacherId: ids.teacher, termId: ids.term, title: 'Évaluation brouillon', maxScore: 20, weight: 1, date: '2026-11-20', status: 'DRAFT' },
+    ]).onConflictDoNothing();
+    await db.insert(grades).values([
+      { id: 'academic_roles_grade_a', assessmentId: ids.publishedAssessment, studentId: ids.studentA, score: 16, comment: 'Bon travail' },
+      { id: 'academic_roles_grade_b', assessmentId: ids.publishedAssessment, studentId: ids.studentB, score: 14, comment: '' },
+      { id: 'academic_roles_grade_x', assessmentId: ids.publishedAssessment, studentId: ids.outsiderStudent, score: 8, comment: '' },
+      { id: 'academic_roles_grade_draft', assessmentId: ids.draftAssessment, studentId: ids.studentA, score: 19, comment: '' },
+    ]).onConflictDoNothing();
+    await db.insert(attendanceSessions).values({
+      id: ids.attendance, organizationId: ids.org, classId: ids.class,
+      subjectId: ids.subject, teacherId: ids.teacher, date: '2026-11-12', status: 'COMPLETED',
+    }).onConflictDoNothing();
+    await db.insert(attendanceRecords).values([
+      { id: 'academic_roles_att_a', sessionId: ids.attendance, studentId: ids.studentA, status: 'PRESENT' },
+      { id: 'academic_roles_att_b', sessionId: ids.attendance, studentId: ids.studentB, status: 'ABSENT' },
+      { id: 'academic_roles_att_x', sessionId: ids.attendance, studentId: ids.outsiderStudent, status: 'RETARD' },
+    ]).onConflictDoNothing();
+  });
+
+  it('direction can inspect only eligible teachers assigned to the selected class and subject', async () => {
+    const response = await request(app)
+      .get(`/api/academic/eligible-teachers?classId=${ids.class}&subjectId=${ids.subject}`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(response.status).toBe(200);
+    expect(response.body.map((teacher: any) => teacher.id)).toContain(ids.teacher);
+  });
+
+  it('teacher can see their assigned academic records but cannot inspect an unassigned class', async () => {
+    const allowed = await request(app)
+      .get(`/api/attendance/my-records?classId=${ids.class}`)
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(allowed.status).toBe(200);
+    expect(allowed.body).toHaveLength(3);
+
+    const denied = await request(app)
+      .get('/api/attendance/my-records?classId=class_not_assigned')
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(denied.status).toBe(403);
+  });
+
+  it('student can see only their own published grades and attendance', async () => {
+    const results = await request(app)
+      .get('/api/grades/my-results')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(results.status).toBe(200);
+    expect(results.body).toHaveLength(1);
+    expect(results.body[0].studentId).toBe(ids.studentA);
+    expect(results.body[0].assessmentTitle).toBe('Évaluation publiée');
+
+    const forbiddenGrades = await request(app)
+      .get(`/api/grades/my-results?studentId=${ids.studentB}`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(forbiddenGrades.status).toBe(403);
+
+    const attendance = await request(app)
+      .get('/api/attendance/my-records')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(attendance.status).toBe(200);
+    expect(attendance.body).toHaveLength(1);
+    expect(attendance.body[0].studentId).toBe(ids.studentA);
+  });
+
+  it('parent can consult multiple linked children but not an unrelated student', async () => {
+    const results = await request(app)
+      .get('/api/grades/my-results')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(results.status).toBe(200);
+    expect(results.body).toHaveLength(2);
+    expect(new Set(results.body.map((row: any) => row.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
+
+    const oneChild = await request(app)
+      .get(`/api/grades/my-results?studentId=${ids.studentB}`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(oneChild.status).toBe(200);
+    expect(oneChild.body).toHaveLength(1);
+    expect(oneChild.body[0].studentId).toBe(ids.studentB);
+
+    const forbidden = await request(app)
+      .get(`/api/grades/my-results?studentId=${ids.outsiderStudent}`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(forbidden.status).toBe(403);
+
+    const attendance = await request(app)
+      .get('/api/attendance/my-records')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(attendance.status).toBe(200);
+    expect(new Set(attendance.body.map((row: any) => row.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
+  });
+
+  afterAll(async () => {
+    await db.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, ids.attendance));
+    await db.delete(attendanceSessions).where(eq(attendanceSessions.id, ids.attendance));
+    await db.delete(grades).where(eq(grades.assessmentId, ids.publishedAssessment));
+    await db.delete(grades).where(eq(grades.assessmentId, ids.draftAssessment));
+    await db.delete(assessments).where(eq(assessments.organizationId, ids.org));
+    await db.delete(studentGuardians).where(eq(studentGuardians.organizationId, ids.org));
+    await db.delete(guardians).where(eq(guardians.id, ids.guardian));
+    await db.delete(teacherAssignments).where(eq(teacherAssignments.id, ids.assignment));
+    await db.delete(teachers).where(eq(teachers.id, ids.teacher));
+    await db.delete(students).where(eq(students.organizationId, ids.org));
+    await db.delete(terms).where(eq(terms.id, ids.term));
+    await db.delete(academicYears).where(eq(academicYears.id, ids.year));
+    await db.delete(subjects).where(eq(subjects.id, ids.subject));
+    await db.delete(classes).where(eq(classes.id, ids.class));
+    await db.delete(sessions).where(eq(sessions.userId, ids.direction));
+    await db.delete(sessions).where(eq(sessions.userId, ids.teacherUser));
+    await db.delete(sessions).where(eq(sessions.userId, ids.studentUserA));
+    await db.delete(sessions).where(eq(sessions.userId, ids.parentUser));
+    await db.delete(users).where(eq(users.organizationId, ids.org));
+    await db.delete(organizations).where(eq(organizations.id, ids.org));
+  });
+});
