@@ -1046,11 +1046,16 @@ schoolOperationsRouter.patch('/operations/hr/contracts/:id/status', ...hrManage,
     const status = String(req.body?.status || '');
     if (!['TERMINATED', 'EXPIRED'].includes(status)) throw new Error('Statut de clôture du contrat invalide.');
     const result = await db.transaction(async (tx: any) => {
-      const [current] = await tx.select({ id: hrContracts.id, status: hrContracts.status, employeeId: hrContracts.employeeId })
-        .from(hrContracts).where(and(eq(hrContracts.id, req.params.id), eq(hrContracts.organizationId, org)))
+      const [current] = await tx.select({
+        id: hrContracts.id, status: hrContracts.status, employeeId: hrContracts.employeeId,
+        endDate: hrContracts.endDate,
+      }).from(hrContracts).where(and(eq(hrContracts.id, req.params.id), eq(hrContracts.organizationId, org)))
         .for('update').limit(1);
       if (!current) return { kind: 'NOT_FOUND' as const };
       if (current.status !== 'ACTIVE') return { kind: 'CONFLICT' as const };
+      if (status === 'EXPIRED' && (!current.endDate || current.endDate > new Date().toISOString().slice(0, 10))) {
+        return { kind: 'NOT_EXPIRED' as const };
+      }
       const [row] = await tx.update(hrContracts).set({ status })
         .where(and(eq(hrContracts.id, current.id), eq(hrContracts.organizationId, org), eq(hrContracts.status, 'ACTIVE')))
         .returning();
@@ -1058,6 +1063,7 @@ schoolOperationsRouter.patch('/operations/hr/contracts/:id/status', ...hrManage,
     });
     if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Contrat introuvable.' });
     if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Ce contrat est déjà clôturé ou a été modifié.' });
+    if (result.kind === 'NOT_EXPIRED') return res.status(400).json({ error: 'Un contrat ne peut être marqué expiré qu’après sa date de fin.' });
     await audit(req, org, 'HR_CONTRACT_CLOSED', 'HR_CONTRACT', result.row.id, status);
     return res.json(result.row);
   } catch (e) { return fail(res, e); }
@@ -1225,6 +1231,7 @@ schoolOperationsRouter.post('/operations/hr/payroll/:id/pay', ...payrollManage, 
   const org = orgId(req, res); if (!org) return;
   try {
     const paymentDate = validDate(req.body?.paymentDate || new Date().toISOString().slice(0, 10), 'Date de paiement');
+    if (paymentDate > new Date().toISOString().slice(0, 10)) throw new Error('La date de paiement ne peut pas être dans le futur.');
     const result = await db.transaction(async (tx: any) => {
       const [current] = await tx.select({ id: hrPayroll.id, status: hrPayroll.status })
         .from(hrPayroll).where(and(eq(hrPayroll.id, req.params.id), eq(hrPayroll.organizationId, org)))
