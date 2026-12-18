@@ -2247,7 +2247,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
  
 // N02 — individual support plans. All plan content and review notes are private to direction staff.
 const supportPlanText = z.string().trim().min(1).max(3000);
-const supportPlanDate = z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional();
+const supportPlanDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
 
 apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
