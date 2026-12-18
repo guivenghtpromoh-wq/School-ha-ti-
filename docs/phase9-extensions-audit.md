@@ -147,3 +147,38 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - `N.O.0` est une autre désignation de la Phase 9.1, et non un module indépendant ni un blocage distinct.
 - La Phase 9.1 porte sur des graphiques statistiques réels, alimentés par les données de scolarité de la base de données, avec couleurs, animations et motion design.
 - Elle sera abordée après la finalisation et la validation de la Phase 9. Les graphiques ne doivent pas utiliser de données fictives.
+
+## Synthèse de l'état courant — commit `6c064e8c301b71f4fd6704812a6a83ebef7859d8`
+
+Cette synthèse prévaut sur les mentions intermédiaires antérieures qui indiquaient que certains cycles étaient encore absents ou en cours. Les sections historiques ci-dessus sont conservées comme journal de progression; elles ne décrivent pas toutes l'état le plus récent.
+
+| Axe | État du code sur la branche | Validation / réserve |
+|---|---|---|
+| Analytique | Indicateurs numériques issus des agrégations réelles et contrôles de rôle/établissement. | Graphiques et animations réservés à la Phase 9.1. Les filtres/exports avancés doivent être vérifiés avant de déclarer l'axe pleinement clos. |
+| Alertes précoces | Moteur de signaux, règles configurables, dossiers persistants, déduplication, attribution, statuts, notes, historique et clôture motivée. Interface Direction reliée au cycle. | Tests ciblés présents; vérifier couverture complète des permissions et des scénarios concurrents. Aucun automatisme punitif. |
+| Compétences | Référentiel existant renforcé, évaluations/preuves et événements d'audit. | Couverture fonctionnelle et permissions par rôle à terminer/valider avant clôture. |
+| Rendez-vous | Créneaux, demandes, réservation transactionnelle, alternatives, acceptation, annulation, finalisation, historique et fuseau d'établissement. Interface intégrée aux espaces concernés. | Tests d'intégration présents; acceptation physique sur Android non effectuée. |
+| Certificats | Registre, séquence par établissement, émission, révocation réauthentifiée, jeton de vérification haché, page publique sans identité de l'élève, QR et impression. | L'impression navigateur ne constitue pas encore une archive PDF automatiquement stockée dans les documents. |
+| Achats | Fournisseurs, demandes/lignes, approbations séparées du demandeur, réceptions partielles/totales, stock, factures fournisseurs et paiements avec réauthentification. Interface intégrée. | Une demande UI est actuellement limitée à une ligne; le rapprochement n'écrit pas encore automatiquement au grand livre ni à la caisse. |
+
+### Validation CI observée
+
+- Commit vérifié : `6c064e8c301b71f4fd6704812a6a83ebef7859d8`.
+- Workflow `School Haiti CI`, exécution `50410402904` : succès.
+- Étapes réussies : migrations PostgreSQL isolées et chaîne de migrations commise, audits de vulnérabilités/dépendances/licences, TypeScript, tests automatisés, build frontend et image persistante de production.
+- Scan historique des secrets associé : succès.
+- Cette CI verte valide le commit et les contrôles automatisés exécutés; elle ne remplace pas les tests physiques Android, une revue fonctionnelle complète ni la validation finale de chacun des six axes.
+
+### Conditions restantes avant fermeture de la Phase 9
+
+1. Terminer la revue des permissions et parcours du module Compétences, puis ajouter les tests manquants identifiés.
+2. Compléter les scénarios de concurrence et d'isolation pour les alertes et rendez-vous, si la revue de code en révèle.
+3. Décider et traiter les limites documentées des certificats (archivage PDF) et achats (plusieurs lignes par demande, intégration comptable/caisse) ou les accepter explicitement comme limites hors périmètre.
+4. Effectuer l'acceptation tactile et responsive sur un appareil Android réel, pour les six axes.
+5. Relancer toute la CI sur le dernier commit après les éventuelles corrections et consigner le SHA final.
+
+Aucun merge, pull request ou déploiement n'est autorisé implicitement.
+
+### Phase 9.1 / N.O.0
+
+`N.O.0` désigne la Phase 9.1. Elle vient après la fermeture de la Phase 9 et doit produire de vrais graphiques colorés, interactifs et animés à partir des agrégations réelles validées, sans données fictives.
