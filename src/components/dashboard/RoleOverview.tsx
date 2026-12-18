@@ -11,7 +11,7 @@ import {
   MessageSquare,
   Users,
   Wallet,
-} from 'lucide-react';
+} from '../icons/SchoolIcons';
 
 type SchoolRole = 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
 
