@@ -11,7 +11,7 @@ import {
   maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
-  healthRecords, disciplineIncidents, notifications, demoDataRegistry,
+  healthRecords, healthRecordEvents, disciplineIncidents, notifications, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -1286,9 +1286,11 @@ schoolOperationsRouter.get('/operations/hr/me/payslips', requireAuth, async (req
   }
 });
 
-// 8. Confidential student health records (direction only; never expose to parent/teacher lists)
+// 8. Confidential student health records (strict permission, no-store responses and metadata-only history)
 schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
       .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
@@ -1298,51 +1300,161 @@ schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (
 
 schoolOperationsRouter.get('/operations/health', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(healthRecords).where(eq(healthRecords.organizationId, org)).orderBy(desc(healthRecords.updatedAt)); await audit(req, org, 'STUDENT_HEALTH_RECORDS_VIEWED', 'HEALTH_RECORD', org, `Consultation de ${rows.length} dossier(s) médical(aux).`); return res.json(rows); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les dossiers médicaux.' }); }
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    // The directory never returns allergy details, emergency instructions or medical notes.
+    const rows = await db.select({
+      id: healthRecords.id,
+      studentId: healthRecords.studentId,
+      studentName: sql<string>`${students.firstName} || ' ' || ${students.lastName}`,
+      matricule: students.matricule,
+      bloodGroup: healthRecords.bloodGroup,
+      hasAllergies: sql<boolean>`length(trim(coalesce(${healthRecords.allergies}, ''))) > 0`,
+      updatedAt: healthRecords.updatedAt,
+      reviewedAt: healthRecords.reviewedAt,
+    }).from(healthRecords)
+      .innerJoin(students, and(eq(students.id, healthRecords.studentId), eq(students.organizationId, org)))
+      .where(eq(healthRecords.organizationId, org))
+      .orderBy(desc(healthRecords.updatedAt));
+    await audit(req, org, 'STUDENT_HEALTH_RECORDS_VIEWED', 'HEALTH_RECORD', org, `Consultation de ${rows.length} résumé(s) de dossier médical.`);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les dossiers médicaux.' }); }
 });
+
+schoolOperationsRouter.get('/operations/health/:studentId/events', ...healthRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    const [record] = await db.select({ id: healthRecords.id }).from(healthRecords)
+      .where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
+    if (!record) return res.status(404).json({ error: 'Dossier médical introuvable.' });
+    const events = await db.select({
+      id: healthRecordEvents.id,
+      eventType: healthRecordEvents.eventType,
+      changedFields: healthRecordEvents.changedFields,
+      createdAt: healthRecordEvents.createdAt,
+      performerName: users.fullName,
+    }).from(healthRecordEvents)
+      .innerJoin(users, eq(users.id, healthRecordEvents.performedByUserId))
+      .where(and(eq(healthRecordEvents.organizationId, org), eq(healthRecordEvents.healthRecordId, record.id)))
+      .orderBy(desc(healthRecordEvents.createdAt));
+    await audit(req, org, 'STUDENT_HEALTH_HISTORY_VIEWED', 'HEALTH_RECORD', record.id, `Consultation de ${events.length} événement(s) de suivi.`);
+    return res.json(events);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique médical.' }); }
+});
+
 schoolOperationsRouter.get('/operations/health/:studentId', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
-    const [row] = await db.select().from(healthRecords).where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
+    const [row] = await db.select().from(healthRecords)
+      .where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
     if (!row) return res.status(404).json({ error: 'Dossier médical introuvable.' });
-    await audit(req, org, 'STUDENT_HEALTH_RECORD_VIEWED', 'HEALTH_RECORD', row.id, 'Consultation d’un dossier médical.');
+    await audit(req, org, 'STUDENT_HEALTH_RECORD_VIEWED', 'HEALTH_RECORD', row.id, 'Consultation d’un dossier médical confidentiel.');
     return res.json(row);
   } catch { return res.status(500).json({ error: 'Impossible de charger le dossier médical.' }); }
 });
+
 schoolOperationsRouter.put('/operations/health/:studentId', ...healthManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
-    const studentId = req.params.studentId;
-    const b = req.body || {};
+    const studentId = requiredText(req.params.studentId, 'Élève', 100);
+    const b = req.body;
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Error('Données du dossier médical invalides.');
+    const optionalHealthText = (value: unknown, label: string, max: number) => {
+      if (value === undefined || value === null) return '';
+      if (typeof value !== 'string') throw new Error(`${label} doit être un texte.`);
+      const normalized = value.trim();
+      if (normalized.length > max) throw new Error(`${label} ne peut pas dépasser ${max} caractères.`);
+      return normalized;
+    };
+    const bloodGroup = optionalHealthText(b.bloodGroup, 'Groupe sanguin', 5).toUpperCase();
+    if (!['', 'UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].includes(bloodGroup)) {
+      throw new Error('Groupe sanguin invalide.');
+    }
     const values = {
-      bloodGroup: typeof b.bloodGroup === 'string' ? b.bloodGroup.trim().slice(0, 5) : '',
-      allergies: typeof b.allergies === 'string' ? b.allergies.trim().slice(0, 1000) : '',
-      emergencyInstructions: typeof b.emergencyInstructions === 'string' ? b.emergencyInstructions.trim().slice(0, 2000) : '',
-      medicalNotes: typeof b.medicalNotes === 'string' ? b.medicalNotes.trim().slice(0, 3000) : '',
+      bloodGroup,
+      allergies: optionalHealthText(b.allergies, 'Allergies', 1000),
+      emergencyInstructions: optionalHealthText(b.emergencyInstructions, 'Consignes d’urgence', 2000),
+      medicalNotes: optionalHealthText(b.medicalNotes, 'Notes médicales', 3000),
       confidential: true,
       updatedAt: new Date(),
+      updatedByUserId: req.user!.id,
     };
-    const row = await db.transaction(async (tx: any) => {
+    const result = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [student] = await tx.select({ id: students.id }).from(students)
         .where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
       if (!student) return null;
-      const [existing] = await tx.select({ id: healthRecords.id }).from(healthRecords)
-        .where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org))).limit(1);
+      const [existing] = await tx.select().from(healthRecords)
+        .where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org)))
+        .for('update').limit(1);
+      const fieldNames = ['bloodGroup', 'allergies', 'emergencyInstructions', 'medicalNotes'] as const;
+      const changedFields = existing
+        ? fieldNames.filter((field) => (existing[field] || '') !== values[field])
+        : [...fieldNames];
+      if (existing && changedFields.length === 0) return { row: existing, changedFields, eventType: null as string | null };
+      let row: any;
+      let eventType: string;
       if (existing) {
-        const [updated] = await tx.update(healthRecords).set(values)
-          .where(and(eq(healthRecords.id, existing.id), eq(healthRecords.organizationId, org))).returning();
-        return updated;
+        const [updated] = await tx.update(healthRecords).set({
+          ...values, reviewedAt: null, reviewedByUserId: null,
+        }).where(and(eq(healthRecords.id, existing.id), eq(healthRecords.organizationId, org))).returning();
+        row = updated;
+        eventType = 'UPDATED';
+      } else {
+        const [created] = await tx.insert(healthRecords).values({
+          id: 'health_' + crypto.randomUUID(), organizationId: org, studentId,
+          ...values, createdByUserId: req.user!.id,
+        }).returning();
+        row = created;
+        eventType = 'CREATED';
       }
-      const [created] = await tx.insert(healthRecords).values({
-        id: 'health_' + crypto.randomUUID(), organizationId: org, studentId, ...values,
-      }).returning();
-      return created;
+      await tx.insert(healthRecordEvents).values({
+        id: 'health_event_' + crypto.randomUUID(), organizationId: org,
+        healthRecordId: row.id, studentId, eventType, changedFields,
+        performedByUserId: req.user!.id,
+      });
+      return { row, changedFields, eventType };
     });
-    if (!row) return res.status(404).json({ error: 'Élève introuvable.' });
-    await audit(req, org, 'STUDENT_HEALTH_RECORD_UPDATED', 'HEALTH_RECORD', row.id, 'Dossier médical modifié.');
-    return res.json(row);
+    if (!result) return res.status(404).json({ error: 'Élève introuvable dans cet établissement.' });
+    if (result.eventType) {
+      await audit(req, org, result.eventType === 'CREATED' ? 'STUDENT_HEALTH_RECORD_CREATED' : 'STUDENT_HEALTH_RECORD_UPDATED',
+        'HEALTH_RECORD', result.row.id, `Champs modifiés : ${result.changedFields.join(', ') || 'aucun'}.`);
+    }
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/health/:studentId/review', ...healthManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    const result = await db.transaction(async (tx: any) => {
+      const [row] = await tx.select().from(healthRecords)
+        .where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org)))
+        .for('update').limit(1);
+      if (!row) return null;
+      const reviewedAt = new Date();
+      const [updated] = await tx.update(healthRecords).set({
+        reviewedAt, reviewedByUserId: req.user!.id,
+      }).where(and(eq(healthRecords.id, row.id), eq(healthRecords.organizationId, org))).returning();
+      await tx.insert(healthRecordEvents).values({
+        id: 'health_event_' + crypto.randomUUID(), organizationId: org,
+        healthRecordId: row.id, studentId: row.studentId, eventType: 'REVIEWED',
+        changedFields: [], performedByUserId: req.user!.id,
+      });
+      return updated;
+    });
+    if (!result) return res.status(404).json({ error: 'Dossier médical introuvable.' });
+    await audit(req, org, 'STUDENT_HEALTH_RECORD_REVIEWED', 'HEALTH_RECORD', result.id, 'Vérification périodique du dossier enregistrée.');
+    return res.json(result);
   } catch (e) { return fail(res, e); }
 });
 
