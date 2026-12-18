@@ -10,6 +10,7 @@ import { useLanguage } from '../context/LanguageContext';
 
 const fr = {
   'app.name': 'CampusLink',
+  'a11y.skip': 'Aller au contenu principal',
   'app.back': 'Retour',
   'app.close': 'Fermer',
   'app.more': 'Plus d’options',
@@ -765,6 +766,7 @@ export type Dict = typeof fr;
 export type TKey = keyof Dict;
 
 const ht: Partial<Dict> = {
+  'a11y.skip': 'Ale nan kontni prensipal la',
   'app.back': 'Retounen',
   'app.close': 'Fèmen',
   'app.more': 'Plis opsyon',
