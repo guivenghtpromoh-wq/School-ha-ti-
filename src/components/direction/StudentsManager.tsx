@@ -205,7 +205,7 @@ export const StudentsManager: React.FC = () => {
 
   return (
     <section className="n10-screen space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="n10-screen-heading flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-base font-bold text-[#0A0A0A]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
           <p className="text-xs text-[#69736D]">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
