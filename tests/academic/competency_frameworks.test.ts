@@ -167,7 +167,7 @@ describe('Competency framework foundation (N03)', () => {
     const caseId = 'risk_case_n03_lifecycle';
     await db.insert(studentRiskAlertCases).values({
       id: caseId, organizationId: orgA, studentId: 'student_risk_enrolled',
-      indicator: 'GRADE_DECLINE', observedValue: 32, threshold: 20, windowDays: 7,
+      indicator: 'ABSENCES', observedValue: 32, threshold: 20, windowDays: 7,
       explanation: 'Baisse observée sur deux périodes publiées.',
       status: 'OPEN', firstDetectedAt: new Date(), lastDetectedAt: new Date(),
       occurrenceCount: 1,
