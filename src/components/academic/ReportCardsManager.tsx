@@ -4,7 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { Printer, Calculator, Users, Trophy, GraduationCap } from 'lucide-react';
 
-type Term = { id: string; name: string; termNumber: number };
+type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type ReportCard = {
   id: string;
   studentId: string;
@@ -118,7 +118,7 @@ export const ReportCardsManager: React.FC = () => {
       {!isFamilyView && <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
         <label className="text-xs font-semibold text-[#46534B]">Classe
           <select value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
-            {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            {classes.map(item => <option key={item.id} value={item.id}>{item.name} · {item.academicYearName || 'Année scolaire'}</option>)}
           </select>
         </label>
         <label className="text-xs font-semibold text-[#46534B]">Période scolaire
