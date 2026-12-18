@@ -3,7 +3,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, auditLogs, academicYears, terms, classes, subjects, teachers, students, assessments, grades, studentRiskRules, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
+import { organizations, users, sessions, auditLogs, academicYears, terms, classes, subjects, teachers, students, assessments, grades, studentRiskRules, studentRiskAlertCases, studentRiskAlertEvents, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
 describe('Competency framework foundation (N03)', () => {
@@ -37,6 +37,8 @@ describe('Competency framework foundation (N03)', () => {
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
     await db.delete(studentRiskRules).where(eq(studentRiskRules.organizationId, orgA));
+    await db.delete(studentRiskAlertEvents).where(eq(studentRiskAlertEvents.organizationId, orgA));
+    await db.delete(studentRiskAlertCases).where(eq(studentRiskAlertCases.organizationId, orgA));
     await db.delete(grades).where(eq(grades.studentId, 'student_risk_enrolled'));
     await db.delete(grades).where(eq(grades.studentId, 'student_risk_suspended'));
     await db.delete(assessments).where(eq(assessments.organizationId, orgA));
@@ -146,6 +148,47 @@ describe('Competency framework foundation (N03)', () => {
     const noRulesAudit = await db.select().from(auditLogs)
       .where(eq(auditLogs.action, 'STUDENT_EARLY_WARNING_VIEWED'));
     expect(noRulesAudit.some(row => row.details?.includes('"configured":false'))).toBe(true);
+  });
+
+  it('manages persistent early-warning cases with tenant isolation and intervention history', async () => {
+    const caseId = 'risk_case_n03_lifecycle';
+    await db.insert(studentRiskAlertCases).values({
+      id: caseId, organizationId: orgA, studentId: 'student_risk_enrolled',
+      indicator: 'GRADE_DECLINE', observedValue: 32, threshold: 20, windowDays: 7,
+      explanation: 'Baisse observée sur deux périodes publiées.',
+      status: 'OPEN', firstDetectedAt: new Date(), lastDetectedAt: new Date(),
+      occurrenceCount: 1,
+    });
+    const listed = await auth().get('/api/students/at-risk/cases');
+    expect(listed.status).toBe(200);
+    expect(listed.body.some((item: any) => item.id === caseId)).toBe(true);
+    expect(listed.headers['cache-control']).toContain('no-store');
+
+    const updated = await auth().patch(`/api/students/at-risk/cases/${caseId}`).send({
+      status: 'IN_PROGRESS', assignedToUserId: directionId,
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.status).toBe('IN_PROGRESS');
+    expect(updated.body.assignedToUserId).toBe(directionId);
+
+    const note = await auth().post(`/api/students/at-risk/cases/${caseId}/events`).send({
+      note: 'Entretien de suivi programmé avec la famille.',
+    });
+    expect(note.status).toBe(201);
+    expect(note.body.eventType).toBe('NOTE_ADDED');
+
+    const history = await auth().get(`/api/students/at-risk/cases/${caseId}/events`);
+    expect(history.status).toBe(200);
+    expect(history.body.map((event: any) => event.eventType)).toEqual(expect.arrayContaining([
+      'STATUS_CHANGED', 'ASSIGNED', 'NOTE_ADDED',
+    ]));
+
+    const foreign = await auth().get('/api/students/at-risk/cases/case_from_other_tenant/events');
+    expect(foreign.status).toBe(404);
+    const closed = await auth().patch(`/api/students/at-risk/cases/${caseId}`).send({ status: 'RESOLVED' });
+    expect(closed.status).toBe(200);
+    const rejectedNote = await auth().post(`/api/students/at-risk/cases/${caseId}/events`).send({ note: 'Après clôture' });
+    expect(rejectedNote.status).toBe(409);
   });
 
   it('creates a tenant-scoped framework and prevents cross-tenant reads', async () => {
