@@ -573,10 +573,28 @@ schoolOperationsRouter.post('/operations/canteen/menus', ...canteenManage, async
   try {
     const b = req.body || {}; const day = Number(b.dayOfWeek);
     if (!Number.isInteger(day) || day < 1 || day > 5) throw new Error('Le jour doit être compris entre 1 (lundi) et 5 (vendredi).');
+    const weekDate = validDate(b.weekDate, 'Début de semaine');
+    const [year, month, date] = weekDate.split('-').map(Number);
+    if (new Date(Date.UTC(year, month - 1, date)).getUTCDay() !== 1) throw new Error('La date de début de semaine doit être un lundi.');
     const id = 'menu_' + crypto.randomUUID();
-    const [row] = await db.insert(canteenMenus).values({ id, organizationId: org, weekDate: validDate(b.weekDate, 'Début de semaine'), dayOfWeek: day, mealDescription: requiredText(b.mealDescription, 'Menu', 1000), allergens: typeof b.allergens === 'string' ? b.allergens.slice(0, 500) : '' }).returning();
+    const [row] = await db.insert(canteenMenus).values({ id, organizationId: org, weekDate, dayOfWeek: day, mealDescription: requiredText(b.mealDescription, 'Menu', 1000), allergens: typeof b.allergens === 'string' ? b.allergens.trim().slice(0, 500) : '', status: 'DRAFT' }).returning();
     await audit(req, org, 'CANTEEN_MENU_CREATED', 'CANTEEN_MENU', id, row.mealDescription);
     return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.patch('/operations/canteen/menus/:id/status', ...canteenManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(status)) throw new Error('Statut de menu invalide.');
+    const [menu] = await db.select().from(canteenMenus).where(and(eq(canteenMenus.id, req.params.id), eq(canteenMenus.organizationId, org))).limit(1);
+    if (!menu) return res.status(404).json({ error: 'Menu introuvable.' });
+    if (menu.status === 'ARCHIVED' && status !== 'ARCHIVED') throw new Error('Un menu archivé ne peut pas être réactivé. Créez un nouveau menu.');
+    if (status === 'PUBLISHED' && menu.status === 'ARCHIVED') throw new Error('Un menu archivé ne peut pas être publié.');
+    const [updated] = await db.update(canteenMenus).set({ status })
+      .where(and(eq(canteenMenus.id, menu.id), eq(canteenMenus.organizationId, org))).returning();
+    await audit(req, org, 'CANTEEN_MENU_STATUS_CHANGED', 'CANTEEN_MENU', menu.id, status);
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/canteen/students', ...canteenRead, async (req: AuthenticatedRequest, res) => {
@@ -601,10 +619,47 @@ schoolOperationsRouter.post('/operations/canteen/subscriptions', ...canteenManag
     if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
     const planType = String(b.planType || '');
     if (!['DAILY', 'MONTHLY', 'ANNUAL'].includes(planType)) throw new Error('Type d’abonnement invalide.');
+    const validUntil = validDate(b.validUntil, 'Date de fin');
+    if (validUntil < new Date().toISOString().slice(0, 10)) throw new Error('La date de fin ne peut pas être dans le passé.');
     const id = 'canteen_' + crypto.randomUUID();
-    const [row] = await db.insert(canteenSubscriptions).values({ id, organizationId: org, studentId, planType, validUntil: validDate(b.validUntil, 'Date de fin'), status: 'ACTIVE' }).returning();
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
+      const [active] = await tx.select({ id: canteenSubscriptions.id }).from(canteenSubscriptions)
+        .where(and(eq(canteenSubscriptions.organizationId, org), eq(canteenSubscriptions.studentId, studentId), eq(canteenSubscriptions.status, 'ACTIVE'))).limit(1);
+      if (active) throw new Error('Cet élève possède déjà un abonnement cantine actif.');
+      const [created] = await tx.insert(canteenSubscriptions).values({ id, organizationId: org, studentId, planType, validUntil, status: 'ACTIVE' }).returning();
+      return created;
+    });
     await audit(req, org, 'CANTEEN_SUBSCRIPTION_CREATED', 'CANTEEN_SUBSCRIPTION', id, studentId);
     return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.patch('/operations/canteen/subscriptions/:id/status', ...canteenManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut d’abonnement invalide.');
+    const updated = await db.transaction(async (tx) => {
+      const [subscription] = await tx.select().from(canteenSubscriptions)
+        .where(and(eq(canteenSubscriptions.id, req.params.id), eq(canteenSubscriptions.organizationId, org))).limit(1);
+      if (!subscription) return null;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${subscription.studentId}))`);
+      if (subscription.status === 'ENDED' && status !== 'ENDED') throw new Error('Un abonnement terminé est définitif. Créez un nouvel abonnement.');
+      if (status === 'ACTIVE' && subscription.status !== 'ACTIVE') {
+        const [other] = await tx.select({ id: canteenSubscriptions.id }).from(canteenSubscriptions)
+          .where(and(eq(canteenSubscriptions.organizationId, org), eq(canteenSubscriptions.studentId, subscription.studentId), eq(canteenSubscriptions.status, 'ACTIVE'), sql`${canteenSubscriptions.id} <> ${subscription.id}`)).limit(1);
+        if (other) throw new Error('Cet élève possède déjà un autre abonnement actif.');
+        const [student] = await tx.select({ id: students.id }).from(students)
+          .where(and(eq(students.id, subscription.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        if (!student || subscription.validUntil < new Date().toISOString().slice(0, 10)) throw new Error('L’élève ou la période de validité n’est plus admissible.');
+      }
+      const [result] = await tx.update(canteenSubscriptions).set({ status })
+        .where(and(eq(canteenSubscriptions.id, subscription.id), eq(canteenSubscriptions.organizationId, org))).returning();
+      return result;
+    });
+    if (!updated) return res.status(404).json({ error: 'Abonnement introuvable.' });
+    await audit(req, org, 'CANTEEN_SUBSCRIPTION_STATUS_CHANGED', 'CANTEEN_SUBSCRIPTION', updated.id, status);
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 
