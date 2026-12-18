@@ -3434,6 +3434,65 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
   }
 });
 
+// Published academic results for a student or the children linked to a parent account.
+apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const requestedStudentId = typeof req.query.studentId === 'string' ? req.query.studentId.trim() : '';
+    let visibleStudentIds: string[] = [];
+
+    if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student) return res.json([]);
+      if (requestedStudentId && requestedStudentId !== student.id) {
+        return res.status(403).json({ error: 'Accès refusé aux résultats d’un autre élève.' });
+      }
+      visibleStudentIds = [student.id];
+    } else {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (requestedStudentId && !childIds.includes(requestedStudentId)) {
+        return res.status(403).json({ error: 'Cet élève n’est pas lié à votre compte parent.' });
+      }
+      visibleStudentIds = requestedStudentId ? [requestedStudentId] : childIds;
+    }
+
+    if (!visibleStudentIds.length) return res.json([]);
+
+    const rows = await db.select({
+      id: grades.id,
+      studentId: grades.studentId,
+      studentFirstName: students.firstName,
+      studentLastName: students.lastName,
+      studentMatricule: students.matricule,
+      className: classes.name,
+      subjectName: subjects.name,
+      assessmentTitle: assessments.title,
+      assessmentDate: assessments.date,
+      maxScore: assessments.maxScore,
+      weight: assessments.weight,
+      score: grades.score,
+      comment: grades.comment,
+      termName: terms.name,
+    })
+      .from(grades)
+      .innerJoin(assessments, and(eq(assessments.id, grades.assessmentId), eq(assessments.organizationId, orgId)))
+      .innerJoin(students, and(eq(students.id, grades.studentId), eq(students.organizationId, orgId)))
+      .innerJoin(classes, and(eq(classes.id, assessments.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(terms, eq(terms.id, assessments.termId))
+      .where(and(
+        inArray(grades.studentId, visibleStudentIds),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED'])
+      ))
+      .orderBy(desc(assessments.date))
+      .limit(500);
+
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_MY_PUBLISHED_GRADES');
+  }
+});
+
 // Get Grades for an Assessment (Strict role & object access)
 apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
