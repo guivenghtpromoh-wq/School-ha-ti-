@@ -60,7 +60,8 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - L'accès est réservé à la Direction avec la permission de lecture des dossiers élèves; les résultats sont limités à l'établissement et les consultations sont journalisées.
 - Une première couche de dossiers persistants est maintenant présente via la migration `0060_student_risk_alert_cases.sql` : dossiers tenant-scoped, unicité des dossiers actifs par élève et indicateur, attribution à un utilisateur actif, états de traitement, notes et événements d'historique.
 - Les routes Direction permettent de consulter les dossiers, filtrer par état/élève, attribuer un responsable, changer l'état et consulter/ajouter l'historique. Les lectures sont privées sans cache, les mutations sont journalisées et les dossiers clôturés ne peuvent pas être réactivés.
-- Limite importante : le moteur de calcul existant n'est pas encore relié à la création/mise à jour automatique de ces dossiers. L'évaluation explicite, l'upsert dédupliqué des signaux et les tests de concurrence restent à terminer avant validation de l'axe.
+- Le moteur de calcul est maintenant exposé par une action explicite `POST /api/students/at-risk/evaluate` : il crée les dossiers détectés, actualise les dossiers actifs correspondants sans doublon, incrémente leur nombre d'occurrences et ajoute un événement `DETECTED`. La lecture `GET /api/students/at-risk` reste sans effet de bord.
+- Les tests couvrent une première détection, une seconde évaluation dédupliquée, l'incrément d'occurrence, l'attribution, les transitions d'état, les notes et l'isolation tenant. La concurrence réelle en base, les migrations PostgreSQL et la CI sur le SHA final doivent encore être validées.
 
 ### Compétences — brique existante renforcée, axe encore à valider
 - La migration `0047_competency_frameworks.sql`, l'API et `CompetencyFrameworkManager` existent.
