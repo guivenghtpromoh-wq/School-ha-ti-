@@ -9,7 +9,7 @@ import {
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
-describe('School HR workflows (Phase 5 N05)', () => {
+describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   let app: any;
   let directionToken: string;
   let reviewerToken: string;
