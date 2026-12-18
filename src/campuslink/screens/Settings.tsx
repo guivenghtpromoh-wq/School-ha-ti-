@@ -5,6 +5,8 @@ import { useT, formatDate, LOCALES } from '../i18n';
 import { Icon } from '../ui/Icon';
 import { Empty, ErrorState, Field, Spinner, Switch, TopBar, UserRow, errorMessage } from '../ui/kit';
 import { useCl } from '../context';
+import { useAuth } from '../../context/AuthContext';
+import { apiFetch, exportE2EERecoveryBackup, restoreE2EERecoveryBackup, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../../api/client';
 import { del, get, post } from '../lib/api';
 import type { MiniUser } from '../lib/types';
 
@@ -17,6 +19,7 @@ export default function Settings() {
       <Route path="privacy" element={<Privacy />} />
       <Route path="playback" element={<Playback />} />
       <Route path="notifications" element={<NotificationsSettings />} />
+      <Route path="encryption" element={<EncryptionSettings />} />
       <Route path="recommendations" element={<Recommendations />} />
       <Route path="language" element={<Language />} />
       <Route path="blocks" element={<Blocks />} />
@@ -40,6 +43,7 @@ function Row({ to, icon, label, sub }: { to: string; icon: string; label: string
 
 function SettingsHome() {
   const { t } = useT();
+  const { language } = useLanguage();
   const { me } = useCl();
   const caps = me?.capabilities;
   return (
@@ -55,6 +59,7 @@ function SettingsHome() {
       <section className="cl-section">
         <Row to="privacy" icon="profile/lock" label={t('settings.privacy')} />
         <Row to="notifications" icon="system/bell" label={t('settings.notifications')} />
+        <Row to="encryption" icon="security/lock" label={language === 'ht' ? 'Chifreman ak rekiperasyon mesaj' : 'Chiffrement et récupération des messages'} />
         <Row to="playback" icon="video/data-saver" label={t('settings.playback')} />
         <Row to="recommendations" icon="system/why" label={t('settings.recommendations')} />
         <Row to="language" icon="system/language" label={t('settings.language')} />
@@ -73,6 +78,129 @@ function SettingsHome() {
           {caps?.isPlatformAdmin && <Row to="/campuslink/admin" icon="security/audit" label={t('settings.admin')} />}
         </section>
       )}
+    </div>
+  );
+}
+
+
+function EncryptionSettings() {
+  const { user, refreshUser } = useAuth();
+  const { language } = useLanguage();
+  const ht = language === 'ht';
+  const [passphrase, setPassphrase] = useState('');
+  const [backupText, setBackupText] = useState('');
+  const [backupReady, setBackupReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const exportBackup = async () => {
+    if (!user?.id) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const data = await exportE2EERecoveryBackup(user.id, passphrase);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'school-haiti-e2ee-recovery.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBackupReady(true);
+      setMessage(ht ? 'Sovgad chifreman an telechaje. Kenbe li yon kote ki an sekirite.' : 'Sauvegarde du trousseau téléchargée. Conservez-la dans un endroit sûr.');
+    } catch (err: any) {
+      setError(err?.message || (ht ? 'Enposib kreye sovgad la.' : 'Impossible de créer la sauvegarde.'));
+    } finally { setBusy(false); }
+  };
+
+  const restoreBackup = async () => {
+    if (!user?.id || !user.publicKeyE2ee) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await restoreE2EERecoveryBackup(user.id, backupText, passphrase, user.publicKeyE2ee);
+      setMessage(ht ? 'Kle yo retabli. Paj la ap rechaje.' : 'Clés restaurées. La page va se recharger.');
+      window.location.reload();
+    } catch (err: any) {
+      setError(err?.message || (ht ? 'Sovgad la pa ka retabli.' : 'Impossible de restaurer cette sauvegarde.'));
+    } finally { setBusy(false); }
+  };
+
+  const rotateKey = async () => {
+    if (!user?.id || !user.publicKeyE2ee || !backupReady) return;
+    const currentKey = await getPrivateKey(user.id);
+    if (!currentKey) {
+      setError(ht ? 'Retabli kle aktyèl la anvan ou chanje li.' : 'Restaurez d’abord la clé actuelle avant de la renouveler.');
+      return;
+    }
+    if (!window.confirm(ht
+      ? 'Chanje kle a? Kenbe sovgad ou. San li, ansyen mesaj yo ka vin pa lizib sou lòt aparèy.'
+      : 'Renouveler la clé ? Conservez la sauvegarde téléchargée. Sans elle, les anciens messages peuvent devenir illisibles sur un autre appareil.')) return;
+    setBusy(true); setError(''); setMessage('');
+    const oldPublicKey = user.publicKeyE2ee;
+    try {
+      const next = await generateE2EEKeyPair();
+      await storePrivateKey(user.id, currentKey, oldPublicKey);
+      await storePrivateKey(user.id, next.privateKey, next.publicKeyJwk);
+      try {
+        await apiFetch('/auth/update-public-key', {
+          method: 'POST',
+          body: JSON.stringify({ publicKeyE2ee: next.publicKeyJwk, expectedKeyVersion: user.keyVersion || 1 }),
+        });
+      } catch (err) {
+        await storePrivateKey(user.id, currentKey, oldPublicKey);
+        throw err;
+      }
+      await refreshUser();
+      setBackupReady(false);
+      setMessage(ht ? 'Nouvo kle a aktive. Ansyen kle a rete nan sovgad lokal la.' : 'Nouvelle clé activée. L’ancienne clé est conservée dans le trousseau local.');
+    } catch (err: any) {
+      setError(err?.message || (ht ? 'Chanjman kle a echwe.' : 'La rotation de clé a échoué.'));
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="cl-main">
+      <TopBar title={ht ? 'Chifreman ak sekirite mesaj' : 'Chiffrement et sécurité des messages'} />
+      <div className="cl-page cl-col">
+        <div className="cl-info-box cl-small">
+          {ht
+            ? 'Mesaj prive yo rete chifre bout-a-bout. School Haïti pa resevwa kle prive ou. Sovgad la pwoteje ak fraz sekrè ou.'
+            : 'Les messages privés restent chiffrés de bout en bout. School Haïti ne reçoit jamais votre clé privée. La sauvegarde est protégée par votre phrase secrète.'}
+        </div>
+        <section className="cl-panel cl-col">
+          <b>{ht ? 'Eta kle aktyèl la' : 'État de la clé actuelle'}</b>
+          <span className="cl-small">{user?.publicKeyE2ee
+            ? (ht ? `Vèsyon ${user.keyVersion || 1} · Anprent ${user.keyFingerprint || 'disponib nan sèvè a'}` : `Version ${user.keyVersion || 1} · Empreinte ${user.keyFingerprint || 'enregistrée sur le serveur'}`)
+            : (ht ? 'Pa gen kle piblik ki anrejistre.' : 'Aucune clé publique enregistrée.')}</span>
+          <label className="cl-field">
+            <span>{ht ? 'Fraz sekrè (omwen 12 karaktè)' : 'Phrase secrète (12 caractères minimum)'}</span>
+            <input type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} minLength={12} />
+          </label>
+          <button className="cl-btn cl-btn-primary" disabled={busy || passphrase.length < 12 || !user?.publicKeyE2ee} onClick={exportBackup}>
+            {busy ? (ht ? 'Tanpri tann…' : 'Veuillez patienter…') : (ht ? 'Telechaje sovgad kle yo' : 'Télécharger la sauvegarde des clés')}
+          </button>
+          <p className="cl-hint">{ht ? 'Sovgad la gen kle aktyèl la ak ansyen kle ki toujou sou aparèy sa a. Pa voye li bay pèsonn.' : 'La sauvegarde contient la clé actuelle et les anciennes clés encore présentes sur cet appareil. Ne la partagez avec personne.'}</p>
+          <button className="cl-btn cl-btn-secondary" disabled={busy || !backupReady || !user?.publicKeyE2ee} onClick={rotateKey}>
+            {ht ? 'Renouvle kle chifreman an' : 'Renouveler la clé de chiffrement'}
+          </button>
+          <p className="cl-hint">{ht ? 'Renouvèlman an mande yon sovgad telechaje anvan. Li pa efase ansyen kle ki sou aparèy sa a.' : 'La rotation exige une sauvegarde téléchargée au préalable. Elle ne supprime pas les anciennes clés conservées sur cet appareil.'}</p>
+        </section>
+        <section className="cl-panel cl-col">
+          <b>{ht ? 'Retabli kle sou yon nouvo aparèy' : 'Restaurer les clés sur un nouvel appareil'}</b>
+          <label className="cl-field">
+            <span>{ht ? 'Kontni fichye sovgad la' : 'Contenu du fichier de sauvegarde'}</span>
+            <textarea rows={5} value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder={ht ? 'Kole kontni JSON la isit la' : 'Collez ici le contenu JSON du fichier'} />
+          </label>
+          <button className="cl-btn cl-btn-secondary" disabled={busy || !backupText.trim() || passphrase.length < 12 || !user?.publicKeyE2ee} onClick={restoreBackup}>
+            {ht ? 'Retabli kle yo' : 'Restaurer les clés'}
+          </button>
+          <p className="cl-hint">{ht ? 'Restorasyon an verifye kle piblik ki sou kont lan anvan li enpòte ansyen kle yo.' : 'La restauration vérifie que la sauvegarde contient la clé publique actuellement associée au compte avant d’importer le trousseau.'}</p>
+        </section>
+        {error && <div className="cl-error-box" role="alert">{error}</div>}
+        {message && <div className="cl-info-box" role="status">{message}</div>}
+      </div>
     </div>
   );
 }
