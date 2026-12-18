@@ -54,6 +54,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
     await db.insert(personnel).values([
       { id: 'personnel_hr_p5_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-HRA', firstName: 'Direction', lastName: 'RH', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
       { id: 'personnel_hr_p5_reviewer', organizationId: orgA, userId: reviewerId, matricule: 'P-RH-HRA', firstName: 'Responsable', lastName: 'RH', gender: 'F', functionTitle: 'Responsable RH', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_employee', organizationId: orgA, userId: employeeUserId, matricule: 'EMP-001', firstName: 'Employé', lastName: 'RH A', gender: 'M', functionTitle: 'Professeur', status: 'ACTIVE' },
     ]).onConflictDoNothing();
     const permissions = ['hr.records.read', 'hr.records.manage', 'hr.payroll.read', 'hr.payroll.manage'];
     await db.insert(personnelPermissions).values(
@@ -108,6 +109,10 @@ describe('School HR workflows (Phase 5 N05)', () => {
   it('prevents duplicate employee accounts and case-insensitive matricules', async () => {
     const first = await createEmployee();
     expect(first.status).toBe(201);
+    expect(first.body.personnelId).toBe('personnel_hr_p5_employee');
+    const employeeList = await direction().get('/api/operations/hr/employees');
+    expect(employeeList.status).toBe(200);
+    expect(employeeList.body.find((row: any) => row.id === first.body.id)?.firstName).toBe('Employé');
     const duplicateAccount = await createEmployee(employeeUserId, 'EMP-002');
     expect(duplicateAccount.status).toBe(400);
     const duplicateMatricule = await createEmployee(secondEmployeeUserId, 'emp-001');
