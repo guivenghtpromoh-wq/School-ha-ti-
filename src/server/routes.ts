@@ -2157,7 +2157,7 @@ async function computeStudentRiskSignals(orgId: string) {
   const today = new Date();
   const todayIso = today.toISOString().slice(0, 10);
   const endDate = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
-  const signals = new Map<string, Array<{ indicator: string; observedValue: number; threshold: number; windowDays: number; explanation: string }>>();
+
 
   const addSignal = (studentId: string, rule: typeof rules[number], observedValue: number, explanation: string) => {
     const current = signals.get(studentId) || [];
