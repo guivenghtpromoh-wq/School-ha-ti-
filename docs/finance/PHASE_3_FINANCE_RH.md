@@ -1,0 +1,60 @@
+# Phase 3 — Finance et ressources humaines
+
+## Référence fonctionnelle
+
+Cette phase exécute le LOT 3 « Finance/RH » du cahier directeur School Haïti v2. Elle s'appuie sur les modules et tables déjà présents : factures, versements, paiements en espèces, reçus, caisses, sessions, journaux comptables, employés, contrats, congés et paie.
+
+La présence d'une table ou d'une route ne vaut pas validation du parcours métier.
+
+## Périmètre finance
+
+1. Cycle facture → échéance → paiement partiel ou total → reçu vérifiable.
+2. Ouverture et clôture de caisse avec solde initial, solde théorique, comptage réel et écart.
+3. Rapprochement de caisse et consultation des écritures comptables.
+4. Annulation et remboursement autorisés, avec motif, approbation, traçabilité et écritures inverses.
+5. Bourses, réductions, exonérations et échéanciers versionnés, selon les règles approuvées par chaque établissement.
+6. Séparation des responsabilités : création des frais, encaissement, annulation, remboursement, clôture et rapprochement.
+
+**Contrainte de paiement :** conserver les paiements en espèces uniquement. Aucun fournisseur de paiement numérique ou portefeuille électronique n'est introduit dans cette phase.
+
+## Périmètre RH
+
+1. Dossier salarié unifié et confidentiel, lié à un compte de personnel existant.
+2. Contrats : type, dates, renouvellement, échéances et historique.
+3. Congés : demande, validation/refus, calendrier et historique.
+4. Paie par période : éléments fixes/variables, indemnités, retenues, calcul vérifié et statut.
+5. Bulletin de paie privé, accessible uniquement aux personnes autorisées.
+6. Séparation saisie/validation/paiement et journalisation des accès et changements sensibles.
+
+## Constat initial du dépôt
+
+- Les factures, paiements, reçus, sessions de caisse et écritures comptables existent déjà.
+- Le paiement en espèces possède un mécanisme d'idempotence et un test de concurrence.
+- Les routes d'ouverture/clôture de caisse existent, mais l'ouverture n'était pas suffisamment protégée contre deux ouvertures concurrentes.
+- Les entités contrats, congés et paie existent ; les workflows restent à renforcer et à prouver.
+- L'interface RH utilise encore certains champs d'identifiants techniques et des formulaires génériques.
+- Les remboursements/annulations et leur traitement comptable complet restent à construire ou à valider.
+
+## Travail réalisé dans le premier lot technique
+
+- Migration `0040_finance_hr_integrity.sql` : préflight bloquant en présence de doublons historiques, index unique partiel garantissant une seule session ouverte par caisse et index unique garantissant une ligne de paie par employé/période.
+- Modèle Drizzle aligné sur ces deux contraintes.
+- Ouverture de caisse sérialisée par verrouillage de la ligne de caisse, contrôle d'appartenance à l'établissement et refus explicite si une session est déjà ouverte.
+- Test d'intégration de schéma prévu pour confirmer la présence et la définition des index.
+
+## Conditions de sortie de Phase 3
+
+- Cycle financier testé de bout en bout, y compris paiement partiel, idempotence, concurrence, reçu, clôture, rapprochement, annulation et remboursement.
+- Écritures comptables équilibrées ; toute annulation/réversion conserve les écritures d'origine.
+- Tests positifs et négatifs des permissions, y compris tentative inter-établissements.
+- Séparation des tâches vérifiée par rôle et permission effective.
+- RH : contrat, demande/approbation de congé, paie, validation, bulletin privé et historique testés.
+- Tests des doublons et des soumissions concurrentes ; aucune donnée financière ou salariale supprimée automatiquement.
+- Parcours Android, erreurs intégrées à l'écran, états vides et formats monétaires vérifiés.
+- CI complète verte sur le commit final.
+
+## Décisions métier à ne pas inventer
+
+Les règles de remboursement, barèmes de bourses, retenues salariales, indemnités, calendriers de paie, politique de conservation et seuils de double approbation doivent être configurables ou confirmés par l'établissement. Aucun montant, taux ou droit légal n'est présumé par le code.
+
+Aucune migration sur une base réelle, fusion ou mise en production n'est déclenchée par cette phase de développement.
