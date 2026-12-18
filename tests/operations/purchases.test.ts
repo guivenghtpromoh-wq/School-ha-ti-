@@ -125,7 +125,7 @@ describe('School procurement workflow (Phase 9)', () => {
     const firstReceipt = await auth(receiverToken).post('/api/operations/purchases/' + created.body.id + '/receive', {
       deliveryReference: 'BL-PUR-001', lines: [{ lineId, quantityReceived: 3 }],
     });
-    expect(firstReceipt.status).toBe(201);
+    expect(firstReceipt.status, JSON.stringify(firstReceipt.body)).toBe(201);
     expect(firstReceipt.body.status).toBe('PARTIALLY_RECEIVED');
     const stockAfterFirst = await db.select().from(inventoryItems).where(eq(inventoryItems.id, itemId)).limit(1);
     expect(stockAfterFirst[0].quantity).toBe(13);
