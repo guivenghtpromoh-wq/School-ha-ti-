@@ -76,6 +76,7 @@ import {
 } from '../db/schema.ts';
 import { eq, and, or, asc, desc, sql, count, inArray, notInArray, isNull, lt, gt } from 'drizzle-orm';
 import rateLimit from 'express-rate-limit';
+import { createRedisRateLimitStore } from './rate-limit-store.ts';
 import {
   AuthenticatedRequest,
   requireAuth,
@@ -201,12 +202,12 @@ export const apiRouter = Router();
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
 
-// Apply dedicated throttling to credential and recovery endpoints.
-// The limiter is intentionally IP-based and in-memory; production deployments
-// with multiple instances should additionally configure a shared rate-limit store.
+// Apply shared, atomic IP-based throttling to credential and recovery endpoints.
+
 const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  store: createRedisRateLimitStore('auth-login'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de connexion. Réessayez plus tard.' },
@@ -215,6 +216,7 @@ const loginRateLimiter = rateLimit({
 const passwordRecoveryRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
+  store: createRedisRateLimitStore('auth-recovery'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de demandes de récupération. Réessayez plus tard.' },
@@ -223,6 +225,7 @@ const passwordRecoveryRateLimiter = rateLimit({
 const passwordResetRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  store: createRedisRateLimitStore('auth-reset'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
