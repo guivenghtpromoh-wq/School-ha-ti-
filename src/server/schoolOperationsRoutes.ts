@@ -1884,7 +1884,7 @@ const appointmentStaffRoles = ['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SC
 const appointmentRequesterRoles = ['PARENT', 'ELEVE'] as const;
 
 function appointmentDate(value: unknown, label: string): Date {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
     throw new Error(label + ' doit être une date ISO-8601 avec fuseau horaire.');
   }
   const parsed = new Date(value);
