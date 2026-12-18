@@ -365,3 +365,58 @@
   .n10-dashboard-topbar { min-height: 62px; }
   .n10-mobile-dock { border-radius: 14px 14px 0 0; }
 }
+
+
+/* N10 — langage de mise en page partagé pour les modules métiers. */
+.n10-screen { display: grid; align-content: start; gap: clamp(1.15rem, 2.1vw, 1.75rem); width: 100%; max-width: 1480px; margin-inline: auto; }
+.n10-screen-hero {
+  position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between;
+  gap: 1.5rem; min-height: 164px; padding: clamp(1.25rem, 3vw, 2.25rem);
+  overflow: hidden; border: 1px solid #245344; border-radius: 15px;
+  background: #153D32 !important; background-image: none !important; color: #fff;
+}
+.n10-screen-hero::after {
+  content: ""; position: absolute; z-index: -1; right: -52px; top: -120px; width: 280px; height: 280px;
+  border: 1px solid rgba(255,255,255,.16); border-radius: 50%;
+  box-shadow: 0 0 0 24px rgba(255,255,255,.035), 0 0 0 58px rgba(255,255,255,.025);
+}
+.n10-screen-hero > * { position: relative; z-index: 1; }
+.n10-screen-hero h1,.n10-screen-hero h2,.n10-screen-hero h3 { color: #fff !important; letter-spacing: -.035em; }
+.n10-screen-hero p { color: #D5E2DA; }
+.n10-screen-hero button { border-radius: 8px; }
+.n10-screen :where(.rounded-xl,.rounded-2xl) { border-radius: 12px; }
+.n10-screen :where(.bg-white) { background-color: var(--sh-surface) !important; }
+.n10-screen :where([class*="border-[#E3EAE5]"],[class*="border-[#E8ECEA]"],[class*="border-[#DDE7E0]"]) { border-color: var(--sh-border); }
+.n10-screen :where(input,select,textarea) {
+  min-height: 44px; border: 1px solid var(--sh-border); border-radius: 8px;
+  background: var(--sh-surface); color: var(--sh-text); padding-inline: .8rem;
+}
+.n10-screen :where(input,select,textarea):focus-visible { outline: 2px solid var(--sh-focus); outline-offset: 1px; }
+.n10-screen :where(table) { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.n10-screen :where(thead) { background: color-mix(in srgb, var(--sh-action) 7%, var(--sh-surface)); }
+.n10-screen :where(th) { padding: .85rem 1rem; color: var(--sh-text-muted); font-size: 10px; font-weight: 750; letter-spacing: .075em; text-transform: uppercase; white-space: nowrap; }
+.n10-screen :where(td) { padding: .85rem 1rem; border-top: 1px solid var(--sh-border); color: var(--sh-text); vertical-align: middle; }
+.n10-screen :where(tbody tr) { transition: background .16s ease; }
+.n10-screen :where(tbody tr:hover) { background: color-mix(in srgb, var(--sh-action) 4%, var(--sh-surface)); }
+.n10-screen :where(button) { transition: background-color .16s ease, border-color .16s ease, transform .16s ease; }
+.n10-screen :where(button:not(:disabled):active) { transform: translateY(1px); }
+.n10-screen :where(form) { border-radius: 12px; }
+.n10-screen :where(.grid > .rounded-xl,.grid > .rounded-2xl) { position: relative; overflow: hidden; }
+.n10-screen :where(.grid > .rounded-xl,.grid > .rounded-2xl)::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: color-mix(in srgb, var(--sh-action) 62%, transparent);
+}
+.n10-screen :where(.grid > .rounded-xl p:first-child,.grid > .rounded-2xl p:first-child) { letter-spacing: .005em; }
+.n10-screen :where(.overflow-hidden.rounded-xl,.overflow-hidden.rounded-2xl) { box-shadow: 0 1px 2px rgba(16,35,24,.025); }
+:root[data-theme="dark"] .n10-screen :where(.bg-white,[class~="bg-[#F8FAF8]"],[class~="bg-[#F4F7F4]"],[class~="bg-[#F7F8F7]"]) { background-color: var(--sh-surface-raised) !important; }
+:root[data-theme="dark"] .n10-screen :where([class*="text-[#14251C]"],[class*="text-[#17251D]"],[class*="text-[#0A0A0A]"],[class*="text-[#46534B]"],[class*="text-[#69736D]"],[class*="text-[#69766D]"],[class*="text-[#65736A]"]) { color: var(--sh-text) !important; }
+:root[data-theme="dark"] .n10-screen :where([class*="border-[#E3EAE5]"],[class*="border-[#E8ECEA]"],[class*="border-[#DDE7E0]"],[class*="border-[#EDF1ED]"]) { border-color: var(--sh-border) !important; }
+:root[data-theme="dark"] .n10-screen :where(thead) { background: #171D19; }
+:root[data-theme="dark"] .n10-screen :where(td) { border-color: var(--sh-border); }
+:root[data-theme="dark"] .n10-screen :where(input,select,textarea) { background: #171D19; color: #fff; border-color: var(--sh-border); }
+@media (max-width: 640px) {
+  .n10-screen { gap: 1rem; }
+  .n10-screen-hero { min-height: 140px; align-items: flex-start; flex-direction: column; gap: .9rem; padding: 1.2rem; border-radius: 12px; }
+  .n10-screen-hero::after { right: -165px; top: -155px; }
+  .n10-screen :where(th) { padding: .7rem .75rem; }
+  .n10-screen :where(td) { padding: .7rem .75rem; }
+}
