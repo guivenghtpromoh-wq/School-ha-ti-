@@ -5,7 +5,7 @@ const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
 const packages = Object.entries(lock.packages ?? {}).filter(([path]) => path.startsWith('node_modules/'));
 
 const licenseOverrides = new Map([
-  // Package metadata omits the SPDX field; version-specific license detection reports MIT.
+  // Package metadata omits the SPDX field; version-specific MIT detection: https://security.snyk.io/package/npm/limiter/1.1.5.
   ['limiter@1.1.5', 'MIT'],
 ]);
 
