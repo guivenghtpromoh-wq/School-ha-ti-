@@ -2220,6 +2220,11 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
           average: sql<number>`AVG((${grades.score} / NULLIF(${assessments.maxScore}, 0)) * 100)`,
         }).from(grades)
           .innerJoin(assessments, and(eq(assessments.id, grades.assessmentId), eq(assessments.organizationId, orgId)))
+          .innerJoin(students, and(
+            eq(students.id, grades.studentId),
+            eq(students.organizationId, orgId),
+            eq(students.status, 'ENROLLED'),
+          ))
           .where(and(
             eq(assessments.organizationId, orgId),
             inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
