@@ -217,7 +217,11 @@ export const attendanceSessions = pgTable('attendance_sessions', {
   date: text('date').notNull(), // "YYYY-MM-DD"
   status: text('status').default('COMPLETED').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('attendance_sessions_org_class_date_subject_uq').on(
+    table.organizationId, table.classId, table.date, sql`COALESCE(${table.subjectId}, '')`
+  ),
+]);
 
 export const attendanceRecords = pgTable('attendance_records', {
   id: text('id').primaryKey(),
@@ -226,7 +230,9 @@ export const attendanceRecords = pgTable('attendance_records', {
   status: text('status').notNull(), // 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'
   note: text('note').default(''),
   recordedAt: timestamp('recorded_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('attendance_records_session_student_uq').on(table.sessionId, table.studentId),
+]);
 
 // 18. ASSESSMENTS & GRADES
 export const assessments = pgTable('assessments', {
@@ -252,7 +258,9 @@ export const grades = pgTable('grades', {
   comment: text('comment').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('grades_assessment_student_uq').on(table.assessmentId, table.studentId),
+]);
 
 export const gradeHistory = pgTable('grade_history', {
   id: text('id').primaryKey(),
@@ -278,7 +286,9 @@ export const reportCards = pgTable('report_cards', {
   mention: text('mention').default(''),
   status: text('status').default('GENERATED').notNull(), // 'GENERATED' | 'PUBLISHED'
   generatedAt: timestamp('generated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('report_cards_org_student_term_uq').on(table.organizationId, table.studentId, table.termId),
+]);
 
 // 20. ADMISSIONS
 export const admissions = pgTable('admissions', {
