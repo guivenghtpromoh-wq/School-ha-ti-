@@ -2178,6 +2178,7 @@ schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
 });
 
 schoolOperationsRouter.get('/certificates', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const org = orgId(req, res); if (!org) return;
   try {
     const status = typeof req.query.status === 'string' ? req.query.status : '';
@@ -2203,6 +2204,7 @@ schoolOperationsRouter.get('/certificates', requireAuth, requireRole(['DIRECTION
 });
 
 schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const org = orgId(req, res); if (!org) return;
   try {
     const studentId = requiredText(req.body?.studentId, 'Élève', 128);
@@ -2281,6 +2283,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
 });
 
 schoolOperationsRouter.post('/certificates/:id/revoke', requireAuth, requireRole(['DIRECTION']), requireReauth, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const org = orgId(req, res); if (!org) return;
   try {
     const reason = requiredText(req.body?.reason, 'Motif de révocation', 500);
