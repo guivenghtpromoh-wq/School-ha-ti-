@@ -13,7 +13,7 @@ type Certificate = {
   issued_at: string; revoked_at: string | null; revocation_reason: string | null;
   first_name: string; last_name: string;
 };
-type IssuedCertificate = { id: string; certificateNumber: string; status: string; issuedAt: string; verificationToken: string; verificationPath: string };
+type IssuedCertificate = { id: string; certificateNumber: string; status: string; issuedAt: string; verificationToken: string; verificationPath: string; publicPagePath: string };
 
 const types = [
   { value: 'ENROLLMENT', fr: 'Certificat de scolarité', ht: 'Sètifika lekòl' },
@@ -99,7 +99,7 @@ const CertificateManager: React.FC = () => {
       setIssuedCertificate(result);
       setIssuedStudent(students.find((item) => item.id === studentId) || null);
       setIssuedDetails({ title: title.trim(), academicYear: academicYear.trim(), certificateType });
-      const publicUrl = window.location.origin + result.verificationPath;
+      const publicUrl = window.location.origin + result.publicPagePath;
       const qr = await QRCode.toDataURL(publicUrl, { width: 220, margin: 1, errorCorrectionLevel: 'M' });
       setQrDataUrl(qr);
       showToast(ht ? 'Sètifika a anrejistre.' : 'Certificat enregistré.', 'success');
@@ -232,9 +232,9 @@ const CertificateManager: React.FC = () => {
           {qrDataUrl && <img src={qrDataUrl} alt={ht ? 'Kòd QR verifikasyon' : 'QR code de vérification'} className="h-28 w-28" />}
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{issuedCertificate.certificateNumber}</p>
-            <p className="mt-1 break-all text-xs text-[var(--sh-muted)]">{window.location.origin + issuedCertificate.verificationPath}</p>
+            <p className="mt-1 break-all text-xs text-[var(--sh-muted)]">{window.location.origin + issuedCertificate.publicPagePath}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" onClick={() => copy(window.location.origin + issuedCertificate.verificationPath)} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm">
+              <button type="button" onClick={() => copy(window.location.origin + issuedCertificate.publicPagePath)} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm">
                 {ht ? 'Kopye lyen verifikasyon' : 'Copier le lien de vérification'}
               </button>
               <button type="button" onClick={printCertificate} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-sm font-semibold text-white">
