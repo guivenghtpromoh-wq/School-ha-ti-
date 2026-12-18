@@ -1,4 +1,5 @@
-export const SCHOOL_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
+// The current JSON upload route has a 3 MiB body-parser limit; 2 MiB leaves room for base64 and metadata.
+export const SCHOOL_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 
 export const SCHOOL_DOCUMENT_ACCEPT =
   '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv';
