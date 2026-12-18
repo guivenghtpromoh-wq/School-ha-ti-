@@ -31,9 +31,13 @@ export async function readResponseBodyLimited(response: Response, maxBytes: numb
   const declaredLength = response.headers.get('content-length');
   if (declaredLength !== null) {
     if (!/^\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength))) {
+      await response.body?.cancel().catch(() => {});
       throw new Error('Taille déclarée du média invalide.');
     }
-    if (Number(declaredLength) > maxBytes) throw new Error('Le média source dépasse la limite autorisée.');
+    if (Number(declaredLength) > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error('Le média source dépasse la limite autorisée.');
+    }
   }
   if (!response.body) throw new Error('Réponse distante sans contenu.');
   const reader = response.body.getReader();
