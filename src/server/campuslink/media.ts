@@ -24,6 +24,39 @@ export const MEDIA_LIMITS = {
   CAPTIONS: 200 * 1024,
 };
 export const MAX_VIDEO_DURATION_MS = 3 * 60 * 1000;
+
+/** Lit une réponse distante sans jamais accumuler plus que la taille maximale autorisée. */
+export async function readResponseBodyLimited(response: Response, maxBytes: number): Promise<Buffer> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error('Limite de lecture invalide.');
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength !== null) {
+    if (!/^\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength))) {
+      throw new Error('Taille déclarée du média invalide.');
+    }
+    if (Number(declaredLength) > maxBytes) throw new Error('Le média source dépasse la limite autorisée.');
+  }
+  if (!response.body) throw new Error('Réponse distante sans contenu.');
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.byteLength) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('Media size limit exceeded').catch(() => {});
+        throw new Error('Le média source dépasse la limite autorisée.');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total === 0) throw new Error('Réponse distante vide.');
+  return Buffer.concat(chunks, total);
+}
 const execFileAsync = promisify(execFile);
 
 const PURPOSES = ['POST', 'COVER', 'CAPTIONS', 'AVATAR', 'COMMUNITY', 'EVENT', 'INSTITUTION', 'DRAFT_SOURCE'] as const;
@@ -225,9 +258,7 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
       : await (async () => {
           const response = await fetch(download.target);
           if (!response.ok) throw new Error('Lecture du média source impossible.');
-          const bytes = Buffer.from(await response.arrayBuffer());
-          if (bytes.length > MEDIA_LIMITS.VIDEO) throw new Error('Le média source dépasse la limite autorisée.');
-          return bytes;
+          return readResponseBodyLimited(response, MEDIA_LIMITS.VIDEO);
         })();
     if (!source.length || source.length > MEDIA_LIMITS.VIDEO) throw new Error('Taille du média source invalide.');
     const detected = detectMedia(source);
