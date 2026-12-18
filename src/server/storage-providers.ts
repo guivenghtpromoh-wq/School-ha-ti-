@@ -117,7 +117,7 @@ export async function deleteRemoteObject(provider: StorageProvider, key: string)
   throw new Error(`Suppression distante non prise en charge pour ${provider}.`);
 }
 
-export async function getRemoteDownload(provider: StorageProvider, key: string, downloadAs?: string): Promise<{ type: 'REDIRECT' | 'FILE'; target: string }> {
+export async function getRemoteDownload(provider: StorageProvider, key: string, downloadAs?: string): Promise<{ type: 'REDIRECT'; target: string } | { type: 'FILE'; target: string; temporary?: boolean }> {
   if (provider === 'SUPABASE') {
     if (!supabase) unavailable('SUPABASE');
     const { data, error } = await supabase.storage.from(supabaseBucket).createSignedUrl(key, 300, downloadAs ? { download: downloadAs } : undefined);
@@ -135,7 +135,7 @@ export async function getRemoteDownload(provider: StorageProvider, key: string, 
     const bytes = await readRemoteObject(provider, key);
     const filePath = path.join(os.tmpdir(), `school-haiti-${crypto.randomUUID()}`);
     await fs.writeFile(filePath, bytes, { mode: 0o600 });
-    return { type: 'FILE', target: filePath };
+    return { type: 'FILE', target: filePath, temporary: true };
   }
   throw new Error(`Téléchargement non pris en charge pour ${provider}.`);
 }
