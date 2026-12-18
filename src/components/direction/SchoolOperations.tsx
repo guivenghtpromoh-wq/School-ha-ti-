@@ -519,6 +519,14 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       setShowForm(false);
       if (activeId === 'health') { setHealthDetails({}); setHealthEvents({}); }
       await load();
+      if (activeId === 'hr') {
+        try {
+          const availablePersonnel = await apiFetch<any[]>('/operations/hr/personnel');
+          setHrPersonnel(Array.isArray(availablePersonnel) ? availablePersonnel : []);
+        } catch {
+          setHrPersonnel([]);
+        }
+      }
     } catch (error: any) {
       showToast(error?.message || 'Échec de l’enregistrement.', 'error');
     } finally { setSaving(false); }
