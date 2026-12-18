@@ -69,15 +69,24 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Le test `tests/academic/competency_frameworks.test.ts` vérifie la création tenant-scoped, le refus de lecture inter-établissements et la présence de la trace d'audit.
 - Les parcours fonctionnels complets et les permissions par rôle doivent encore être couverts avant de déclarer cet axe terminé.
 
-### Rendez-vous, certificats et achats — implémentations dédiées non confirmées
-- L'inspection du schéma ne révèle pas de registre de rendez-vous, de registre de certificats avec révocation/vérification, ni de cycle de demandes d'achat/fournisseurs/approbations.
-- Les documents, séquences, stocks et transactions existants sont des fondations réutilisables, pas des implémentations complètes de ces trois domaines.
+### Rendez-vous — socle backend intégré, interface et validation en attente
+- Migration `0061_appointment_scheduling.sql` et tables Drizzle `appointmentSlots`, `appointments`, `appointmentEvents`.
+- API sous `/api/appointments` : création de créneaux par le membre du personnel concerné, consultation des créneaux ouverts, demande parent/élève, liste tenant-scoped, réponse du personnel, proposition d'un autre créneau, acceptation, annulation et historique.
+- Les demandes parentales vérifient le lien `guardians` / `studentGuardians`; un élève ne peut demander que pour son propre dossier actif.
+- Les créneaux sont stockés comme instants `timestamptz` et l'API exige un ISO-8601 avec offset explicite. L'interface devra afficher les horaires dans le fuseau de l'établissement; le schéma organisationnel ne contient pas encore de fuseau configuré.
+- Les transactions verrouillent le créneau lors de la réservation; la création de disponibilités verrouille la ligne du membre du personnel et refuse les chevauchements. Les transitions sont auditées et les événements sont conservés.
+- Test d'intégration `tests/operations/appointments.test.ts` ajouté pour les créneaux, les chevauchements, les liens familiaux, les propositions alternatives et l'accès aux listes. Exécution réelle des tests, typecheck, build et validation des migrations sur le SHA final restent à faire.
+- L'interface utilisateur intégrée aux espaces Parent, Élève et Personnel n'est pas encore implémentée; cet axe n'est donc pas terminé.
+
+### Certificats et achats — implémentations dédiées non confirmées
+- Aucun registre complet de certificats avec révocation/vérification ni cycle d'achats fournisseurs/approbations/réception n'a encore été confirmé.
+- Les documents, séquences, stocks et transactions existants sont des fondations réutilisables, pas des implémentations complètes de ces domaines.
 
 ## Ordre de réalisation restant
 
 1. Compléter l'audit et les tests du module Compétences existant.
 2. Compléter les alertes précoces avec suivi de cas, déduplication et historique sans automatiser de sanction ni de décision concernant un élève.
-3. Concevoir et intégrer le cycle de rendez-vous avec gestion des disponibilités et protection contre les doubles réservations.
+3. Terminer l'interface, les tests et la validation du cycle de rendez-vous avec gestion des disponibilités et protection contre les doubles réservations.
 4. Construire le registre de certificats, l'émission, la révocation et la vérification publique minimale sans divulgation de données personnelles.
 5. Construire le cycle d'achats, les approbations séparées du demandeur, la réception et le rapprochement avec l'inventaire.
 6. Reprendre l'analytique du lot 9 avec les agrégations et filtres réellement nécessaires, puis valider les six axes ensemble.
