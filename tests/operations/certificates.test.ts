@@ -76,7 +76,7 @@ describe('School certificate register (Phase 9)', () => {
       title: 'Certificat de scolarité', academicYear: '2026-2027',
     });
     expect(issued.status).toBe(201);
-    expect(issued.body.certificateNumber).toMatch(/^CERT-\\d{4}-000001$/);
+    expect(issued.body.certificateNumber).toMatch(/^CERT-\d{4}-000001$/);
     expect(issued.body.verificationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     const verified = await request(app).get(issued.body.verificationPath);
