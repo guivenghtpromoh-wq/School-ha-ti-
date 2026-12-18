@@ -57,7 +57,7 @@ body {
 }
 
 /* Print-to-PDF: isolate the report content from navigation and app controls. */
-@page {
+@page report-cards {
   size: A4 landscape;
   margin: 10mm;
 }
@@ -73,6 +73,7 @@ body {
   }
 
   [data-print-root="report-cards"] {
+    page: report-cards;
     position: absolute !important;
     top: 0 !important;
     left: 0 !important;
