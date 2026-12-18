@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 
 export const AuthScreen: React.FC = () => {
   const { login, verifyMfa } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { showToast } = useToast();
   const { theme, toggleTheme } = useSchoolTheme();
   const navigate = useNavigate();
@@ -209,7 +209,8 @@ export const AuthScreen: React.FC = () => {
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center py-6">
+      <a href="#auth-main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">{language === 'ht' ? 'Ale nan kontni prensipal la' : 'Aller au contenu principal'}</a>
+      <main id="auth-main-content" tabIndex={-1} className="flex-1 flex items-center justify-center py-6">
         <div className="bg-white rounded-2xl border border-[#E2E8E3] p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-6">
           {authMode === 'LOGIN' && (
             <>
