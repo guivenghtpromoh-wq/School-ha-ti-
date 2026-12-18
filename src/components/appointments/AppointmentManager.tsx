@@ -8,7 +8,7 @@ type Slot = { id: string; staffUserId: string; staffName?: string; startsAt: str
 type Appointment = {
   id: string; subject: string; message: string; status: string; responseNote: string;
   requesterUserId: string; requesterName?: string; studentId?: string | null;
-  slotId: string; startsAt: string; endsAt: string; staffUserId: string;
+  slotId: string; startsAt: string; endsAt: string; proposedStartsAt?: string | null; proposedEndsAt?: string | null; staffUserId: string;
 };
 type Child = { id: string; firstName: string; lastName: string; matricule: string };
 type Staff = { id: string; fullName: string; role: string };
@@ -263,6 +263,7 @@ const AppointmentManager: React.FC = () => {
               <div><h3 className="font-semibold text-[var(--sh-text)]">{item.subject}</h3><p className="mt-1 text-xs text-[var(--sh-muted)]">{formatDate(item.startsAt)} · {item.requesterName || (isHt ? 'Demann pa ou' : 'Demande personnelle')}</p></div>
               <span className="rounded-full bg-[var(--sh-bg)] px-3 py-1 text-xs font-semibold text-[var(--sh-text)]">{statusLabels[item.status]?.[language] || item.status}</span>
             </div>
+            {item.status === 'PROPOSED' && item.proposedStartsAt && <p className="mt-3 rounded-lg border border-[#C99B35]/40 bg-[#C99B35]/10 p-3 text-sm">{isHt ? 'Nouvo lè yo pwopoze' : 'Horaire alternatif proposé'} : <strong>{formatDate(item.proposedStartsAt)}</strong></p>}
             {item.message && <p className="mt-3 text-sm text-[var(--sh-muted)]">{item.message}</p>}
             {item.responseNote && <p className="mt-2 rounded-lg bg-[var(--sh-bg)] p-3 text-sm">{item.responseNote}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
