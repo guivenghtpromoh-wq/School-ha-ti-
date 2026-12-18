@@ -55,3 +55,90 @@ body {
   min-height: 48px;
   font-size: 16px;
 }
+
+/* Print-to-PDF: isolate the report content from navigation and app controls. */
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  [data-print-root="report-cards"],
+  [data-print-root="report-cards"] * {
+    visibility: visible !important;
+  }
+
+  [data-print-root="report-cards"] {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  [data-print-root="report-cards"] .n10-screen-hero {
+    min-height: 0 !important;
+    padding: 0 0 6mm !important;
+    border: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
+  }
+
+  [data-print-root="report-cards"] .n10-screen-hero * {
+    color: #000 !important;
+  }
+
+  [data-print-root="report-cards"] .n10-report-table {
+    display: block !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+
+  [data-print-root="report-cards"] .n10-report-mobile-list {
+    display: none !important;
+  }
+
+  [data-print-root="report-cards"] .n10-report-table > div {
+    overflow: visible !important;
+  }
+
+  [data-print-root="report-cards"] table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 8pt !important;
+  }
+
+  [data-print-root="report-cards"] th,
+  [data-print-root="report-cards"] td {
+    padding: 4pt !important;
+    border: 1px solid #999 !important;
+    color: #000 !important;
+  }
+
+  [data-print-root="report-cards"] th {
+    background: #eee !important;
+  }
+
+  [data-print-root="report-cards"] button,
+  [data-print-root="report-cards"] input,
+  [data-print-root="report-cards"] select,
+  [data-print-root="report-cards"] textarea {
+    display: none !important;
+  }
+
+  [data-print-root="report-cards"] tr,
+  [data-print-root="report-cards"] article {
+    break-inside: avoid;
+  }
+}
