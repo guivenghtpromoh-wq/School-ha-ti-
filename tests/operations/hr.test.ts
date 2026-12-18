@@ -194,6 +194,12 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       startDate: '2026-08-18', endDate: '2026-08-22', reason: 'Chevauchement',
     });
     expect(overlap.status).toBe(400);
+    const suspended = await direction().patch(`/api/operations/hr/employees/${employee.body.id}/status`, { status: 'SUSPENDED' });
+    expect(suspended.status).toBe(200);
+    const blockedApproval = await reviewer().patch(`/api/operations/hr/leaves/${first.body.id}/status`, { status: 'APPROVED' });
+    expect(blockedApproval.status).toBe(409);
+    const reactivated = await direction().patch(`/api/operations/hr/employees/${employee.body.id}/status`, { status: 'ACTIVE' });
+    expect(reactivated.status).toBe(200);
     const approved = await reviewer().patch(`/api/operations/hr/leaves/${first.body.id}/status`, { status: 'APPROVED' });
     expect(approved.status).toBe(200);
     expect(approved.body.decidedByUserId).toBe(reviewerId);
