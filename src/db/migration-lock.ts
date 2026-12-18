@@ -14,17 +14,31 @@ export async function runWithPostgresAdvisoryLock<T>(
 ): Promise<T> {
   const connection = await pool.connect();
   let acquired = false;
+  let workFailed = false;
 
   try {
     await connection.query('SELECT pg_advisory_lock($1)', [lockId]);
     acquired = true;
     return await work(connection);
+  } catch (error) {
+    workFailed = true;
+    throw error;
   } finally {
-    try {
-      if (acquired) {
+    let unlockError: unknown;
+    if (acquired) {
+      try {
         await connection.query('SELECT pg_advisory_unlock($1)', [lockId]);
+      } catch (error) {
+        unlockError = error;
       }
-    } finally {
+    }
+
+    // Destroy the connection if unlock failed; returning a session that still
+    // owns an advisory lock to the pool could block every later migration.
+    if (unlockError) {
+      connection.release(unlockError as Error);
+      if (!workFailed) throw unlockError;
+    } else {
       connection.release();
     }
   }
