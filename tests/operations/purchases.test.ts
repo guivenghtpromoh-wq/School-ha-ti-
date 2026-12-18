@@ -98,7 +98,7 @@ describe('School procurement workflow (Phase 9)', () => {
     const created = await auth(requesterToken).post('/api/operations/purchases', {
       supplierId: supplier.body.id,
       purpose: 'Approvisionnement en papier pour les salles de classe.',
-      lines: [{ itemId, quantityRequested: 5, unitCost: '25.50' }],
+      lines: [{ itemId, quantityRequested: 5, unitCost: '30.00' }],
     });
     expect(created.status).toBe(201);
     expect(created.body.requestNumber).toMatch(/^ACH-\d{4}-000001$/);
@@ -137,9 +137,10 @@ describe('School procurement workflow (Phase 9)', () => {
     expect(secondReceipt.body.status).toBe('RECEIVED');
     const stockAfterSecond = await db.select().from(inventoryItems).where(eq(inventoryItems.id, itemId)).limit(1);
     expect(stockAfterSecond[0].quantity).toBe(15);
+    expect(Number(stockAfterSecond[0].unitValue)).toBeCloseTo(27, 2);
 
     const invoice = await auth(approverToken).post('/api/operations/purchases/' + created.body.id + '/invoices', {
-      invoiceNumber: 'FACT-PUR-001', invoiceDate: '2026-12-18', amount: '127.50',
+      invoiceNumber: 'FACT-PUR-001', invoiceDate: '2026-12-18', amount: '150.00',
     });
     expect(invoice.status).toBe(201);
     expect(invoice.body.status).toBe('UNPAID');
@@ -156,7 +157,7 @@ describe('School procurement workflow (Phase 9)', () => {
     expect(partialPayment.body.status).toBe('PARTIALLY_PAID');
 
     const finalPayment = await auth(approverToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
-      amount: '77.50', paymentReference: 'VIR-PUR-002',
+      amount: '100.00', paymentReference: 'VIR-PUR-002',
     }, createReauthToken(approverId));
     expect(finalPayment.status).toBe(200);
     expect(finalPayment.body.status).toBe('PAID');
