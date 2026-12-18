@@ -21,6 +21,7 @@ import {
   terms,
   users,
   sessions,
+  auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
@@ -289,6 +290,7 @@ describe('Academic role access with isolated school records', () => {
     await db.delete(sessions).where(eq(sessions.userId, ids.teacherUser));
     await db.delete(sessions).where(eq(sessions.userId, ids.studentUserA));
     await db.delete(sessions).where(eq(sessions.userId, ids.parentUser));
+    await db.delete(auditLogs).where(eq(auditLogs.organizationId, ids.org));
     await db.delete(users).where(eq(users.organizationId, ids.org));
     await db.delete(organizations).where(eq(organizations.id, ids.org));
   });
