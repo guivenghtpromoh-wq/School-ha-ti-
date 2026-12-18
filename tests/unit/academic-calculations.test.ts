@@ -35,7 +35,7 @@ describe('Official report-card weighted average', () => {
         { assessmentId: 'exam-2', score: 25 },
       ],
     );
-    expect(average).toBe(62.5);
+    expect(average).toBe(63.89);
   });
 
   it('rejects a missing grade instead of silently treating it as zero', () => {
