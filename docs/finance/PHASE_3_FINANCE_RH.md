@@ -50,6 +50,7 @@ La présence d'une table ou d'une route ne vaut pas validation du parcours méti
 - Les paiements et quittances initiaux ne sont jamais modifiés ni supprimés. Les remboursements partiels sont pris en charge et protégés par une clé d'idempotence.
 - L'interface Finance permet de choisir le paiement, la session de caisse de sortie, le montant et le motif, puis consulte l'historique des remboursements.
 - Aucun seuil d'approbation, motif autorisé, délai ou règle de remboursement n'est présumé ; ces règles restent à confirmer par l'établissement.
+- Les caisses portent une devise explicite ; les paiements avec session et les remboursements sont refusés si la devise du document ne correspond pas à celle de la caisse. Aucun taux de change ni conversion automatique n'est appliqué.
 - Le statut PAID reste réservé à un futur flux de décaissement traçable ; cette étape ne marque aucune paie comme payée.
 
 ## Conditions de sortie de Phase 3
