@@ -126,6 +126,30 @@ describe('School inventory ledger (Phase 5 N03)', () => {
     expect(updated.lowStock).toBe(true);
   });
 
+  it('serializes simultaneous exits so stock cannot become negative', async () => {
+    const created = await auth().post('/api/operations/inventory/items', {
+      code: 'RACE-001', name: 'Papier pour test concurrent', category: 'Fournitures',
+      quantity: 10, minThreshold: 1,
+    });
+    expect(created.status).toBe(201);
+
+    const outcomes = await Promise.all([
+      auth().post('/api/operations/inventory/transactions', {
+        itemId: created.body.id, transactionType: 'EXIT', quantity: 7,
+      }),
+      auth().post('/api/operations/inventory/transactions', {
+        itemId: created.body.id, transactionType: 'EXIT', quantity: 7,
+      }),
+    ]);
+    expect(outcomes.filter((result: any) => result.status === 201)).toHaveLength(1);
+    expect(outcomes.filter((result: any) => result.status === 400)).toHaveLength(1);
+
+    const items = await auth().get('/api/operations/inventory/items');
+    const current = items.body.find((item: any) => item.id === created.body.id);
+    expect(current.quantity).toBe(3);
+    expect(current.quantity).toBeGreaterThanOrEqual(0);
+  });
+
   it('rejects cross-school item access and invalid movement quantities', async () => {
     const crossTenant = await auth().post('/api/operations/inventory/transactions', {
       itemId: foreignItemId, transactionType: 'EXIT', quantity: 1,
