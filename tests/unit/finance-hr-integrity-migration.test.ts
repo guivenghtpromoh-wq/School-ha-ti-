@@ -86,5 +86,36 @@ describe('Finance and HR database integrity constraints', () => {
     `);
     const idempotencyIndexRows = idempotencyIndexResult.rows || idempotencyIndexResult;
     expect(String(idempotencyIndexRows[0]?.indexdef || '')).toContain('WHERE (idempotency_key IS NOT NULL)');
+ 
+    const riskRuleColumnsResult: any = await db.execute(sql`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'student_risk_rules'
+    `);
+    const riskRuleColumns = new Set((riskRuleColumnsResult.rows || riskRuleColumnsResult).map((row: any) => row.column_name));
+    for (const column of ['organization_id', 'indicator', 'threshold', 'window_days', 'enabled', 'created_by_user_id', 'updated_by_user_id']) {
+      expect(riskRuleColumns.has(column), `student_risk_rules.${column} exists`).toBe(true);
+    }
+
+    const riskRuleIndexesResult: any = await db.execute(sql`
+      SELECT indexname, indexdef FROM pg_indexes
+      WHERE schemaname = 'public'
+        AND indexname IN ('student_risk_rules_org_indicator_uq', 'student_risk_rules_org_enabled_idx')
+    `);
+    const riskRuleIndexes = new Map((riskRuleIndexesResult.rows || riskRuleIndexesResult).map((row: any) => [row.indexname, row.indexdef]));
+    expect(riskRuleIndexes.has('student_risk_rules_org_indicator_uq')).toBe(true);
+    expect(riskRuleIndexes.has('student_risk_rules_org_enabled_idx')).toBe(true);
+
+    const riskRuleConstraintsResult: any = await db.execute(sql`
+      SELECT conname FROM pg_constraint
+      WHERE conrelid = 'student_risk_rules'::regclass
+        AND conname IN ('student_risk_rules_indicator_check', 'student_risk_rules_threshold_check', 'student_risk_rules_window_days_check')
+    `);
+    const riskRuleConstraints = new Set((riskRuleConstraintsResult.rows || riskRuleConstraintsResult).map((row: any) => row.conname));
+    expect(riskRuleConstraints.has('student_risk_rules_indicator_check')).toBe(true);
+    expect(riskRuleConstraints.has('student_risk_rules_threshold_check')).toBe(true);
+    expect(riskRuleConstraints.has('student_risk_rules_window_days_check')).toBe(true);
+
   });
 });
