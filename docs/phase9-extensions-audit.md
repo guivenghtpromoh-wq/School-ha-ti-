@@ -130,3 +130,11 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Interface bilingue `PurchaseManager` intégrée aux espaces Direction, Administration, Services scolaires et Comptabilité, avec raccourcis mobiles pour les rôles opérationnels concernés.
 - Test d'intégration `tests/operations/purchases.test.ts` : séparation demandeur/approbateur, approbation, réception partielle et complète, mise à jour du stock, facture, réauthentification des paiements et solde payé.
 - **Limites avant validation :** le formulaire d'interface crée actuellement une ligne d'article par demande; les articles doivent déjà exister dans l'inventaire. Le registre de factures fournisseurs est un suivi des dettes et paiements, pas encore une écriture dans le grand livre ni un mouvement automatique de caisse. Les validations CI et l'acceptation Android physique doivent passer sur le SHA final.
+
+
+### Alertes précoces — cycle de dossier et accompagnement relié à l’interface
+- Le dépôt contient déjà un moteur explicable de signaux et des dossiers persistants `student_risk_alert_cases`, avec déduplication des dossiers actifs par établissement/élève/indicateur, compteur d'occurrences, affectation, statuts et journal d'événements.
+- Les endpoints Direction permettent l'évaluation explicite, la consultation filtrée, l'affectation à un membre actif du même établissement, les changements de statut, l'ajout de notes et la consultation de l'historique. Les dossiers clôturés ne peuvent pas être réactivés; les signaux ne déclenchent aucune sanction automatique.
+- Les plans d'accompagnement existants couvrent responsables, objectifs, actions, revues et clôture. L'écran `EarlyWarningManager` présentait les signaux et les plans, mais n'exposait pas encore le cycle des dossiers persistants.
+- Le nouveau panneau bilingue `StudentRiskCasesPanel` est relié à l'évaluation, l'affectation, aux statuts et à l'historique. Le test `tests/academic/risk_alert_cases.test.ts` couvre l'affectation, les événements, les notes et la clôture irréversible.
+- **Limites avant validation :** la clôture d'un dossier ne demande pas encore de motif de résolution obligatoire; les validations CI et l'acceptation Android restent à effectuer sur le SHA final.
