@@ -3158,7 +3158,19 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
     const [domains, levels, evaluations] = await Promise.all([
       db.select().from(competencyDomains).where(and(eq(competencyDomains.organizationId, orgId), eq(competencyDomains.frameworkId, frameworkId))).orderBy(asc(competencyDomains.orderIndex)),
       db.select().from(competencyMasteryLevels).where(and(eq(competencyMasteryLevels.organizationId, orgId), eq(competencyMasteryLevels.frameworkId, frameworkId))).orderBy(asc(competencyMasteryLevels.rank)),
-      db.select().from(competencyEvaluations).where(and(eq(competencyEvaluations.organizationId, orgId), eq(competencyEvaluations.frameworkId, frameworkId))).orderBy(desc(competencyEvaluations.evaluatedAt)).limit(500),
+      db.select({
+        id: competencyEvaluations.id, studentId: competencyEvaluations.studentId,
+        studentName: sql<string>`CONCAT(${students.firstName}, ' ', ${students.lastName})`,
+        competencyTitle: competencies.title, competencyCode: competencies.code,
+        masteryLevelName: competencyMasteryLevels.name, masteryRank: competencyMasteryLevels.rank,
+        termName: terms.name, evaluatedAt: competencyEvaluations.evaluatedAt, comment: competencyEvaluations.comment,
+      }).from(competencyEvaluations)
+        .innerJoin(students, and(eq(students.id, competencyEvaluations.studentId), eq(students.organizationId, orgId)))
+        .innerJoin(competencies, and(eq(competencies.id, competencyEvaluations.competencyId), eq(competencies.organizationId, orgId)))
+        .innerJoin(competencyMasteryLevels, and(eq(competencyMasteryLevels.id, competencyEvaluations.masteryLevelId), eq(competencyMasteryLevels.organizationId, orgId)))
+        .innerJoin(terms, eq(terms.id, competencyEvaluations.termId))
+        .where(and(eq(competencyEvaluations.organizationId, orgId), eq(competencyEvaluations.frameworkId, frameworkId)))
+        .orderBy(desc(competencyEvaluations.evaluatedAt)).limit(500),
     ]);
     let visibleEvaluations = evaluations;
     if (req.user!.role === 'PROFESSEUR') {
