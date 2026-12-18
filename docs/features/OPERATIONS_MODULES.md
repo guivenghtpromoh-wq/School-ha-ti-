@@ -68,3 +68,17 @@ Les sous-flux disposent de routes API et de parcours d'interface dédiés à mes
 - Chaque création et transition produit un événement horodaté avec l'auteur, les statuts concernés et les noms de champs modifiés, sans recopier les descriptions ou notes confidentielles.
 - Les transitions sont exécutées sous verrou de ligne PostgreSQL et dans une transaction qui conserve ensemble l'état, l'événement et les métadonnées de clôture.
 - Les tests couvrent les permissions, les accès interdits, la validation des élèves et responsables, la confidentialité de la liste, les détails et événements, le cycle de vie, la clôture obligatoire et les états terminaux.
+
+
+## Notifications scolaires — règles métier (Phase 5 N08)
+
+- La boîte de réception est personnelle : chaque lecture est limitée au compte connecté et à l'établissement de sa session.
+- Les notifications sont filtrables par catégorie et par état non lu; le compteur ne compte que les notifications non lues du compte connecté.
+- Une lecture individuelle ou globale enregistre `readAt`; les réponses personnelles sont privées et non mises en cache.
+- Les préférences sont configurables par catégorie (`GRADE`, `ATTENDANCE`, `MESSAGE`, `ASSIGNMENT`, `PAYMENT`, `ANNOUNCEMENT`). Sans préférence enregistrée, la catégorie est activée par défaut.
+- La Direction peut envoyer des annonces à tout l'établissement ou à un rôle autorisé. Les destinataires doivent appartenir au même établissement.
+- Les préférences désactivées sont respectées à l'envoi; les notifications déjà reçues ne sont pas supprimées rétroactivement.
+- Les liens sont limités aux chemins internes; les URL externes et les schémas exécutables sont refusés.
+- L'historique d'envoi expose les destinataires du même établissement, leur rôle et l'état de lecture.
+- Les écritures sont journalisées sans copier le contenu du message dans le journal d'audit.
+- Les tests couvrent l'isolation multi-établissement, le ciblage par rôle, les préférences, les compteurs et les lectures individuelles et globales.
