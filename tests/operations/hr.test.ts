@@ -15,7 +15,6 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   let reviewerToken: string;
   let employeeToken: string;
   let lateAccountToken: string;
-  let secondEmployeeToken: string;
   const orgA = 'org_hr_p5_a';
   const orgB = 'org_hr_p5_b';
   const directionId = 'usr_hr_p5_direction';
@@ -102,7 +101,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       email: 'employee.hr.p5@test.ht', role: 'PROFESSEUR', fullName: 'Employé RH A',
       phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
     } as any);
-    secondEmployeeToken = await createSession({
+    await createSession({
       id: secondEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-2',
       email: 'employee2.hr.p5@test.ht', role: 'ADMINISTRATION', fullName: 'Deuxième employé RH A',
       phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
