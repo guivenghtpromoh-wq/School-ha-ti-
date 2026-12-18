@@ -3475,7 +3475,18 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
       return res.status(403).json({ error: 'Rôle non autorisé à modifier le statut d’une évaluation.' });
     }
 
-    await db.update(assessments).set({ status: targetStatus }).where(and(eq(assessments.id, assessmentId), eq(assessments.organizationId, orgId)));
+    const updateResult: any = await db.execute(sql`
+      UPDATE assessments
+      SET status = ${targetStatus}
+      WHERE id = ${assessmentId}
+        AND organization_id = ${orgId}
+        AND status = ${currentStatus}
+      RETURNING id
+    `);
+    const updatedRows = updateResult.rows || updateResult;
+    if (!updatedRows.length) {
+      return res.status(409).json({ error: 'Le statut de cette évaluation a changé entre-temps. Rechargez la page avant de réessayer.' });
+    }
     res.json({ success: true, status: targetStatus });
   } catch (err: any) {
     return sendError(res, err, req, 'UPDATE_ASSESSMENT_STATUS');
@@ -3644,8 +3655,13 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
 
     // 5. Atomic transaction for grade validation, updates, and audit history
     await db.transaction(async (tx: any) => {
-      // Serialize submissions for one assessment; the unique index remains the final integrity guard.
-      await tx.execute(sql`SELECT id FROM assessments WHERE id = ${assessmentId} AND organization_id = ${orgId} FOR UPDATE`);
+      // Serialize submissions for one assessment and re-check its state after acquiring the row lock.
+      const lockedAssessmentResult: any = await tx.execute(sql`SELECT status FROM assessments WHERE id = ${assessmentId} AND organization_id = ${orgId} FOR UPDATE`);
+      const lockedAssessmentRows = lockedAssessmentResult.rows || lockedAssessmentResult;
+      if (!lockedAssessmentRows.length) throw { status: 404, message: 'Évaluation introuvable.' };
+      if (!['DRAFT', 'SUBMITTED'].includes(lockedAssessmentRows[0].status)) {
+        throw { status: 403, message: 'Les notes ne peuvent plus être modifiées après approbation ou publication de l’évaluation.' };
+      }
       for (const g of gradesList) {
         // Verify student belongs to this organization
         const stdList = await tx
@@ -3748,8 +3764,9 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
     let generatedCount = 0;
 
     await db.transaction(async (tx: any) => {
-      // Serialize report-card generation for this class/term.
+      // Serialize report-card generation with concurrent grade submissions for this class/term.
       await tx.execute(sql`SELECT id FROM classes WHERE id = ${classId} AND organization_id = ${orgId} FOR UPDATE`);
+      await tx.execute(sql`SELECT id FROM assessments WHERE organization_id = ${orgId} AND class_id = ${classId} AND term_id = ${termId} FOR UPDATE`);
       // 1. Batch fetch all students in class
       const enrolledStudents = await tx
         .select()
