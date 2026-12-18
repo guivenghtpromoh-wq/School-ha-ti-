@@ -4843,6 +4843,7 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
 
     await db.transaction(async (tx: any) => {
       if (idempotencyKey) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${orgId + ':' + idempotencyKey}))`);
         const replay = await tx.execute(sql`SELECT id, refund_number, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
         const replayRows = replay.rows || replay;
         if (replayRows.length) {
@@ -4852,10 +4853,11 @@ apiRouter.post('/finance/payments/:id/refund', requireAuth, requireRole(['DIRECT
         }
       }
 
-      const paymentResult = await tx.execute(sql`SELECT id, invoice_id, student_id, amount_received, currency, receipt_number FROM payments WHERE id = ${paymentId} AND organization_id = ${orgId} FOR UPDATE`);
+      const paymentResult = await tx.execute(sql`SELECT id, invoice_id, student_id, amount_received, currency, payment_method, receipt_number FROM payments WHERE id = ${paymentId} AND organization_id = ${orgId} FOR UPDATE`);
       const paymentRows = paymentResult.rows || paymentResult;
       if (!paymentRows.length) throw { status: 404, message: 'Paiement introuvable dans votre établissement.' };
       const payment = paymentRows[0];
+      if (payment.payment_method !== 'CASH') throw { status: 409, message: 'Seuls les paiements en espèces peuvent être remboursés par ce flux.' };
 
       if (idempotencyKey) {
         const replay = await tx.execute(sql`SELECT id, refund_number, payment_id, amount, currency, reversal_journal_entry_id, created_at FROM payment_refunds WHERE organization_id = ${orgId} AND idempotency_key = ${idempotencyKey} LIMIT 1`);
