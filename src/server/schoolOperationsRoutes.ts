@@ -2150,6 +2150,7 @@ schoolOperationsRouter.get('/appointments/:id/events', requireAuth, async (req: 
 
 // Phase 9: controlled certificate register, tenant-scoped numbering and privacy-preserving public verification.
 schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
+  res.set('Cache-Control', 'no-store, private').set('Referrer-Policy', 'no-referrer');
   const token = req.params.token;
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return res.set('Cache-Control', 'no-store').status(404).json({ status: 'NOT_FOUND' });
@@ -2166,7 +2167,6 @@ schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
     `);
     const rows = (result as any).rows || result;
     const certificate = rows[0];
-    res.set('Cache-Control', 'no-store, private').set('Referrer-Policy', 'no-referrer');
     if (!certificate) return res.status(404).json({ status: 'NOT_FOUND' });
     return res.json({
       status: certificate.status === 'ISSUED' ? 'VALID' : 'REVOKED',
