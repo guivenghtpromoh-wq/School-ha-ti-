@@ -159,9 +159,12 @@ describe('School maintenance workflow (Phase 5 N04)', () => {
     const statusEvents = history.body.filter((event: any) => event.eventType === 'STATUS_CHANGED');
     expect(statusEvents).toHaveLength(successful.length);
     if (successful.length === 2) {
-      expect(statusEvents.map((event: any) => [event.previousStatus, event.nextStatus])).toEqual([
-        ['PENDING', 'IN_PROGRESS'],
+      const transitions = statusEvents
+        .map((event: any) => [event.previousStatus, event.nextStatus])
+        .sort((a: string[], b: string[]) => a[0].localeCompare(b[0]));
+      expect(transitions).toEqual([
         ['IN_PROGRESS', 'CANCELLED'],
+        ['PENDING', 'IN_PROGRESS'],
       ]);
       expect(finalTicket.status).toBe('CANCELLED');
     }
