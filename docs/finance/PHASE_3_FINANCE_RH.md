@@ -44,6 +44,12 @@ La présence d'une table ou d'une route ne vaut pas validation du parcours méti
 - Paie : chaque nouvelle fiche conserve l'identifiant du créateur ; l'approbation verrouille la fiche, exige un statut DRAFT et interdit au créateur de l'approuver lui-même.
 - Migration `0041_hr_payroll_approval_audit.sql` : ajoute les métadonnées de création et d'approbation sans attribuer artificiellement un auteur aux anciennes fiches.
 - Les fiches historiques sans créateur vérifiable sont bloquées pour approbation automatique et nécessitent une régularisation contrôlée.
+- Remboursements espèces : table dédiée immuable, référence de remboursement, motif obligatoire, auteur, session de sortie, paiement et facture d'origine, écriture d'origine et écriture inverse.
+- Le remboursement est atomique : verrouillage du paiement, de la facture et de la session ; limite au montant non encore remboursé ; contrôle du solde de caisse ; restauration du solde de facture et diminution du solde théorique de caisse.
+- L'écriture inverse reprend les deux comptes exacts de l'écriture d'origine et inverse débit/crédit. Si l'écriture d'origine est absente, ambiguë ou non équilibrée, l'opération est bloquée ; aucun compte comptable n'est inventé.
+- Les paiements et quittances initiaux ne sont jamais modifiés ni supprimés. Les remboursements partiels sont pris en charge et protégés par une clé d'idempotence.
+- L'interface Finance permet de choisir le paiement, la session de caisse de sortie, le montant et le motif, puis consulte l'historique des remboursements.
+- Aucun seuil d'approbation, motif autorisé, délai ou règle de remboursement n'est présumé ; ces règles restent à confirmer par l'établissement.
 - Le statut PAID reste réservé à un futur flux de décaissement traçable ; cette étape ne marque aucune paie comme payée.
 
 ## Conditions de sortie de Phase 3
