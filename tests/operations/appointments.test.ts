@@ -127,6 +127,22 @@ describe('School appointment workflow (Phase 9)', () => {
     expect(historyResponse.body).toHaveLength(3);
   });
 
+  it('prevents two simultaneous requests from booking the same slot', async () => {
+    const start = new Date(Date.now() + 96 * 60 * 60 * 1000);
+    start.setUTCMinutes(0, 0, 0);
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const slot = await auth(teacherToken).post('/api/appointments/slots', {
+      startsAt: start.toISOString(), endsAt: end.toISOString(),
+    });
+    expect(slot.status).toBe(201);
+    const attempts = await Promise.all([
+      auth(parentToken).post('/api/appointments', { slotId: slot.body.id, studentId, subject: 'Demande concurrente A' }),
+      auth(parentToken).post('/api/appointments', { slotId: slot.body.id, studentId, subject: 'Demande concurrente B' }),
+    ]);
+    expect(attempts.filter((result) => result.status === 201)).toHaveLength(1);
+    expect(attempts.filter((result) => result.status === 400)).toHaveLength(1);
+  });
+
   it('does not expose another requester’s appointments', async () => {
     const rows = await auth(parentToken).get('/api/appointments');
     expect(rows.status).toBe(200);
