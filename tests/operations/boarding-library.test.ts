@@ -176,5 +176,19 @@ describe('Boarding and library operations (Phase 6)', () => {
     const [stillOneCopy] = await db.select({ availableCopies: libraryBooks.availableCopies })
       .from(libraryBooks).where(eq(libraryBooks.id, book.body.id));
     expect(stillOneCopy.availableCopies).toBe(1);
+
+    const concurrentLoans = await Promise.all([
+      auth().post('/api/operations/library/loans', {
+        bookId: book.body.id, borrowerUserId: borrowerId, borrowDate: '2026-09-19', dueDate: '2026-09-29',
+      }),
+      auth().post('/api/operations/library/loans', {
+        bookId: book.body.id, borrowerUserId: borrowerId, borrowDate: '2026-09-19', dueDate: '2026-09-29',
+      }),
+    ]);
+    expect(concurrentLoans.filter(result => result.status === 201)).toHaveLength(1);
+    expect(concurrentLoans.filter(result => result.status !== 201)).toHaveLength(1);
+    const successfulLoan = concurrentLoans.find(result => result.status === 201)!;
+    const finalReturn = await auth().post(`/api/operations/library/loans/${successfulLoan.body.id}/return`, { returnDate: '2026-09-25' });
+    expect(finalReturn.status).toBe(200);
   });
 });
