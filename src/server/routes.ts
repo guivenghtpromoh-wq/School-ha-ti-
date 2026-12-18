@@ -2249,6 +2249,17 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
 const supportPlanText = z.string().trim().min(1).max(3000);
 const supportPlanDate = z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional();
 
+apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const staff = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      .orderBy(asc(users.fullName));
+    return res.json(staff);
+  } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_RESPONSIBLES'); }
+});
+
 apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
