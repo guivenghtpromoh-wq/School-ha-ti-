@@ -4,28 +4,10 @@ import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch } from '../../api/client';
 import RoleOverview from './RoleOverview';
 import {
-  LayoutDashboard,
-  Users,
-  GraduationCap,
-  Layers,
-  Calendar,
-  UserCheck,
-  Award,
-  FileText,
-  BookOpen,
-  Banknote,
-  MessageSquare,
-  Bell,
-  Globe,
-  ShieldAlert,
-  LogOut,
-  Building2,
-  Menu,
-  X,
-  Search,
-  UserRound,
-  LockKeyhole,
-} from 'lucide-react';
+  LayoutDashboard, Users, GraduationCap, Layers, Calendar, UserCheck, Award, FileText,
+  BookOpen, Banknote, MessageSquare, Bell, Globe, ShieldAlert, LogOut, Building2, Menu, X,
+  Search, UserRound, LockKeyhole,
+} from '../icons/SchoolIcons';
 
 const PersonnelManager = React.lazy(() => import('../direction/PersonnelManager'));
 const ClassesAndSubjects = React.lazy(() => import('../direction/ClassesAndSubjects'));
