@@ -2154,7 +2154,14 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
     res.setHeader('Pragma', 'no-cache');
     const rules = await db.select().from(studentRiskRules)
       .where(and(eq(studentRiskRules.organizationId, orgId), eq(studentRiskRules.enabled, true)));
-    if (!rules.length) return res.json({ configured: false, students: [], message: 'Aucune règle d’alerte n’est activée par cet établissement.' });
+    if (!rules.length) {
+      await logAudit({
+        organizationId: orgId, userId: req.user!.id, action: 'STUDENT_EARLY_WARNING_VIEWED',
+        entity: 'STUDENT', entityId: orgId,
+        details: JSON.stringify({ studentsReturned: 0, enabledRules: 0, configured: false }),
+      });
+      return res.json({ configured: false, students: [], message: 'Aucune règle d’alerte n’est activée par cet établissement.' });
+    }
 
     const today = new Date();
     const todayIso = today.toISOString().slice(0, 10);
