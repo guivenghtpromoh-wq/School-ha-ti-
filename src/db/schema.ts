@@ -1199,6 +1199,84 @@ export const studentSupportReviews = pgTable('student_support_reviews', {
 ]);
 
 // Configurable early-warning indicators. Rules are disabled until explicitly enabled by the school.
+// N03 — configurable competency framework and mastery tracking.
+export const competencyFrameworks = pgTable('competency_frameworks', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id),
+  subjectId: text('subject_id').references(() => subjects.id),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  status: text('status').default('DRAFT').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const competencyDomains = pgTable('competency_domains', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  frameworkId: text('framework_id').references(() => competencyFrameworks.id).notNull(),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  orderIndex: integer('order_index').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const competencies = pgTable('competencies', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  domainId: text('domain_id').references(() => competencyDomains.id).notNull(),
+  code: text('code').notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  courseId: text('course_id').references(() => courses.id),
+  orderIndex: integer('order_index').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const competencyMasteryLevels = pgTable('competency_mastery_levels', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  frameworkId: text('framework_id').references(() => competencyFrameworks.id).notNull(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  rank: integer('rank').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('competency_mastery_levels_framework_code_uq').on(table.frameworkId, table.code),
+  uniqueIndex('competency_mastery_levels_framework_rank_uq').on(table.frameworkId, table.rank),
+]);
+
+export const competencyEvaluations = pgTable('competency_evaluations', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  frameworkId: text('framework_id').references(() => competencyFrameworks.id).notNull(),
+  competencyId: text('competency_id').references(() => competencies.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  termId: text('term_id').references(() => terms.id).notNull(),
+  courseId: text('course_id').references(() => courses.id),
+  assessmentId: text('assessment_id').references(() => assessments.id),
+  masteryLevelId: text('mastery_level_id').references(() => competencyMasteryLevels.id).notNull(),
+  evaluatorUserId: text('evaluator_user_id').references(() => users.id).notNull(),
+  evaluatedAt: timestamp('evaluated_at').defaultNow().notNull(),
+  comment: text('comment').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const competencyEvidence = pgTable('competency_evidence', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  evaluationId: text('evaluation_id').references(() => competencyEvaluations.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  sourceType: text('source_type').notNull(),
+  sourceId: text('source_id'),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 export const studentRiskRules = pgTable('student_risk_rules', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
