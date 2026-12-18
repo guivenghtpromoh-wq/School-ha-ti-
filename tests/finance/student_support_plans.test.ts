@@ -50,7 +50,16 @@ describe('Individual student support plans (N02)', () => {
     await db.delete(organizations).where(eq(organizations.id, orgA));
   });
 
-  const auth = () => request(app).set('Cookie', [`sh_session=${sessionToken}`, `sh_csrf=${csrf}`]).set('x-csrf-token', csrf);
+  const auth = () => {
+    const applyAuth = (test: any) => test
+      .set('Cookie', [`sh_session=${sessionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    return {
+      get: (path: string) => applyAuth(request(app).get(path)),
+      post: (path: string) => applyAuth(request(app).post(path)),
+      patch: (path: string) => applyAuth(request(app).patch(path)),
+    };
+  };
 
   it('creates, tracks and closes a private plan with tenant isolation', async () => {
     const cross = await auth().post(`/api/students/${crossStudentId}/support-plans`).send({
