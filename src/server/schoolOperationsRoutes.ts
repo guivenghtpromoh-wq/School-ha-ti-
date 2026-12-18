@@ -1526,7 +1526,7 @@ schoolOperationsRouter.get('/operations/discipline/:id/events', ...disciplineRea
       changedFields: disciplineIncidentEvents.changedFields, createdAt: disciplineIncidentEvents.createdAt,
       performerName: users.fullName,
     }).from(disciplineIncidentEvents)
-      .innerJoin(users, eq(users.id, disciplineIncidentEvents.performedByUserId))
+      .innerJoin(users, and(eq(users.id, disciplineIncidentEvents.performedByUserId), eq(users.organizationId, org)))
       .where(and(eq(disciplineIncidentEvents.organizationId, org), eq(disciplineIncidentEvents.incidentId, incidentId)))
       .orderBy(desc(disciplineIncidentEvents.createdAt));
     return res.json(rows);
@@ -1551,7 +1551,7 @@ schoolOperationsRouter.get('/operations/discipline/:id', ...disciplineRead, asyn
       reporterName: users.fullName,
     }).from(disciplineIncidents)
       .innerJoin(students, and(eq(students.id, disciplineIncidents.studentId), eq(students.organizationId, org)))
-      .innerJoin(users, eq(users.id, disciplineIncidents.reportedByUserId))
+      .innerJoin(users, and(eq(users.id, disciplineIncidents.reportedByUserId), eq(users.organizationId, org)))
       .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
     if (!row) return res.status(404).json({ error: 'Incident introuvable.' });
     return res.json(row);
