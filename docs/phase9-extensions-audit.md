@@ -43,3 +43,38 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Les migrations passent sur une base PostgreSQL isolée.
 - CI complète et scan de secrets réussis sur le SHA final.
 - Les limites restantes sont documentées; aucun déploiement ou merge implicite.
+
+## État vérifié de l'implémentation — 18 décembre 2026
+
+### Analytique — socle initial intégré, lot non terminé
+- La route `GET /dashboard/stats` agrège des données de l'établissement côté serveur et refuse les sessions hors périmètre scolaire.
+- Les nombres d'élèves, d'enseignants et de classes sont limités à l'organisation de la session.
+- Les données financières (factures, paiements, solde et état des caisses) sont réservées à `DIRECTION` et `COMPTABILITE`; les réponses sont privées et non mises en cache.
+- Les tableaux de bord Direction et Comptabilité affichent leurs indicateurs autorisés en français et en créole haïtien.
+- Le test d'intégration `tests/integration/phase9-dashboard-analytics.test.ts` couvre notamment les rôles Direction, Comptabilité et Professeur.
+- Ce socle correspond à des indicateurs numériques. Les graphiques visuels et animés sont explicitement reportés à la Phase 9.1; aucune donnée synthétique ne devra être utilisée.
+
+### Alertes précoces — moteur de signaux présent, cycle de prise en charge incomplet
+- Les routes de lecture et de configuration des règles existent; les règles restent désactivées tant que l'établissement ne les active pas.
+- Le calcul des signaux exploite les présences terminées, les devoirs publiés échus non remis et les évaluations publiées/verrouillées.
+- L'accès est réservé à la Direction avec la permission de lecture des dossiers élèves; les résultats sont limités à l'établissement et les consultations sont journalisées.
+- Le suivi persistant des alertes, leur déduplication entre évaluations successives et l'historique de prise en charge restent à concevoir et tester avant validation de cet axe.
+
+### Compétences — brique existante à auditer
+- La migration `0047_competency_frameworks.sql`, l'API et `CompetencyFrameworkManager` existent.
+- Les parcours complets d'évaluation, de preuves, d'historique et les permissions par rôle doivent encore être vérifiés; ne pas déclarer l'axe terminé sur la seule présence du module.
+
+### Rendez-vous, certificats et achats — implémentations dédiées non confirmées
+- L'inspection du schéma ne révèle pas de registre de rendez-vous, de registre de certificats avec révocation/vérification, ni de cycle de demandes d'achat/fournisseurs/approbations.
+- Les documents, séquences, stocks et transactions existants sont des fondations réutilisables, pas des implémentations complètes de ces trois domaines.
+
+## Ordre de réalisation restant
+
+1. Compléter l'audit et les tests du module Compétences existant.
+2. Compléter les alertes précoces avec suivi de cas, déduplication et historique sans automatiser de sanction ni de décision concernant un élève.
+3. Concevoir et intégrer le cycle de rendez-vous avec gestion des disponibilités et protection contre les doubles réservations.
+4. Construire le registre de certificats, l'émission, la révocation et la vérification publique minimale sans divulgation de données personnelles.
+5. Construire le cycle d'achats, les approbations séparées du demandeur, la réception et le rapprochement avec l'inventaire.
+6. Reprendre l'analytique du lot 9 avec les agrégations et filtres réellement nécessaires, puis valider les six axes ensemble.
+7. Réserver à la Phase 9.1 la couche de visualisation : graphiques colorés, interactifs et animés, branchés exclusivement sur les agrégations réelles validées en Phase 9.
+8. Exécuter la validation complète sur le SHA final de chaque étape; corriger les échecs avant de poursuivre.
