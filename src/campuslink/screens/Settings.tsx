@@ -6,7 +6,7 @@ import { Icon } from '../ui/Icon';
 import { Empty, ErrorState, Field, Spinner, Switch, TopBar, UserRow, errorMessage } from '../ui/kit';
 import { useCl } from '../context';
 import { useAuth } from '../../context/AuthContext';
-import { apiFetch, exportE2EERecoveryBackup, restoreE2EERecoveryBackup, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../../api/client';
+import { apiFetch, exportE2EERecoveryBackup, restoreE2EERecoveryBackup, getPrivateKey, generateE2EEKeyPair, storePrivateKey, removePrivateKeyForPublicKey } from '../../api/client';
 import { del, get, post } from '../lib/api';
 import { campusLinkPushSupported, localCampusLinkPushSubscription, enableCampusLinkPush, disableCampusLinkPush } from '../lib/push';
 import type { MiniUser } from '../lib/types';
@@ -91,6 +91,7 @@ function EncryptionSettings() {
   const [passphrase, setPassphrase] = useState('');
   const [backupText, setBackupText] = useState('');
   const [backupReady, setBackupReady] = useState(false);
+  const [backupConfirmed, setBackupConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -111,6 +112,7 @@ function EncryptionSettings() {
       // Android WebView may need a short window to begin the download before revocation.
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setBackupReady(true);
+      setBackupConfirmed(false);
       setMessage(ht ? 'Sovgad chifreman an telechaje. Kenbe li yon kote ki an sekirite.' : 'Sauvegarde du trousseau téléchargée. Conservez-la dans un endroit sûr.');
     } catch (err: any) {
       setError(err?.message || (ht ? 'Enposib kreye sovgad la.' : 'Impossible de créer la sauvegarde.'));
@@ -130,7 +132,7 @@ function EncryptionSettings() {
   };
 
   const rotateKey = async () => {
-    if (!user?.id || !user.publicKeyE2ee || !backupReady) return;
+    if (!user?.id || !user.publicKeyE2ee || !backupReady || !backupConfirmed) return;
     const currentKey = await getPrivateKey(user.id);
     if (!currentKey) {
       setError(ht ? 'Retabli kle aktyèl la anvan ou chanje li.' : 'Restaurez d’abord la clé actuelle avant de la renouveler.');
@@ -152,11 +154,17 @@ function EncryptionSettings() {
         });
       } catch (err) {
         await storePrivateKey(user.id, currentKey, oldPublicKey);
+        await removePrivateKeyForPublicKey(user.id, next.publicKeyJwk).catch(() => {});
         throw err;
       }
-      await refreshUser();
       setBackupReady(false);
-      setMessage(ht ? 'Nouvo kle a aktive. Ansyen kle a rete nan sovgad lokal la.' : 'Nouvelle clé activée. L’ancienne clé est conservée dans le trousseau local.');
+      setBackupConfirmed(false);
+      setMessage(ht ? 'Nouvo kle a aktive. Ansyen kle a rete nan trousseau lokal la.' : 'Nouvelle clé activée. L’ancienne clé est conservée dans le trousseau local.');
+      try {
+        await refreshUser();
+      } catch {
+        setError(ht ? 'Kle a chanje sou sèvè a. Rekonekte pou rafrechi kont lan.' : 'La clé a été modifiée sur le serveur. Reconnectez-vous pour actualiser le compte.');
+      }
     } catch (err: any) {
       setError(err?.message || (ht ? 'Chanjman kle a echwe.' : 'La rotation de clé a échoué.'));
     } finally { setBusy(false); }
@@ -178,13 +186,19 @@ function EncryptionSettings() {
             : (ht ? 'Pa gen kle piblik ki anrejistre.' : 'Aucune clé publique enregistrée.')}</span>
           <label className="cl-field">
             <span>{ht ? 'Fraz sekrè (omwen 12 karaktè)' : 'Phrase secrète (12 caractères minimum)'}</span>
-            <input type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} minLength={12} />
+            <input type="password" autoComplete="new-password" value={passphrase} onChange={(e) => { setPassphrase(e.target.value); setBackupReady(false); setBackupConfirmed(false); }} minLength={12} />
           </label>
           <button className="cl-btn cl-btn-primary" disabled={busy || passphrase.length < 12 || !user?.publicKeyE2ee} onClick={exportBackup}>
             {busy ? (ht ? 'Tanpri tann…' : 'Veuillez patienter…') : (ht ? 'Telechaje sovgad kle yo' : 'Télécharger la sauvegarde des clés')}
           </button>
           <p className="cl-hint">{ht ? 'Sovgad la gen kle aktyèl la ak ansyen kle ki toujou sou aparèy sa a. Pa voye li bay pèsonn.' : 'La sauvegarde contient la clé actuelle et les anciennes clés encore présentes sur cet appareil. Ne la partagez avec personne.'}</p>
-          <button className="cl-btn cl-btn-secondary" disabled={busy || !backupReady || !user?.publicKeyE2ee} onClick={rotateKey}>
+          {backupReady && (
+            <label className="cl-field" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <input type="checkbox" checked={backupConfirmed} disabled={busy} onChange={(e) => setBackupConfirmed(e.target.checked)} />
+              <span>{ht ? 'Mwen verifye fichye sovgad la epi mwen konsève li yon kote ki an sekirite.' : 'J’ai vérifié le fichier de sauvegarde et je l’ai conservé dans un endroit sûr.'}</span>
+            </label>
+          )}
+          <button className="cl-btn cl-btn-secondary" disabled={busy || !backupReady || !backupConfirmed || !user?.publicKeyE2ee} onClick={rotateKey}>
             {ht ? 'Renouvle kle chifreman an' : 'Renouveler la clé de chiffrement'}
           </button>
           <p className="cl-hint">{ht ? 'Renouvèlman an mande yon sovgad telechaje anvan. Li pa efase ansyen kle ki sou aparèy sa a.' : 'La rotation exige une sauvegarde téléchargée au préalable. Elle ne supprime pas les anciennes clés conservées sur cet appareil.'}</p>
