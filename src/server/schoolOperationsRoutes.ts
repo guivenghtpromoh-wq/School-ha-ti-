@@ -2154,7 +2154,7 @@ schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
   try {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const result = await db.execute(sql\`
-      SELECT c.certificate_number, c.certificate_type, c.title, c.status, c.issued_at,
+      SELECT c.certificate_number, c.certificate_type, c.status, c.issued_at,
              o.name AS organization_name
       FROM certificate_records c
       INNER JOIN organizations o ON o.id = c.organization_id
@@ -2169,7 +2169,6 @@ schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
       status: certificate.status === 'ISSUED' ? 'VALID' : 'REVOKED',
       certificateNumber: certificate.certificate_number,
       certificateType: certificate.certificate_type,
-      title: certificate.title,
       organizationName: certificate.organization_name,
       issuedAt: certificate.issued_at,
     });
