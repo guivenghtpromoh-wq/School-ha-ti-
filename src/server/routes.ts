@@ -3250,6 +3250,7 @@ apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requir
 
 apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId;
     const { frameworkId, competencyId, studentId, termId, masteryLevelId } = req.body || {};
     if (![frameworkId, competencyId, studentId, termId, masteryLevelId].every(value => typeof value === 'string' && value.trim())) return res.status(400).json({ error: 'Référentiel, compétence, élève, période et niveau requis.' });
@@ -3277,6 +3278,7 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
 
 apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId, evaluationId = String(req.params.evaluationId);
     const [evaluation] = await db.select().from(competencyEvaluations).where(and(eq(competencyEvaluations.id, evaluationId), eq(competencyEvaluations.organizationId, orgId))).limit(1);
     if (!evaluation) return res.status(404).json({ error: 'Évaluation introuvable.' });
