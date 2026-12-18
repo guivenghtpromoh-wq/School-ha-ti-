@@ -36,6 +36,7 @@ const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager
 const GradesManager = React.lazy(() => import('../academic/GradesManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
+const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcademicRecords'));
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
@@ -365,11 +366,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'TIMETABLE' && <TimetableManager />}
             {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'ATTENDANCE' && <AttendanceManager />}
             {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'GRADES' && <GradesManager />}
-            {(role === 'ELEVE' || role === 'PARENT') && (activeTab === 'ATTENDANCE' || activeTab === 'GRADES') && (
-              <div role="status" className="rounded-xl border border-[#E8ECEA] bg-white p-5 text-sm text-[#69736D]">
-                Cette rubrique est réservée au personnel scolaire autorisé. Consultez vos bulletins pour voir les résultats publiés.
-              </div>
-            )}
+            {(role === 'ELEVE' || role === 'PARENT') && activeTab === 'ATTENDANCE' && <StudentAcademicRecords initialView="attendance" />}
+            {(role === 'ELEVE' || role === 'PARENT') && activeTab === 'GRADES' && <StudentAcademicRecords initialView="grades" />}
             {activeTab === 'BULLETINS' && <ReportCardsManager />}
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
