@@ -190,7 +190,7 @@ export function mediaRouter(): Router {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     let download;
     try {
-      download = await getDocumentDownload(access.media.storage_ref, undefined, v.organizationId);
+      download = await getDocumentDownload(access.media.storage_ref, undefined, access.media.organization_id);
     } catch (error: any) {
       if (error?.message === 'Fichier introuvable.') fail(404, 'Média introuvable.', 'NOT_FOUND');
       throw error;
