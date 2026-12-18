@@ -269,7 +269,7 @@ export const CashFinance: React.FC = () => {
               <label className="block text-xs font-semibold text-[#46534B]">Caisse
                 <select required value={openingRegisterId} onChange={(event) => setOpeningRegisterId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
                   <option value="">Choisir une caisse disponible</option>
-                  {cashRegisters.filter((register) => !register.isOpen).map((register) => <option key={register.id} value={register.id}>{register.name}</option>)}
+                  {cashRegisters.filter((register) => !register.isOpen).map((register) => <option key={register.id} value={register.id}>{register.name} — {register.currency || 'HTG'}</option>)}
                 </select>
               </label>
               <label className="block text-xs font-semibold text-[#46534B]">Solde initial
@@ -284,7 +284,7 @@ export const CashFinance: React.FC = () => {
                 <div key={session.id} className="space-y-2 rounded-lg border border-[#E8ECEA] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div><p className="font-semibold text-[#14251C]">{session.registerName}</p><p className="text-[#69736D]">Ouverte le {new Date(session.openedAt).toLocaleString('fr-FR')}</p></div>
-                    <strong className="tabular-nums text-[#0B3D2E]">{Number(session.theoreticalBalance).toFixed(2)}</strong>
+                    <strong className="tabular-nums text-[#0B3D2E]">{Number(session.theoreticalBalance).toFixed(2)} {session.registerCurrency || 'HTG'}</strong>
                   </div>
                   {closingSessionId === session.id ? (
                     <form onSubmit={(event) => { event.preventDefault(); void closeCashSession(session.id); }} className="flex flex-col gap-2 sm:flex-row">
@@ -525,7 +525,7 @@ export const CashFinance: React.FC = () => {
             <label className="space-y-1 text-xs font-semibold text-[#46534B]">Session de caisse de sortie
               <select required value={selectedCashSessionId} onChange={(event) => setSelectedCashSessionId(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
                 <option value="">Choisir une session ouverte...</option>
-                {cashSessions.filter((session) => session.status === 'OPEN').map((session) => <option key={session.id} value={session.id}>{session.registerName} — {Number(session.theoreticalBalance).toFixed(2)}</option>)}
+                {cashSessions.filter((session) => session.status === 'OPEN').map((session) => <option key={session.id} value={session.id}>{session.registerName} — {Number(session.theoreticalBalance).toFixed(2)} {session.registerCurrency || 'HTG'}</option>)}
               </select>
             </label>
             <label className="space-y-1 text-xs font-semibold text-[#46534B] sm:col-span-2">Motif obligatoire
