@@ -76,7 +76,7 @@ export const StudentAcademicRecords: React.FC<Props> = ({ initialView = 'grades'
 
   return (
     <section className="n10-screen space-y-5">
-      <header className="rounded-xl bg-[#0B3D2E] p-5 text-white">
+      <header className="n10-screen-hero rounded-xl bg-[#0B3D2E] p-5 text-white">
         <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Dossier académique</p>
         <h2 className="mt-1 text-2xl font-bold">{user?.role === 'PARENT' ? 'Suivi scolaire de la famille' : 'Mon dossier scolaire'}</h2>
         <p className="mt-2 text-sm text-white/80">Seules les notes publiées par l’établissement et les présences associées à votre compte sont affichées.</p>
