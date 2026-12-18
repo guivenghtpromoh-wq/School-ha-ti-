@@ -205,6 +205,10 @@ describe('School HR workflows (Phase 5 N05)', () => {
   it('requires independent payroll approval before payment and records the payment date', async () => {
     const employee = await createEmployee(fifthEmployeeUserId, 'EMP-005');
     expect(employee.status).toBe(201);
+    const invalidPrecision = await direction().post('/api/operations/hr/payroll', {
+      employeeId: employee.body.id, period: '2026-09', baseSalary: 45000.001, allowances: 1500, deductions: 500,
+    });
+    expect(invalidPrecision.status).toBe(400);
     const payroll = await direction().post('/api/operations/hr/payroll', {
       employeeId: employee.body.id, period: '2026-09', baseSalary: 45000, allowances: 1500, deductions: 500,
     });
