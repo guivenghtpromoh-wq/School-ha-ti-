@@ -78,7 +78,15 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
     try {
       await persistStorageMetadata({ provider: stored.provider, bucket: stored.bucket, key: stored.key, contentType: options.contentType, isPrivate: true, organizationId: options.organizationId });
     } catch (metadataError) {
-      await deleteRemoteObject(stored.provider, stored.key, options.organizationId, true).catch(() => undefined);
+      try {
+        await deleteRemoteObject(stored.provider, stored.key, options.organizationId, true);
+      } catch (cleanupError: any) {
+        console.error('[STORAGE_UPLOAD_ROLLBACK_FAILED]', {
+          provider: stored.provider,
+          organizationId: options.organizationId,
+          errorName: cleanupError?.name || 'UnknownError',
+        });
+      }
       throw metadataError;
     }
     return { fileUrl: stored.fileUrl, storageKey: stored.key, storageType: stored.provider };
