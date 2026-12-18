@@ -91,7 +91,7 @@ export const SupportCenter: React.FC = () => {
   const priorityLabel: Record<string, string> = { LOW: 'Basse', NORMAL: 'Normale', HIGH: 'Haute', URGENT: 'Urgente' };
 
   return (
-    <section className="space-y-5">
+    <section className="n10-screen space-y-5">
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#102E25] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Centre d’assistance</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Assistance SCHOOL HAÏTI</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Centralisez vos demandes, échangez avec l’équipe support et suivez leur résolution.</p></div>
         <button type="button" onClick={() => setNewTicketOpen(true)} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] hover:bg-[#F0F5F1]">Nouvelle demande</button>
