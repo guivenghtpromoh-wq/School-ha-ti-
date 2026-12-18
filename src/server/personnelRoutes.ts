@@ -618,7 +618,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
       return res.status(409).json({ error: 'Plusieurs dossiers RH correspondent à ce lien. Une réconciliation manuelle est nécessaire.' });
     }
 
-    await db.transaction(async (tx: any) => {
+    const linkSucceeded = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${orgId}), hashtext(${`personnel-account-link:${targetUser.id}`}))`);
       await tx.select({ id: hrEmployees.id }).from(hrEmployees).where(and(
         eq(hrEmployees.organizationId, orgId),
@@ -627,6 +627,19 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
           sql`(${hrEmployees.personnelId} IS NULL AND ${hrEmployees.userId} = ${targetUser.id})`,
         ),
       )).for('update');
+      const [currentStaff] = await tx.select({ userId: personnel.userId }).from(personnel)
+        .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId))).for('update').limit(1);
+      if (!currentStaff || (currentStaff.userId && currentStaff.userId !== targetUser.id)) return false;
+      const [otherPersonnelLink] = await tx.select({ id: personnel.id }).from(personnel).where(and(
+        eq(personnel.organizationId, orgId), eq(personnel.userId, targetUser.id),
+        sql`${personnel.id} <> ${id}`,
+      )).limit(1);
+      if (otherPersonnelLink) return false;
+      const [otherHrLink] = await tx.select({ id: hrEmployees.id, personnelId: hrEmployees.personnelId }).from(hrEmployees).where(and(
+        eq(hrEmployees.organizationId, orgId), eq(hrEmployees.userId, targetUser.id),
+        sql`(${hrEmployees.personnelId} IS NOT NULL AND ${hrEmployees.personnelId} <> ${id})`,
+      )).limit(1);
+      if (otherHrLink) return false;
       await tx.update(personnel).set({ userId: targetUser.id, updatedAt: new Date() })
         .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
       await tx.update(teachers).set({ userId: targetUser.id })
@@ -643,7 +656,9 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
         action: 'ACCOUNT_LINKED', performedByUserId: req.user!.id,
         details: 'Compte scolaire existant lié à la fiche de personnel.',
       });
+      return true;
     });
+    if (!linkSucceeded) return res.status(409).json({ error: 'Le compte ou la fiche a été lié à une autre personne pendant l’opération. Actualisez puis réessayez.' });
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'PERSONNEL_ACCOUNT_LINKED', entity: 'PERSONNEL', entityId: id, details: 'Compte scolaire lié à une fiche de personnel.' });
     return res.json({ success: true, message: 'Compte lié à la fiche de personnel.', user: { id: targetUser.id, email: targetUser.email, role: targetUser.role } });
   } catch (err) {
