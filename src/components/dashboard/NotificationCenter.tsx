@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
-import { Bell, CheckCheck, Settings2 } from 'lucide-react';
+import { Bell, CheckCheck, Settings2 } from '../icons/SchoolIcons';
 type NotificationType = 'GRADE' | 'ATTENDANCE' | 'MESSAGE' | 'ASSIGNMENT' | 'PAYMENT' | 'ANNOUNCEMENT';
 type NotificationItem = { id:string; type:NotificationType; title:string; body:string; link?:string; isRead:boolean; createdAt:string; readAt?:string|null };
 type Preference = { type:NotificationType; enabled:boolean };
