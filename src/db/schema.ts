@@ -620,6 +620,7 @@ export const hrEmployees = pgTable('hr_employees', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('hr_employees_org_personnel_uq').on(table.organizationId, table.personnelId).where(sql`${table.personnelId} IS NOT NULL`),
+  uniqueIndex('hr_employees_org_user_uq').on(table.organizationId, table.userId).where(sql`${table.userId} IS NOT NULL`),
   index('hr_employees_org_status_idx').on(table.organizationId, table.status),
 ]);
 
