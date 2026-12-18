@@ -204,7 +204,7 @@ export const StudentsManager: React.FC = () => {
   if (!canReadStudents) return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">{ht ? 'Kont ou pa gen otorizasyon pou konsilte dosye elèv yo.' : 'Votre compte n’a pas l’autorisation de consulter les dossiers des élèves.'}</div>;
 
   return (
-    <section className="space-y-5">
+    <section className="n10-screen space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-base font-bold text-[#0A0A0A]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
