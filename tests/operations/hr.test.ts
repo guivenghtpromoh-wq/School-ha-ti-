@@ -182,6 +182,17 @@ describe('School HR workflows (Phase 5 N05)', () => {
       startDate: '2026-08-18', endDate: '2026-08-22', reason: 'Chevauchement',
     });
     expect(overlap.status).toBe(400);
+    const approved = await reviewer().patch(`/api/operations/hr/leaves/${first.body.id}/status`, { status: 'APPROVED' });
+    expect(approved.status).toBe(200);
+    expect(approved.body.decidedByUserId).toBe(reviewerId);
+    expect(approved.body.approvedByUserId).toBe(reviewerId);
+    const overlapApproved = await direction().post('/api/operations/hr/leaves', {
+      employeeId: employee.body.id, leaveType: 'SPECIAL',
+      startDate: '2026-08-18', endDate: '2026-08-22', reason: 'Chevauchement après approbation',
+    });
+    expect(overlapApproved.status).toBe(400);
+    const secondDecision = await reviewer().patch(`/api/operations/hr/leaves/${first.body.id}/status`, { status: 'REJECTED' });
+    expect(secondDecision.status).toBe(409);
   });
 
   it('creates an HR dossier for an administrative staff member before account activation', async () => {
@@ -213,6 +224,11 @@ describe('School HR workflows (Phase 5 N05)', () => {
       employeeId: employee.body.id, period: '2026-09', baseSalary: 45000, allowances: 1500, deductions: 500,
     });
     expect(payroll.status).toBe(201);
+    const duplicatePayroll = await direction().post('/api/operations/hr/payroll', {
+      employeeId: employee.body.id, period: '2026-09', baseSalary: 45000, allowances: 1500, deductions: 500,
+    });
+    expect(duplicatePayroll.status).toBe(400);
+    expect(payroll.body.netSalary).toBe('46000.00');
     const selfApproval = await direction().post(`/api/operations/hr/payroll/${payroll.body.id}/approve`, {});
     expect(selfApproval.status).toBe(403);
     const paidBeforeApproval = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-09-30' });
