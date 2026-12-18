@@ -6081,6 +6081,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
   } catch (err: any) {
+    if (err?.message === 'Fichier introuvable.') return res.status(404).json({ error: 'Fichier introuvable.' });
     return sendError(res, err, req, 'DOWNLOAD_LOCAL_DOCUMENT');
   }
 });
@@ -6137,6 +6138,7 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
 
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
   } catch (err: any) {
+    if (err?.message === 'Fichier introuvable.') return res.status(404).json({ error: 'Fichier introuvable.' });
     return sendError(res, err, req, 'DOWNLOAD_DOCUMENT');
   }
 });
