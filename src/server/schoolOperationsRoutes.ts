@@ -2739,3 +2739,17 @@ schoolOperationsRouter.post('/operations/purchases/finance/:id/payments', ...pur
     return res.json(payment);
   } catch (e) { return fail(res, e); }
 });
+
+schoolOperationsRouter.get('/operations/purchase-items', ...purchaseRead, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const result = await db.execute(sql`
+      SELECT id, code, name, unit, quantity, unit_value
+      FROM inventory_items
+      WHERE organization_id = ${org}
+      ORDER BY name LIMIT 500
+    `);
+    return res.json((result as any).rows || result);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les articles disponibles pour les achats.' }); }
+});
