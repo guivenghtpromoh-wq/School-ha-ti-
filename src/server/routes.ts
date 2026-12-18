@@ -3198,11 +3198,13 @@ apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Resp
         termNumber: terms.termNumber,
         startDate: terms.startDate,
         endDate: terms.endDate,
+        academicYearName: academicYears.name,
+        isCurrentAcademicYear: academicYears.isCurrent,
       })
       .from(terms)
       .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
       .where(eq(academicYears.organizationId, req.user!.organizationId))
-      .orderBy(terms.termNumber);
+      .orderBy(desc(academicYears.isCurrent), terms.termNumber);
 
     res.json(termList);
   } catch (err: any) {
