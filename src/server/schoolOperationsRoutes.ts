@@ -2213,14 +2213,15 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
     const title = requiredText(req.body?.title, 'Titre du certificat', 180);
     const academicYear = req.body?.academicYear == null || req.body.academicYear === ''
       ? null : requiredText(req.body.academicYear, 'Année scolaire', 20);
-    if (!['ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'OTHER'].includes(certificateType)) {
+    if (!['ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'TRANSFER', 'OTHER'].includes(certificateType)) {
       return res.status(400).json({ error: 'Type de certificat non pris en charge.' });
     }
 
     const issued = await db.transaction(async (tx) => {
       const studentResult = await tx.execute(sql`
         SELECT id FROM students
-        WHERE id = ${studentId} AND organization_id = ${org} AND status = 'ENROLLED'
+        WHERE id = ${studentId} AND organization_id = ${org}
+          AND (status = 'ENROLLED' OR (${certificateType} = 'TRANSFER' AND status = 'TRANSFERRED'))
         FOR SHARE
       `);
       const studentRows = (studentResult as any).rows || studentResult;
