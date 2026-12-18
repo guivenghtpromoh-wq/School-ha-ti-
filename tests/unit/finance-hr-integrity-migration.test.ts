@@ -23,5 +23,17 @@ describe('Finance and HR database integrity constraints', () => {
     expect(indexes.has('cash_sessions_one_open_per_register_uq')).toBe(true);
     expect(String(indexes.get('cash_sessions_one_open_per_register_uq'))).toContain("WHERE (status = 'OPEN'::text)");
     expect(indexes.has('hr_payroll_org_employee_period_uq')).toBe(true);
+
+    const payrollColumnsResult: any = await db.execute(sql`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'hr_payroll'
+        AND column_name IN ('created_by_user_id', 'approved_by_user_id', 'approved_at')
+    `);
+    const payrollColumns = new Set((payrollColumnsResult.rows || payrollColumnsResult).map((row: any) => row.column_name));
+    expect(payrollColumns.has('created_by_user_id')).toBe(true);
+    expect(payrollColumns.has('approved_by_user_id')).toBe(true);
+    expect(payrollColumns.has('approved_at')).toBe(true);
   });
 });
