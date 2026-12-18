@@ -12,7 +12,7 @@ type AnimatedListProps = Omit<HTMLMotionProps<'div'>, 'variants' | 'initial' | '
 
 /** Apparition séquencée discrète pour les listes et groupes de résultats. */
 export const AnimatedList: React.FC<AnimatedListProps> = ({
-  children, stagger = durations.stagger, animateItems = true, ...props,
+  children, stagger = durations.stagger, animateItems = true, ...props
 }) => {
   const reducedMotion = useReducedMotion();
   return (
