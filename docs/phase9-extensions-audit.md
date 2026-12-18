@@ -73,10 +73,10 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Migration `0061_appointment_scheduling.sql` et tables Drizzle `appointmentSlots`, `appointments`, `appointmentEvents`.
 - API sous `/api/appointments` : création de créneaux par le membre du personnel concerné, consultation des créneaux ouverts, demande parent/élève, liste tenant-scoped, réponse du personnel, proposition d'un autre créneau, acceptation, annulation et historique.
 - Les demandes parentales vérifient le lien `guardians` / `studentGuardians`; un élève ne peut demander que pour son propre dossier actif.
-- Les créneaux sont stockés comme instants `timestamptz` et l'API exige un ISO-8601 avec offset explicite. L'interface devra afficher les horaires dans le fuseau de l'établissement; le schéma organisationnel ne contient pas encore de fuseau configuré.
+- Les créneaux sont stockés comme instants `timestamptz` et l'API exige un ISO-8601 avec offset explicite. La migration `0062_organization_timezone.sql` ajoute le fuseau de l'établissement (défaut `America/Port-au-Prince`); l'interface convertit les heures saisies et affichées avec ce fuseau.
 - Les transactions verrouillent le créneau lors de la réservation; la création de disponibilités verrouille la ligne du membre du personnel et refuse les chevauchements. Les transitions sont auditées et les événements sont conservés.
 - Test d'intégration `tests/operations/appointments.test.ts` ajouté pour les créneaux, les chevauchements, les liens familiaux, les propositions alternatives et l'accès aux listes. Exécution réelle des tests, typecheck, build et validation des migrations sur le SHA final restent à faire.
-- L'interface utilisateur intégrée aux espaces Parent, Élève et Personnel n'est pas encore implémentée; cet axe n'est donc pas terminé.
+- `src/components/appointments/AppointmentManager.tsx` est intégré à la navigation des espaces Direction, Administration, RH, Services scolaires, Professeur, Élève et Parent; les familles voient leurs enfants liés et le personnel gère ses propres créneaux et rendez-vous. Le contrôle d'acceptation visuelle sur Android et l'exécution des validations restent à faire.
 
 ### Certificats et achats — implémentations dédiées non confirmées
 - Aucun registre complet de certificats avec révocation/vérification ni cycle d'achats fournisseurs/approbations/réception n'a encore été confirmé.
