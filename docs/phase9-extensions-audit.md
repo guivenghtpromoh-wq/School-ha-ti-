@@ -119,3 +119,14 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - **Limites avant validation :** le PDF créé par impression navigateur n'est pas automatiquement stocké dans l'archive documentaire; l'acceptation Android physique, les tests et la CI sur le SHA final restent à effectuer.
 
 - L'écran bilingue `CertificateManager` est maintenant intégré aux espaces Direction et Administration; il permet de sélectionner un élève, de joindre éventuellement un document déjà téléversé, d'émettre un certificat, d'imprimer le certificat avec son QR code, d'afficher/copier le lien de vérification, de consulter le registre et de demander une révocation avec mot de passe.
+
+
+### Achats — cycle fournisseurs et rapprochement en cours
+- L'audit initial ne trouvait que `inventory_items` et `inventory_transactions`; aucune table fournisseur, demande d'achat, approbation, réception ou facture fournisseur n'était présente.
+- Migration `0064_procurement_workflow.sql` : fournisseurs tenant-scoped, séquence de demandes, demandes et lignes, décisions d'approbation, réceptions, lignes de réception, factures fournisseurs et événements de paiement.
+- API sous `/api/operations/purchases` : création/soumission, décision distincte, détail et historique, réception partielle ou totale. La réception est transactionnelle : elle met à jour les quantités demandées/reçues, le stock et les mouvements `ENTRY` de l'inventaire dans la même transaction.
+- La règle anti-auto-approbation est appliquée côté serveur : le demandeur ne peut pas approuver ou refuser sa propre demande. Les rôles d'approbation sont Direction et Comptabilité; la réception est réservée à Direction, Administration et Services scolaires.
+- Le registre fournisseur suit les factures, paiements partiels et soldes; les paiements exigent une réauthentification récente et une référence de paiement. Les opérations sont auditées et les lectures privées sans cache.
+- Interface bilingue `PurchaseManager` intégrée aux espaces Direction, Administration, Services scolaires et Comptabilité, avec raccourcis mobiles pour les rôles opérationnels concernés.
+- Test d'intégration `tests/operations/purchases.test.ts` : séparation demandeur/approbateur, approbation, réception partielle et complète, mise à jour du stock, facture, réauthentification des paiements et solde payé.
+- **Limites avant validation :** le formulaire d'interface crée actuellement une ligne d'article par demande; les articles doivent déjà exister dans l'inventaire. Le registre de factures fournisseurs est un suivi des dettes et paiements, pas encore une écriture dans le grand livre ni un mouvement automatique de caisse. Les validations CI et l'acceptation Android physique doivent passer sur le SHA final.
