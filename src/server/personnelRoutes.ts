@@ -803,7 +803,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
       storageFileUrl = sourceDocument.fileUrl;
     }
 
-    const download = await getDocumentDownload(storageFileUrl);
+    const download = await getDocumentDownload(storageFileUrl, undefined, user.organizationId!);
     if (download.type === 'REDIRECT') return res.redirect(download.target);
     if (download.type === 'FILE') return res.sendFile(download.target, (error) => { if (download.temporary) void unlink(download.target).catch(() => undefined); if (error && !res.headersSent) res.status(500).end(); });
     return res.status(404).json({ error: 'Fichier physique introuvable.' });
