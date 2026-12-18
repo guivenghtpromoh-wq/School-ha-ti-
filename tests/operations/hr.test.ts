@@ -13,6 +13,7 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
   let app: any;
   let directionToken: string;
   let reviewerToken: string;
+  let employeeToken: string;
   const orgA = 'org_hr_p5_a';
   const orgB = 'org_hr_p5_b';
   const directionId = 'usr_hr_p5_direction';
@@ -84,11 +85,17 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       email: 'reviewer.hr.p5@test.ht', role: 'RH', fullName: 'Responsable RH A',
       phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
     } as any);
+    employeeToken = await createSession({
+      id: employeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-1',
+      email: 'employee.hr.p5@test.ht', role: 'PROFESSEUR', fullName: 'Employé RH A',
+      phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
+    } as any);
   });
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
     await db.delete(sessions).where(eq(sessions.userId, reviewerId));
+    await db.delete(sessions).where(eq(sessions.userId, employeeUserId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, reviewerId));
     await db.delete(hrPayroll).where(eq(hrPayroll.organizationId, orgA));
@@ -114,6 +121,11 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       userId, matricule, department: 'Pédagogie', position: 'Professeur',
       hireDate: '2026-01-05', baseSalary: 45000,
     });
+
+  it('denies HR records to users without an HR role and explicit permission', async () => {
+    const denied = await auth(employeeToken).get('/api/operations/hr/employees');
+    expect(denied.status).toBe(403);
+  });
 
   it('prevents duplicate employee accounts and case-insensitive matricules', async () => {
     const first = await createEmployee();
