@@ -2372,7 +2372,7 @@ schoolOperationsRouter.get('/operations/purchases', ...purchaseRead, async (req:
              p.decided_at, p.decision_note, p.requester_user_id, u.full_name AS requester_name,
              s.id AS supplier_id, s.name AS supplier_name,
              (SELECT COUNT(*)::int FROM purchase_request_lines l WHERE l.organization_id = p.organization_id AND l.request_id = p.id) AS line_count,
-             (SELECT COALESCE(SUM(l.quantity_requested * l.unit_cost), 0)::numeric(12,2)
+             (SELECT COALESCE(SUM(l.quantity_requested * l.unit_cost), 0)
                 FROM purchase_request_lines l WHERE l.organization_id = p.organization_id AND l.request_id = p.id) AS requested_total
       FROM purchase_requests p
       INNER JOIN purchase_suppliers s ON s.id = p.supplier_id AND s.organization_id = p.organization_id
@@ -2647,7 +2647,7 @@ schoolOperationsRouter.post('/operations/purchases/:id/receive', ...purchaseRece
   } catch (e) { return fail(res, e); }
 });
 
-schoolOperationsRouter.get('/operations/purchases/finance', ...purchaseApprove, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/purchases-finance', ...purchaseApprove, async (req: AuthenticatedRequest, res) => {
   res.set('Cache-Control', 'private, no-store');
   const org = orgId(req, res); if (!org) return;
   try {
