@@ -1015,7 +1015,8 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
       const byMatricule = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
         .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${suppliedMatricule.toLowerCase()}`)).limit(1);
       if (byMatricule.length) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
-      const department = staff.departmentName?.trim() || requiredText(b.department, 'Service', 100);
+      const department = staff.departmentName?.trim() ||
+        (typeof b.department === 'string' ? b.department.trim().slice(0, 100) : '');
       const position = staff.functionTitle?.trim() || requiredText(b.position, 'Fonction', 100);
       const id = 'hr_' + crypto.randomUUID();
       const [row] = await tx.insert(hrEmployees).values({
