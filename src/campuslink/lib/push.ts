@@ -31,7 +31,7 @@ export async function enableCampusLinkPush(): Promise<void> {
   const subscription = await registration.pushManager.getSubscription()
     || await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: applicationServerKey(VAPID_PUBLIC_KEY),
+      applicationServerKey: new Uint8Array(applicationServerKey(VAPID_PUBLIC_KEY)).buffer as ArrayBuffer,
     });
   const data = subscription.toJSON();
   if (!data.endpoint || !data.keys?.p256dh || !data.keys?.auth) throw new Error('Le navigateur a retourné un abonnement push incomplet.');
