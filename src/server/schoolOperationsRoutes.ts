@@ -1288,9 +1288,13 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
         .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org)))
         .for('update').limit(1);
       if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer une fiche de paie.');
-      const baseCents = moneyToCents(b.baseSalary ?? employee.baseSalary, 'Salaire de base');
-      const deductionsCents = moneyToCents(b.deductions ?? '0', 'Déductions');
-      const allowancesCents = moneyToCents(b.allowances ?? '0', 'Indemnités');
+      const baseInput = b.baseSalary === undefined || b.baseSalary === null || b.baseSalary === ''
+        ? employee.baseSalary : b.baseSalary;
+      const deductionsInput = b.deductions === undefined || b.deductions === null || b.deductions === '' ? '0' : b.deductions;
+      const allowancesInput = b.allowances === undefined || b.allowances === null || b.allowances === '' ? '0' : b.allowances;
+      const baseCents = moneyToCents(baseInput, 'Salaire de base');
+      const deductionsCents = moneyToCents(deductionsInput, 'Déductions');
+      const allowancesCents = moneyToCents(allowancesInput, 'Indemnités');
       if (deductionsCents > baseCents + allowancesCents) throw new Error('Les déductions ne peuvent pas dépasser le salaire et les indemnités.');
       const existing = await tx.select({ id: hrPayroll.id }).from(hrPayroll)
         .where(and(
