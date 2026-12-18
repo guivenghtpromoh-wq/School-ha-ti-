@@ -188,6 +188,10 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
     expect(rejectedLeave.status).toBe('REJECTED');
     const reopened = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
     expect(reopened.status).toBe(409);
+    const archivedReactivation = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/reactivate', {});
+    expect(archivedReactivation.status).toBe(409);
+    const archivedSuspension = await direction().post('/api/direction/personnel/personnel_hr_p5_employee_2/suspend', { reason: 'Ne pas suspendre un dossier terminé' });
+    expect(archivedSuspension.status).toBe(409);
   });
 
   it('rejects overlapping active contracts and supports terminal contract closure', async () => {
