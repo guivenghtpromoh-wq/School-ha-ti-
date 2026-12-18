@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { RefreshCw, Search, ShieldCheck, Activity, Clock3, ListFilter } from 'lucide-react';
+import { RefreshCw, Search, ShieldCheck, Activity, Clock3, ListFilter } from '../icons/SchoolIcons';
 
 export const AuditLogsView: React.FC = () => {
   const { showToast } = useToast();
