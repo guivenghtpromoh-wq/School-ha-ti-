@@ -78,7 +78,7 @@ export const TimetableManager: React.FC = () => {
   };
 
   return (
-    <div className="n10-screen space-y-6">
+    <div className="n10-screen n10-timetable-screen space-y-6">
       <header className="n10-screen-hero flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Organisation pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Emploi du temps hebdomadaire</h2><p className="mt-2 text-sm leading-6 text-white/75">Consultez le planning des cours par classe et par journée.</p></div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
@@ -97,7 +97,7 @@ export const TimetableManager: React.FC = () => {
         </div>
       </header>
 
-      <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+      <section className="n10-timetable-editor rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
         <h3 className="text-sm font-bold text-[#0B3D2E]">Créer un cours pour cette classe</h3>
         <form onSubmit={createSlot} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs font-semibold text-[#46534B]">Matière *
@@ -121,12 +121,12 @@ export const TimetableManager: React.FC = () => {
           <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button disabled={saving || !selectedClassId || !subjects.length || !teachers.length || !form.teacherId} className="min-h-11 rounded-lg bg-[#0B3D2E] px-5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Ajouter au planning'}</button></div>
         </form>
       </section>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="n10-timetable-metrics grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Cours planifiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{schedule.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{new Set(schedule.map(entry=>entry.dayOfWeek)).size}</p></div>
         <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#14251C]">{classes.find(item=>item.id===selectedClassId)?.name||'—'}</p></div>
       </div>
-      <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white p-4 md:block">
+      <div className="n10-timetable-grid hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white p-4 md:block">
         <div className="min-w-[700px]">
           <div className="grid grid-cols-8 gap-2 text-center text-xs font-bold pb-3 border-b border-[#E8ECEA] text-[#69736D]">
             <div>Horaire</div>
