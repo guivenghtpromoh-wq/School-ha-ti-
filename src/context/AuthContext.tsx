@@ -11,6 +11,8 @@ export interface User {
   organizationId?: string | null;
   platformIdentityId?: string | null;
   publicKeyE2ee?: string | null;
+  keyVersion?: number;
+  keyFingerprint?: string | null;
   avatarUrl?: string | null;
   telephone?: string | null;
   mfaEnabled?: boolean;
