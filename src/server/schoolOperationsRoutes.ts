@@ -67,7 +67,7 @@ function positiveInt(value: unknown, label: string, max = 100000): number {
 function moneyToCents(value: unknown, label: string): number {
   if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`${label} invalide.`);
   const raw = String(value).trim();
-  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(raw)) throw new Error(`${label} doit être un montant positif avec au plus deux décimales.`);
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) throw new Error(`${label} doit être un montant positif avec au plus deux décimales.`);
   const [whole, fraction = ''] = raw.split('.');
   const cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
   if (!Number.isSafeInteger(cents) || cents > 999999999999) throw new Error(`${label} dépasse la limite autorisée.`);
