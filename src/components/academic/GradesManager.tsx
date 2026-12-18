@@ -7,6 +7,7 @@ type Row = { id: string; firstName: string; lastName: string; matricule?: string
 type Assessment = { id: string; classId: string; subjectId: string; termId: string; title: string; maxScore: number; weight: number; date: string; status: string };
 type Term = { id: string; name: string; termNumber: number };
 type GradeValue = { score: string; comment: string };
+const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 
 export const GradesManager: React.FC = () => {
   const { showToast } = useToast();
@@ -29,7 +30,7 @@ export const GradesManager: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newMaxScore, setNewMaxScore] = useState('100');
   const [newWeight, setNewWeight] = useState('1');
-  const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
+  const [newDate, setNewDate] = useState(getLocalDateString());
 
   useEffect(() => {
     let active = true;
