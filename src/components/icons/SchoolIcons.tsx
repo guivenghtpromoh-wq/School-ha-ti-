@@ -100,7 +100,7 @@ export const SchoolIcon: React.FC<IconProps & { name: IconName }> = ({ name, ...
 );
 
 const makeIcon = (name: IconName) => {
-  const Component: React.FC<IconProps> = (props) => <SchoolIcon name={name} {...props} />;
+  const Component: React.FC<IconProps> = (props) => <SchoolIcon {...props} name={name} />;
   Component.displayName = name.replace(/(^|-)([a-z])/g, (_, _dash, letter) => letter.toUpperCase());
   return Component;
 };
