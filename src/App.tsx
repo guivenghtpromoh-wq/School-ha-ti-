@@ -13,6 +13,7 @@ import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
 import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
+import CertificateVerificationPage from './components/public/CertificateVerificationPage';
 
 const CampusLinkApp = React.lazy(() => import('./campuslink/CampusLinkApp'));
 
@@ -46,6 +47,7 @@ const MainRoutes: React.FC = () => {
 
   return (
     <Routes>
+      <Route path="/verify/certificate/:token" element={<CertificateVerificationPage />} />
       <Route path="/secure-bootstrap/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapRoute />} />
