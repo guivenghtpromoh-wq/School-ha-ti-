@@ -634,7 +634,7 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
 });
 schoolOperationsRouter.get('/operations/hr/leaves', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select({ id: hrLeaves.id, employeeId: hrLeaves.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, leaveType: hrLeaves.leaveType, startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, reason: hrLeaves.reason, status: hrLeaves.status, approvedByUserId: hrLeaves.approvedByUserId, createdAt: hrLeaves.createdAt }).from(hrLeaves).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrLeaves.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrLeaves.id, employeeId: hrLeaves.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, leaveType: hrLeaves.leaveType, startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, reason: hrLeaves.reason, status: hrLeaves.status, approvedByUserId: hrLeaves.approvedByUserId, createdByUserId: hrLeaves.createdByUserId, decidedByUserId: hrLeaves.decidedByUserId, decidedAt: hrLeaves.decidedAt, createdAt: hrLeaves.createdAt }).from(hrLeaves).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrLeaves.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les congés.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -648,7 +648,7 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: Au
     const endDate = validDate(b.endDate, 'Fin');
     if (endDate < startDate) throw new Error('La date de fin du congé doit être égale ou postérieure à la date de début.');
     const id = 'leave_' + crypto.randomUUID();
-    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate, endDate, reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING' }).returning();
+    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate, endDate, reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING', createdByUserId: req.user!.id }).returning();
     await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', id, employeeId);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
@@ -666,7 +666,7 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
     if (existing.status !== 'PENDING') {
       return res.status(409).json({ error: 'Cette demande a déjà été traitée et ne peut plus être décidée.' });
     }
-    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: req.user!.id })
+    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: status === 'APPROVED' ? req.user!.id : null, decidedByUserId: req.user!.id, decidedAt: new Date() })
       .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING')))
       .returning();
     if (!row) return res.status(409).json({ error: 'Cette demande vient d’être traitée par un autre utilisateur.' });
