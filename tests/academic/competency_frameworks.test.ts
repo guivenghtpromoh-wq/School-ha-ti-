@@ -67,6 +67,7 @@ describe('Competency framework foundation (N03)', () => {
       get: (path: string) => applyAuth(request(app).get(path)),
       post: (path: string) => applyAuth(request(app).post(path)),
       patch: (path: string) => applyAuth(request(app).patch(path)),
+      put: (path: string) => applyAuth(request(app).put(path)),
     };
   };
 
@@ -107,6 +108,23 @@ describe('Competency framework foundation (N03)', () => {
     expect(response.status).toBe(200);
     expect(response.body.students.map((student: any) => student.id)).toContain('student_risk_enrolled');
     expect(response.body.students.map((student: any) => student.id)).not.toContain('student_risk_suspended');
+    expect(response.headers['cache-control']).toContain('no-store');
+
+    const configuredRules = await auth().get('/api/students/risk-rules');
+    expect(configuredRules.status).toBe(200);
+    expect(configuredRules.body).toHaveLength(1);
+
+    const updatedRule = await auth().put('/api/students/risk-rules/GRADE_DECLINE').send({
+      threshold: 25, windowDays: 10, enabled: true,
+    });
+    expect(updatedRule.status).toBe(200);
+    expect(Number(updatedRule.body.threshold)).toBe(25);
+    expect(updatedRule.body.windowDays).toBe(10);
+
+    const [ruleAudit] = await db.select().from(auditLogs)
+      .where(eq(auditLogs.entityId, 'risk_rule_grade_n03'));
+    expect(ruleAudit?.action).toBe('STUDENT_RISK_RULE_UPDATED');
+    expect(ruleAudit?.organizationId).toBe(orgA);
   });
 
   it('creates a tenant-scoped framework and prevents cross-tenant reads', async () => {
