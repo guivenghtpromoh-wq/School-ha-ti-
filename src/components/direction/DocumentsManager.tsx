@@ -258,7 +258,15 @@ export const DocumentsManager: React.FC = () => {
                 <div className="text-xs font-semibold text-[#14231D] break-words">{doc.title}</div>
                 <div className="text-[10px] text-[#69736D] mt-1">{categories.find((item) => item.value === doc.category)?.label || doc.category} · {doc.uploaderName} · {new Date(doc.createdAt).toLocaleDateString(ht ? 'ht-HT' : 'fr-FR')}</div>
               </div>
-              <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="shrink-0 px-3 py-2 border border-[#DCE5DF] text-[#14231D] text-[11px] font-semibold">{ht ? 'Louvri dokiman an' : 'Ouvrir le document'}</a>
+              <a
+                href={doc.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={ht ? `Louvri dokiman ${doc.title} nan yon nouvo onglet` : `Ouvrir le document ${doc.title} dans un nouvel onglet`}
+                className="flex min-h-12 shrink-0 items-center px-3 py-2 border border-[#DCE5DF] text-[#14231D] text-[11px] font-semibold"
+              >
+                {ht ? 'Louvri dokiman an' : 'Ouvrir le document'}
+              </a>
             </div>
           ))}
           {!visibleDocuments.length && <div className="py-10 text-center text-xs text-[#69736D]">{loading ? (ht ? 'Ap chaje...' : 'Chargement...') : (ht ? 'Pa gen dokiman ki anrejistre.' : 'Aucun document enregistré.')}</div>}
