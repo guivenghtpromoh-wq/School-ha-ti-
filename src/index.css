@@ -334,3 +334,34 @@
   .n10-overview-action { grid-template-columns: 18px 40px minmax(0,1fr) 20px; gap: 10px; min-height: 94px; padding: .9rem .85rem; }
   .n10-overview-action-icon { width: 40px; height: 40px; }
 }
+
+
+/* N10 — architecture de navigation du tableau de bord. */
+.n10-dashboard-sidebar { width: 272px; background: #102E25; border-right: 1px solid rgba(255,255,255,.08); }
+.n10-dashboard-brand { min-height: 88px; padding-inline: 1.35rem; }
+.n10-dashboard-brand > div:first-child { width: 46px; height: 46px; border-radius: 10px; }
+.n10-dashboard-user { margin: .65rem .85rem 0; padding: .85rem .75rem; border: 1px solid rgba(255,255,255,.09); border-radius: 12px; background: rgba(255,255,255,.045); }
+.n10-dashboard-search { padding: 1rem 1rem .65rem; }
+.n10-dashboard-search label { min-height: 42px; border-radius: 9px; background: rgba(255,255,255,.055); }
+.n10-dashboard-navigation { padding: 1.1rem .8rem; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+.n10-dashboard-nav-group { margin-bottom: 1.25rem; }
+.n10-dashboard-nav-group > p { padding-left: .8rem; padding-bottom: .55rem; color: rgba(226,238,230,.48); font-size: 9px; letter-spacing: .16em; }
+.n10-dashboard-nav-item { position: relative; min-height: 43px; margin-block: 3px; padding-inline: .8rem; border-radius: 8px; font-size: 12px; }
+.n10-dashboard-nav-item[class*="bg-[#E5B94F]"] { background: #E5B94F; box-shadow: inset 3px 0 0 #fff; }
+.n10-dashboard-logout { padding: .85rem; }
+.n10-dashboard-topbar { min-height: 72px; padding-inline: clamp(1rem, 2.5vw, 2.25rem); box-shadow: 0 1px 0 rgba(20,40,30,.025); }
+.n10-mobile-dock { padding-top: .45rem; box-shadow: 0 -8px 28px rgba(20,40,30,.07); }
+.n10-mobile-dock > div { gap: 3px; }
+.n10-mobile-dock button { position: relative; min-height: 56px; border-radius: 9px; }
+.n10-mobile-dock button[aria-current="page"] { background: color-mix(in srgb, var(--sh-action) 10%, var(--sh-surface)); color: var(--sh-action); }
+.n10-mobile-dock button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 2px; border-radius: 0 0 3px 3px; background: var(--sh-accent); }
+:root[data-theme="dark"] .n10-dashboard-topbar { box-shadow: 0 1px 0 rgba(255,255,255,.025); }
+:root[data-theme="dark"] .n10-mobile-dock { background: rgba(16,20,16,.97); box-shadow: 0 -8px 28px rgba(0,0,0,.35); }
+@media (min-width: 768px) {
+  .n10-dashboard-sidebar { width: 272px; }
+}
+@media (max-width: 767px) {
+  .n10-dashboard-sidebar { width: min(300px, 88vw); }
+  .n10-dashboard-topbar { min-height: 62px; }
+  .n10-mobile-dock { border-radius: 14px 14px 0 0; }
+}
