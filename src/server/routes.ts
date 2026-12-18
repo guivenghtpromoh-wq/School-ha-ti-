@@ -3461,7 +3461,7 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
       }
     } else if (req.user!.role === 'DIRECTION') {
       const validDirectionTransitions: Record<string, string[]> = {
-        DRAFT: ['SUBMITTED', 'APPROVED'],
+        DRAFT: ['SUBMITTED'],
         SUBMITTED: ['APPROVED'],
         APPROVED: ['PUBLISHED'],
         PUBLISHED: ['LOCKED'],
@@ -3475,6 +3475,22 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
       }
     } else {
       return res.status(403).json({ error: 'Rôle non autorisé à modifier le statut d’une évaluation.' });
+    }
+
+    if (targetStatus === 'SUBMITTED') {
+      const enrolledRows = await db.select({ id: students.id })
+        .from(students)
+        .where(and(eq(students.organizationId, orgId), eq(students.classId, currentAsm.classId)));
+      const gradedRows = await db.select({ studentId: grades.studentId })
+        .from(grades)
+        .where(eq(grades.assessmentId, assessmentId));
+      const gradedStudentIds = new Set(gradedRows.map((row: any) => row.studentId));
+      const missingCount = enrolledRows.filter((student: any) => !gradedStudentIds.has(student.id)).length;
+      if (missingCount > 0) {
+        return res.status(409).json({
+          error: `Soumission impossible : ${missingCount} élève(s) n’ont pas encore de note pour cette évaluation. Saisissez une note ou une valeur explicitement justifiée avant de soumettre.`,
+        });
+      }
     }
 
     const updateResult: any = await db.execute(sql`
