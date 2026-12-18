@@ -298,7 +298,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#E5B94F] text-[#202B27] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -319,15 +319,15 @@ export const DashboardLayout: React.FC = () => {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-[var(--sh-border)] bg-[var(--sh-surface)]/95 px-3 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E3EAE5] p-2 text-[#31564A] hover:bg-[#F1F6F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E2E8E3] p-2 text-[#153D32] hover:bg-[#EDF4EF] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-[#183B30]">{organization?.name || 'SCHOOL HAÏT'} <span className="font-normal text-[#78857E]">/ {role}</span></p>
-              <p className="hidden text-xs text-[#87928C] sm:block">Espace de travail sécurisé</p>
+              <p className="truncate text-sm font-semibold text-[#153D32]">{organization?.name || 'SCHOOL HAÏT'} <span className="font-normal text-[#65736A]">/ {role}</span></p>
+              <p className="hidden text-xs text-[#65736A] sm:block">Espace de travail sécurisé</p>
             </div>
           </div>
           <div className="flex items-center gap-2"><button type="button" onClick={toggleTheme} aria-label={theme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"} title={theme === "dark" ? "Thème clair" : "Thème sombre"} className="flex h-10 w-10 items-center justify-center rounded-md border border-[var(--sh-border)] text-[var(--sh-text)] hover:bg-[var(--sh-surface-raised)]">{theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button><div className="flex items-center gap-2 rounded-md border border-[var(--sh-border)] bg-[var(--sh-surface-raised)] p-1 text-xs font-semibold">
-            <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#087C4B] shadow-sm' : 'text-[#69736D]')}>FR</button>
-            <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#69736D]')}>HT</button>
+            <button onClick={() => setLanguage('fr')} className={'rounded px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#287A59] shadow-sm' : 'text-[#65736A]')}>FR</button>
+            <button onClick={() => setLanguage('ht')} className={'rounded px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#075448] shadow-sm' : 'text-[#65736A]')}>HT</button>
             </div>
           </div>
         </header>
@@ -343,7 +343,7 @@ export const DashboardLayout: React.FC = () => {
             />
           )}
 
-          <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+          <React.Suspense fallback={<div className="p-6 text-xs text-[#65736A]">Chargement du module...</div>}>
             {activeTab === 'NOTIFICATIONS' && <NotificationCenter />}
             {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
@@ -372,7 +372,7 @@ export const DashboardLayout: React.FC = () => {
           </React.Suspense>
         </main>
       </div>
-      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8E3] bg-[#FFFFFF]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
           {mobileNavItems.map((item) => {
             if (!item) return null;
@@ -381,7 +381,7 @@ export const DashboardLayout: React.FC = () => {
             return (
               <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }}
                 aria-current={selected ? 'page' : undefined}
-                className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
+                className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EDF4EF] text-[#287A59]' : 'text-[#65736A] active:bg-[#EDF4EF]')}>
                 <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
                 <span className="max-w-full truncate">{item.label}</span>
               </button>
