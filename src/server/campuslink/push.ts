@@ -17,7 +17,7 @@ function requiredKey(name: string): string {
   if (!value) throw new Error(`Configuration push manquante: ${name}`);
   return value;
 }
-function validatePushEndpoint(value: string): URL {
+export function validatePushEndpoint(value: string): URL {
   const url = new URL(value);
   const allowedHosts = new Set([
     'fcm.googleapis.com',
