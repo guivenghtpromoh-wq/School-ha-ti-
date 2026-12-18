@@ -108,6 +108,10 @@ describe('Boarding and library operations (Phase 6)', () => {
     });
     expect(foreignStudent.status).toBe(400);
 
+    const invalidClosure = await auth().patch(`/api/operations/boarding/assignments/${assigned.body.id}/status`, {
+      status: 'COMPLETED', endDate: '2026-08-31',
+    });
+    expect(invalidClosure.status).toBe(400);
     const closed = await auth().patch(`/api/operations/boarding/assignments/${assigned.body.id}/status`, {
       status: 'COMPLETED', endDate: '2026-09-10',
     });
