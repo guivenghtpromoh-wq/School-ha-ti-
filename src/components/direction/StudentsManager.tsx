@@ -3,6 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import AnimatedModal from '../../animations/components/AnimatedModal';
 
 type Student = {
   id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
@@ -309,8 +310,8 @@ export const StudentsManager: React.FC = () => {
       </div>
 
       {modalOpen && canManageStudents && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
+        <AnimatedModal isOpen={modalOpen && canManageStudents} onClose={() => setModalOpen(false)} ariaLabel={editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')} className="max-w-xl">
+          <div className="p-5">
             <div className="flex items-start justify-between gap-4">
               <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69736D]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
               <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69736D] hover:bg-[#F7F8F7]">×</button>
@@ -345,7 +346,7 @@ export const StudentsManager: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </AnimatedModal>
       )}
     </section>
   );
