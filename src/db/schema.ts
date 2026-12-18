@@ -609,7 +609,7 @@ export const paymentRefunds = pgTable('payment_refunds', {
 export const hrEmployees = pgTable('hr_employees', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
-  userId: text('user_id').references(() => users.id).notNull(),
+  userId: text('user_id').references(() => users.id),
   personnelId: text('personnel_id'),
   matricule: text('matricule').notNull(),
   department: text('department').notNull(),
