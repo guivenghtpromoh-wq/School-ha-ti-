@@ -43,3 +43,22 @@ Les routes sont réservées à la direction et protégées par les permissions o
 - Exécuter la recette Android et vérifier l'affichage sur petit écran.
 
 Les seuils restent des paramètres propres à chaque établissement. Aucun seuil de présence, de note ou de devoir n'est imposé par le code.
+
+## N02 — Plan d’accompagnement individuel
+
+Le sous-lot N02 ajoute des plans confidentiels par élève, avec responsable, objectifs pédagogiques, actions attribuées et révisions humaines.
+
+- Tables : `student_support_plans`, `student_support_goals`, `student_support_actions`, `student_support_reviews`.
+- Un plan est créé en brouillon, peut être activé puis clôturé. Un plan clôturé n'est pas réactivable ; un nouvel accompagnement se fait dans un nouveau plan.
+- Les objectifs décrivent le résultat attendu et des critères de réussite ; aucun barème pédagogique n'est imposé.
+- Les actions sont attribuées à un compte utilisateur actif de la même école.
+- Les suivis conservent l'auteur, la date, le résumé de progression et les prochaines étapes.
+- Routes réservées à la direction, avec permissions de lecture/gestion, vérification de l'élève, du responsable et du lien plan-objectif dans le tenant courant.
+- Les réponses contenant des notes privées utilisent `Cache-Control: private, no-store`.
+- Les créations, modifications et consultations sont auditées.
+
+Le tableau de bord N01 permet de créer et consulter les plans associés aux élèves signalés. Aucun plan n'est créé automatiquement à partir d'une alerte. Le personnel n'accède pas directement à ces notes privées via une route générique ; l'accès doit passer par un workflow d'autorisation explicitement conçu et testé.
+
+### Limites de N02
+
+Le premier parcours de direction est en place. Il reste à étendre les tests négatifs de rôles et de séparation entre établissements, tester la concurrence des modifications, puis réaliser la recette Android. Les invitations de parents, les messages et les notifications ne sont pas inclus dans ce sous-lot.
