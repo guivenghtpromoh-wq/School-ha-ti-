@@ -63,6 +63,7 @@ describe('Boarding and library operations (Phase 6)', () => {
     await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
     await db.delete(libraryLoans).where(eq(libraryLoans.organizationId, orgA));
     await db.delete(libraryBooks).where(eq(libraryBooks.organizationId, orgA));
+    await db.delete(libraryBooks).where(eq(libraryBooks.organizationId, orgB));
     await db.delete(boardingAssignments).where(eq(boardingAssignments.organizationId, orgA));
     await db.delete(boardingRooms).where(eq(boardingRooms.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgA));
