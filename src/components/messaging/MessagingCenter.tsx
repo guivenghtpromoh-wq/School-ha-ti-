@@ -137,7 +137,7 @@ export const MessagingCenter: React.FC = () => {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-none md:h-[calc(100vh-190px)] md:flex-row">
+    <div className="n10-screen-messaging flex h-[calc(100dvh-190px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-none md:h-[calc(100vh-190px)] md:flex-row">
       {/* Conversations sidebar */}
       <div className={`w-full shrink-0 flex-col border-r border-[#E8ECEA] bg-[#F7F8F7]/30 md:flex md:w-80 ${activeConv ? "hidden" : "flex"}`}>
         <div className="p-4 border-b border-[#E8ECEA] flex items-center justify-between">
