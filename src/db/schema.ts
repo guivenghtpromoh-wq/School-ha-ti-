@@ -1211,7 +1211,7 @@ export const competencyFrameworks = pgTable('competency_frameworks', {
   createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [check('competency_frameworks_status_check', sql`${table.status} IN ('DRAFT', 'ACTIVE', 'ARCHIVED')`)]);
 
 export const competencyDomains = pgTable('competency_domains', {
   id: text('id').primaryKey(),
@@ -1233,7 +1233,7 @@ export const competencies = pgTable('competencies', {
   courseId: text('course_id').references(() => courses.id),
   orderIndex: integer('order_index').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [uniqueIndex('competencies_org_code_uq').on(table.organizationId, table.code), index('competencies_org_domain_idx').on(table.organizationId, table.domainId, table.orderIndex)]);
 
 export const competencyMasteryLevels = pgTable('competency_mastery_levels', {
   id: text('id').primaryKey(),
@@ -1263,7 +1263,7 @@ export const competencyEvaluations = pgTable('competency_evaluations', {
   evaluatedAt: timestamp('evaluated_at').defaultNow().notNull(),
   comment: text('comment').default('').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [index('competency_evaluations_org_student_period_idx').on(table.organizationId, table.studentId, table.termId, table.evaluatedAt), index('competency_evaluations_org_competency_idx').on(table.organizationId, table.competencyId, table.evaluatedAt)]);
 
 export const competencyEvidence = pgTable('competency_evidence', {
   id: text('id').primaryKey(),
@@ -1275,7 +1275,7 @@ export const competencyEvidence = pgTable('competency_evidence', {
   sourceId: text('source_id'),
   createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [index('competency_evidence_org_evaluation_idx').on(table.organizationId, table.evaluationId, table.createdAt), check('competency_evidence_source_type_check', sql`${table.sourceType} IN ('COURSE', 'ASSESSMENT', 'OBSERVATION', 'DOCUMENT')`)]);
 
 export const studentRiskRules = pgTable('student_risk_rules', {
   id: text('id').primaryKey(),
