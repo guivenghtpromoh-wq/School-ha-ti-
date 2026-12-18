@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import { useSchoolTheme } from '../../context/ThemeContext';
 import { apiFetch } from '../../api/client';
 import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseApplyEmailVerification, firebaseSignIn } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
-import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from '../icons/SchoolIcons';
+import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft, Sun, Moon } from '../icons/SchoolIcons';
 import { useNavigate } from 'react-router-dom';
 
 export const AuthScreen: React.FC = () => {
   const { login, verifyMfa } = useAuth();
   const { t } = useLanguage();
   const { showToast } = useToast();
+  const { theme, toggleTheme } = useSchoolTheme();
   const navigate = useNavigate();
 
   const isEleveParentRoute = typeof window !== 'undefined' && window.location.pathname.includes('eleve-parent');
@@ -177,7 +179,7 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
+    <div data-school-auth className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
       <header className="max-w-5xl mx-auto w-full flex items-center justify-between pb-4">
         <div className="flex items-center gap-3">
           <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
@@ -187,13 +189,24 @@ export const AuthScreen: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => setRequestModalOpen(true)}
-          className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
-        >
-          <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
-          <span>Inscrire une école</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'}
+            title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
+            className="h-10 w-10 inline-flex items-center justify-center rounded-xl border border-[#E8ECEA] bg-white text-[#0B3D2E] transition"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={() => setRequestModalOpen(true)}
+            className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+          >
+            <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
+            <span>Inscrire une école</span>
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center py-6">
