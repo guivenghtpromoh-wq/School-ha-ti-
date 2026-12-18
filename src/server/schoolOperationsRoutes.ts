@@ -1908,6 +1908,18 @@ schoolOperationsRouter.get('/appointments/timezone', requireAuth, async (req: Au
   } catch { return res.status(500).json({ error: 'Impossible de charger le fuseau horaire de l’établissement.' }); }
 });
 
+schoolOperationsRouter.patch('/appointments/timezone', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const timezone = requiredText(req.body?.timezone, 'Fuseau horaire', 64);
+    try { new Intl.DateTimeFormat('fr-FR', { timeZone: timezone }); }
+    catch { throw new Error('Fuseau horaire IANA non reconnu.'); }
+    await db.update(organizations).set({ timezone }).where(eq(organizations.id, org));
+    await logAudit({ organizationId: org, userId: req.user!.id, action: 'SCHOOL_TIMEZONE_UPDATED', entity: 'ORGANIZATION', entityId: org, details: timezone });
+    return res.json({ timezone });
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/appointments/staff', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
