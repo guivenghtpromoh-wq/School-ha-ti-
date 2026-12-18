@@ -172,6 +172,83 @@ export const redisClient = {
   },
 
   /**
+   * Atomic distributed fixed-window counter for express-rate-limit.
+   * Production errors propagate; no in-memory fallback is allowed there.
+   */
+  async incrementRateLimit(key: string, windowMs: number): Promise<{ totalHits: number; resetTime: Date }> {
+    const script = `
+      local count = redis.call('INCR', KEYS[1])
+      if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+      local ttl = redis.call('PTTL', KEYS[1])
+      return { count, ttl }
+    `;
+
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        const result = await nativeRedisPub.eval(script, 1, key, String(Math.ceil(windowMs))) as [number | string, number | string];
+        const ttl = Number(result[1]);
+        return { totalHits: Number(result[0]), resetTime: new Date(Date.now() + (ttl >= 0 ? ttl : windowMs)) };
+      } catch (err: any) {
+        console.warn('[REDIS] Native rate-limit increment failed:', err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    if (isUpstashConfigured) {
+      try {
+        const result = await redis.eval<number[]>(script, [key], [String(Math.ceil(windowMs))]);
+        const ttl = Number(result[1]);
+        return { totalHits: Number(result[0]), resetTime: new Date(Date.now() + (ttl >= 0 ? ttl : windowMs)) };
+      } catch (err: any) {
+        console.warn('[REDIS] Upstash rate-limit increment failed:', err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    const now = Date.now();
+    const existing = memStore.get(key);
+    const active = existing && (!existing.expiresAt || existing.expiresAt > now);
+    const totalHits = active ? Number(existing.value) + 1 : 1;
+    const resetAt = active && existing.expiresAt ? existing.expiresAt : now + windowMs;
+    memStore.set(key, { value: String(totalHits), expiresAt: resetAt });
+    return { totalHits, resetTime: new Date(resetAt) };
+  },
+
+  async decrementRateLimit(key: string): Promise<void> {
+    const script = `
+      local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+      if current <= 1 then redis.call('DEL', KEYS[1]); return 0 end
+      return redis.call('DECR', KEYS[1])
+    `;
+
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        await nativeRedisPub.eval(script, 1, key);
+        return;
+      } catch (err: any) {
+        console.warn('[REDIS] Native rate-limit decrement failed:', err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    if (isUpstashConfigured) {
+      try {
+        await redis.eval(script, [key], []);
+        return;
+      } catch (err: any) {
+        console.warn('[REDIS] Upstash rate-limit decrement failed:', err.message);
+        if (isProduction) throw err;
+      }
+    }
+
+    const existing = memStore.get(key);
+    if (!existing) return;
+    const current = Number(existing.value);
+    if (!Number.isFinite(current) || current <= 1) memStore.delete(key);
+    else memStore.set(key, { ...existing, value: String(current - 1) });
+  },
+
+  /**
    * Set key-value with optional expiration (seconds)
    */
   async set(key: string, value: any, options?: { ex?: number }): Promise<void> {
