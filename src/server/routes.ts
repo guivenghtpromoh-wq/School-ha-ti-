@@ -159,6 +159,7 @@ import {
 import { computeKeyFingerprint } from '../utils/crypto.ts';
 import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
+import { calculateWeightedAverage } from './academic-calculations.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -3887,8 +3888,6 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
       const studentAverages: { studentId: string; avg: number; totalAbsences: number }[] = [];
 
       for (const std of enrolledStudents) {
-        let totalWeightedScore = 0;
-        let totalWeight = 0;
         const studentGrades = gradesByStudent.get(std.id);
         const missingAssessments = termAssessments.filter((asm: any) => !studentGrades?.has(asm.id));
         if (missingAssessments.length > 0) {
@@ -3898,19 +3897,22 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
           };
         }
 
-        for (const asm of termAssessments) {
-          const score = studentGrades?.get(asm.id);
-          if (score !== undefined) {
-            const scorePercent = (score / asm.maxScore) * 100;
-            totalWeightedScore += scorePercent * asm.weight;
-            totalWeight += asm.weight;
-          }
+        let avg: number;
+        try {
+          avg = calculateWeightedAverage(
+            termAssessments.map((assessment: any) => ({
+              id: assessment.id,
+              maxScore: Number(assessment.maxScore),
+              weight: Number(assessment.weight),
+            })),
+            Array.from(studentGrades || new Map()).map(([assessmentId, score]) => ({
+              assessmentId,
+              score: Number(score),
+            })),
+          );
+        } catch (calculationError: any) {
+          throw { status: 409, message: `Calcul impossible pour ${std.firstName} ${std.lastName} : ${calculationError.message}` };
         }
-
-        if (totalWeight <= 0) {
-          throw { status: 409, message: 'Calcul impossible : les coefficients des évaluations doivent être positifs.' };
-        }
-        const avg = totalWeightedScore / totalWeight;
         studentAverages.push({
           studentId: std.id,
           avg: Math.round(avg * 100) / 100,
