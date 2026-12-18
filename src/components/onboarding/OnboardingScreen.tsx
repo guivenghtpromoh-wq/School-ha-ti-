@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, ShieldCheck, Users, BookOpen, Sparkles } from '../icons/SchoolIcons';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface OnboardingScreenProps {
   onComplete: () => void;
@@ -7,6 +8,7 @@ interface OnboardingScreenProps {
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
   const [step, setStep] = useState(1);
+  const { language } = useLanguage();
 
   const handleNext = () => {
     if (step === 1) {
@@ -44,7 +46,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
         </button>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-6">
+      <a href="#onboarding-main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#153D32] focus:shadow-lg">{language === 'ht' ? 'Ale nan kontni prensipal la' : 'Aller au contenu principal'}</a>
+      <main id="onboarding-main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-6">
         <div className="max-w-xl w-full">
           {step === 1 ? (
             <div className="space-y-6 text-center animate-in fade-in duration-300">
