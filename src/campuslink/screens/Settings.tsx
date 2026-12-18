@@ -8,6 +8,7 @@ import { useCl } from '../context';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch, exportE2EERecoveryBackup, restoreE2EERecoveryBackup, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../../api/client';
 import { del, get, post } from '../lib/api';
+import { campusLinkPushSupported, localCampusLinkPushSubscription, enableCampusLinkPush, disableCampusLinkPush } from '../lib/push';
 import type { MiniUser } from '../lib/types';
 
 const CATEGORIES = ['EDUCATION', 'SCIENCES', 'TECHNOLOGY', 'CULTURE', 'SPORT', 'ART', 'MUSIC', 'SCHOOL_LIFE', 'OTHER'];
@@ -275,15 +276,66 @@ function Playback() {
 
 function NotificationsSettings() {
   const { t } = useT();
+  const { language } = useLanguage();
+  const ht = language === 'ht';
   const { s, set } = useSetting();
   const keys = ['notifLikes', 'notifComments', 'notifFollows', 'notifMessages', 'notifCommunities', 'notifEvents'];
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
+  const [pushMessage, setPushMessage] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setPushSupported(campusLinkPushSupported());
+    Promise.all([
+      localCampusLinkPushSubscription(),
+      get<{ enabled: boolean }>('/notifications/push/status').catch(() => ({ enabled: false })),
+    ]).then(([subscription, status]) => {
+      if (alive) setPushEnabled(Boolean(subscription) && Boolean(status.enabled));
+    }).catch(() => { if (alive) setPushEnabled(false); });
+    return () => { alive = false; };
+  }, []);
+
+  const togglePush = async () => {
+    setPushBusy(true); setPushError(''); setPushMessage('');
+    try {
+      if (pushEnabled) {
+        await disableCampusLinkPush();
+        setPushEnabled(false);
+        setPushMessage(ht ? 'Notifikasyon yo etenn sou aparèy sa a.' : 'Notifications désactivées sur cet appareil.');
+      } else {
+        await enableCampusLinkPush();
+        setPushEnabled(true);
+        setPushMessage(ht ? 'Notifikasyon yo aktive sou aparèy sa a.' : 'Notifications activées sur cet appareil.');
+      }
+    } catch (err: any) {
+      setPushError(err?.message || (ht ? 'Pa t kapab chanje notifikasyon yo.' : 'Impossible de modifier les notifications push.'));
+    } finally { setPushBusy(false); }
+  };
+
   return (
     <div className="cl-main">
       <TopBar title={t('settings.notifications')} />
       <div className="cl-page cl-col" style={{ gap: 0 }}>
         {keys.map((k) => <Switch key={k} label={t(`settings.${k}`)} checked={s[k] !== false} onChange={(v) => set({ [k]: v })} />)}
         <Switch label={t('settings.hideLockscreen')} hint={t('settings.hideLockscreenHint')} checked={s.hideLockscreenContent !== false} onChange={(v) => set({ hideLockscreenContent: v })} />
-        <div className="cl-info-box cl-small" style={{ marginTop: 12 }}>{t('settings.pushUnavailable')}</div>
+        <section className="cl-panel cl-col" style={{ marginTop: 12 }}>
+          <b>{ht ? 'Notifikasyon push' : 'Notifications push'}</b>
+          <p className="cl-small">{ht
+            ? 'Notifikasyon yo pa montre tèks mesaj prive. Ou ka etenn yo nenpòt lè.'
+            : 'Les notifications push ne révèlent jamais le texte des messages privés. Vous pouvez les désactiver à tout moment.'}</p>
+          {!pushSupported
+            ? <p className="cl-hint">{ht ? 'Navigatè sa a pa sipòte push oswa kle piblik VAPID la poko konfigire.' : 'Ce navigateur ne prend pas en charge le push ou la clé publique VAPID frontend n’est pas configurée.'}</p>
+            : <button className={pushEnabled ? 'cl-btn cl-btn-secondary' : 'cl-btn cl-btn-primary'} disabled={pushBusy} onClick={togglePush}>
+                {pushBusy ? (ht ? 'Tanpri tann…' : 'Veuillez patienter…') : pushEnabled
+                  ? (ht ? 'Etenn notifikasyon sou aparèy sa a' : 'Désactiver les notifications sur cet appareil')
+                  : (ht ? 'Aktive notifikasyon sou aparèy sa a' : 'Activer les notifications sur cet appareil')}
+              </button>}
+          {pushError && <p className="cl-error-box" role="alert">{pushError}</p>}
+          {pushMessage && <p className="cl-info-box" role="status">{pushMessage}</p>}
+        </section>
         <p className="cl-hint">{t('settings.securityAlways')}</p>
       </div>
     </div>
