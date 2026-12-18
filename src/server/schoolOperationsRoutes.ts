@@ -1880,7 +1880,7 @@ schoolOperationsRouter.post('/operations/notifications/:id/read', requireAuth, a
 
 
 // 9. Appointment scheduling: school-scoped slots, parent/student requests and audited lifecycle.
-const appointmentStaffRoles = ['DIRECTION', 'PROFESSEUR', 'RH', 'ADMINISTRATION', 'SECRETARIAT'];
+const appointmentStaffRoles = ['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'] as const;
 const appointmentRequesterRoles = ['PARENT', 'ELEVE'];
 
 function appointmentDate(value: unknown, label: string): Date {
@@ -1985,6 +1985,7 @@ schoolOperationsRouter.get('/appointments', requireAuth, async (req: Authenticat
     const isStaff = appointmentStaffRoles.includes(req.user!.role || '');
     const conditions = [eq(appointments.organizationId, org)];
     if (!isStaff) conditions.push(eq(appointments.requesterUserId, req.user!.id));
+    else if (!['DIRECTION', 'ADMINISTRATION'].includes(req.user!.role || '')) conditions.push(eq(appointmentSlots.staffUserId, req.user!.id));
     const rows = await db.select({
       id: appointments.id, subject: appointments.subject, message: appointments.message,
       status: appointments.status, responseNote: appointments.responseNote,
