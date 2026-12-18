@@ -367,6 +367,26 @@ schoolOperationsRouter.post('/operations/transport/vehicles', ...transportManage
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.patch('/operations/transport/vehicles/:id/status', ...transportManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'MAINTENANCE', 'INACTIVE'].includes(status)) throw new Error('Statut du véhicule invalide.');
+    const [vehicle] = await db.select({ id: transportVehicles.id }).from(transportVehicles)
+      .where(and(eq(transportVehicles.id, req.params.id), eq(transportVehicles.organizationId, org))).limit(1);
+    if (!vehicle) return res.status(404).json({ error: 'Véhicule introuvable.' });
+    if (status !== 'ACTIVE') {
+      const activeAssignments = await db.select({ id: transportAssignments.id }).from(transportAssignments)
+        .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+        .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.status, 'ACTIVE'), eq(transportRoutes.vehicleId, vehicle.id)));
+      if (activeAssignments.length) throw new Error('Terminez ou suspendez les affectations avant de rendre ce véhicule indisponible.');
+    }
+    const [updated] = await db.update(transportVehicles).set({ status }).where(and(eq(transportVehicles.id, vehicle.id), eq(transportVehicles.organizationId, org))).returning();
+    await audit(req, org, 'TRANSPORT_VEHICLE_STATUS_CHANGED', 'TRANSPORT_VEHICLE', vehicle.id, status);
+    return res.json(updated);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/operations/transport/routes', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -397,6 +417,29 @@ schoolOperationsRouter.post('/operations/transport/routes', ...transportManage, 
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.patch('/operations/transport/routes/:id/status', ...transportManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'INACTIVE'].includes(status)) throw new Error('Statut de l’itinéraire invalide.');
+    const [route] = await db.select({ id: transportRoutes.id, vehicleId: transportRoutes.vehicleId }).from(transportRoutes)
+      .where(and(eq(transportRoutes.id, req.params.id), eq(transportRoutes.organizationId, org))).limit(1);
+    if (!route) return res.status(404).json({ error: 'Itinéraire introuvable.' });
+    if (status === 'INACTIVE') {
+      const activeAssignments = await db.select({ id: transportAssignments.id }).from(transportAssignments)
+        .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.routeId, route.id), eq(transportAssignments.status, 'ACTIVE')));
+      if (activeAssignments.length) throw new Error('Terminez ou suspendez les affectations avant de désactiver cet itinéraire.');
+    } else if (route.vehicleId) {
+      const [vehicle] = await db.select({ status: transportVehicles.status }).from(transportVehicles)
+        .where(and(eq(transportVehicles.id, route.vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+      if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Impossible d’activer un itinéraire dont le véhicule est indisponible.');
+    }
+    const [updated] = await db.update(transportRoutes).set({ status }).where(and(eq(transportRoutes.id, route.id), eq(transportRoutes.organizationId, org))).returning();
+    await audit(req, org, 'TRANSPORT_ROUTE_STATUS_CHANGED', 'TRANSPORT_ROUTE', route.id, status);
+    return res.json(updated);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/operations/transport/students', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -455,6 +498,51 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
     });
     await audit(req, org, 'TRANSPORT_STUDENT_ASSIGNED', 'TRANSPORT_ASSIGNMENT', row.id, studentId);
     return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/transport/assignments/:id/status', ...transportManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut de l’affectation invalide.');
+    const updated = await db.transaction(async (tx) => {
+      const [assignment] = await tx.select({
+        id: transportAssignments.id, studentId: transportAssignments.studentId,
+        routeId: transportAssignments.routeId, status: transportAssignments.status,
+        vehicleId: transportRoutes.vehicleId,
+      }).from(transportAssignments)
+        .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+        .where(and(eq(transportAssignments.id, req.params.id), eq(transportAssignments.organizationId, org))).limit(1);
+      if (!assignment) return null;
+      if (status === 'ACTIVE' && assignment.status !== 'ACTIVE') {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.studentId}))`);
+        const [student] = await tx.select({ id: students.id }).from(students)
+          .where(and(eq(students.id, assignment.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        const [route] = await tx.select({ id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status })
+          .from(transportRoutes).where(and(eq(transportRoutes.id, assignment.routeId), eq(transportRoutes.organizationId, org))).limit(1);
+        if (!student || !route || route.status !== 'ACTIVE') throw new Error('L’élève ou l’itinéraire n’est plus admissible.');
+        const [existing] = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+          .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.studentId, assignment.studentId), eq(transportAssignments.status, 'ACTIVE'), sql`${transportAssignments.id} <> ${assignment.id}`)).limit(1);
+        if (existing) throw new Error('Cet élève possède déjà une affectation active.');
+        if (route.vehicleId) {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${route.vehicleId}))`);
+          const [vehicle] = await tx.select({ id: transportVehicles.id, capacity: transportVehicles.capacity, status: transportVehicles.status })
+            .from(transportVehicles).where(and(eq(transportVehicles.id, route.vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+          if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Le véhicule est indisponible.');
+          const occupied = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+            .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+            .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.status, 'ACTIVE'), eq(transportRoutes.vehicleId, vehicle.id), sql`${transportAssignments.id} <> ${assignment.id}`));
+          if (occupied.length >= vehicle.capacity) throw new Error('La capacité maximale du véhicule est atteinte.');
+        }
+      }
+      const [row] = await tx.update(transportAssignments).set({ status })
+        .where(and(eq(transportAssignments.id, assignment.id), eq(transportAssignments.organizationId, org))).returning();
+      return row;
+    });
+    if (!updated) return res.status(404).json({ error: 'Affectation introuvable.' });
+    await audit(req, org, 'TRANSPORT_ASSIGNMENT_STATUS_CHANGED', 'TRANSPORT_ASSIGNMENT', updated.id, status);
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 
