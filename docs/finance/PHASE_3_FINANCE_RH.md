@@ -40,7 +40,7 @@ La présence d'une table ou d'une route ne vaut pas validation du parcours méti
 - Migration `0040_finance_hr_integrity.sql` : préflight bloquant en présence de doublons historiques, index unique partiel garantissant une seule session ouverte par caisse et index unique garantissant une ligne de paie par employé/période.
 - Modèle Drizzle aligné sur ces deux contraintes.
 - Ouverture de caisse sérialisée par verrouillage de la ligne de caisse, contrôle d'appartenance à l'établissement et refus explicite si une session est déjà ouverte.
-- Test d'intégration de schéma prévu pour confirmer la présence et la définition des index.
+- Test d'intégration de schéma vérifiant les index d'intégrité et les colonnes d'audit de la paie.
 - Paie : chaque nouvelle fiche conserve l'identifiant du créateur ; l'approbation verrouille la fiche, exige un statut DRAFT et interdit au créateur de l'approuver lui-même.
 - Migration `0041_hr_payroll_approval_audit.sql` : ajoute les métadonnées de création et d'approbation sans attribuer artificiellement un auteur aux anciennes fiches.
 - Les fiches historiques sans créateur vérifiable sont bloquées pour approbation automatique et nécessitent une régularisation contrôlée.
