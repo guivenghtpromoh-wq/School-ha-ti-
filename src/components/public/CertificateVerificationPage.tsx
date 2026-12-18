@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { apiFetch } from '../api/client';
-import { useLanguage } from '../context/LanguageContext';
+import { apiFetch } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
 
 type Verification = {
   status: 'VALID' | 'REVOKED';
