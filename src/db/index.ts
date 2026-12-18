@@ -50,7 +50,7 @@ if (databaseUrl) {
         exec: async (sql: string) => { await connection.query(sql); },
       });
     });
-  };;
+  };
 } else {
   if (isProduction) {
     console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
