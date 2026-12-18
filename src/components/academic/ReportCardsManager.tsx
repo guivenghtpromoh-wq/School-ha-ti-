@@ -92,7 +92,7 @@ export const ReportCardsManager: React.FC = () => {
   const selectedTerm = terms.find(item => item.id === selectedTermId);
 
   return (
-    <section className="n10-screen space-y-6">
+    <section className="n10-screen n10-report-cards-screen space-y-6">
       <header className="n10-screen-hero flex flex-col gap-4 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div className="max-w-xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Résultats académiques</p>
@@ -109,7 +109,7 @@ export const ReportCardsManager: React.FC = () => {
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="n10-report-metrics grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><Users className="h-4 w-4" />Bulletins disponibles</div><p className="mt-2 text-2xl font-bold tabular-nums">{bulletins.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><Trophy className="h-4 w-4" />Meilleure moyenne</div><p className="mt-2 text-2xl font-bold tabular-nums">{bestAverage === null ? '—' : bestAverage.toFixed(2)}<span className="ml-1 text-sm font-medium text-[#87918A]">/100</span></p></div>
         {!isFamilyView && <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><GraduationCap className="h-4 w-4" />Classe</div><p className="mt-2 truncate text-lg font-bold">{selectedClass?.name || 'Aucune classe'}</p></div>}
