@@ -48,9 +48,24 @@ export function getStorageProviderStatus() {
 }
 function unavailable(provider: string): never { throw new Error(`Le fournisseur de stockage ${provider} est sélectionné mais non configuré. Vérifiez ses secrets serveur; aucun repli automatique n'est autorisé.`); }
 
-async function removeStorageMetadata(provider: StorageProvider, key: string): Promise<void> {
+async function removeStorageMetadata(provider: StorageProvider, key: string, organizationId: string): Promise<void> {
   const { client } = await import('../db/index.ts');
-  await client.query('DELETE FROM storage_objects WHERE provider = $1 AND object_key = $2', [provider, key]);
+  await client.query(
+    'DELETE FROM storage_objects WHERE provider = $1 AND object_key = $2 AND organization_id = $3',
+    [provider, key, organizationId]
+  );
+}
+
+export async function assertStorageObjectOwner(provider: StorageProvider, key: string, organizationId: string): Promise<void> {
+  if (!organizationId) throw new Error('Fichier introuvable.');
+  const { client } = await import('../db/index.ts');
+  const result = await client.query(
+    'SELECT organization_id FROM storage_objects WHERE provider = $1 AND object_key = $2 LIMIT 1',
+    [provider, key]
+  );
+  if (result.rows?.[0]?.organization_id !== organizationId) {
+    throw new Error('Fichier introuvable.');
+  }
 }
 
 export function encodeStorageReference(provider: StorageProvider, key: string): string { return `storage://${provider.toLowerCase()}/${key}`; }
@@ -80,7 +95,8 @@ export async function putRemoteObject(key: string, buffer: Buffer, contentType: 
   throw new Error(`Le fournisseur ${selectedProvider} ne relève pas de cette interface distante.`);
 }
 
-export async function readRemoteObject(provider: StorageProvider, key: string): Promise<Buffer> {
+export async function readRemoteObject(provider: StorageProvider, key: string, organizationId: string): Promise<Buffer> {
+  await assertStorageObjectOwner(provider, key, organizationId);
   if (provider === 'APPWRITE') {
     if (!appwriteStorage) unavailable('APPWRITE');
     return Buffer.from(await appwriteStorage.getFileDownload({ bucketId: appwriteBucket, fileId: key }));
@@ -100,24 +116,26 @@ export async function readRemoteObject(provider: StorageProvider, key: string): 
   throw new Error(`Lecture distante non prise en charge pour ${provider}.`);
 }
 
-export async function deleteRemoteObject(provider: StorageProvider, key: string): Promise<void> {
+export async function deleteRemoteObject(provider: StorageProvider, key: string, organizationId: string, allowUntracked = false): Promise<void> {
+  if (!allowUntracked) await assertStorageObjectOwner(provider, key, organizationId);
   if (provider === 'APPWRITE') {
     if (!appwriteStorage) unavailable('APPWRITE');
-    await appwriteStorage.deleteFile({ bucketId: appwriteBucket, fileId: key }); await removeStorageMetadata('APPWRITE', key); return;
+    await appwriteStorage.deleteFile({ bucketId: appwriteBucket, fileId: key }); await removeStorageMetadata('APPWRITE', key, organizationId); return;
   }
   if (provider === 'SUPABASE') {
     if (!supabase) unavailable('SUPABASE');
     const { error } = await supabase.storage.from(supabaseBucket).remove([key]);
-    if (error) throw new Error(`Suppression Supabase impossible: ${error.message}`); await removeStorageMetadata('SUPABASE', key); return;
+    if (error) throw new Error(`Suppression Supabase impossible: ${error.message}`); await removeStorageMetadata('SUPABASE', key, organizationId); return;
   }
   if (provider === 'UPSTASH') {
     if (!upstash) unavailable('UPSTASH');
-    await upstash.del(key); await removeStorageMetadata('UPSTASH', key); return;
+    await upstash.del(key); await removeStorageMetadata('UPSTASH', key, organizationId); return;
   }
   throw new Error(`Suppression distante non prise en charge pour ${provider}.`);
 }
 
-export async function getRemoteDownload(provider: StorageProvider, key: string, downloadAs?: string): Promise<{ type: 'REDIRECT'; target: string } | { type: 'FILE'; target: string; temporary?: boolean }> {
+export async function getRemoteDownload(provider: StorageProvider, key: string, downloadAs: string | undefined, organizationId: string): Promise<{ type: 'REDIRECT'; target: string } | { type: 'FILE'; target: string; temporary?: boolean }> {
+  await assertStorageObjectOwner(provider, key, organizationId);
   if (provider === 'SUPABASE') {
     if (!supabase) unavailable('SUPABASE');
     const { data, error } = await supabase.storage.from(supabaseBucket).createSignedUrl(key, 300, downloadAs ? { download: downloadAs } : undefined);
