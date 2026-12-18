@@ -1498,6 +1498,24 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
     const level = typeof req.query.level === 'string' ? req.query.level.trim() : '';
 
     const conditions = [eq(classes.organizationId, orgId)];
+    if (req.user!.role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!assignedClassIds.length) return res.json([]);
+      conditions.push(inArray(classes.id, assignedClassIds));
+    } else if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student?.classId) return res.json([]);
+      conditions.push(eq(classes.id, student.classId));
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      const childClasses = await db.select({ classId: students.classId })
+        .from(students)
+        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+      const childClassIds = [...new Set(childClasses.map((row: any) => row.classId).filter(Boolean))] as string[];
+      if (!childClassIds.length) return res.json([]);
+      conditions.push(inArray(classes.id, childClassIds));
+    }
     if (search) {
       conditions.push(sql`lower(${classes.name}) LIKE ${'%' + search + '%'}`);
     }
