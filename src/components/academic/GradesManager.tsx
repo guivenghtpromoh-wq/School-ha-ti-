@@ -14,6 +14,8 @@ export const GradesManager: React.FC = () => {
   const { user } = useAuth();
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
+  const [eligibleTeachers, setEligibleTeachers] = useState<any[]>([]);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [terms, setTerms] = useState<Term[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [students, setStudents] = useState<Row[]>([]);
@@ -51,6 +53,32 @@ export const GradesManager: React.FC = () => {
     });
     return () => { active = false; };
   }, [showToast]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadEligibleTeachers() {
+      if (user?.role !== 'DIRECTION' || !selectedClassId || !selectedSubjectId) {
+        setEligibleTeachers([]);
+        setSelectedTeacherId('');
+        return;
+      }
+      try {
+        const query = new URLSearchParams({ classId: selectedClassId, subjectId: selectedSubjectId });
+        const rows = await apiFetch<any[]>(`/academic/eligible-teachers?${query.toString()}`);
+        if (!active) return;
+        setEligibleTeachers(rows || []);
+        setSelectedTeacherId(rows?.[0]?.id || '');
+      } catch (error: any) {
+        if (active) {
+          setEligibleTeachers([]);
+          setSelectedTeacherId('');
+          showToast(error.message || 'Impossible de charger les enseignants affectés.', 'error');
+        }
+      }
+    }
+    loadEligibleTeachers();
+    return () => { active = false; };
+  }, [user?.role, selectedClassId, selectedSubjectId, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -135,7 +163,7 @@ export const GradesManager: React.FC = () => {
 
   const createAssessment = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedClassId || !selectedSubjectId || !selectedTermId || !newTitle.trim()) {
+    if (!selectedClassId || !selectedSubjectId || !selectedTermId || !newTitle.trim() || (user?.role === 'DIRECTION' && !selectedTeacherId)) {
       showToast('Classe, matière, période et titre sont obligatoires.', 'error');
       return;
     }
@@ -149,7 +177,7 @@ export const GradesManager: React.FC = () => {
     try {
       const created = await apiFetch<Assessment>('/assessments', {
         method: 'POST',
-        body: JSON.stringify({ classId: selectedClassId, subjectId: selectedSubjectId, termId: selectedTermId, title: newTitle.trim(), maxScore, weight, date: newDate }),
+        body: JSON.stringify({ classId: selectedClassId, subjectId: selectedSubjectId, termId: selectedTermId, teacherId: user?.role === 'DIRECTION' ? selectedTeacherId : undefined, title: newTitle.trim(), maxScore, weight, date: newDate }),
       });
       const rows = await apiFetch<Assessment[]>('/assessments');
       const filtered = (rows || []).filter(item => item.classId === selectedClassId && item.subjectId === selectedSubjectId && item.termId === selectedTermId);
@@ -246,6 +274,12 @@ export const GradesManager: React.FC = () => {
           <label className="text-xs font-semibold text-[#46534B] sm:col-span-2">Titre de l’évaluation
             <input value={newTitle} onChange={event => setNewTitle(event.target.value)} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
           </label>
+          {user?.role === 'DIRECTION' && <label className="text-xs font-semibold text-[#46534B] sm:col-span-2">Enseignant affecté
+            <select value={selectedTeacherId} onChange={event => setSelectedTeacherId(event.target.value)} required disabled={eligibleTeachers.length === 0} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+              {eligibleTeachers.length === 0 && <option value="">Aucun enseignant affecté à cette classe et matière</option>}
+              {eligibleTeachers.map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.fullName} · {teacher.matricule}</option>)}
+            </select>
+          </label>}
           <label className="text-xs font-semibold text-[#46534B]">Note maximale
             <input type="number" min="0.01" step="0.01" value={newMaxScore} onChange={event => setNewMaxScore(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
           </label>
@@ -255,7 +289,7 @@ export const GradesManager: React.FC = () => {
           <label className="text-xs font-semibold text-[#46534B]">Date
             <input type="date" value={newDate} onChange={event => setNewDate(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
           </label>
-          <div className="flex items-end"><button type="submit" disabled={creating} className="min-h-11 w-full rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creating ? 'Création…' : 'Créer l’évaluation'}</button></div>
+          <div className="flex items-end"><button type="submit" disabled={creating || (user?.role === 'DIRECTION' && eligibleTeachers.length === 0)} className="min-h-11 w-full rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creating ? 'Création…' : 'Créer l’évaluation'}</button></div>
         </form>
       )}
 
