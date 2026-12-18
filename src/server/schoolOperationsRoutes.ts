@@ -2024,6 +2024,8 @@ schoolOperationsRouter.get('/appointments', requireAuth, async (req: Authenticat
       createdAt: appointments.createdAt, requesterUserId: appointments.requesterUserId,
       requesterName: users.fullName, studentId: appointments.studentId,
       slotId: appointments.slotId, startsAt: appointmentSlots.startsAt, endsAt: appointmentSlots.endsAt,
+      proposedStartsAt: sql<Date | null>`(SELECT starts_at FROM appointment_slots WHERE id = ${appointments.proposedSlotId} AND organization_id = ${org})`,
+      proposedEndsAt: sql<Date | null>`(SELECT ends_at FROM appointment_slots WHERE id = ${appointments.proposedSlotId} AND organization_id = ${org})`,
       staffUserId: appointmentSlots.staffUserId,
     }).from(appointments)
       .innerJoin(appointmentSlots, eq(appointmentSlots.id, appointments.slotId))
