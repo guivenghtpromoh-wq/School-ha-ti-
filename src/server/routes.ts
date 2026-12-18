@@ -2928,6 +2928,8 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
     // Re-saving the same class/date/subject updates the existing register instead of
     // creating duplicate attendance sessions or duplicate marks.
     await db.transaction(async (tx: any) => {
+      // Serialize writes for this class so simultaneous submissions cannot create competing daily registers.
+      await tx.execute(sql`SELECT id FROM classes WHERE id = ${classId} AND organization_id = ${orgId} FOR UPDATE`);
       const sessionConditions = [
         eq(attendanceSessions.organizationId, orgId),
         eq(attendanceSessions.classId, classId),
@@ -3642,6 +3644,8 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
 
     // 5. Atomic transaction for grade validation, updates, and audit history
     await db.transaction(async (tx: any) => {
+      // Serialize submissions for one assessment; the unique index remains the final integrity guard.
+      await tx.execute(sql`SELECT id FROM assessments WHERE id = ${assessmentId} AND organization_id = ${orgId} FOR UPDATE`);
       for (const g of gradesList) {
         // Verify student belongs to this organization
         const stdList = await tx
@@ -3744,6 +3748,8 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
     let generatedCount = 0;
 
     await db.transaction(async (tx: any) => {
+      // Serialize report-card generation for this class/term.
+      await tx.execute(sql`SELECT id FROM classes WHERE id = ${classId} AND organization_id = ${orgId} FOR UPDATE`);
       // 1. Batch fetch all students in class
       const enrolledStudents = await tx
         .select()
