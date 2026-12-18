@@ -109,7 +109,7 @@ export const AttendanceManager: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="n10-screen space-y-6">
       {user?.role === 'DIRECTION' && (
         <div className="max-w-md space-y-1">
           <label htmlFor="attendance-teacher" className="text-xs font-semibold text-[#344054]">Enseignant responsable de l’appel</label>
@@ -119,7 +119,7 @@ export const AttendanceManager: React.FC = () => {
           </select>
         </div>
       )}
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <header className="n10-screen-hero flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Suivi pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Appel et contrôle des présences</h2><p className="mt-2 text-sm leading-6 text-white/75">Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.</p></div>
         <button
           onClick={handleSave}
