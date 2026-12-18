@@ -3160,13 +3160,38 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
       db.select().from(competencyMasteryLevels).where(and(eq(competencyMasteryLevels.organizationId, orgId), eq(competencyMasteryLevels.frameworkId, frameworkId))).orderBy(asc(competencyMasteryLevels.rank)),
       db.select().from(competencyEvaluations).where(and(eq(competencyEvaluations.organizationId, orgId), eq(competencyEvaluations.frameworkId, frameworkId))).orderBy(desc(competencyEvaluations.evaluatedAt)).limit(500),
     ]);
+    let visibleEvaluations = evaluations;
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      const assignedRows = teacher ? await db.select({ classId: teacherAssignments.classId }).from(teacherAssignments).where(and(
+        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id)
+      )) : [];
+      const classIds = [...new Set(assignedRows.map(row => row.classId))];
+      const visibleStudents = classIds.length ? await db.select({ id: students.id }).from(students).where(and(
+        eq(students.organizationId, orgId), inArray(students.classId, classIds)
+      )) : [];
+      const visibleStudentIds = new Set(visibleStudents.map(row => row.id));
+      visibleEvaluations = evaluations.filter(row => visibleStudentIds.has(row.studentId));
+    }
     const domainIds = domains.map(row => row.id);
     const competencyRows = domainIds.length ? await db.select().from(competencies).where(and(eq(competencies.organizationId, orgId), inArray(competencies.domainId, domainIds))).orderBy(asc(competencies.orderIndex)) : [];
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ framework, domains, competencies: competencyRows, masteryLevels: levels, evaluations });
+    return res.json({ framework, domains, competencies: competencyRows, masteryLevels: levels, evaluations: visibleEvaluations });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_COMPETENCY_FRAMEWORK');
   }
+});
+
+apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
+    const status = req.body?.status;
+    if (!['DRAFT', 'ACTIVE', 'ARCHIVED'].includes(status)) return res.status(400).json({ error: 'Statut invalide.' });
+    const [existing] = await db.select({ id: competencyFrameworks.id }).from(competencyFrameworks).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
+    if (!existing) return res.status(404).json({ error: 'Référentiel introuvable.' });
+    await db.update(competencyFrameworks).set({ status, updatedAt: new Date() }).where(and(eq(competencyFrameworks.id, frameworkId), eq(competencyFrameworks.organizationId, orgId)));
+    return res.json({ id: frameworkId, status });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_COMPETENCY_FRAMEWORK_STATUS'); }
 });
 
 apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
