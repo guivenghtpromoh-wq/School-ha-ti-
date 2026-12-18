@@ -5,6 +5,7 @@ import { apiFetch } from '../../api/client';
 import { useSchoolTheme } from '../../context/ThemeContext';
 import { AnimatePresence } from 'motion/react';
 import AnimatedPage from '../../animations/components/AnimatedPage';
+import LoadingSkeleton from '../../animations/components/LoadingSkeleton';
 import {
   ShieldAlert, Building2, Inbox, Lock, LogOut, CheckCircle2, XCircle, Plus, RefreshCw,
   Search, Menu, X, LayoutDashboard, Users, UserCog, UserPlus, Headset, Settings, KeyRound, Sun, Moon,
@@ -535,8 +536,8 @@ export const PlatformAdminLayout: React.FC = () => {
         <AnimatePresence mode="wait" initial={false}>
           <AnimatedPage key={activeTab} pageKey={activeTab} className="min-w-0">
 
-        {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
-        {activeTab === 'ACCOUNT' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement de la sécurité...</div>}><AccountSecuritySettings /></React.Suspense>}
+        {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="max-w-3xl p-6"><LoadingSkeleton lines={4} height={16} gap={14} /></div>}><ProfileSettings /></React.Suspense>}
+        {activeTab === 'ACCOUNT' && <React.Suspense fallback={<div className="max-w-3xl p-6"><LoadingSkeleton lines={4} height={16} gap={14} /></div>}><AccountSecuritySettings /></React.Suspense>}
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">
