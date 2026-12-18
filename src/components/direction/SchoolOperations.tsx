@@ -43,8 +43,14 @@ const modules: ModuleConfig[] = [
     { name: 'emergencyInstructions', label: 'Consignes d’urgence', type: 'textarea', required: false },
     { name: 'medicalNotes', label: 'Notes médicales confidentielles', type: 'textarea', required: false },
   ] },
-  { id: 'discipline', title: 'Vie scolaire & discipline', description: 'Signalements et suivi des incidents avec accès restreint.', endpoint: '/operations/discipline', icon: ShieldCheck, summary: ['studentId', 'incidentDate', 'severity', 'status'], fields: [
-    { name: 'studentId', label: 'ID de l’élève' }, { name: 'incidentDate', label: 'Date de l’incident', type: 'date' }, { name: 'description', label: 'Description factuelle', type: 'textarea' }, { name: 'severity', label: 'Gravité', type: 'select', options: [{ value: 'MINOR', label: 'Mineure' }, { value: 'MODERATE', label: 'Modérée' }, { value: 'MAJOR', label: 'Majeure' }, { value: 'CRITICAL', label: 'Critique' }] }, { name: 'sanction', label: 'Mesure prise', type: 'textarea', required: false },
+  { id: 'discipline', title: 'Vie scolaire & discipline', description: 'Signalements confidentiels, suivi des mesures et clôture contrôlée des incidents.', endpoint: '/operations/discipline', icon: ShieldCheck, summary: ['studentFirstName', 'studentLastName', 'incidentDate', 'incidentType', 'severity', 'status'], fields: [
+    { name: 'studentId', label: 'Élève' },
+    { name: 'incidentDate', label: 'Date de l’incident', type: 'date' },
+    { name: 'incidentType', label: 'Catégorie', type: 'select', options: [{ value: 'BEHAVIOR', label: 'Comportement' }, { value: 'ATTENDANCE', label: 'Assiduité' }, { value: 'SAFETY', label: 'Sécurité / protection' }, { value: 'PROPERTY', label: 'Dégradation matérielle' }, { value: 'ACADEMIC', label: 'Vie académique' }, { value: 'OTHER', label: 'Autre' }] },
+    { name: 'description', label: 'Description factuelle', type: 'textarea' },
+    { name: 'severity', label: 'Gravité', type: 'select', options: [{ value: 'MINOR', label: 'Mineure' }, { value: 'MODERATE', label: 'Modérée' }, { value: 'MAJOR', label: 'Majeure' }, { value: 'CRITICAL', label: 'Critique' }] },
+    { name: 'assignedToUserId', label: 'Responsable du suivi', required: false },
+    { name: 'sanction', label: 'Mesure initiale prise', type: 'textarea', required: false },
   ] },
   { id: 'notifications', title: 'Annonces & notifications', description: 'Messages institutionnels aux comptes actifs de l’établissement.', endpoint: '/operations/notifications', icon: Bell, summary: ['title', 'type', 'isRead', 'createdAt'], fields: [
     { name: 'title', label: 'Titre' }, { name: 'body', label: 'Message', type: 'textarea' }, { name: 'type', label: 'Type', type: 'select', options: [{ value: 'ANNOUNCEMENT', label: 'Annonce' }, { value: 'ATTENDANCE', label: 'Présence' }, { value: 'GRADE', label: 'Notes' }, { value: 'PAYMENT', label: 'Paiement' }, { value: 'ASSIGNMENT', label: 'Devoir' }] }, { name: 'userId', label: 'ID utilisateur (laisser vide pour tous)', required: false }, { name: 'link', label: 'Lien interne', required: false },
@@ -157,6 +163,10 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const [healthDetails, setHealthDetails] = useState<Record<string, any>>({});
   const [healthEvents, setHealthEvents] = useState<Record<string, any[]>>({});
   const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
+  const [disciplineStaff, setDisciplineStaff] = useState<any[]>([]);
+  const [disciplineDetails, setDisciplineDetails] = useState<Record<string, any>>({});
+  const [disciplineEvents, setDisciplineEvents] = useState<Record<string, any[]>>({});
+  const [disciplineResolutionDrafts, setDisciplineResolutionDrafts] = useState<Record<string, string>>({});
   const [hrUsers, setHrUsers] = useState<any[]>([]);
   const [maintenanceStaff, setMaintenanceStaff] = useState<any[]>([]);
   const [maintenanceCostDrafts, setMaintenanceCostDrafts] = useState<Record<string, string>>({});
@@ -256,8 +266,14 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
           const data = await apiFetch<any[]>('/operations/health/students');
           if (!cancelled) setHealthStudents(Array.isArray(data) ? data : []);
         } else if (activeId === 'discipline') {
-          const data = await apiFetch<any[]>('/operations/discipline/students');
-          if (!cancelled) setDisciplineStudents(Array.isArray(data) ? data : []);
+          const [studentData, staffData] = await Promise.all([
+            apiFetch<any[]>('/operations/discipline/students'),
+            apiFetch<any[]>('/operations/discipline/personnel'),
+          ]);
+          if (!cancelled) {
+            setDisciplineStudents(Array.isArray(studentData) ? studentData : []);
+            setDisciplineStaff(Array.isArray(staffData) ? staffData : []);
+          }
         } else if (activeId === 'hr') {
           const data = await apiFetch<any[]>('/operations/hr/users');
           if (!cancelled) setHrUsers(Array.isArray(data) ? data : []);
@@ -452,6 +468,40 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     setShowForm(true);
   };
 
+  const toggleDisciplineDetails = async (incidentId: string) => {
+    if (disciplineDetails[incidentId]) {
+      setDisciplineDetails(current => { const next = { ...current }; delete next[incidentId]; return next; });
+      setDisciplineEvents(current => { const next = { ...current }; delete next[incidentId]; return next; });
+      return;
+    }
+    try {
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/discipline/' + encodeURIComponent(incidentId)),
+        apiFetch<any[]>('/operations/discipline/' + encodeURIComponent(incidentId) + '/events'),
+      ]);
+      setDisciplineDetails(current => ({ ...current, [incidentId]: detail }));
+      setDisciplineEvents(current => ({ ...current, [incidentId]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de consulter cet incident.', 'error'); }
+  };
+
+  const changeDisciplineStatus = async (incidentId: string, status: string) => {
+    if (!canManage) return;
+    const resolutionNote = disciplineResolutionDrafts[incidentId] || '';
+    try {
+      await apiFetch('/operations/discipline/' + encodeURIComponent(incidentId) + '/status', {
+        method: 'PATCH', body: JSON.stringify({ status, ...(status === 'RESOLVED' || status === 'DISMISSED' ? { resolutionNote } : {}) }),
+      });
+      showToast('Suivi disciplinaire mis à jour.', 'success');
+      await load();
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/discipline/' + encodeURIComponent(incidentId)),
+        apiFetch<any[]>('/operations/discipline/' + encodeURIComponent(incidentId) + '/events'),
+      ]);
+      setDisciplineDetails(current => ({ ...current, [incidentId]: detail }));
+      setDisciplineEvents(current => ({ ...current, [incidentId]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de modifier le suivi de cet incident.', 'error'); }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!canManage) { showToast('Vous ne disposez pas des droits de modification pour ce module.', 'error'); return; }
@@ -545,6 +595,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
               field.name === 'assignedToUserId' && activeId === 'maintenance' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Non attribué</option>{maintenanceStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> : field.name === 'userId' && activeId === 'hr' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un compte du personnel...</option>{hrUsers.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
               field.name === 'studentId' && activeId === 'health' ? <select required disabled={Boolean(form.studentId && rows.some(row => row.studentId === form.studentId))} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'assignedToUserId' && activeId === 'discipline' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Aucun responsable</option>{disciplineStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
               field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
               field.type === 'select' ? <select required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
@@ -596,6 +647,28 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
             <div className="flex items-start justify-between gap-2 mb-2"><div className="text-xs font-bold text-[#0B3D2E]">{formatValue(row[active.summary[0]])}</div><span className={'text-[9px] font-semibold px-2 py-1 rounded-full ' + (activeId === 'inventory' && row.lowStock ? 'bg-[#FFF4E5] text-[#9A5B00]' : 'bg-[#EAF4EE] text-[#0B3D2E]')}>{activeId === 'inventory' ? (row.lowStock ? 'STOCK FAIBLE' : 'STOCK NORMAL') : formatValue(row.status || 'ACTIF')}</span></div>
             <div className="space-y-1">{active.summary.slice(1).map(key => <div key={key} className="flex justify-between gap-2 text-[11px]"><span className="text-[#69736D]">{labels[key] || key}</span><span className="text-[#28352D] text-right break-all">{formatValue(row[key])}</span></div>)}</div>
 
+            {activeId === 'discipline' && <div className="mt-3 border-t border-[#E8ECEA] pt-3 space-y-2">
+              <button type="button" onClick={() => toggleDisciplineDetails(row.id)} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] font-semibold text-[#0B3D2E]">{disciplineDetails[row.id] ? 'Masquer les détails et l’historique' : 'Consulter le dossier confidentiel'}</button>
+              {disciplineDetails[row.id] && <section className="space-y-3 bg-[#F7F8F7] p-3 text-[11px]" aria-label="Dossier disciplinaire confidentiel">
+                <p className="font-semibold text-[#8A3D24]">Informations confidentielles — accès réservé au personnel habilité.</p>
+                <div><strong>Description factuelle</strong><p className="mt-1 whitespace-pre-wrap">{disciplineDetails[row.id].description}</p></div>
+                <div><strong>Mesure initiale</strong><p className="mt-1 whitespace-pre-wrap">{disciplineDetails[row.id].sanction || 'Aucune mesure renseignée.'}</p></div>
+                {disciplineDetails[row.id].resolutionNote && <div><strong>Note de clôture</strong><p className="mt-1 whitespace-pre-wrap">{disciplineDetails[row.id].resolutionNote}</p></div>}
+                <p>Signalé par : {disciplineDetails[row.id].reporterName || '—'}</p>
+                <p>Responsable : {disciplineStaff.find(person => person.id === disciplineDetails[row.id].assignedToUserId)?.fullName || 'Non attribué'}</p>
+                {canManage && <div className="space-y-2 border-t border-[#DCE5DF] pt-3">
+                  {row.status === 'RECORDED' && <button type="button" onClick={() => changeDisciplineStatus(row.id, 'UNDER_REVIEW')} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] font-semibold">Prendre en charge</button>}
+                  {['RECORDED', 'UNDER_REVIEW'].includes(row.status) && <>
+                    <label className="block space-y-1"><span className="font-semibold">Note obligatoire pour clôturer</span><textarea value={disciplineResolutionDrafts[row.id] || ''} onChange={e => setDisciplineResolutionDrafts(current => ({ ...current, [row.id]: e.target.value }))} maxLength={1000} rows={2} className="w-full border border-[#D5E1D9] bg-white p-2 text-xs" /></label>
+                    {row.status === 'UNDER_REVIEW' && <button type="button" onClick={() => changeDisciplineStatus(row.id, 'RESOLVED')} disabled={!(disciplineResolutionDrafts[row.id] || '').trim()} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] font-semibold disabled:opacity-40">Clôturer comme résolu</button>}
+                    <button type="button" onClick={() => changeDisciplineStatus(row.id, 'DISMISSED')} disabled={!(disciplineResolutionDrafts[row.id] || '').trim()} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] disabled:opacity-40">Classer sans suite</button>
+                  </>}
+                </div>}
+                <div className="border-t border-[#DCE5DF] pt-2"><strong>Historique des actions</strong>
+                  <ol className="mt-2 space-y-1">{(disciplineEvents[row.id] || []).map(event => <li key={event.id}>{event.eventType === 'CREATED' ? 'Incident signalé' : 'Statut : ' + event.fromStatus + ' → ' + event.toStatus} · {new Date(event.createdAt).toLocaleString()} · {event.performerName}</li>)}</ol>
+                </div>
+              </section>}
+            </div>}
             {activeId === 'health' && <div className="mt-3 border-t border-[#E8ECEA] pt-3 space-y-2">
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => toggleHealthDetails(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px] font-semibold text-[#0B3D2E]">{healthDetails[row.studentId] ? 'Masquer le dossier' : 'Consulter le dossier et l’historique'}</button>
