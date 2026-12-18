@@ -1516,6 +1516,7 @@ export const certificateRecords = pgTable('certificate_records', {
   index('certificate_records_org_status_issued_idx').on(table.organizationId, table.status, table.issuedAt),
   index('certificate_records_org_student_idx').on(table.organizationId, table.studentId, table.issuedAt),
   check('certificate_records_status_check', sql`${table.status} IN ('ISSUED', 'REVOKED')`),
+  check('certificate_records_type_check', sql`${table.certificateType} IN ('ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'TRANSFER', 'OTHER')`),
   check('certificate_records_revocation_state_check', sql`
     (${table.status} = 'ISSUED' AND ${table.revokedAt} IS NULL AND ${table.revokedByUserId} IS NULL AND ${table.revocationReason} IS NULL)
     OR
