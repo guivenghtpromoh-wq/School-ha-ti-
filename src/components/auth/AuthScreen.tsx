@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseApplyEmailVerification, firebaseSignIn } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
-import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from '../icons/SchoolIcons';
 import { useNavigate } from 'react-router-dom';
 
 export const AuthScreen: React.FC = () => {
