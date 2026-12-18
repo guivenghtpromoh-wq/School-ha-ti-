@@ -224,50 +224,63 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
   const words = labels[language];
 
   return (
-    <section className="mx-auto w-full max-w-[1440px] space-y-7" aria-labelledby="role-overview-title">
-      <header className="relative overflow-hidden rounded-2xl bg-[#153D32] px-5 py-7 text-white sm:px-8 sm:py-9">
-        <p className="relative flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C9E4D5]"><span className="h-2 w-2 rounded-full bg-[#E5B94F]" />{organizationName || 'SCHOOL HAÏT'}</p>
-        <h2 id="role-overview-title" className="relative mt-4 text-[27px] font-semibold leading-tight tracking-[-0.035em] sm:text-3xl">{language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}</h2>
-        <h3 className="relative mt-3 max-w-2xl text-base font-semibold text-white sm:text-lg">{content.title}</h3>
-        <p className="relative mt-1 max-w-2xl text-sm leading-6 text-[#D2DFD8]">{content.description}</p>
-        <div className="relative mt-6 h-[3px] w-14 rounded-full bg-[#E5B94F]" />
+    <section className="n10-overview mx-auto w-full max-w-[1440px]" aria-labelledby="role-overview-title">
+      <header className="n10-overview-hero">
+        <div className="n10-overview-hero-copy">
+          <p className="n10-overview-eyebrow"><span className="n10-overview-status" />{organizationName || 'SCHOOL HAÏT'}</p>
+          <p className="n10-overview-greeting">{language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}</p>
+          <h2 id="role-overview-title" className="n10-overview-title">{content.title}</h2>
+          <p className="n10-overview-description">{content.description}</p>
+        </div>
+        <div className="n10-overview-hero-aside" aria-hidden="true">
+          <span className="n10-overview-aside-label">{language === 'fr' ? 'ESPACE PERSONNEL' : 'ESPAS PÈSONÈL'}</span>
+          <span className="n10-overview-aside-mark">SH</span>
+          <span className="n10-overview-aside-rule" />
+          <span className="n10-overview-aside-caption">{language === 'fr' ? 'Gestion scolaire' : 'Jesyon lekòl'}</span>
+        </div>
       </header>
+
       {role === 'DIRECTION' && (
-        <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-[var(--sh-border)] bg-[var(--sh-surface)] sm:grid-cols-3">
+        <section className="n10-overview-metrics" aria-label={language === 'fr' ? 'Indicateurs de l’établissement' : 'Endikatè etablisman an'}>
           {[
-            { label: words.students, value: stats?.studentsCount },
-            { label: words.teachers, value: stats?.teachersCount },
-            { label: words.classes, value: stats?.classesCount },
-          ].map((metric, index) => (
-            <div key={metric.label} className={'px-5 py-4 ' + (index ? 'border-t border-[var(--sh-border)] sm:border-l sm:border-t-0' : '')}>
-              <p className="text-xs font-medium text-[var(--sh-text-muted)]">{metric.label}</p>
-              <p className="mt-2 text-[27px] font-semibold tracking-tight tabular-nums text-[var(--sh-text)]">{typeof metric.value === 'number' ? metric.value : words.noData}</p>
-            </div>
+            { label: words.students, value: stats?.studentsCount, index: '01' },
+            { label: words.teachers, value: stats?.teachersCount, index: '02' },
+            { label: words.classes, value: stats?.classesCount, index: '03' },
+          ].map((metric) => (
+            <article key={metric.label} className="n10-overview-metric">
+              <span className="n10-overview-metric-index">{metric.index}</span>
+              <p className="n10-overview-metric-label">{metric.label}</p>
+              <p className="n10-overview-metric-value">{typeof metric.value === 'number' ? metric.value : words.noData}</p>
+            </article>
           ))}
-        </div>
+        </section>
       )}
-      <section aria-labelledby="overview-actions-title" className="overflow-hidden rounded-xl border border-[var(--sh-border)] bg-[var(--sh-surface)]">
-        <div className="flex items-end justify-between gap-3 border-b border-[var(--sh-border)] px-5 py-4 sm:px-6">
+
+      <section aria-labelledby="overview-actions-title" className="n10-overview-workspace">
+        <div className="n10-overview-section-heading">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--sh-text-muted)]">{language === 'fr' ? 'Votre espace de travail' : 'Espas travay ou'}</p>
-            <h3 id="overview-actions-title" className="mt-1 text-base font-semibold tracking-tight text-[var(--sh-text)]">{language === 'fr' ? 'Accès aux rubriques' : 'Aksè ak seksyon yo'}</h3>
+            <p className="n10-overview-section-kicker">{language === 'fr' ? 'VOTRE ENVIRONNEMENT' : 'ANVIWÒNMAN OU'}</p>
+            <h3 id="overview-actions-title">{language === 'fr' ? 'Accès rapide aux outils' : 'Aksè rapid ak zouti yo'}</h3>
+            <p>{language === 'fr' ? 'Retrouvez les fonctions essentielles de votre espace.' : 'Jwenn fonksyon esansyèl nan espas ou.'}</p>
           </div>
-          <span className="hidden rounded-full bg-[#EDF4EF] px-3 py-1 text-[11px] font-semibold text-[#287A59] sm:inline-flex">{content.actions.length} {language === 'fr' ? 'rubriques' : 'seksyon'}</span>
+          <div className="n10-overview-count"><strong>{String(content.actions.length).padStart(2, '0')}</strong><span>{language === 'fr' ? 'rubriques' : 'seksyon'}</span></div>
         </div>
-        <div className="divide-y divide-[#EDF0ED]">
-          {content.actions.map((action: Action) => {
+        <div className="n10-overview-actions">
+          {content.actions.map((action: Action, index: number) => {
             const Icon = action.icon;
             return (
-              <button key={action.tab} type="button" onClick={() => onNavigate(action.tab)} className="group flex min-h-[82px] w-full items-center gap-4 border-l-[3px] border-l-transparent px-5 py-4 text-left transition-colors hover:border-l-[#E5B94F] hover:bg-[#F5F7F5] focus:outline-none focus-visible:bg-[#F5F7F5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#287A59] sm:px-6">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF4EF] text-[#287A59] transition-colors group-hover:bg-[#E5F0E8]"><Icon size={19} strokeWidth={1.9} aria-hidden="true" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[var(--sh-text)]">{action.title}</span><span className="mt-1 block text-xs leading-5 text-[var(--sh-text-muted)]">{action.description}</span></span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#87948C] transition-colors group-hover:bg-[#E5B94F] group-hover:text-[var(--sh-text)]" aria-hidden="true"><span className="text-xl leading-none">›</span></span>
+              <button key={action.tab} type="button" onClick={() => onNavigate(action.tab)} className="n10-overview-action">
+                <span className="n10-overview-action-index">{String(index + 1).padStart(2, '0')}</span>
+                <span className="n10-overview-action-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+                <span className="n10-overview-action-copy"><strong>{action.title}</strong><span>{action.description}</span></span>
+                <span className="n10-overview-action-arrow" aria-hidden="true">↗</span>
               </button>
             );
           })}
         </div>
       </section>
     </section>
+  );
   );
 };
 
