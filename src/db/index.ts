@@ -9,6 +9,7 @@ import * as schema from './schema.ts';
 import fs from 'fs';
 import path from 'path';
 import { runMigrations } from './migrate.ts';
+import { runWithPostgresAdvisoryLock } from './migration-lock.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
@@ -42,30 +43,14 @@ if (databaseUrl) {
   dbInstance = drizzlePg(pool, { schema });
 
   // Serialize schema initialization across all application instances sharing PostgreSQL.
-  // The lock and every migration statement use the same checked-out connection.
-  const MIGRATION_ADVISORY_LOCK_ID = 734821906;
   withPostgresMigrationLock = async (work) => {
-    const connection = await pool.connect();
-    let acquired = false;
-    try {
-      await connection.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_ID]);
-      acquired = true;
+    await runWithPostgresAdvisoryLock(pool, async (connection) => {
       await work({
         query: (sql: string, params?: any[]) => connection.query(sql, params),
         exec: async (sql: string) => { await connection.query(sql); },
       });
-    } finally {
-      if (acquired) {
-        try {
-          await connection.query('SELECT pg_advisory_unlock($1)', [MIGRATION_ADVISORY_LOCK_ID]);
-        } finally {
-          connection.release();
-        }
-      } else {
-        connection.release();
-      }
-    }
-  };
+    });
+  };;
 } else {
   if (isProduction) {
     console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
