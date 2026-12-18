@@ -69,7 +69,7 @@ export const ProfileSettings: React.FC = () => {
   if (loading) return <section className="mx-auto max-w-3xl p-6 text-sm text-[#69736D]">Chargement du profil…</section>;
 
   return (
-    <section className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+    <section className="n10-screen mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Mon compte</p>
         <h1 className="mt-1 text-2xl font-bold text-[#14251C]">Profil personnel</h1>
