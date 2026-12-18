@@ -5,7 +5,7 @@ import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
   organizations, users, sessions, auditLogs, personnel, personnelPermissions,
-  hrEmployees, hrContracts, hrLeaves, hrPayroll,
+  hrEmployees, hrContracts, hrLeaves, hrPayroll, personnelHistory,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
@@ -198,6 +198,9 @@ describe('School HR workflows (Phase 6 — RH et opérations)', () => {
       .where(eq(users.id, secondEmployeeUserId));
     expect(archivedStaff.status).toBe('ARCHIVED');
     expect(disabledUser.isActive).toBe(false);
+    const lifecycleHistory = await db.select({ action: personnelHistory.action }).from(personnelHistory)
+      .where(eq(personnelHistory.personnelId, 'personnel_hr_p5_employee_2'));
+    expect(lifecycleHistory.map((entry: any) => entry.action)).toEqual(expect.arrayContaining(['SUSPENDED', 'REACTIVATED', 'ARCHIVED']));
     const [closedContract] = await db.select({ status: hrContracts.status }).from(hrContracts)
       .where(eq(hrContracts.id, contract.body.id));
     const [rejectedLeave] = await db.select({ status: hrLeaves.status }).from(hrLeaves)
