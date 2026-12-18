@@ -4200,33 +4200,46 @@ apiRouter.get('/finance/registers', requireAuth, requireRole(['DIRECTION', 'COMP
   }
 });
 
-// Open Cash Register Session (Direction only)
+// Open one cash session per register. The row lock serializes concurrent opening attempts;
+// the partial unique index is the final database-level guard.
 apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { cashRegisterId, openingBalance } = req.body;
-    if (!cashRegisterId) return res.status(400).json({ error: 'Caisse requise.' });
-
-    const orgId = req.user!.organizationId;
-
-    // Verify cash register belongs to current organization
-    const regCheck = await db
-      .select()
-      .from(cashRegisters)
-      .where(and(eq(cashRegisters.id, cashRegisterId), eq(cashRegisters.organizationId, orgId)))
-      .limit(1);
-
-    if (regCheck.length === 0) {
-      return res.status(404).json({ error: 'Caisse introuvable ou non autorisée dans cet établissement.' });
+    if (typeof cashRegisterId !== 'string' || !cashRegisterId.trim()) {
+      return res.status(400).json({ error: 'Caisse requise.' });
     }
 
-    const openAmt = parseFloat(openingBalance || '0');
-    if (isNaN(openAmt) || openAmt < 0) {
+    const orgId = req.user!.organizationId;
+    const openAmt = typeof openingBalance === 'number' || typeof openingBalance === 'string'
+      ? Number(openingBalance)
+      : Number.NaN;
+    if (!Number.isFinite(openAmt) || openAmt < 0 || openAmt > 9999999999.99) {
       return res.status(400).json({ error: 'Montant d’ouverture invalide.' });
     }
 
     const sessionId = 'cs_' + crypto.randomUUID();
-
     await db.transaction(async (tx: any) => {
+      const [register] = await tx.select()
+        .from(cashRegisters)
+        .where(and(eq(cashRegisters.id, cashRegisterId), eq(cashRegisters.organizationId, orgId)))
+        .for('update')
+        .limit(1);
+
+      if (!register) {
+        throw { status: 404, message: 'Caisse introuvable ou non autorisée dans cet établissement.' };
+      }
+      if (register.isOpen) {
+        throw { status: 409, message: 'Cette caisse possède déjà une session ouverte.' };
+      }
+
+      const [existingOpenSession] = await tx.select({ id: cashSessions.id })
+        .from(cashSessions)
+        .where(and(eq(cashSessions.cashRegisterId, cashRegisterId), eq(cashSessions.status, 'OPEN')))
+        .limit(1);
+      if (existingOpenSession) {
+        throw { status: 409, message: 'Une session ouverte existe déjà pour cette caisse. Vérifiez son état avant de continuer.' };
+      }
+
       await tx.insert(cashSessions).values({
         id: sessionId,
         cashRegisterId,
@@ -4236,10 +4249,13 @@ apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION',
         status: 'OPEN',
       });
 
-      await tx
-        .update(cashRegisters)
+      const [updatedRegister] = await tx.update(cashRegisters)
         .set({ isOpen: true, currentBalance: openAmt.toFixed(2) })
-        .where(and(eq(cashRegisters.id, cashRegisterId), eq(cashRegisters.organizationId, orgId)));
+        .where(and(eq(cashRegisters.id, cashRegisterId), eq(cashRegisters.organizationId, orgId), eq(cashRegisters.isOpen, false)))
+        .returning({ id: cashRegisters.id });
+      if (!updatedRegister) {
+        throw { status: 409, message: 'La caisse a été ouverte par une autre opération. Actualisez la page.' };
+      }
     });
 
     await logAudit({
@@ -4248,10 +4264,10 @@ apiRouter.post('/finance/registers/open', requireAuth, requireRole(['DIRECTION',
       action: 'OPEN_CASH_SESSION',
       entity: 'CASH_SESSION',
       entityId: sessionId,
-      details: `Ouverture de caisse avec solde initial de ${openAmt.toFixed(2)} HTG`,
+      details: `Ouverture de caisse avec solde initial de ${openAmt.toFixed(2)}`,
     });
 
-    res.status(201).json({ sessionId, openingBalance: openAmt.toFixed(2) });
+    return res.status(201).json({ sessionId, openingBalance: openAmt.toFixed(2), status: 'OPEN' });
   } catch (err: any) {
     return sendError(res, err, req, 'OPEN_CASH_SESSION');
   }
