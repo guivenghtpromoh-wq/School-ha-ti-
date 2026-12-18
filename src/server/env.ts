@@ -94,7 +94,6 @@ export function validateEnvironment(): ValidatedEnv {
   // Storage provider selection must match the provider-specific credentials.
   const configuredStorageProvider = process.env.STORAGE_PROVIDER?.trim().toLowerCase();
   const hasS3Credentials = Boolean(
-    process.env.S3_BUCKET?.trim() &&
     process.env.S3_ENDPOINT?.trim() &&
     process.env.S3_ACCESS_KEY_ID?.trim() &&
     process.env.S3_SECRET_ACCESS_KEY?.trim()
