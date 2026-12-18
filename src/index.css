@@ -420,3 +420,26 @@
   .n10-screen :where(th) { padding: .7rem .75rem; }
   .n10-screen :where(td) { padding: .7rem .75rem; }
 }
+
+
+/* N10 — cohérence du poste d’administration centrale. */
+.n10-platform-sidebar { width: 276px; background: #102E25; border-right: 1px solid rgba(255,255,255,.08); }
+.n10-platform-brand { min-height: 88px; padding-inline: 1.35rem; }
+.n10-platform-brand > div:first-child { width: 46px; height: 46px; border-radius: 10px; }
+.n10-platform-user { margin: .65rem .85rem 0; padding: .85rem .75rem; border: 1px solid rgba(255,255,255,.09); border-radius: 12px; background: rgba(255,255,255,.045); }
+.n10-platform-search { padding: 1rem 1rem .65rem; }
+.n10-platform-search label { min-height: 42px; border-radius: 9px; background: rgba(255,255,255,.055); }
+.n10-platform-navigation { padding: 1.1rem .8rem; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+.n10-platform-navigation > div { margin-bottom: 1.25rem; }
+.n10-platform-navigation > div > p { padding-left: .8rem; padding-bottom: .55rem; color: rgba(226,238,230,.48); font-size: 9px; letter-spacing: .16em; }
+.n10-platform-navigation button { min-height: 43px; margin-block: 3px; padding-inline: .8rem; border-radius: 8px; font-size: 12px; }
+.n10-platform-navigation button[class*="bg-white"] { background: #E5B94F !important; color: #202B27 !important; box-shadow: inset 3px 0 0 #fff; }
+.n10-platform-topbar { min-height: 72px; padding-inline: clamp(1rem, 2.5vw, 2.25rem); }
+.n10-platform-main { max-width: 1540px; }
+:root[data-theme="dark"] .n10-platform-main :where(.bg-white) { background-color: var(--sh-surface-raised) !important; }
+:root[data-theme="dark"] .n10-platform-main :where([class*="text-[#14251C]"],[class*="text-[#46534B]"],[class*="text-[#65736A]"]) { color: var(--sh-text) !important; }
+:root[data-theme="dark"] .n10-platform-main :where([class*="border-[#E2E8E3]"],[class*="border-[#EDF1ED]"]) { border-color: var(--sh-border) !important; }
+@media (max-width: 767px) {
+  .n10-platform-sidebar { width: min(300px, 88vw); }
+  .n10-platform-topbar { min-height: 62px; }
+}
