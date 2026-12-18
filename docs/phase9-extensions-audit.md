@@ -110,7 +110,7 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 
 ### Certificats — premier socle du registre en cours
 - Migration `0063_certificate_register.sql` : séquence de numérotation isolée par établissement et registre tenant-scoped avec numéro unique, élève, document officiel, type, année scolaire, émetteur, statut et données de révocation.
-- L'émission vérifie que l'élève est inscrit dans l'établissement; si un document est joint, il doit appartenir au même établissement et au même élève, avec la catégorie `CERTIFICAT` ou `CERTIFICATE`.
+- L'émission vérifie que l'élève est inscrit dans l'établissement; si un document est joint, il doit appartenir au même établissement et au même élève, avec la catégorie `CERTIFICAT` ou `CERTIFICATE`. Les certificats de transfert sont réservés aux élèves dont le statut scolaire est `TRANSFERRED`; les autres types exigent un élève `ENROLLED`.
 - La numérotation est atomique via un upsert transactionnel; chaque certificat reçoit un jeton aléatoire de vérification dont seul le SHA-256 est conservé en base.
 - La vérification publique ne retourne pas l'identité de l'élève; elle indique seulement l'état valide/révoqué, le numéro, le type, l'établissement et la date d'émission. Les réponses sont sans cache. Une page publique bilingue `/verify/certificate/:token` présente le résultat sans exiger de connexion.
 - La révocation est réservée à la Direction, exige une réauthentification récente, un motif et conserve l'état dans le registre; une seconde révocation est refusée.
