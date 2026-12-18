@@ -273,7 +273,7 @@ const PurchaseManager: React.FC = () => {
             <input type="number" min="1" max="1000000" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
           </label>
           <label className="text-sm">{ht ? 'Pri inite' : 'Coût unitaire'}
-            <input type="number" min="0" step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
+            <input type="number" min="0.01" step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
           </label>
           <label className="text-sm sm:col-span-2">{ht ? 'Rezon demann lan' : 'Motif de la demande'}
             <textarea value={purpose} onChange={(e) => setPurpose(e.target.value)} required maxLength={500} rows={2} className="mt-1 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] p-3" />
