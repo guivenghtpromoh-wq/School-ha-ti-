@@ -1390,3 +1390,47 @@ export const studentRiskRules = pgTable('student_risk_rules', {
   check('student_risk_rules_threshold_check', sql`${table.threshold} > 0`),
   check('student_risk_rules_window_days_check', sql`${table.windowDays} BETWEEN 1 AND 365`),
 ]);
+
+export const studentRiskAlertCases = pgTable('student_risk_alert_cases', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  indicator: text('indicator').notNull(),
+  observedValue: doublePrecision('observed_value').notNull(),
+  threshold: doublePrecision('threshold').notNull(),
+  windowDays: integer('window_days').notNull(),
+  explanation: text('explanation').notNull(),
+  status: text('status').default('OPEN').notNull(),
+  assignedToUserId: text('assigned_to_user_id').references(() => users.id),
+  firstDetectedAt: timestamp('first_detected_at').defaultNow().notNull(),
+  lastDetectedAt: timestamp('last_detected_at').defaultNow().notNull(),
+  occurrenceCount: integer('occurrence_count').default(1).notNull(),
+  resolvedAt: timestamp('resolved_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_risk_alert_cases_org_status_idx').on(table.organizationId, table.status, table.lastDetectedAt),
+  index('student_risk_alert_cases_org_student_idx').on(table.organizationId, table.studentId, table.lastDetectedAt),
+  uniqueIndex('student_risk_alert_cases_active_dedupe_uq').on(table.organizationId, table.studentId, table.indicator)
+    .where(sql` ${table.status} IN ('OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS') `),
+  check('student_risk_alert_cases_indicator_check', sql`${table.indicator} IN ('ABSENCES', 'TARDINESS', 'GRADE_DECLINE', 'MISSED_ASSIGNMENTS')`),
+  check('student_risk_alert_cases_status_check', sql`${table.status} IN ('OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED')`),
+  check('student_risk_alert_cases_observed_check', sql`${table.observedValue} >= 0`),
+  check('student_risk_alert_cases_threshold_check', sql`${table.threshold} > 0`),
+  check('student_risk_alert_cases_window_check', sql`${table.windowDays} BETWEEN 1 AND 365`),
+]);
+
+export const studentRiskAlertEvents = pgTable('student_risk_alert_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  caseId: text('case_id').references(() => studentRiskAlertCases.id).notNull(),
+  eventType: text('event_type').notNull(),
+  actorUserId: text('actor_user_id').references(() => users.id).notNull(),
+  previousValue: text('previous_value'),
+  newValue: text('new_value'),
+  note: text('note').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_risk_alert_events_org_case_idx').on(table.organizationId, table.caseId, table.createdAt),
+  check('student_risk_alert_events_type_check', sql`${table.eventType} IN ('DETECTED', 'ASSIGNED', 'STATUS_CHANGED', 'NOTE_ADDED')`),
+]);
