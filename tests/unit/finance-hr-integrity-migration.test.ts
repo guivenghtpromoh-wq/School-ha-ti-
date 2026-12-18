@@ -116,6 +116,22 @@ describe('Finance and HR database integrity constraints', () => {
     expect(riskRuleConstraints.has('student_risk_rules_indicator_check')).toBe(true);
     expect(riskRuleConstraints.has('student_risk_rules_threshold_check')).toBe(true);
     expect(riskRuleConstraints.has('student_risk_rules_window_days_check')).toBe(true);
+ 
+    for (const table of ['student_support_plans', 'student_support_goals', 'student_support_actions', 'student_support_reviews']) {
+      const tableResult: any = await db.execute(sql`
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = ${table}
+      `);
+      expect((tableResult.rows || tableResult).length, `${table} exists`).toBe(1);
+    }
+
+    const supportPlanConstraintsResult: any = await db.execute(sql`
+      SELECT conname FROM pg_constraint
+      WHERE conrelid = 'student_support_plans'::regclass
+        AND conname = 'student_support_plans_status_check'
+    `);
+    expect((supportPlanConstraintsResult.rows || supportPlanConstraintsResult).length).toBe(1);
+
 
   });
 });
