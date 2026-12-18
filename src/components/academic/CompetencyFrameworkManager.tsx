@@ -9,7 +9,7 @@ type Competency = { id: string; domainId: string; code: string; title: string; d
 type Level = { id: string; code: string; name: string; description: string; rank: number };
 type Student = { id: string; firstName: string; lastName: string; matricule: string };
 type Term = { id: string; name: string };
-type Subject = { id: string; name: string };\ntype SchoolClass = { id: string; name: string };
+type Subject = { id: string; name: string };\ntype SchoolClass = { id: string; name: string };\ntype Evaluation = { id: string; studentId: string; studentName: string; competencyTitle: string; competencyCode: string; masteryLevelName: string; masteryRank: number; termName: string; evaluatedAt: string; comment: string };
 
 const CompetencyFrameworkManager: React.FC = () => {
   const { user } = useAuth();
@@ -21,7 +21,7 @@ const CompetencyFrameworkManager: React.FC = () => {
   const [framework, setFramework] = useState<Framework | null>(null);
   const [domains, setDomains] = useState<Domain[]>([]);
   const [competencies, setCompetencies] = useState<Competency[]>([]);
-  const [levels, setLevels] = useState<Level[]>([]);
+  const [levels, setLevels] = useState<Level[]>([]);\n  const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);\n  const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -52,12 +52,12 @@ const CompetencyFrameworkManager: React.FC = () => {
   }, []);
 
   const loadDetail = useCallback(async (id: string) => {
-    if (!id) { setFramework(null); setDomains([]); setCompetencies([]); setLevels([]); return; }
-    const data = await apiFetch<{ framework: Framework; domains: Domain[]; competencies: Competency[]; masteryLevels: Level[] }>(`/competency-frameworks/${encodeURIComponent(id)}`);
+    if (!id) { setFramework(null); setDomains([]); setCompetencies([]); setLevels([]); setEvaluations([]); return; }
+    const data = await apiFetch<{ framework: Framework; domains: Domain[]; competencies: Competency[]; masteryLevels: Level[]; evaluations: Evaluation[] }>(`/competency-frameworks/${encodeURIComponent(id)}`);
     setFramework(data.framework);
     setDomains(data.domains || []);
     setCompetencies(data.competencies || []);
-    setLevels(data.masteryLevels || []);
+    setLevels(data.masteryLevels || []);\n    setEvaluations(data.evaluations || []);
   }, []);
 
   useEffect(() => {
@@ -79,7 +79,7 @@ const CompetencyFrameworkManager: React.FC = () => {
 
   useEffect(() => {
     if (selectedId) loadDetail(selectedId).catch((e: any) => setError(e.message || 'Référentiel inaccessible.'));
-    else { setFramework(null); setDomains([]); setCompetencies([]); setLevels([]); }
+    else { setFramework(null); setDomains([]); setCompetencies([]); setLevels([]); setEvaluations([]); }
   }, [selectedId, loadDetail]);
 
   useEffect(() => {
@@ -163,6 +163,10 @@ const CompetencyFrameworkManager: React.FC = () => {
           {domains.length === 0 ? <p className="text-sm text-[#69736D]">{ht ? 'Pa gen domèn anrejistre.' : 'Aucun domaine enregistré.'}</p> : domains.map(domain => <article key={domain.id} className="border-l-2 border-[#176B43] bg-[#F8FAF8] p-3"><h4 className="font-semibold text-[#14251C]">{domain.name}</h4><ul className="mt-2 space-y-1">{competencies.filter(c => c.domainId === domain.id).map(c => <li key={c.id} className="text-sm text-[#46534B]"><span className="mr-2 font-mono text-xs">{c.code}</span>{c.title}</li>)}</ul></article>)}
         </div>
         <div><h3 className="font-bold text-[#14251C]">{ht ? 'Nivo metriz yo' : 'Niveaux de maîtrise'}</h3><div className="mt-2 flex flex-wrap gap-2">{levels.map(level => <span key={level.id} className="border border-[#DCE5DF] px-3 py-2 text-sm">{level.rank}. {level.name} <span className="text-xs text-[#69736D]">({level.code})</span></span>)}</div>{levels.length === 0 && <p className="mt-1 text-sm text-[#69736D]">{ht ? 'Pa gen nivo defini.' : 'Aucun niveau défini.'}</p>}</div>
+        <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-[#14251C]">{ht ? 'Rapò pwogrè' : 'Rapport de progression'}</h3><span className="text-xs text-[#69736D]">{evaluations.length} {ht ? 'evalyasyon' : 'évaluation(s)'}</span></div>
+          {evaluations.length === 0 ? <p className="text-sm text-[#69736D]">{ht ? 'Pa gen evalyasyon anrejistre.' : 'Aucune évaluation enregistrée.'}</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] border-collapse text-left text-sm"><thead><tr className="border-b border-[#DCE5DF] text-xs text-[#69736D]"><th className="py-2 pr-3">{ht ? 'Elèv' : 'Élève'}</th><th className="py-2 pr-3">{ht ? 'Konpetans' : 'Compétence'}</th><th className="py-2 pr-3">{ht ? 'Nivo' : 'Maîtrise'}</th><th className="py-2 pr-3">{ht ? 'Peryòd' : 'Période'}</th></tr></thead><tbody>{evaluations.map(item => <tr key={item.id} className="border-b border-[#EEF1EE]"><td className="py-2 pr-3">{item.studentName}</td><td className="py-2 pr-3">{item.competencyCode} · {item.competencyTitle}</td><td className="py-2 pr-3">{item.masteryRank}. {item.masteryLevelName}</td><td className="py-2 pr-3">{item.termName}</td></tr>)}</tbody></table></div>}
+        </section>
         <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
           <h3 className="font-bold text-[#14251C]">{ht ? 'Anrejistre evalyasyon' : 'Enregistrer une évaluation'}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
