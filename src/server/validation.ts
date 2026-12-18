@@ -87,7 +87,7 @@ export const attendanceSessionSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
   teacherId: z.string().optional(),
   subjectId: z.string().optional().nullable(),
-  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/, 'Date requise au format AAAA-MM-JJ.'),
+  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
   records: z.array(
     z.object({
       studentId: z.string().min(1),
@@ -121,9 +121,9 @@ export const assessmentCreateSchema = z.object({
   teacherId: z.string().optional(),
   termId: z.string().optional(),
   title: z.string().min(1, 'Titre de l’évaluation requis.'),
-  maxScore: z.coerce.number().positive('La note maximale doit être positive.').default(100),
-  weight: z.coerce.number().positive('Le coefficient doit être positif.').default(1),
-  date: z.string().min(1, 'Date requise.'),
+  maxScore: z.coerce.number().finite().positive('La note maximale doit être positive.').default(100),
+  weight: z.coerce.number().finite().positive('Le coefficient doit être positif.').default(1),
+  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
 });
 
 export const assessmentStatusSchema = z.object({
