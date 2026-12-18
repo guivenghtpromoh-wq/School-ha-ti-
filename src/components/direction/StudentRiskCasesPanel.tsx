@@ -60,7 +60,7 @@ const StudentRiskCasesPanel: React.FC<{ language: string }> = ({ language }) => 
     } finally { setEvaluating(false); }
   };
 
-  const update = async (item: RiskCase, patch: { status?: string; assignedToUserId?: string | null }) => {
+  const update = async (item: RiskCase, patch: { status?: string; assignedToUserId?: string | null; resolutionNote?: string }) => {
     setBusyId(item.id);
     try {
       await apiFetch('/students/at-risk/cases/' + item.id, { method: 'PATCH', body: JSON.stringify(patch) });
@@ -148,7 +148,15 @@ const StudentRiskCasesPanel: React.FC<{ language: string }> = ({ language }) => 
                     </select>
                   </label>
                   <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Estati dosye a' : 'Statut du dossier'}
-                    <select value={item.status} disabled={busyId === item.id} onChange={(e) => void update(item, { status: e.target.value })} className="mt-1 min-h-10 w-full border border-[#DCE5DF] bg-white px-2 text-sm font-normal">
+                    <select value={item.status} disabled={busyId === item.id} onChange={(e) => {
+                      const nextStatus = e.target.value;
+                      const reason = (notes[item.id] || '').trim();
+                      if (['RESOLVED', 'DISMISSED'].includes(nextStatus) && reason.length < 12) {
+                        showToast(ht ? 'Ekri yon rezon ki gen omwen 12 karaktè anvan ou fèmen dosye a.' : 'Saisissez un motif d’au moins 12 caractères avant de clôturer le dossier.', 'error');
+                        return;
+                      }
+                      void update(item, { status: nextStatus, resolutionNote: reason || undefined });
+                    }} className="mt-1 min-h-10 w-full border border-[#DCE5DF] bg-white px-2 text-sm font-normal">
                       {statusOptions.map((status) => <option key={status} value={status}>{label(status)}</option>)}
                     </select>
                   </label>
