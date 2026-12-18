@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
-import { ClipboardList, Plus, CalendarDays } from 'lucide-react';
+import { ClipboardList, Plus, CalendarDays } from '../icons/SchoolIcons';
 
 type Assignment = {
   id: string;
