@@ -31,7 +31,7 @@ La présence d'une table ou d'une route ne vaut pas validation du parcours méti
 - Les factures, paiements, reçus, sessions de caisse et écritures comptables existent déjà.
 - Le paiement en espèces possède un mécanisme d'idempotence et un test de concurrence.
 - Les routes d'ouverture/clôture de caisse existent, mais l'ouverture n'était pas suffisamment protégée contre deux ouvertures concurrentes.
-- Les entités contrats, congés et paie existent ; les workflows restent à renforcer et à prouver.
+- Les demandes de congé conservent maintenant l’auteur de la demande, le décideur, la date de décision et l’état exact de la décision (approbation ou refus). Les anciennes demandes restent sans auteur inventé. L’index organisation/statut/date accélère les listes de suivi.
 - L'interface RH utilise encore certains champs d'identifiants techniques et des formulaires génériques.
 - Les remboursements/annulations et leur traitement comptable complet restent à construire ou à valider.
 
