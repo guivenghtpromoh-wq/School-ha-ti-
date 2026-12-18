@@ -10,6 +10,7 @@ import {
   attendanceSessions,
   classes,
   grades,
+  reportCards,
   guardians,
   organizations,
   studentGuardians,
@@ -207,9 +208,71 @@ describe('Academic role access with isolated school records', () => {
     expect(new Set(attendance.body.map((row: any) => row.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
   });
 
+  it('teacher submits complete grades, direction publishes them, and report cards are calculated and scoped', async () => {
+    const savedGrades = await request(app)
+      .post(`/api/assessments/${ids.draftAssessment}/grades`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ gradesList: [
+        { studentId: ids.studentA, score: 19 },
+        { studentId: ids.studentB, score: 15 },
+        { studentId: ids.outsiderStudent, score: 10 },
+      ] });
+    expect(savedGrades.status).toBe(200);
+
+    const submitted = await request(app)
+      .patch(`/api/assessments/${ids.draftAssessment}/status`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ status: 'SUBMITTED' });
+    expect(submitted.status).toBe(200);
+    expect(submitted.body.status).toBe('SUBMITTED');
+
+    const approved = await request(app)
+      .patch(`/api/assessments/${ids.draftAssessment}/status`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ status: 'APPROVED' });
+    expect(approved.status).toBe(200);
+
+    const published = await request(app)
+      .patch(`/api/assessments/${ids.draftAssessment}/status`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ status: 'PUBLISHED' });
+    expect(published.status).toBe(200);
+
+    const generated = await request(app)
+      .post('/api/report-cards/generate')
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ classId: ids.class, termId: ids.term });
+    expect(generated.status).toBe(200);
+    expect(generated.body.count).toBe(3);
+
+    const directionCards = await request(app)
+      .get(`/api/report-cards?classId=${ids.class}&termId=${ids.term}`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(directionCards.status).toBe(200);
+    expect(directionCards.body).toHaveLength(3);
+    const byStudent = new Map(directionCards.body.map((card: any) => [card.studentId, card]));
+    expect((byStudent.get(ids.studentA) as any).average).toBe(87.5);
+    expect((byStudent.get(ids.studentB) as any).average).toBe(72.5);
+    expect((byStudent.get(ids.outsiderStudent) as any).average).toBe(45);
+
+    const studentCards = await request(app)
+      .get(`/api/report-cards?termId=${ids.term}`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentCards.status).toBe(200);
+    expect(studentCards.body).toHaveLength(1);
+    expect(studentCards.body[0].studentId).toBe(ids.studentA);
+
+    const parentCards = await request(app)
+      .get(`/api/report-cards?termId=${ids.term}`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(parentCards.status).toBe(200);
+    expect(new Set(parentCards.body.map((card: any) => card.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
+  });
+
   afterAll(async () => {
     await db.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, ids.attendance));
     await db.delete(attendanceSessions).where(eq(attendanceSessions.id, ids.attendance));
+    await db.delete(reportCards).where(eq(reportCards.organizationId, ids.org));
     await db.delete(grades).where(eq(grades.assessmentId, ids.publishedAssessment));
     await db.delete(grades).where(eq(grades.assessmentId, ids.draftAssessment));
     await db.delete(assessments).where(eq(assessments.organizationId, ids.org));
