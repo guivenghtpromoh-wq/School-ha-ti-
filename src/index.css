@@ -467,3 +467,61 @@
   .n10-screen-heading { align-items: flex-start; }
   .n10-screen-heading > div:last-child { width: 100%; }
 }
+
+
+/* N10 — finition visuelle : hiérarchie nette, surfaces sobres, mouvement accessible. */
+.n10-screen-hero {
+  min-height: 138px;
+  padding: clamp(1.1rem, 2.6vw, 1.85rem);
+  border-radius: 10px;
+  border-color: #245344;
+  background: #153D32 !important;
+  background-image: none !important;
+}
+.n10-screen-hero::after { content: none !important; display: none !important; }
+.n10-screen-hero h1,.n10-screen-hero h2,.n10-screen-hero h3 {
+  font-size: clamp(1.25rem, 2.2vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.n10-screen-hero p { max-width: 62ch; line-height: 1.6; }
+.n10-screen :where(.rounded-xl,.rounded-2xl) { border-radius: 9px; }
+.n10-screen :where(.grid > .rounded-xl,.grid > .rounded-2xl) {
+  border-radius: 9px;
+  box-shadow: none;
+}
+.n10-screen :where(button) { min-height: 42px; border-radius: 8px; font-weight: 600; }
+.n10-screen :where(button:focus-visible,a:focus-visible) {
+  outline: 2px solid var(--sh-focus);
+  outline-offset: 3px;
+}
+.n10-screen :where(input,select,textarea) { border-radius: 8px; font-size: 14px; }
+.n10-screen :where(th) { letter-spacing: .06em; }
+.n10-screen :where(td) { line-height: 1.5; }
+.n10-screen :where(tbody tr:last-child td) { border-bottom: 0; }
+.n10-screen :where(.overflow-hidden.rounded-xl,.overflow-hidden.rounded-2xl) {
+  border-radius: 9px;
+  box-shadow: none;
+}
+:root[data-theme="dark"] .n10-screen :where(.text-\\[\\#0A0A0A\\],.text-\\[\\#14251C\\],.text-\\[\\#202B27\\],.text-\\[\\#46534B\\]) {
+  color: var(--sh-text) !important;
+}
+:root[data-theme="dark"] .n10-screen :where(.bg-\\[\\#F7F8F7\\],.bg-\\[\\#F5F7F5\\]) {
+  background: var(--sh-surface-raised) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .n10-screen :where(*),.n10-screen :where(*::before),.n10-screen :where(*::after) {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+@media (max-width: 640px) {
+  .n10-screen { gap: 1rem; }
+  .n10-screen-hero { min-height: auto; align-items: flex-start; flex-direction: column; gap: 1rem; }
+  .n10-screen-hero button { width: 100%; }
+  .n10-screen :where(th) { padding: .7rem .65rem; }
+  .n10-screen :where(td) { padding: .7rem .65rem; }
+}
