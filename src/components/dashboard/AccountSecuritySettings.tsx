@@ -53,7 +53,7 @@ const AccountSecuritySettings: React.FC = () => {
   };
 
   return (
-    <section className="max-w-2xl space-y-6">
+    <section className="n10-screen max-w-2xl space-y-6">
       <header>
         <div className="flex items-center gap-2">
           <LockKeyhole className="h-5 w-5 text-[#0B3D2E]" />
