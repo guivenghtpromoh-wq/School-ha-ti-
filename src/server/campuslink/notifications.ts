@@ -3,12 +3,67 @@
  */
 import { Router } from 'express';
 import { sql } from 'drizzle-orm';
-import { ClRequest, handler, q, q1, requireMember, mediaUrl, toIso } from './core.ts';
+import { z } from 'zod';
+import { ClRequest, handler, q, q1, requireMember, mediaUrl, toIso, newId, fail } from './core.ts';
 
 const CATEGORIES = ['INTERACTIONS', 'FOLLOWS', 'MESSAGES', 'COMMUNITIES', 'EVENTS', 'INSTITUTIONS', 'SECURITY'];
 
 export function notificationsRouter(): Router {
   const r = Router();
+
+  r.get('/notifications/push/status', requireMember, handler(async (req: ClRequest, res) => {
+    const v = req.viewer!;
+    const row = await q1(sql`SELECT COALESCE(s.notif_push, FALSE) AS enabled,
+      (SELECT COUNT(*)::int FROM cl_push_devices d WHERE d.user_id = ${v.id} AND d.revoked_at IS NULL) AS devices
+      FROM users u LEFT JOIN cl_settings s ON s.user_id = u.id WHERE u.id = ${v.id}`);
+    res.json({ enabled: Boolean(row?.enabled), devices: row?.devices || 0 });
+  }));
+
+  r.post('/notifications/push/subscribe', requireMember, handler(async (req: ClRequest, res) => {
+    const v = req.viewer!;
+    const body = z.object({
+      endpoint: z.string().url().max(2048),
+      keys: z.object({
+        p256dh: z.string().min(80).max(120),
+        auth: z.string().min(16).max(64),
+      }),
+    }).parse(req.body || {});
+    const endpoint = new URL(body.endpoint);
+    const allowedHosts = new Set(['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'push.services.mozilla.com', 'web.push.apple.com']);
+    if (endpoint.protocol !== 'https:' || !allowedHosts.has(endpoint.hostname.toLowerCase())) {
+      fail(400, 'Fournisseur de notifications non autorisé.', 'BAD_PUSH_ENDPOINT');
+    }
+    const inserted = await q(sql`
+      INSERT INTO cl_push_devices (id, user_id, organization_id, endpoint, p256dh, auth_secret)
+      VALUES (${newId('clpd')}, ${v.id}, ${v.organizationId}, ${body.endpoint}, ${body.keys.p256dh}, ${body.keys.auth})
+      ON CONFLICT (endpoint) DO UPDATE SET
+        organization_id = EXCLUDED.organization_id,
+        p256dh = EXCLUDED.p256dh,
+        auth_secret = EXCLUDED.auth_secret,
+        revoked_at = NULL,
+        last_seen_at = NOW()
+      WHERE cl_push_devices.user_id = EXCLUDED.user_id
+      RETURNING id
+    `);
+    if (!inserted.length) fail(409, 'Cet abonnement push est déjà associé à un autre compte.', 'PUSH_DEVICE_CONFLICT');
+    await q(sql`
+      INSERT INTO cl_settings (user_id, notif_push) VALUES (${v.id}, TRUE)
+      ON CONFLICT (user_id) DO UPDATE SET notif_push = TRUE, updated_at = NOW()
+    `);
+    res.status(201).json({ enabled: true });
+  }));
+
+  r.post('/notifications/push/unsubscribe', requireMember, handler(async (req: ClRequest, res) => {
+    const v = req.viewer!;
+    const body = z.object({ endpoint: z.string().url().max(2048) }).parse(req.body || {});
+    await q(sql`DELETE FROM cl_push_devices WHERE user_id = ${v.id} AND endpoint = ${body.endpoint}`);
+    const remaining = await q1<{ n: number }>(sql`SELECT COUNT(*)::int AS n FROM cl_push_devices WHERE user_id = ${v.id} AND revoked_at IS NULL`);
+    if (!remaining?.n) {
+      await q(sql`INSERT INTO cl_settings (user_id, notif_push) VALUES (${v.id}, FALSE)
+        ON CONFLICT (user_id) DO UPDATE SET notif_push = FALSE, updated_at = NOW()`);
+    }
+    res.json({ enabled: Boolean(remaining?.n), devices: remaining?.n || 0 });
+  }));
 
   r.get('/notifications', requireMember, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
