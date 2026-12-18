@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
 import { firebaseCreateOrSignIn } from '../../firebaseAuth';
 import { useToast } from '../../context/ToastContext';
-import { ShieldCheck, Key, Lock, CheckCircle2, Copy, AlertTriangle, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Key, Lock, CheckCircle2, Copy, AlertTriangle, ArrowRight } from '../icons/SchoolIcons';
 import { useNavigate } from 'react-router-dom';
 
 interface SecureBootstrapScreenProps {
