@@ -593,3 +593,61 @@
   .n10-attendance-filters { padding: .9rem; }
   .n10-timetable-editor { padding: 1rem; }
 }
+
+
+/* N10 — carnets de notes, devoirs et bulletins : densité et lisibilité. */
+.n10-grades-screen > form,
+.n10-grades-screen > div:where(.rounded-xl,.rounded-2xl),
+.n10-assignments-screen > div:where(.rounded-xl,.rounded-2xl),
+.n10-report-cards-screen > div:where(.rounded-xl,.rounded-2xl) {
+  border-color: var(--sh-border);
+  background: var(--sh-surface);
+}
+.n10-grades-screen > :where(form,div) > label,
+.n10-assignments-screen label,
+.n10-report-cards-screen label {
+  color: var(--sh-text-muted);
+}
+.n10-grades-screen :where(input,select,textarea),
+.n10-assignments-screen :where(input,select,textarea),
+.n10-report-cards-screen :where(input,select,textarea) {
+  border-color: var(--sh-border);
+  background: var(--sh-surface);
+  color: var(--sh-text);
+}
+.n10-grades-screen article,
+.n10-assignments-screen article,
+.n10-report-cards-screen article {
+  border-color: var(--sh-border);
+}
+.n10-grades-screen article p,
+.n10-assignments-screen article p,
+.n10-report-cards-screen article p { line-height: 1.5; }
+.n10-report-cards-screen .n10-report-metrics > div {
+  min-height: 94px;
+  padding: 1rem 1.1rem;
+  border-color: var(--sh-border);
+  background: var(--sh-surface);
+}
+.n10-report-cards-screen .n10-report-metrics p {
+  color: var(--sh-text);
+  font-variant-numeric: tabular-nums;
+}
+.n10-report-cards-screen table thead { background: color-mix(in srgb, var(--sh-action) 7%, var(--sh-surface)); }
+.n10-report-cards-screen table tbody tr:hover { background: color-mix(in srgb, var(--sh-action) 4%, var(--sh-surface)); }
+:root[data-theme="dark"] .n10-grades-screen :where([class*="bg-[#F7F8F7]"],[class*="bg-[#F4F7F4]"],[class*="bg-[#F8FAF8]"]) {
+  background: #171D19 !important;
+}
+:root[data-theme="dark"] .n10-grades-screen :where([class*="text-[#14251C]"],[class*="text-[#46534B]"],[class*="text-[#69736D]"]),
+:root[data-theme="dark"] .n10-assignments-screen :where([class*="text-[#14251C]"],[class*="text-[#46534B]"],[class*="text-[#69736D]"]),
+:root[data-theme="dark"] .n10-report-cards-screen :where([class*="text-[#14251C]"],[class*="text-[#46534B]"],[class*="text-[#69736D]"]) {
+  color: var(--sh-text-muted) !important;
+}
+:root[data-theme="dark"] .n10-report-cards-screen :where([class*="bg-[#F4F7F4]"],[class*="bg-[#F8FAF8]"]) {
+  background: #171D19 !important;
+}
+@media (max-width: 640px) {
+  .n10-report-cards-screen .n10-report-metrics > div { min-height: 82px; padding: .85rem; }
+  .n10-grades-screen article { padding: .9rem; }
+  .n10-assignments-screen article { padding: .9rem; }
+}
