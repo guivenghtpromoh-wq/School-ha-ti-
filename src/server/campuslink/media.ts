@@ -213,11 +213,12 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
 
   let processedRef: string | null = null;
   let thumbnailRef: string | null = null;
-  const directory = await mkdtemp(join(tmpdir(), 'campuslink-media-'));
-  const inputPath = join(directory, 'source.bin');
-  const outputPath = join(directory, 'normalized.mp4');
-  const thumbnailPath = join(directory, 'thumbnail.jpg');
+  let directory: string | null = null;
   try {
+    directory = await mkdtemp(join(tmpdir(), 'campuslink-media-'));
+    const inputPath = join(directory, 'source.bin');
+    const outputPath = join(directory, 'normalized.mp4');
+    const thumbnailPath = join(directory, 'thumbnail.jpg');
     const download = await getDocumentDownload(media.storage_ref, undefined, organizationId);
     const source = download.type === 'FILE'
       ? await readFile(download.target)
@@ -289,7 +290,7 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
     thumbnailRef = poster.fileUrl;
     const updated = await q(sql`
       UPDATE cl_media SET storage_ref = ${normalized.fileUrl}, thumbnail_ref = ${poster.fileUrl},
-        mime = 'video/mp4', size_bytes = ${output.length}, width = ${finalWidth}, height = ${finalHeight},
+        purpose = 'POST', mime = 'video/mp4', size_bytes = ${output.length}, width = ${finalWidth}, height = ${finalHeight},
         duration_ms = ${finalDurationMs}, status = 'READY', processing_started_at = NULL, processed_at = NOW()
       WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'
       RETURNING id
@@ -303,7 +304,7 @@ export async function processUploadedVideo(mediaId: string, organizationId: stri
     await q(sql`UPDATE cl_media SET status = 'UPLOADED', processing_started_at = NULL WHERE id = ${mediaId} AND organization_id = ${organizationId} AND status = 'PROCESSING'`).catch(() => {});
     throw err;
   } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => {});
+    if (directory) await rm(directory, { recursive: true, force: true }).catch(() => {});
   }
 }
 
