@@ -2315,3 +2315,427 @@ schoolOperationsRouter.post('/certificates/:id/revoke', requireAuth, requireRole
     return res.set('Cache-Control', 'no-store').json(revoked);
   } catch (e) { return fail(res, e); }
 });
+
+
+// Phase 9: supplier procurement with independent approval, stock receipt and payable reconciliation.
+const purchaseRead = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION', 'SERVICES_SCOLAIRES', 'COMPTABILITE'])] as const;
+const purchaseRequestManage = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION', 'SERVICES_SCOLAIRES'])] as const;
+const purchaseSupplierManage = [requireAuth, requireRole(['DIRECTION', 'COMPTABILITE'])] as const;
+const purchaseApprove = [requireAuth, requireRole(['DIRECTION', 'COMPTABILITE'])] as const;
+const purchaseReceive = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION', 'SERVICES_SCOLAIRES'])] as const;
+
+schoolOperationsRouter.get('/operations/purchases/suppliers', ...purchaseRead, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const result = await db.execute(sql`
+      SELECT id, name, contact_name, phone, email, tax_id, address, status, created_at
+      FROM purchase_suppliers WHERE organization_id = ${org}
+      ORDER BY name LIMIT 300
+    `);
+    return res.json((result as any).rows || result);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les fournisseurs.' }); }
+});
+
+schoolOperationsRouter.post('/operations/purchases/suppliers', ...purchaseSupplierManage, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const b = req.body || {};
+    const id = 'supplier_' + crypto.randomUUID();
+    const name = requiredText(b.name, 'Nom du fournisseur', 180);
+    const contactName = typeof b.contactName === 'string' ? b.contactName.trim().slice(0, 160) : '';
+    const phone = typeof b.phone === 'string' ? b.phone.trim().slice(0, 40) : '';
+    const email = typeof b.email === 'string' ? b.email.trim().slice(0, 180).toLowerCase() : '';
+    const taxId = typeof b.taxId === 'string' ? b.taxId.trim().slice(0, 80) : '';
+    const address = typeof b.address === 'string' ? b.address.trim().slice(0, 500) : '';
+    const result = await db.execute(sql`
+      INSERT INTO purchase_suppliers
+        (id, organization_id, name, contact_name, phone, email, tax_id, address, created_by_user_id)
+      VALUES
+        (${id}, ${org}, ${name}, ${contactName}, ${phone}, ${email}, ${taxId}, ${address}, ${req.user!.id})
+      RETURNING id, name, contact_name, phone, email, tax_id, address, status, created_at
+    `);
+    const rows = (result as any).rows || result;
+    await audit(req, org, 'PURCHASE_SUPPLIER_CREATED', 'PURCHASE_SUPPLIER', id, name);
+    return res.status(201).json(rows[0]);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/operations/purchases', ...purchaseRead, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const result = await db.execute(sql`
+      SELECT p.id, p.request_number, p.purpose, p.status, p.created_at, p.submitted_at,
+             p.decided_at, p.decision_note, p.requester_user_id, u.full_name AS requester_name,
+             s.id AS supplier_id, s.name AS supplier_name,
+             (SELECT COUNT(*)::int FROM purchase_request_lines l WHERE l.organization_id = p.organization_id AND l.request_id = p.id) AS line_count,
+             (SELECT COALESCE(SUM(l.quantity_requested * l.unit_cost), 0)::numeric(12,2)
+                FROM purchase_request_lines l WHERE l.organization_id = p.organization_id AND l.request_id = p.id) AS requested_total
+      FROM purchase_requests p
+      INNER JOIN purchase_suppliers s ON s.id = p.supplier_id AND s.organization_id = p.organization_id
+      INNER JOIN users u ON u.id = p.requester_user_id
+      WHERE p.organization_id = ${org} AND (${status} = '' OR p.status = ${status})
+      ORDER BY p.created_at DESC LIMIT 200
+    `);
+    return res.json((result as any).rows || result);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les demandes d’achat.' }); }
+});
+
+schoolOperationsRouter.get('/operations/purchases/:id', ...purchaseRead, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const requestId = requiredText(req.params.id, 'Demande', 128);
+    const headerResult = await db.execute(sql`
+      SELECT p.*, s.name AS supplier_name, u.full_name AS requester_name
+      FROM purchase_requests p
+      INNER JOIN purchase_suppliers s ON s.id = p.supplier_id AND s.organization_id = p.organization_id
+      INNER JOIN users u ON u.id = p.requester_user_id
+      WHERE p.id = ${requestId} AND p.organization_id = ${org}
+      LIMIT 1
+    `);
+    const headers = (headerResult as any).rows || headerResult;
+    if (!headers.length) return res.status(404).json({ error: 'Demande d’achat introuvable.' });
+    const [linesResult, approvalsResult, receiptsResult] = await Promise.all([
+      db.execute(sql`
+        SELECT l.id, l.item_id, l.description, l.quantity_requested, l.quantity_received,
+               l.unit, l.unit_cost, i.code AS item_code, i.name AS item_name
+        FROM purchase_request_lines l
+        INNER JOIN inventory_items i ON i.id = l.item_id AND i.organization_id = l.organization_id
+        WHERE l.organization_id = ${org} AND l.request_id = ${requestId}
+        ORDER BY l.created_at
+      `),
+      db.execute(sql`
+        SELECT a.id, a.decision, a.note, a.created_at, u.full_name AS actor_name
+        FROM purchase_approvals a INNER JOIN users u ON u.id = a.actor_user_id
+        WHERE a.organization_id = ${org} AND a.request_id = ${requestId}
+        ORDER BY a.created_at
+      `),
+      db.execute(sql`
+        SELECT r.id, r.delivery_reference, r.notes, r.received_at, u.full_name AS received_by_name
+        FROM purchase_receipts r INNER JOIN users u ON u.id = r.received_by_user_id
+        WHERE r.organization_id = ${org} AND r.request_id = ${requestId}
+        ORDER BY r.received_at DESC
+      `),
+    ]);
+    return res.json({
+      ...headers[0],
+      lines: (linesResult as any).rows || linesResult,
+      approvals: (approvalsResult as any).rows || approvalsResult,
+      receipts: (receiptsResult as any).rows || receiptsResult,
+    });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/purchases', ...purchaseRequestManage, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const b = req.body || {};
+    const supplierId = requiredText(b.supplierId, 'Fournisseur', 128);
+    const purpose = requiredText(b.purpose, 'Motif de l’achat', 500);
+    if (!Array.isArray(b.lines) || b.lines.length < 1 || b.lines.length > 50) {
+      throw new Error('Une demande doit contenir entre 1 et 50 lignes.');
+    }
+    const id = 'purchase_' + crypto.randomUUID();
+    const created = await db.transaction(async (tx) => {
+      const supplierResult = await tx.execute(sql`
+        SELECT id FROM purchase_suppliers
+        WHERE id = ${supplierId} AND organization_id = ${org} AND status = 'ACTIVE'
+        FOR SHARE
+      `);
+      const supplierRows = (supplierResult as any).rows || supplierResult;
+      if (!supplierRows.length) throw new Error('Fournisseur actif introuvable dans cet établissement.');
+
+      const sequenceResult = await tx.execute(sql`
+        INSERT INTO purchase_sequences (organization_id, current_value)
+        VALUES (${org}, 1)
+        ON CONFLICT (organization_id)
+        DO UPDATE SET current_value = purchase_sequences.current_value + 1
+        RETURNING current_value
+      `);
+      const sequenceRows = (sequenceResult as any).rows || sequenceResult;
+      const sequence = Number(sequenceRows[0]?.current_value);
+      if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Impossible de numéroter la demande.');
+      const requestNumber = 'ACH-' + new Date().getUTCFullYear() + '-' + String(sequence).padStart(6, '0');
+      await tx.execute(sql`
+        INSERT INTO purchase_requests (id, organization_id, request_number, requester_user_id, supplier_id, purpose)
+        VALUES (${id}, ${org}, ${requestNumber}, ${req.user!.id}, ${supplierId}, ${purpose})
+      `);
+
+      for (const rawLine of b.lines) {
+        const line = rawLine || {};
+        const itemId = requiredText(line.itemId, 'Article', 128);
+        const quantity = positiveInt(line.quantityRequested, 'Quantité demandée', 1000000);
+        const unitCostCents = moneyToCents(line.unitCost, 'Coût unitaire');
+        const itemResult = await tx.execute(sql`
+          SELECT id, name, unit FROM inventory_items
+          WHERE id = ${itemId} AND organization_id = ${org}
+          FOR SHARE
+        `);
+        const itemRows = (itemResult as any).rows || itemResult;
+        if (!itemRows.length) throw new Error('Un article de la demande est introuvable dans cet établissement.');
+        const description = typeof line.description === 'string' && line.description.trim()
+          ? line.description.trim().slice(0, 180) : itemRows[0].name;
+        const unit = typeof line.unit === 'string' && line.unit.trim()
+          ? requiredText(line.unit, 'Unité', 30) : itemRows[0].unit;
+        await tx.execute(sql`
+          INSERT INTO purchase_request_lines
+            (id, organization_id, request_id, item_id, description, quantity_requested, unit, unit_cost)
+          VALUES
+            (${'purchase_line_' + crypto.randomUUID()}, ${org}, ${id}, ${itemId}, ${description}, ${quantity}, ${unit}, ${centsToMoney(unitCostCents)})
+        `);
+      }
+      return { id, requestNumber };
+    });
+    await audit(req, org, 'PURCHASE_REQUEST_CREATED', 'PURCHASE_REQUEST', id, created.requestNumber);
+    return res.status(201).json({ ...created, status: 'DRAFT' });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/purchases/:id/submit', ...purchaseRequestManage, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const id = requiredText(req.params.id, 'Demande', 128);
+    const result = await db.transaction(async (tx) => {
+      const locked = await tx.execute(sql`
+        SELECT id, requester_user_id, status FROM purchase_requests
+        WHERE id = ${id} AND organization_id = ${org} FOR UPDATE
+      `);
+      const rows = (locked as any).rows || locked;
+      if (!rows.length) throw new Error('Demande d’achat introuvable.');
+      if (rows[0].requester_user_id !== req.user!.id) throw new Error('Seul le demandeur peut soumettre sa demande.');
+      if (rows[0].status !== 'DRAFT') throw new Error('Seule une demande en brouillon peut être soumise.');
+      const countResult = await tx.execute(sql`
+        SELECT COUNT(*)::int AS count FROM purchase_request_lines
+        WHERE organization_id = ${org} AND request_id = ${id}
+      `);
+      const countRows = (countResult as any).rows || countResult;
+      if (Number(countRows[0]?.count || 0) < 1) throw new Error('Ajoutez au moins une ligne avant la soumission.');
+      const updated = await tx.execute(sql`
+        UPDATE purchase_requests SET status = 'SUBMITTED', submitted_at = NOW(), updated_at = NOW()
+        WHERE id = ${id} AND organization_id = ${org}
+        RETURNING id, request_number, status, submitted_at
+      `);
+      return ((updated as any).rows || updated)[0];
+    });
+    await audit(req, org, 'PURCHASE_REQUEST_SUBMITTED', 'PURCHASE_REQUEST', id, result.request_number);
+    return res.json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/purchases/:id/decision', ...purchaseApprove, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const id = requiredText(req.params.id, 'Demande', 128);
+    const decision = String(req.body?.decision || '').toUpperCase();
+    if (!['APPROVED', 'REJECTED'].includes(decision)) throw new Error('Décision invalide.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    if (decision === 'REJECTED' && note.length < 12) throw new Error('Un motif détaillé est obligatoire pour refuser une demande.');
+    const result = await db.transaction(async (tx) => {
+      const locked = await tx.execute(sql`
+        SELECT id, request_number, requester_user_id, status FROM purchase_requests
+        WHERE id = ${id} AND organization_id = ${org} FOR UPDATE
+      `);
+      const rows = (locked as any).rows || locked;
+      if (!rows.length) throw new Error('Demande d’achat introuvable.');
+      if (rows[0].requester_user_id === req.user!.id) throw new Error('Le demandeur ne peut pas approuver ou refuser sa propre demande.');
+      if (rows[0].status !== 'SUBMITTED') throw new Error('Cette demande n’est plus en attente de décision.');
+      await tx.execute(sql`
+        INSERT INTO purchase_approvals (id, organization_id, request_id, decision, actor_user_id, note)
+        VALUES (${'purchase_approval_' + crypto.randomUUID()}, ${org}, ${id}, ${decision}, ${req.user!.id}, ${note})
+      `);
+      const updated = await tx.execute(sql`
+        UPDATE purchase_requests
+        SET status = ${decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'},
+            decided_at = NOW(), decided_by_user_id = ${req.user!.id},
+            decision_note = ${note}, updated_at = NOW()
+        WHERE id = ${id} AND organization_id = ${org}
+        RETURNING id, request_number, status, decided_at
+      `);
+      return ((updated as any).rows || updated)[0];
+    });
+    await audit(req, org, decision === 'APPROVED' ? 'PURCHASE_REQUEST_APPROVED' : 'PURCHASE_REQUEST_REJECTED',
+      'PURCHASE_REQUEST', id, result.request_number + (note ? ' — ' + note : ''));
+    return res.json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/purchases/:id/receive', ...purchaseReceive, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const id = requiredText(req.params.id, 'Demande', 128);
+    const lines = req.body?.lines;
+    if (!Array.isArray(lines) || lines.length < 1 || lines.length > 50) throw new Error('Indiquez au moins une ligne reçue.');
+    const deliveryReference = typeof req.body?.deliveryReference === 'string' ? req.body.deliveryReference.trim().slice(0, 120) : '';
+    const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 500) : '';
+    const result = await db.transaction(async (tx) => {
+      const locked = await tx.execute(sql`
+        SELECT id, request_number, status FROM purchase_requests
+        WHERE id = ${id} AND organization_id = ${org} FOR UPDATE
+      `);
+      const rows = (locked as any).rows || locked;
+      if (!rows.length) throw new Error('Demande d’achat introuvable.');
+      if (!['APPROVED', 'PARTIALLY_RECEIVED'].includes(rows[0].status)) throw new Error('La demande doit être approuvée avant réception.');
+      const receiptId = 'purchase_receipt_' + crypto.randomUUID();
+      await tx.execute(sql`
+        INSERT INTO purchase_receipts (id, organization_id, request_id, received_by_user_id, delivery_reference, notes)
+        VALUES (${receiptId}, ${org}, ${id}, ${req.user!.id}, ${deliveryReference}, ${notes})
+      `);
+      let receivedTotal = 0;
+      for (const rawLine of lines) {
+        const lineId = requiredText(rawLine?.lineId, 'Ligne de demande', 128);
+        const quantity = positiveInt(rawLine?.quantityReceived, 'Quantité reçue', 1000000);
+        const lineResult = await tx.execute(sql`
+          SELECT l.id, l.item_id, l.quantity_requested, l.quantity_received,
+                 i.name AS item_name
+          FROM purchase_request_lines l
+          INNER JOIN inventory_items i ON i.id = l.item_id AND i.organization_id = l.organization_id
+          WHERE l.id = ${lineId} AND l.request_id = ${id} AND l.organization_id = ${org}
+          FOR UPDATE OF l, i
+        `);
+        const lineRows = (lineResult as any).rows || lineResult;
+        if (!lineRows.length) throw new Error('Une ligne de réception est invalide.');
+        const line = lineRows[0];
+        if (Number(line.quantity_received) + quantity > Number(line.quantity_requested)) {
+          throw new Error('La quantité reçue dépasse la quantité commandée pour ' + line.item_name + '.');
+        }
+        await tx.execute(sql`
+          UPDATE purchase_request_lines
+          SET quantity_received = quantity_received + ${quantity}
+          WHERE id = ${lineId} AND organization_id = ${org}
+        `);
+        await tx.execute(sql`
+          UPDATE inventory_items SET quantity = quantity + ${quantity}
+          WHERE id = ${line.item_id} AND organization_id = ${org}
+        `);
+        await tx.execute(sql`
+          INSERT INTO inventory_transactions
+            (id, organization_id, item_id, transaction_type, quantity, reference, performed_by_user_id, date, notes)
+          VALUES
+            (${'stock_' + crypto.randomUUID()}, ${org}, ${line.item_id}, 'ENTRY', ${quantity},
+             ${rows[0].request_number}, ${req.user!.id}, ${new Date().toISOString().slice(0, 10)},
+             ${'Réception achat — ' + rows[0].request_number})
+        `);
+        await tx.execute(sql`
+          INSERT INTO purchase_receipt_lines (id, organization_id, receipt_id, request_line_id, quantity_received)
+          VALUES (${'purchase_receipt_line_' + crypto.randomUUID()}, ${org}, ${receiptId}, ${lineId}, ${quantity})
+        `);
+        receivedTotal += quantity;
+      }
+      const remainingResult = await tx.execute(sql`
+        SELECT COUNT(*)::int AS remaining FROM purchase_request_lines
+        WHERE organization_id = ${org} AND request_id = ${id} AND quantity_received < quantity_requested
+      `);
+      const remainingRows = (remainingResult as any).rows || remainingResult;
+      const status = Number(remainingRows[0]?.remaining || 0) === 0 ? 'RECEIVED' : 'PARTIALLY_RECEIVED';
+      await tx.execute(sql`
+        UPDATE purchase_requests SET status = ${status}, updated_at = NOW()
+        WHERE id = ${id} AND organization_id = ${org}
+      `);
+      return { receiptId, requestNumber: rows[0].request_number, status, receivedQuantity: receivedTotal };
+    });
+    await audit(req, org, 'PURCHASE_RECEIVED', 'PURCHASE_REQUEST', id,
+      result.requestNumber + ' — ' + result.receivedQuantity + ' unité(s) reçue(s).');
+    return res.status(201).json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/operations/purchases/finance', ...purchaseApprove, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const result = await db.execute(sql`
+      SELECT f.id, f.request_id, p.request_number, f.supplier_id, s.name AS supplier_name,
+             f.invoice_number, f.invoice_date, f.amount, f.amount_paid, f.status, f.created_at
+      FROM purchase_finance_entries f
+      INNER JOIN purchase_requests p ON p.id = f.request_id AND p.organization_id = f.organization_id
+      INNER JOIN purchase_suppliers s ON s.id = f.supplier_id AND s.organization_id = f.organization_id
+      WHERE f.organization_id = ${org}
+      ORDER BY f.invoice_date DESC, f.created_at DESC LIMIT 200
+    `);
+    return res.json((result as any).rows || result);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les engagements fournisseurs.' }); }
+});
+
+schoolOperationsRouter.post('/operations/purchases/:id/invoices', ...purchaseApprove, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const id = requiredText(req.params.id, 'Demande', 128);
+    const invoiceNumber = requiredText(req.body?.invoiceNumber, 'Numéro de facture fournisseur', 100);
+    const invoiceDate = validDate(req.body?.invoiceDate, 'Date de facture');
+    const amountCents = moneyToCents(req.body?.amount, 'Montant de facture');
+    if (amountCents <= 0) throw new Error('Le montant de la facture doit être supérieur à zéro.');
+    const entry = await db.transaction(async (tx) => {
+      const requestResult = await tx.execute(sql`
+        SELECT id, request_number, supplier_id, status FROM purchase_requests
+        WHERE id = ${id} AND organization_id = ${org} FOR SHARE
+      `);
+      const rows = (requestResult as any).rows || requestResult;
+      if (!rows.length) throw new Error('Demande d’achat introuvable.');
+      if (!['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(rows[0].status)) {
+        throw new Error('La facture ne peut être enregistrée qu’après approbation.');
+      }
+      const financeId = 'purchase_invoice_' + crypto.randomUUID();
+      const inserted = await tx.execute(sql`
+        INSERT INTO purchase_finance_entries
+          (id, organization_id, request_id, supplier_id, invoice_number, invoice_date, amount, recorded_by_user_id)
+        VALUES
+          (${financeId}, ${org}, ${id}, ${rows[0].supplier_id}, ${invoiceNumber}, ${invoiceDate}, ${centsToMoney(amountCents)}, ${req.user!.id})
+        RETURNING id, invoice_number, amount, amount_paid, status
+      `);
+      return ((inserted as any).rows || inserted)[0];
+    });
+    await audit(req, org, 'PURCHASE_SUPPLIER_INVOICE_RECORDED', 'PURCHASE_FINANCE_ENTRY', entry.id,
+      'Facture ' + invoiceNumber + ' — ' + entry.amount);
+    return res.status(201).json(entry);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/purchases/finance/:id/payments', ...purchaseApprove, requireReauth, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const id = requiredText(req.params.id, 'Facture fournisseur', 128);
+    const amountCents = moneyToCents(req.body?.amount, 'Montant payé');
+    if (amountCents <= 0) throw new Error('Le montant payé doit être supérieur à zéro.');
+    const reference = requiredText(req.body?.paymentReference, 'Référence de paiement', 120);
+    const payment = await db.transaction(async (tx) => {
+      const locked = await tx.execute(sql`
+        SELECT id, amount, amount_paid, status FROM purchase_finance_entries
+        WHERE id = ${id} AND organization_id = ${org} FOR UPDATE
+      `);
+      const rows = (locked as any).rows || locked;
+      if (!rows.length) throw new Error('Facture fournisseur introuvable.');
+      if (rows[0].status === 'PAID') throw new Error('Cette facture est déjà réglée.');
+      const totalCents = moneyToCents(String(rows[0].amount), 'Montant de facture');
+      const paidCents = moneyToCents(String(rows[0].amount_paid), 'Montant déjà payé');
+      if (paidCents + amountCents > totalCents) throw new Error('Le paiement dépasse le solde restant.');
+      const newPaid = paidCents + amountCents;
+      const status = newPaid === totalCents ? 'PAID' : 'PARTIALLY_PAID';
+      await tx.execute(sql`
+        INSERT INTO purchase_payment_events
+          (id, organization_id, finance_entry_id, amount, payment_reference, paid_by_user_id)
+        VALUES
+          (${'purchase_payment_' + crypto.randomUUID()}, ${org}, ${id}, ${centsToMoney(amountCents)}, ${reference}, ${req.user!.id})
+      `);
+      const updated = await tx.execute(sql`
+        UPDATE purchase_finance_entries
+        SET amount_paid = ${centsToMoney(newPaid)}, status = ${status}, updated_at = NOW()
+        WHERE id = ${id} AND organization_id = ${org}
+        RETURNING id, invoice_number, amount, amount_paid, status
+      `);
+      return ((updated as any).rows || updated)[0];
+    });
+    await audit(req, org, 'PURCHASE_SUPPLIER_PAYMENT_RECORDED', 'PURCHASE_FINANCE_ENTRY', id,
+      'Paiement fournisseur enregistré — ' + payment.amount_paid + ' / ' + payment.amount);
+    return res.json(payment);
+  } catch (e) { return fail(res, e); }
+});
