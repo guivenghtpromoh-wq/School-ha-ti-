@@ -1523,3 +1523,118 @@ export const certificateRecords = pgTable('certificate_records', {
     (${table.status} = 'REVOKED' AND ${table.revokedAt} IS NOT NULL AND ${table.revokedByUserId} IS NOT NULL AND ${table.revocationReason} IS NOT NULL)
   `),
 ]);
+
+
+// Phase 9: procurement, independent approval, stock receipt and supplier payables.
+export const purchaseSequences = pgTable('purchase_sequences', {
+  organizationId: text('organization_id').references(() => organizations.id).primaryKey(),
+  currentValue: bigint('current_value', { mode: 'number' }).default(0).notNull(),
+});
+
+export const purchaseSuppliers = pgTable('purchase_suppliers', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  contactName: text('contact_name').default('').notNull(),
+  phone: text('phone').default('').notNull(),
+  email: text('email').default('').notNull(),
+  taxId: text('tax_id').default('').notNull(),
+  address: text('address').default('').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('purchase_suppliers_org_name_uq').on(table.organizationId, table.name),
+  index('purchase_suppliers_org_status_idx').on(table.organizationId, table.status, table.name),
+]);
+
+export const purchaseRequests = pgTable('purchase_requests', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  requestNumber: text('request_number').notNull(),
+  requesterUserId: text('requester_user_id').references(() => users.id).notNull(),
+  supplierId: text('supplier_id').references(() => purchaseSuppliers.id).notNull(),
+  purpose: text('purpose').notNull(),
+  status: text('status').default('DRAFT').notNull(),
+  submittedAt: timestamp('submitted_at'),
+  decidedAt: timestamp('decided_at'),
+  decidedByUserId: text('decided_by_user_id').references(() => users.id),
+  decisionNote: text('decision_note').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('purchase_requests_org_number_uq').on(table.organizationId, table.requestNumber),
+  index('purchase_requests_org_status_created_idx').on(table.organizationId, table.status, table.createdAt),
+  index('purchase_requests_org_requester_idx').on(table.organizationId, table.requesterUserId, table.createdAt),
+]);
+
+export const purchaseRequestLines = pgTable('purchase_request_lines', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  requestId: text('request_id').references(() => purchaseRequests.id).notNull(),
+  itemId: text('item_id').references(() => inventoryItems.id).notNull(),
+  description: text('description').notNull(),
+  quantityRequested: integer('quantity_requested').notNull(),
+  quantityReceived: integer('quantity_received').default(0).notNull(),
+  unit: text('unit').notNull(),
+  unitCost: numeric('unit_cost', { precision: 12, scale: 2 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('purchase_request_lines_org_request_idx').on(table.organizationId, table.requestId)]);
+
+export const purchaseApprovals = pgTable('purchase_approvals', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  requestId: text('request_id').references(() => purchaseRequests.id).notNull(),
+  decision: text('decision').notNull(),
+  actorUserId: text('actor_user_id').references(() => users.id).notNull(),
+  note: text('note').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('purchase_approvals_org_request_idx').on(table.organizationId, table.requestId, table.createdAt)]);
+
+export const purchaseReceipts = pgTable('purchase_receipts', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  requestId: text('request_id').references(() => purchaseRequests.id).notNull(),
+  receivedByUserId: text('received_by_user_id').references(() => users.id).notNull(),
+  deliveryReference: text('delivery_reference').default('').notNull(),
+  notes: text('notes').default('').notNull(),
+  receivedAt: timestamp('received_at').defaultNow().notNull(),
+}, (table) => [index('purchase_receipts_org_request_idx').on(table.organizationId, table.requestId, table.receivedAt)]);
+
+export const purchaseReceiptLines = pgTable('purchase_receipt_lines', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  receiptId: text('receipt_id').references(() => purchaseReceipts.id).notNull(),
+  requestLineId: text('request_line_id').references(() => purchaseRequestLines.id).notNull(),
+  quantityReceived: integer('quantity_received').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('purchase_receipt_lines_org_receipt_idx').on(table.organizationId, table.receiptId)]);
+
+export const purchaseFinanceEntries = pgTable('purchase_finance_entries', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  requestId: text('request_id').references(() => purchaseRequests.id).notNull(),
+  supplierId: text('supplier_id').references(() => purchaseSuppliers.id).notNull(),
+  invoiceNumber: text('invoice_number').notNull(),
+  invoiceDate: text('invoice_date').notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  amountPaid: numeric('amount_paid', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  status: text('status').default('UNPAID').notNull(),
+  recordedByUserId: text('recorded_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('purchase_finance_entries_org_invoice_uq').on(table.organizationId, table.supplierId, table.invoiceNumber),
+  index('purchase_finance_entries_org_status_idx').on(table.organizationId, table.status, table.invoiceDate),
+]);
+
+export const purchasePaymentEvents = pgTable('purchase_payment_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  financeEntryId: text('finance_entry_id').references(() => purchaseFinanceEntries.id).notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  paymentReference: text('payment_reference').notNull(),
+  paidByUserId: text('paid_by_user_id').references(() => users.id).notNull(),
+  paidAt: timestamp('paid_at').defaultNow().notNull(),
+}, (table) => [index('purchase_payment_events_org_entry_idx').on(table.organizationId, table.financeEntryId, table.paidAt)]);
