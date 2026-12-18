@@ -435,6 +435,9 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
     const linkedUserId = staff.userId || teacherLink?.userId || null;
 
     await db.transaction(async (tx: any) => {
+      await tx.select({ id: hrEmployees.id }).from(hrEmployees).where(and(
+        eq(hrEmployees.organizationId, orgId), eq(hrEmployees.personnelId, id),
+      )).for('update');
       const [suspendedPersonnel] = await tx
         .update(personnel)
         .set({ status: 'SUSPENDED', updatedAt: new Date() })
@@ -518,6 +521,9 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
     const linkedUserId = staff.userId || teacherLink?.userId || null;
 
     await db.transaction(async (tx: any) => {
+      await tx.select({ id: hrEmployees.id }).from(hrEmployees).where(and(
+        eq(hrEmployees.organizationId, orgId), eq(hrEmployees.personnelId, id),
+      )).for('update');
       const [reactivatedPersonnel] = await tx
         .update(personnel)
         .set({ status: 'ACTIVE', updatedAt: new Date() })
@@ -614,6 +620,13 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
 
     await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${orgId}), hashtext(${`personnel-account-link:${targetUser.id}`}))`);
+      await tx.select({ id: hrEmployees.id }).from(hrEmployees).where(and(
+        eq(hrEmployees.organizationId, orgId),
+        or(
+          eq(hrEmployees.personnelId, id),
+          sql`(${hrEmployees.personnelId} IS NULL AND ${hrEmployees.userId} = ${targetUser.id})`,
+        ),
+      )).for('update');
       await tx.update(personnel).set({ userId: targetUser.id, updatedAt: new Date() })
         .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
       await tx.update(teachers).set({ userId: targetUser.id })
