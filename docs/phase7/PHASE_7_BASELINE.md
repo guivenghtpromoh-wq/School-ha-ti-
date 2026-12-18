@@ -50,3 +50,15 @@ Base : phase 6, commit `60edf8e3179dd33254e6a38e48288ebb1600ef3e`
 ## Limites de validation
 
 L'audit de départ est statique. Les tests CI ne remplacent pas les essais réels sur Android, notamment caméra, import vidéo, reprise réseau faible, notifications navigateur et récupération E2EE après changement d'appareil.
+
+## Configuration opérationnelle des notifications push
+
+Le code utilise Web Push standard avec VAPID, sans fournisseur payant obligatoire.
+
+1. Générer une paire de clés avec `npm run security:generate-campuslink-vapid`.
+2. Dans Railway (backend), configurer `CAMPUSLINK_VAPID_PUBLIC_KEY`, `CAMPUSLINK_VAPID_PRIVATE_KEY` et `CAMPUSLINK_VAPID_SUBJECT`.
+3. Dans Cloudflare Pages (frontend/build), configurer `VITE_CAMPUSLINK_VAPID_PUBLIC_KEY` avec exactement la même clé publique.
+4. Redéployer les services après configuration. Ne jamais placer la clé privée dans Cloudflare Pages, dans le frontend ou dans le dépôt.
+5. L'abonnement reste désactivé par défaut ; l'utilisateur doit l'activer depuis les paramètres CampusLink. Les payloads push restent génériques et ne contiennent jamais le texte des messages privés.
+
+Les tests CI valident le code et les migrations ; l'envoi réel dépendra de la configuration VAPID et devra être vérifié sur Android avec un navigateur autorisant les notifications.
