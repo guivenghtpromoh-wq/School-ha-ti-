@@ -391,7 +391,8 @@ export const CashFinance: React.FC = () => {
                 {lastReceipt && (
                   <button
                     onClick={handlePrintReceipt}
-                    className="p-1.5 rounded-lg border border-[#E8ECEA] hover:bg-[#F7F8F7] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    aria-label="Imprimer ou enregistrer la quittance en PDF"
+                    className="min-h-12 min-w-12 rounded-lg border border-[#E8ECEA] hover:bg-[#F7F8F7] text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5 text-[#0B3D2E]" /> Imprimer
                   </button>
@@ -399,7 +400,7 @@ export const CashFinance: React.FC = () => {
               </div>
 
               {lastReceipt ? (
-                <div className="p-4 rounded-xl border border-dashed border-[#E8ECEA] bg-[#F7F8F7] space-y-3 text-xs font-mono">
+                <div data-print-root="receipt" className="p-4 rounded-xl border border-dashed border-[#E8ECEA] bg-[#F7F8F7] space-y-3 text-xs font-mono">
                   <div className="text-center pb-2 border-b border-[#E8ECEA]">
                     <div className="font-bold text-sm text-[#0B3D2E]">SCHOOL HAÏT</div>
                     <div className="text-[10px] text-[#69736D]">QUITTANCE OFFICIELLE DE PAIEMENT</div>
