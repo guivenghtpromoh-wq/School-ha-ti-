@@ -53,6 +53,7 @@ const AppointmentManager: React.FC = () => {
   const isStaff = ['DIRECTION', 'ADMINISTRATION', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR'].includes(role);
   const isParent = role === 'PARENT';
   const [timezone, setTimezone] = useState('America/Port-au-Prince');
+  const [timezoneDraft, setTimezoneDraft] = useState('America/Port-au-Prince');
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -94,6 +95,7 @@ const AppointmentManager: React.FC = () => {
         const tz = await apiFetch<{ timezone: string }>('/appointments/timezone');
         if (!active) return;
         setTimezone(tz.timezone || 'America/Port-au-Prince');
+        setTimezoneDraft(tz.timezone || 'America/Port-au-Prince');
         const requests: Promise<any>[] = [apiFetch<Appointment[]>('/appointments')];
         if (!isStaff) requests.push(apiFetch<Staff[]>('/appointments/staff'));
         if (isParent) requests.push(apiFetch<Child[]>('/appointments/children'));
@@ -116,6 +118,18 @@ const AppointmentManager: React.FC = () => {
   useEffect(() => {
     if (!isStaff && selectedStaff) refreshSlots(selectedStaff).catch((error) => showToast(error.message, 'error'));
   }, [isStaff, selectedStaff, refreshSlots, showToast]);
+
+  const saveTimezone = async () => {
+    setSaving(true);
+    try {
+      const result = await apiFetch<{ timezone: string }>('/appointments/timezone', {
+        method: 'PATCH', body: JSON.stringify({ timezone: timezoneDraft.trim() }),
+      });
+      setTimezone(result.timezone);
+      showToast(isHt ? 'Lè lekòl la mete ajou.' : 'Fuseau de l’établissement mis à jour.', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Mise à jour impossible.', 'error'); }
+    finally { setSaving(false); }
+  };
 
   const createSlot = async () => {
     setSaving(true);
@@ -200,7 +214,13 @@ const AppointmentManager: React.FC = () => {
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--sh-text)]">{title}</h1>
           <p className="mt-1 text-sm text-[var(--sh-muted)]">{isHt ? 'Planifye reyinyon ak ekip lekòl la.' : 'Planifiez et suivez les rencontres avec votre établissement.'}</p>
         </div>
-        <div className="text-xs text-[var(--sh-muted)]">{isHt ? 'Lè lekòl la' : 'Fuseau de l’établissement'} : <strong>{timezone}</strong></div>
+        <div className="text-xs text-[var(--sh-muted)]">
+          {isHt ? 'Lè lekòl la' : 'Fuseau de l’établissement'} : <strong>{timezone}</strong>
+          {role === 'DIRECTION' && <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input aria-label={isHt ? 'Zòn lè lekòl la' : 'Fuseau horaire de l’établissement'} value={timezoneDraft} onChange={(e) => setTimezoneDraft(e.target.value)} className="min-h-9 w-56 rounded-md border border-[var(--sh-border)] bg-[var(--sh-bg)] px-2 text-xs text-[var(--sh-text)]" />
+            <button disabled={saving || !timezoneDraft.trim() || timezoneDraft === timezone} onClick={saveTimezone} className="min-h-9 rounded-md border border-[var(--sh-border)] px-3 text-xs font-semibold disabled:opacity-40">{isHt ? 'Sove' : 'Enregistrer'}</button>
+          </div>}
+        </div>
       </header>
 
       {isStaff ? (
