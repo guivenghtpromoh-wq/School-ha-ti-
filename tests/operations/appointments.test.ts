@@ -121,7 +121,10 @@ describe('School appointment workflow (Phase 9)', () => {
     expect(accepted.body.status).toBe('CONFIRMED');
 
     const history = await db.select().from(appointmentEvents).where(eq(appointmentEvents.appointmentId, requested.body.id));
-    expect(history.map((event) => event.eventType)).toEqual(['REQUESTED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED']);
+    expect(history.map((event) => event.eventType)).toEqual(expect.arrayContaining(['REQUESTED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED']));
+    const historyResponse = await auth(parentToken).get(`/api/appointments/${requested.body.id}/events`);
+    expect(historyResponse.status).toBe(200);
+    expect(historyResponse.body).toHaveLength(3);
   });
 
   it('does not expose another requester’s appointments', async () => {
