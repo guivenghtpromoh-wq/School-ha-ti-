@@ -595,7 +595,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
     }
     const [otherHrRecord] = await db.select({ id: hrEmployees.id, personnelId: hrEmployees.personnelId })
       .from(hrEmployees).where(and(eq(hrEmployees.organizationId, orgId), eq(hrEmployees.userId, targetUser.id))).limit(1);
-    if (otherHrRecord && otherHrRecord.personnelId !== id) {
+    if (otherHrRecord?.personnelId && otherHrRecord.personnelId !== id) {
       return res.status(409).json({ error: 'Ce compte est déjà associé à un autre dossier RH.' });
     }
 
@@ -605,8 +605,12 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
         .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)));
       await tx.update(teachers).set({ userId: targetUser.id })
         .where(and(eq(teachers.personnelId, id), eq(teachers.organizationId, orgId)));
-      await tx.update(hrEmployees).set({ userId: targetUser.id }).where(and(
-        eq(hrEmployees.organizationId, orgId), eq(hrEmployees.personnelId, id),
+      await tx.update(hrEmployees).set({ userId: targetUser.id, personnelId: id }).where(and(
+        eq(hrEmployees.organizationId, orgId),
+        or(
+          eq(hrEmployees.personnelId, id),
+          sql`(${hrEmployees.personnelId} IS NULL AND ${hrEmployees.userId} = ${targetUser.id})`,
+        ),
       ));
       await tx.insert(personnelHistory).values({
         id: 'ph_' + crypto.randomUUID(), organizationId: orgId, personnelId: id,
