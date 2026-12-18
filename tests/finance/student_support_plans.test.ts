@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, students, sessions, studentSupportPlans, studentSupportGoals, studentSupportActions, studentSupportReviews } from '../../src/db/schema.ts';
+import { organizations, users, students, studentSupportPlans, studentSupportGoals, studentSupportActions, studentSupportReviews } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq } from 'drizzle-orm';
 
@@ -37,10 +36,10 @@ describe('Individual student support plans (N02)', () => {
   });
 
   afterAll(async () => {
-    await db.delete(studentSupportPlans).where(eq(studentSupportPlans.organizationId, orgA));
-    await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, orgA));
-    await db.delete(studentSupportActions).where(eq(studentSupportActions.organizationId, orgA));
     await db.delete(studentSupportReviews).where(eq(studentSupportReviews.organizationId, orgA));
+    await db.delete(studentSupportActions).where(eq(studentSupportActions.organizationId, orgA));
+    await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, orgA));
+    await db.delete(studentSupportPlans).where(eq(studentSupportPlans.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgA));
     await db.delete(users).where(eq(users.organizationId, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgA));
