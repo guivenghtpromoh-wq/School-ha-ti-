@@ -630,6 +630,9 @@ export const hrPayroll = pgTable('hr_payroll', {
   allowances: numeric('allowances', { precision: 12, scale: 2 }).default('0.00').notNull(),
   netSalary: numeric('net_salary', { precision: 12, scale: 2 }).notNull(),
   status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'APPROVED' | 'PAID'
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  approvedByUserId: text('approved_by_user_id').references(() => users.id),
+  approvedAt: timestamp('approved_at'),
   paymentDate: text('payment_date'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
