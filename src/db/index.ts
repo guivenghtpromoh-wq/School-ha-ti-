@@ -11,7 +11,11 @@ import path from 'path';
 import { runMigrations } from './migrate.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
-const databaseUrl = process.env.DATABASE_URL;
+const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+// Automated tests must never connect to DATABASE_URL: test fixtures write to the database.
+// Always use a fresh in-memory PGlite instance in test mode, even if a developer shell
+// happens to contain production or staging database credentials.
+const databaseUrl = isTest ? undefined : process.env.DATABASE_URL;
 
 if (isProduction && (!databaseUrl || databaseUrl.trim() === '')) {
   console.error('FATAL: En production, DATABASE_URL est obligatoire et doit être configuré avec une URL PostgreSQL valide.');
@@ -40,7 +44,6 @@ if (databaseUrl) {
     console.error('FATAL: En production, DATABASE_URL est obligatoire et doit pointer vers un cluster PostgreSQL valide.');
     throw new Error('FATAL: Base de données de production invalide ou absente.');
   }
-  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
   let pglite: PGlite;
   if (isTest) {
     pglite = new PGlite();
