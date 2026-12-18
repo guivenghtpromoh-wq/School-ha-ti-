@@ -12,7 +12,8 @@ done
 
 mkdir -p "$BACKUP_DIR"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-output="$BACKUP_DIR/school-haiti-postgres-$timestamp.dump.enc"
+filename="school-haiti-postgres-$timestamp.dump.enc"
+output="$BACKUP_DIR/$filename"
 temporary="${output}.partial"
 trap 'rm -f "$temporary"' EXIT
 
@@ -21,7 +22,10 @@ pg_dump --format=custom --no-owner --no-acl "$BACKUP_SOURCE_DATABASE_URL" |
     -pass env:BACKUP_ENCRYPTION_KEY -out "$temporary"
 
 mv "$temporary" "$output"
-sha256sum "$output" > "${output}.sha256"
+(
+  cd "$BACKUP_DIR"
+  sha256sum "$filename" > "$filename.sha256"
+)
 chmod 600 "$output" "${output}.sha256"
 trap - EXIT
 
