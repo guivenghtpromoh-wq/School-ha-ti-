@@ -1027,7 +1027,7 @@ schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmploye
         .for('update').limit(1);
       if (!current) return { kind: 'NOT_FOUND' as const };
       if (current.status === 'ENDED') return { kind: 'TERMINAL' as const };
-      const allowed: Record<string, string[]> = { ACTIVE: ['SUSPENDED', 'ENDED'], SUSPENDED: ['ENDED'] };
+      const allowed: Record<string, string[]> = { ACTIVE: ['ENDED'], SUSPENDED: ['ENDED'] };
       if (current.status === status) return { kind: 'UNCHANGED' as const };
       if (!(allowed[current.status] || []).includes(status)) return { kind: 'INVALID' as const };
       const [row] = await tx.update(hrEmployees).set({ status })
