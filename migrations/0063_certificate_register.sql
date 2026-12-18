@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS certificate_records (
   student_id TEXT NOT NULL REFERENCES students(id),
   document_id TEXT REFERENCES documents(id),
   certificate_number TEXT NOT NULL,
-  certificate_type TEXT NOT NULL CHECK (certificate_type IN ('ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'OTHER')),
+  certificate_type TEXT NOT NULL CHECK (certificate_type IN ('ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'TRANSFER', 'OTHER')),
   title TEXT NOT NULL,
   academic_year TEXT,
   verification_token_hash TEXT NOT NULL UNIQUE,
