@@ -506,7 +506,6 @@ export const CashFinance: React.FC = () => {
             ))}
           </div>
         </div>
-        </div>
         {canManageCash && <section className="space-y-3 rounded-xl border border-[#E3EAE5] bg-white p-4">
           <div><h3 className="text-sm font-bold text-[#14231D]">Remboursements en espèces</h3><p className="mt-1 text-[11px] text-[#69736D]">Un remboursement conserve le paiement initial, restaure le solde de la facture et génère une écriture comptable inverse. Une session de caisse ouverte est obligatoire.</p></div>
           <form onSubmit={handleRefund} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -538,6 +537,7 @@ export const CashFinance: React.FC = () => {
             {refundRows.length ? <div className="mt-2 divide-y divide-[#E8ECEA]">{refundRows.map((refund) => <div key={refund.id} className="flex flex-wrap justify-between gap-2 py-2 text-xs"><div><strong className="text-[#0B3D2E]">{refund.refundNumber || refund.id}</strong><p className="text-[11px] text-[#69736D]">{refund.receiptNumber} · {refund.reason}</p></div><strong>{Number(refund.amount).toFixed(2)} {refund.currency}</strong></div>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucun remboursement enregistré.</p>}
           </div>
         </section>}
+        </div>
       )}
     </div>
   );
