@@ -26,11 +26,12 @@ export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
         {rows.map((_, index) => (
           <motion.div
             key={index}
-            className="bg-[#E7ECE8] dark:bg-[#29332D]"
+            className=""
             style={{
               width: index === rows.length - 1 && rows.length > 1 ? '72%' : width,
               height,
               borderRadius: radius,
+              backgroundColor: "var(--sh-border, #E7ECE8)",
             }}
             animate={reducedMotion ? undefined : { opacity: [0.58, 1, 0.58] }}
             transition={reducedMotion ? undefined : { duration: 1.35, repeat: Infinity, ease: 'easeInOut' }}
