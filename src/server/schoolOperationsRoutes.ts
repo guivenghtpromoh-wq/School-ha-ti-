@@ -2153,12 +2153,12 @@ schoolOperationsRouter.get('/certificates/verify/:token', async (req, res) => {
   }
   try {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const result = await db.execute(sql\`
+    const result = await db.execute(sql`
       SELECT c.certificate_number, c.certificate_type, c.status, c.issued_at,
              o.name AS organization_name
       FROM certificate_records c
       INNER JOIN organizations o ON o.id = c.organization_id
-      WHERE c.verification_token_hash = \${tokenHash}
+      WHERE c.verification_token_hash = ${tokenHash}
       LIMIT 1
     \`);
     const rows = (result as any).rows || result;
@@ -2183,15 +2183,15 @@ schoolOperationsRouter.get('/certificates', requireAuth, requireRole(['DIRECTION
     const status = typeof req.query.status === 'string' ? req.query.status : '';
     const studentId = typeof req.query.studentId === 'string' ? req.query.studentId : '';
     if (status && !['ISSUED', 'REVOKED'].includes(status)) return res.status(400).json({ error: 'Filtre de statut invalide.' });
-    const result = await db.execute(sql\`
+    const result = await db.execute(sql`
       SELECT c.id, c.student_id, c.document_id, c.certificate_number, c.certificate_type,
              c.title, c.academic_year, c.status, c.issued_at, c.revoked_at,
              c.revocation_reason, s.first_name, s.last_name
       FROM certificate_records c
       INNER JOIN students s ON s.id = c.student_id AND s.organization_id = c.organization_id
-      WHERE c.organization_id = \${org}
-        AND (\${status} = '' OR c.status = \${status})
-        AND (\${studentId} = '' OR c.student_id = \${studentId})
+      WHERE c.organization_id = ${org}
+        AND (${status} = '' OR c.status = ${status})
+        AND (${studentId} = '' OR c.student_id = ${studentId})
       ORDER BY c.issued_at DESC
       LIMIT 200
     \`);
@@ -2216,26 +2216,26 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
     }
 
     const issued = await db.transaction(async (tx) => {
-      const studentResult = await tx.execute(sql\`
+      const studentResult = await tx.execute(sql`
         SELECT id FROM students
-        WHERE id = \${studentId} AND organization_id = \${org} AND status = 'ENROLLED'
+        WHERE id = ${studentId} AND organization_id = ${org} AND status = 'ENROLLED'
         FOR SHARE
       \`);
       const studentRows = (studentResult as any).rows || studentResult;
       if (!studentRows.length) throw new Error('Élève actif introuvable dans cet établissement.');
 
-      const documentResult = await tx.execute(sql\`
+      const documentResult = await tx.execute(sql`
         SELECT id FROM documents
-        WHERE id = \${documentId} AND organization_id = \${org}
-          AND student_id = \${studentId} AND category = 'CERTIFICAT'
+        WHERE id = ${documentId} AND organization_id = ${org}
+          AND student_id = ${studentId} AND category = 'CERTIFICAT'
         FOR UPDATE
       \`);
       const documentRows = (documentResult as any).rows || documentResult;
       if (!documentRows.length) throw new Error('Le document doit être un certificat téléversé pour cet élève.');
 
-      const sequenceResult = await tx.execute(sql\`
+      const sequenceResult = await tx.execute(sql`
         INSERT INTO certificate_sequences (organization_id, current_value)
-        VALUES (\${org}, 1)
+        VALUES (${org}, 1)
         ON CONFLICT (organization_id)
         DO UPDATE SET current_value = certificate_sequences.current_value + 1
         RETURNING current_value
@@ -2249,15 +2249,15 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
       const verificationToken = crypto.randomBytes(32).toString('base64url');
       const tokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
       const id = 'cert_' + crypto.randomUUID();
-      const insertResult = await tx.execute(sql\`
+      const insertResult = await tx.execute(sql`
         INSERT INTO certificate_records (
           id, organization_id, student_id, document_id, certificate_number,
           certificate_type, title, academic_year, verification_token_hash,
           status, issued_by_user_id
         ) VALUES (
-          \${id}, \${org}, \${studentId}, \${documentId}, \${certificateNumber},
-          \${certificateType}, \${title}, \${academicYear}, \${tokenHash},
-          'ISSUED', \${req.user!.id}
+          ${id}, ${org}, ${studentId}, ${documentId}, ${certificateNumber},
+          ${certificateType}, ${title}, ${academicYear}, ${tokenHash},
+          'ISSUED', ${req.user!.id}
         )
         RETURNING id, certificate_number, status, issued_at
       \`);
@@ -2285,19 +2285,19 @@ schoolOperationsRouter.post('/certificates/:id/revoke', requireAuth, requireRole
     if (reason.length < 12) throw new Error('Le motif de révocation doit contenir au moins 12 caractères.');
     const id = requiredText(req.params.id, 'Certificat', 128);
     const revoked = await db.transaction(async (tx) => {
-      const result = await tx.execute(sql\`
+      const result = await tx.execute(sql`
         SELECT id, certificate_number, status FROM certificate_records
-        WHERE id = \${id} AND organization_id = \${org}
+        WHERE id = ${id} AND organization_id = ${org}
         FOR UPDATE
       \`);
       const rows = (result as any).rows || result;
       if (!rows.length) throw new Error('Certificat introuvable.');
       if (rows[0].status !== 'ISSUED') throw new Error('Seul un certificat émis peut être révoqué.');
-      const update = await tx.execute(sql\`
+      const update = await tx.execute(sql`
         UPDATE certificate_records
-        SET status = 'REVOKED', revoked_at = NOW(), revoked_by_user_id = \${req.user!.id},
-            revocation_reason = \${reason}
-        WHERE id = \${id} AND organization_id = \${org}
+        SET status = 'REVOKED', revoked_at = NOW(), revoked_by_user_id = ${req.user!.id},
+            revocation_reason = ${reason}
+        WHERE id = ${id} AND organization_id = ${org}
         RETURNING id, certificate_number, status, revoked_at
       \`);
       const updatedRows = (update as any).rows || update;
