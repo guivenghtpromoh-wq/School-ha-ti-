@@ -10,7 +10,7 @@ import {
   inventoryItems, inventoryTransactions,
   maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
-  hrEmployees, hrContracts, hrLeaves, hrPayroll,
+  hrEmployees, hrContracts, hrLeaves, hrPayroll, personnel,
   healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, notificationPreferences, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
@@ -935,7 +935,7 @@ schoolOperationsRouter.get('/operations/hr/users', ...hrRead, async (req: Authen
 
 schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, employeeName: users.fullName, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, personnelId: hrEmployees.personnelId, employeeName: users.fullName, firstName: personnel.firstName, lastName: personnel.lastName, email: personnel.email, phone: personnel.phone, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).innerJoin(users, eq(users.id, hrEmployees.userId)).leftJoin(personnel, and(eq(personnel.id, hrEmployees.personnelId), eq(personnel.organizationId, org))).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
@@ -958,12 +958,16 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
       const byUser = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
         .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.userId, userId))).limit(1);
       if (byUser.length) throw new Error('Ce compte possède déjà un dossier RH dans cet établissement.');
+      const matchingPersonnel = await tx.select({ id: personnel.id }).from(personnel)
+        .where(and(eq(personnel.organizationId, org), eq(personnel.userId, userId))).limit(2);
+      if (matchingPersonnel.length > 1) throw new Error('Plusieurs dossiers administratifs sont liés à ce compte. Corrigez les doublons avant de créer le dossier RH.');
+      const personnelId = matchingPersonnel[0]?.id ?? null;
       const byMatricule = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
         .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${matricule.toLowerCase()}`)).limit(1);
       if (byMatricule.length) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
       const id = 'hr_' + crypto.randomUUID();
       const [row] = await tx.insert(hrEmployees).values({
-        id, organizationId: org, userId, matricule, department, position, hireDate,
+        id, organizationId: org, userId, personnelId, matricule, department, position, hireDate,
         baseSalary: salary.toFixed(2), status: 'ACTIVE',
       }).returning();
       return row;
