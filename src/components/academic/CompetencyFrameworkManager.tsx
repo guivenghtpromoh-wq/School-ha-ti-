@@ -47,7 +47,10 @@ const CompetencyFrameworkManager: React.FC = () => {
   const [competencyId, setCompetencyId] = useState('');
   const [masteryLevelId, setMasteryLevelId] = useState('');
   const [termId, setTermId] = useState('');
-  const [comment, setComment] = useState('');\n  const [evidenceTitle, setEvidenceTitle] = useState('');\n  const [evidenceType, setEvidenceType] = useState('OBSERVATION');\n  const [evidenceSourceId, setEvidenceSourceId] = useState('');
+  const [comment, setComment] = useState('');
+  const [evidenceTitle, setEvidenceTitle] = useState('');
+  const [evidenceType, setEvidenceType] = useState('OBSERVATION');
+  const [evidenceSourceId, setEvidenceSourceId] = useState('');
 
   const loadFrameworks = useCallback(async () => {
     const rows = await apiFetch<Framework[]>('/competency-frameworks');
