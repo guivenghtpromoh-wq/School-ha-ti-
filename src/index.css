@@ -132,10 +132,19 @@
 :root[data-theme="dark"] [data-school-shell] main [class~="bg-[#F8FAF8]"] {
   background-color: var(--sh-surface-raised) !important;
 }
-:root[data-theme="dark"] [data-school-shell] main [class*="border-[#"] {
+:root[data-theme="dark"] [data-school-shell] main [class~="border-[#E3EAE5]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="border-[#E2E8E3]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="border-[#E8ECEA]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="border-[#D8DED9]"] {
   border-color: var(--sh-border) !important;
 }
-:root[data-theme="dark"] [data-school-shell] main [class*="text-[#"] {
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#17251D]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#202B27]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#0A0A0A]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#0B3D2E]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#69766F]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#69736D]"],
+:root[data-theme="dark"] [data-school-shell] main [class~="text-[#65736A]"] {
   color: var(--sh-text) !important;
 }
 :root[data-theme="dark"] [data-school-shell] header {
@@ -224,7 +233,8 @@
 :root[data-theme="dark"] [data-school-auth] [class~="bg-[#F7F8F7]"] {
   background-color: var(--sh-surface-raised) !important;
 }
-:root[data-theme="dark"] [data-school-auth] [class*="border-[#"] {
+:root[data-theme="dark"] [data-school-auth] [class~="border-[#E8ECEA]"],
+:root[data-theme="dark"] [data-school-auth] [class~="border-[#D8DED9]"] {
   border-color: var(--sh-border) !important;
 }
 :root[data-theme="dark"] [data-school-auth] [class~="text-[#0A0A0A]"],
