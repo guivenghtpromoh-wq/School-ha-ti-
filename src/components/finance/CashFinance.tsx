@@ -11,6 +11,14 @@ export const CashFinance: React.FC = () => {
   const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && ['finance.payments.manage', 'finance.invoices.read', 'finance.cash.read'].every((permission) => permissions.includes(permission)));
   const [invoices, setInvoices] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
+  const [cashRegisters, setCashRegisters] = useState<any[]>([]);
+  const [cashSessions, setCashSessions] = useState<any[]>([]);
+  const [selectedCashSessionId, setSelectedCashSessionId] = useState('');
+  const [openingRegisterId, setOpeningRegisterId] = useState('');
+  const [openingBalance, setOpeningBalance] = useState('0.00');
+  const [closingSessionId, setClosingSessionId] = useState('');
+  const [actualCashBalance, setActualCashBalance] = useState('');
+  const [cashSessionSaving, setCashSessionSaving] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'COUNTER' | 'HISTORY'>('COUNTER');
@@ -43,12 +51,19 @@ export const CashFinance: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [invRes, recRes] = await Promise.all([
+      const [invRes, recRes, registerRows, sessionRows] = await Promise.all([
         apiFetch<any[]>('/finance/invoices').catch(() => []),
         apiFetch<any[]>('/finance/receipts').catch(() => []),
+        apiFetch<any[]>('/finance/registers').catch(() => []),
+        apiFetch<any[]>('/finance/sessions').catch(() => []),
       ]);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
+      setCashRegisters(Array.isArray(registerRows) ? registerRows : []);
+      setCashSessions(Array.isArray(sessionRows) ? sessionRows : []);
+      const openRows = (Array.isArray(sessionRows) ? sessionRows : []).filter((session: any) => session.status === 'OPEN');
+      setSelectedCashSessionId((current) => openRows.some((session: any) => session.id === current) ? current : (openRows[0]?.id || ''));
+      setOpeningRegisterId((current) => current || (Array.isArray(registerRows) ? registerRows.find((register: any) => !register.isOpen)?.id : '') || '');
       if (user?.role === 'DIRECTION') {
         const [feeRows, yearRows] = await Promise.all([
           apiFetch<any[]>('/finance/installments').catch(() => []),
@@ -69,7 +84,7 @@ export const CashFinance: React.FC = () => {
   useEffect(() => {
     loadData();
     apiFetch<{ permissions: string[] }>('/auth/permissions')
-      .then((data) => setPermissions(Array.isArray(data.permissions) ? data.permissions : []))
+      .then((data) => { setPermissions(Array.isArray(data.permissions) ? data.permissions : []); void loadData(); })
       .catch(() => setPermissions([]));
   }, []);
 
@@ -87,6 +102,7 @@ export const CashFinance: React.FC = () => {
         body: JSON.stringify({
           invoiceId: selectedInvoiceId,
           amountReceived: cashAmount,
+          ...(selectedCashSessionId ? { cashSessionId: selectedCashSessionId } : {}),
         }),
       });
       const receipt = res?.receiptNumber
@@ -123,6 +139,40 @@ export const CashFinance: React.FC = () => {
       await loadData();
     } catch (error: any) { showToast(error.message || 'Impossible de créer le versement.', 'error'); }
     finally { setSavingInstallment(false); }
+  };
+
+  const openCashSession = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!openingRegisterId || !Number.isFinite(Number(openingBalance)) || Number(openingBalance) < 0) {
+      showToast('Sélectionnez une caisse et indiquez un solde initial valide.', 'error');
+      return;
+    }
+    setCashSessionSaving(true);
+    try {
+      await apiFetch('/finance/registers/open', { method: 'POST', body: JSON.stringify({ cashRegisterId: openingRegisterId, openingBalance: Number(openingBalance) }) });
+      setOpeningBalance('0.00');
+      await loadData();
+    } catch (error: any) {
+      showToast(error.message || 'Impossible d’ouvrir la session de caisse.', 'error');
+    } finally { setCashSessionSaving(false); }
+  };
+
+  const closeCashSession = async (sessionId: string) => {
+    if (!actualCashBalance.trim() || !Number.isFinite(Number(actualCashBalance)) || Number(actualCashBalance) < 0) {
+      showToast('Saisissez le montant réellement compté.', 'error');
+      return;
+    }
+    setCashSessionSaving(true);
+    try {
+      await apiFetch('/finance/sessions/' + encodeURIComponent(sessionId) + '/close', {
+        method: 'POST', body: JSON.stringify({ actualBalance: Number(actualCashBalance) }),
+      });
+      setClosingSessionId('');
+      setActualCashBalance('');
+      await loadData();
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de clôturer la session.', 'error');
+    } finally { setCashSessionSaving(false); }
   };
 
   const handlePrintReceipt = () => {
@@ -171,6 +221,50 @@ export const CashFinance: React.FC = () => {
           <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.installmentNumber}. {item.name}</p><p className="text-[#69736D]">{item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
         </section>
       )}
+      {canManageCash && (
+        <section className="space-y-4 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+          <div><h3 className="text-sm font-bold text-[#14251C]">Sessions de caisse</h3><p className="mt-1 text-xs text-[#69736D]">Ouverture, suivi du solde théorique et clôture après comptage physique.</p></div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <form onSubmit={openCashSession} className="space-y-3 rounded-lg border border-[#E8ECEA] bg-[#F8FAF8] p-3">
+              <h4 className="text-xs font-bold text-[#14251C]">Ouvrir une session</h4>
+              <label className="block text-xs font-semibold text-[#46534B]">Caisse
+                <select required value={openingRegisterId} onChange={(event) => setOpeningRegisterId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
+                  <option value="">Choisir une caisse disponible</option>
+                  {cashRegisters.filter((register) => !register.isOpen).map((register) => <option key={register.id} value={register.id}>{register.name}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-[#46534B]">Solde initial
+                <input type="number" min="0" step="0.01" required value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm" />
+              </label>
+              <button type="submit" disabled={cashSessionSaving || !openingRegisterId} className="min-h-10 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{cashSessionSaving ? 'Traitement…' : 'Ouvrir la caisse'}</button>
+              {!cashRegisters.length && <p className="text-xs text-[#69736D]">Aucune caisse n’est configurée pour cet établissement.</p>}
+            </form>
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-[#14251C]">Sessions ouvertes</h4>
+              {cashSessions.filter((session) => session.status === 'OPEN').map((session) => (
+                <div key={session.id} className="space-y-2 rounded-lg border border-[#E8ECEA] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div><p className="font-semibold text-[#14251C]">{session.registerName}</p><p className="text-[#69736D]">Ouverte le {new Date(session.openedAt).toLocaleString('fr-FR')}</p></div>
+                    <strong className="tabular-nums text-[#0B3D2E]">{Number(session.theoreticalBalance).toFixed(2)}</strong>
+                  </div>
+                  {closingSessionId === session.id ? (
+                    <form onSubmit={(event) => { event.preventDefault(); void closeCashSession(session.id); }} className="flex flex-col gap-2 sm:flex-row">
+                      <input type="number" min="0" step="0.01" required value={actualCashBalance} onChange={(event) => setActualCashBalance(event.target.value)} placeholder="Montant réellement compté" className="min-h-10 min-w-0 flex-1 rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+                      <button type="submit" disabled={cashSessionSaving} className="min-h-10 rounded-lg border border-[#0B3D2E] px-3 text-xs font-semibold text-[#0B3D2E] disabled:opacity-50">Confirmer clôture</button>
+                      <button type="button" onClick={() => { setClosingSessionId(''); setActualCashBalance(''); }} className="min-h-10 rounded-lg border border-[#D8E1DA] px-3 text-xs">Annuler</button>
+                    </form>
+                  ) : <button type="button" onClick={() => setClosingSessionId(session.id)} className="min-h-9 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#34423A]">Clôturer après comptage</button>}
+                </div>
+              ))}
+              {!cashSessions.some((session) => session.status === 'OPEN') && <p className="rounded-lg bg-[#F8FAF8] p-3 text-xs text-[#69736D]">Aucune session de caisse ouverte.</p>}
+            </div>
+          </div>
+          {cashSessions.some((session) => session.status === 'CLOSED') && <details className="text-xs">
+            <summary className="cursor-pointer font-semibold text-[#46534B]">Afficher les dernières clôtures</summary>
+            <div className="mt-2 space-y-2">{cashSessions.filter((session) => session.status === 'CLOSED').slice(0, 5).map((session) => <div key={session.id} className="flex flex-wrap justify-between gap-2 border-b border-[#EEF1EE] py-2"><span>{session.registerName} · {new Date(session.closedAt).toLocaleString('fr-FR')}</span><span>Écart : {Number(session.variance || 0).toFixed(2)}</span></div>)}</div>
+          </details>}
+        </section>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{openInvoices.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{receipts.length}</p></div>
@@ -214,6 +308,13 @@ export const CashFinance: React.FC = () => {
                 </select>
               </div>
 
+              <div>
+                <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Session de caisse (facultatif)</label>
+                <select value={selectedCashSessionId} onChange={(event) => setSelectedCashSessionId(event.target.value)} className="min-h-11 w-full rounded-xl border border-[#E8ECEA] px-3 text-sm focus:border-[#18A66A] focus:outline-none">
+                  <option value="">Ne pas rattacher à une session</option>
+                  {cashSessions.filter((session) => session.status === 'OPEN').map((session) => <option key={session.id} value={session.id}>{session.registerName} — solde théorique {Number(session.theoreticalBalance).toFixed(2)}</option>)}
+                </select>
+              </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
                   Montant en espèces encaissé ({paymentCurrency}) *
