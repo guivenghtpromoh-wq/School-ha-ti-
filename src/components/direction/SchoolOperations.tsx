@@ -124,13 +124,13 @@ const workflows: Record<string, WorkflowConfig[]> = {
   ] }],
   hr: [
     { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeName', 'employeeMatricule', 'contractType', 'startDate', 'endDate', 'status'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
+      { name: 'employeeId', label: 'Dossier du personnel' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
     ] },
     { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeName', 'employeeMatricule', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
+      { name: 'employeeId', label: 'Dossier du personnel' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
     ] },
     { id: 'payroll', title: 'Paie', endpoint: '/operations/hr/payroll', summary: ['employeeName', 'employeeMatricule', 'period', 'baseSalary', 'allowances', 'deductions', 'netSalary', 'status', 'paymentDate'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
+      { name: 'employeeId', label: 'Dossier du personnel' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
     ] },
   ],
 };
