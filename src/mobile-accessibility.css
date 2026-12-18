@@ -63,16 +63,16 @@ body {
 }
 
 @media print {
-  body * {
+  body[data-print-target="report-cards"] * {
     visibility: hidden !important;
   }
 
-  [data-print-root="report-cards"],
-  [data-print-root="report-cards"] * {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"],
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] * {
     visibility: visible !important;
   }
 
-  [data-print-root="report-cards"] {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] {
     page: report-cards;
     position: absolute !important;
     top: 0 !important;
@@ -86,7 +86,7 @@ body {
     box-shadow: none !important;
   }
 
-  [data-print-root="report-cards"] .n10-screen-hero {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] .n10-screen-hero {
     min-height: 0 !important;
     padding: 0 0 6mm !important;
     border: 0 !important;
@@ -95,51 +95,51 @@ body {
     box-shadow: none !important;
   }
 
-  [data-print-root="report-cards"] .n10-screen-hero * {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] .n10-screen-hero * {
     color: #000 !important;
   }
 
-  [data-print-root="report-cards"] .n10-report-table {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] .n10-report-table {
     display: block !important;
     overflow: visible !important;
     border: 0 !important;
   }
 
-  [data-print-root="report-cards"] .n10-report-mobile-list {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] .n10-report-mobile-list {
     display: none !important;
   }
 
-  [data-print-root="report-cards"] .n10-report-table > div {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] .n10-report-table > div {
     overflow: visible !important;
   }
 
-  [data-print-root="report-cards"] table {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] table {
     display: table !important;
     width: 100% !important;
     border-collapse: collapse !important;
     font-size: 8pt !important;
   }
 
-  [data-print-root="report-cards"] th,
-  [data-print-root="report-cards"] td {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] th,
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] td {
     padding: 4pt !important;
     border: 1px solid #999 !important;
     color: #000 !important;
   }
 
-  [data-print-root="report-cards"] th {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] th {
     background: #eee !important;
   }
 
-  [data-print-root="report-cards"] button,
-  [data-print-root="report-cards"] input,
-  [data-print-root="report-cards"] select,
-  [data-print-root="report-cards"] textarea {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] button,
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] input,
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] select,
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] textarea {
     display: none !important;
   }
 
-  [data-print-root="report-cards"] tr,
-  [data-print-root="report-cards"] article {
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] tr,
+  body[data-print-target="report-cards"] [data-print-root="report-cards"] article {
     break-inside: avoid;
   }
 }
@@ -151,16 +151,16 @@ body {
 }
 
 @media print {
-  body * {
+  body[data-print-target="receipt"] * {
     visibility: hidden !important;
   }
 
-  [data-print-root="receipt"],
-  [data-print-root="receipt"] * {
+  body[data-print-target="receipt"] [data-print-root="receipt"],
+  body[data-print-target="receipt"] [data-print-root="receipt"] * {
     visibility: visible !important;
   }
 
-  [data-print-root="receipt"] {
+  body[data-print-target="receipt"] [data-print-root="receipt"] {
     page: receipt;
     position: absolute !important;
     top: 0 !important;
@@ -177,7 +177,7 @@ body {
     box-shadow: none !important;
   }
 
-  [data-print-root="receipt"] * {
+  body[data-print-target="receipt"] [data-print-root="receipt"] * {
     color: #000 !important;
     background: transparent !important;
     box-shadow: none !important;
