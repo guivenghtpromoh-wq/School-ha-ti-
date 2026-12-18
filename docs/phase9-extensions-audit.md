@@ -75,8 +75,9 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - Les demandes parentales vérifient le lien `guardians` / `studentGuardians`; un élève ne peut demander que pour son propre dossier actif.
 - Les créneaux sont stockés comme instants `timestamptz` et l'API exige un ISO-8601 avec offset explicite. La migration `0062_organization_timezone.sql` ajoute le fuseau de l'établissement (défaut `America/Port-au-Prince`); l'interface convertit les heures saisies et affichées avec ce fuseau.
 - Les transactions verrouillent le créneau lors de la réservation; la création de disponibilités verrouille la ligne du membre du personnel et refuse les chevauchements. Les transitions sont auditées et les événements sont conservés.
-- Test d'intégration `tests/operations/appointments.test.ts` ajouté pour les créneaux, les chevauchements, les liens familiaux, les propositions alternatives et l'accès aux listes. Exécution réelle des tests, typecheck, build et validation des migrations sur le SHA final restent à faire.
-- `src/components/appointments/AppointmentManager.tsx` est intégré à la navigation des espaces Direction, Administration, RH, Services scolaires, Professeur, Élève et Parent; les familles voient leurs enfants liés et le personnel gère ses propres créneaux et rendez-vous. Le contrôle d'acceptation visuelle sur Android et l'exécution des validations restent à faire.
+- Test d'intégration `tests/operations/appointments.test.ts` ajouté pour les créneaux, les chevauchements, les liens familiaux, les propositions alternatives et l'accès aux listes.
+- `src/components/appointments/AppointmentManager.tsx` est intégré à la navigation des espaces Direction, Administration, RH, Services scolaires, Professeur, Élève et Parent; les familles voient leurs enfants liés et le personnel gère ses propres créneaux et rendez-vous.
+- La CI complète du commit `f492f2245be4d894266dcf9563cfe7669ff3a769` a réussi : migrations PostgreSQL, audits de dépendances/licences, TypeScript, tests, build frontend et conteneur de production. Le scan historique des secrets a également réussi. L'acceptation physique sur Android reste à effectuer.
 
 ### Certificats et achats — implémentations dédiées non confirmées
 - Aucun registre complet de certificats avec révocation/vérification ni cycle d'achats fournisseurs/approbations/réception n'a encore été confirmé.
@@ -105,3 +106,13 @@ F. Corriger les échecs et répéter les validations sur le commit final.
 - La route de consultation journalise maintenant aussi les résultats vides et les cas où aucune règle n'est activée, afin qu'une absence de signal ou de configuration ne contourne pas la traçabilité des accès.
 - Le test N03 couvre la configuration d'une règle, sa mise à jour, sa trace d'audit, le filtrage des élèves non inscrits, la journalisation d'une évaluation sans résultat et la consultation sans règle active.
 - La persistance des alertes comme dossiers de suivi avec déduplication et événements de prise en charge n'est pas encore implémentée; elle reste une exigence de sortie.
+
+
+### Certificats — premier socle du registre en cours
+- Migration `0063_certificate_register.sql` : séquence de numérotation isolée par établissement et registre tenant-scoped avec numéro unique, élève, document officiel, type, année scolaire, émetteur, statut et données de révocation.
+- L'émission vérifie que l'élève est inscrit dans l'établissement et que le document téléversé appartient au même établissement et au même élève, avec la catégorie `CERTIFICAT`.
+- La numérotation est atomique via un upsert transactionnel; chaque certificat reçoit un jeton aléatoire de vérification dont seul le SHA-256 est conservé en base.
+- La vérification publique ne retourne pas l'identité de l'élève; elle indique seulement l'état valide/révoqué, le numéro, le type, l'établissement et la date d'émission. Les réponses sont sans cache.
+- La révocation est réservée à la Direction, exige une réauthentification récente, un motif et conserve l'état dans le registre; une seconde révocation est refusée.
+- API ajoutée dans `src/server/schoolOperationsRoutes.ts`; modèle Drizzle ajouté dans `src/db/schema.ts`; tests ciblés dans `tests/operations/certificates.test.ts`.
+- **Limites avant validation :** l'interface Direction/Administration n'est pas encore créée; la génération du PDF à partir d'un modèle officiel et l'intégration du QR code au document ne sont pas encore implémentées; la CI et les tests de ce nouveau socle doivent passer sur le SHA final. L'émission actuelle référence un document `CERTIFICAT` déjà téléversé.
