@@ -309,8 +309,7 @@ export const StudentsManager: React.FC = () => {
         </div>
       </div>
 
-      {modalOpen && canManageStudents && (
-        <AnimatedModal isOpen={modalOpen && canManageStudents} onClose={() => setModalOpen(false)} ariaLabel={editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')} className="max-w-xl">
+      <AnimatedModal isOpen={modalOpen && canManageStudents} onClose={() => setModalOpen(false)} ariaLabel={editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')} className="max-w-xl">
           <div className="p-5">
             <div className="flex items-start justify-between gap-4">
               <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69736D]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
@@ -346,8 +345,7 @@ export const StudentsManager: React.FC = () => {
               </div>
             </form>
           </div>
-        </AnimatedModal>
-      )}
+      </AnimatedModal>
     </section>
   );
 };
