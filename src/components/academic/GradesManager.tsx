@@ -257,7 +257,7 @@ export const GradesManager: React.FC = () => {
   };
 
   return (
-    <section className="n10-screen space-y-5">
+    <section className="n10-screen n10-grades-screen space-y-5">
       <header className="n10-screen-hero flex flex-col gap-3 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Évaluations pédagogiques</p>
