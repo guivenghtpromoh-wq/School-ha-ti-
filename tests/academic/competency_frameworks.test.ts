@@ -35,7 +35,7 @@ describe('Competency framework foundation (N03)', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
-    await db.delete(competencyEvidence).where(eq(competencyEvidence.organizationId, orgA));
+    await db.delete(competencyFrameworks).where(eq(competencyFrameworks.id, 'cf_competency_other_tenant'));\n    await db.delete(competencyEvidence).where(eq(competencyEvidence.organizationId, orgA));
     await db.delete(competencyEvaluations).where(eq(competencyEvaluations.organizationId, orgA));
     await db.delete(competencies).where(eq(competencies.organizationId, orgA));
     await db.delete(competencyMasteryLevels).where(eq(competencyMasteryLevels.organizationId, orgA));
