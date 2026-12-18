@@ -2471,6 +2471,7 @@ schoolOperationsRouter.post('/operations/purchases', ...purchaseRequestManage, a
         const itemId = requiredText(line.itemId, 'Article', 128);
         const quantity = positiveInt(line.quantityRequested, 'Quantité demandée', 1000000);
         const unitCostCents = moneyToCents(line.unitCost, 'Coût unitaire');
+        if (unitCostCents <= 0) throw new Error('Le coût unitaire doit être supérieur à zéro.');
         const itemResult = await tx.execute(sql`
           SELECT id, name, unit FROM inventory_items
           WHERE id = ${itemId} AND organization_id = ${org}
