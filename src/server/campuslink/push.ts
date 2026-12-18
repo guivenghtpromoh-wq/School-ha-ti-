@@ -102,7 +102,7 @@ async function sendToDevice(device: PushDevice, payload: string): Promise<number
       TTL: '60',
       Urgency: 'normal',
     },
-    body,
+    body: Buffer.from(body),
     signal: AbortSignal.timeout(8000),
   });
   return response.status;
