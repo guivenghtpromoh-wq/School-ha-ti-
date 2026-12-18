@@ -958,16 +958,29 @@ schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, asy
       const byUser = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
         .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.userId, userId))).limit(1);
       if (byUser.length) throw new Error('Ce compte possède déjà un dossier RH dans cet établissement.');
-      const matchingPersonnel = await tx.select({ id: personnel.id }).from(personnel)
+      const matchingPersonnel = await tx.select({
+        id: personnel.id, matricule: personnel.matricule, departmentName: personnel.departmentName,
+        functionTitle: personnel.functionTitle, status: personnel.status,
+      }).from(personnel)
         .where(and(eq(personnel.organizationId, org), eq(personnel.userId, userId))).limit(2);
       if (matchingPersonnel.length > 1) throw new Error('Plusieurs dossiers administratifs sont liés à ce compte. Corrigez les doublons avant de créer le dossier RH.');
-      const personnelId = matchingPersonnel[0]?.id ?? null;
+      const linkedPersonnel = matchingPersonnel[0];
+      if (linkedPersonnel && linkedPersonnel.status !== 'ACTIVE') {
+        throw new Error('Le dossier administratif lié doit être actif avant la création du dossier RH.');
+      }
+      if (linkedPersonnel && linkedPersonnel.matricule.trim().toUpperCase() !== matricule) {
+        throw new Error('Le matricule doit correspondre au dossier administratif du personnel.');
+      }
+      const personnelId = linkedPersonnel?.id ?? null;
+      const canonicalDepartment = linkedPersonnel?.departmentName?.trim() || department;
+      const canonicalPosition = linkedPersonnel?.functionTitle?.trim() || position;
       const byMatricule = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
         .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${matricule.toLowerCase()}`)).limit(1);
       if (byMatricule.length) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
       const id = 'hr_' + crypto.randomUUID();
       const [row] = await tx.insert(hrEmployees).values({
-        id, organizationId: org, userId, personnelId, matricule, department, position, hireDate,
+        id, organizationId: org, userId, personnelId, matricule,
+        department: canonicalDepartment, position: canonicalPosition, hireDate,
         baseSalary: salary.toFixed(2), status: 'ACTIVE',
       }).returning();
       return row;
