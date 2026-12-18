@@ -33,7 +33,8 @@ const StudentsManager = React.lazy(() => import('../direction/StudentsManager'))
 const DocumentsManager = React.lazy(() => import('../direction/DocumentsManager'));
 const AuditLogsView = React.lazy(() => import('../direction/AuditLogsView'));
 const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager'));
-const GradesManager = React.lazy(() => import('../academic/GradesManager'));\nconst CompetencyFrameworkManager = React.lazy(() => import('../academic/CompetencyFrameworkManager'));
+const GradesManager = React.lazy(() => import('../academic/GradesManager'));
+const CompetencyFrameworkManager = React.lazy(() => import('../academic/CompetencyFrameworkManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
 const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcademicRecords'));
@@ -101,7 +102,8 @@ export const DashboardLayout: React.FC = () => {
           { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
-          { id: 'GRADES', label: t('grades_exams'), icon: Award },\n          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Référentiel de compétences', icon: Award },
+          { id: 'GRADES', label: t('grades_exams'), icon: Award },
+          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Référentiel de compétences', icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
@@ -150,7 +152,8 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
-          { id: 'GRADES', label: t('grades_entry'), icon: Award },\n          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award },
+          { id: 'GRADES', label: t('grades_entry'), icon: Award },
+          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -358,7 +361,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
-            {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}\n            {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
+            {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}
+            {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
