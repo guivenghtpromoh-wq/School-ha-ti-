@@ -222,14 +222,14 @@ export const DocumentsManager: React.FC = () => {
                 className="min-h-12 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white"
               />
               <p id="school-document-file-help" className="text-xs text-[#69736D]">
-                {ht ? '15 Mo maksimòm. PDF, imaj, Word, Excel, TXT ak CSV.' : '15 Mo maximum. PDF, images, Word, Excel, TXT et CSV.'}
+                {ht ? '2 Mo maksimòm pour ce parcours. PDF, imaj, Word, Excel, TXT ak CSV.' : '2 Mo maximum pour ce parcours. PDF, images, Word, Excel, TXT et CSV.'}
               </p>
               {fileError && (
                 <p role="alert" aria-live="polite" className="text-xs font-medium text-red-700">
                   {fileError === 'empty'
                     ? (ht ? 'Fichye a vid.' : 'Le fichier est vide.')
                     : fileError === 'too_large'
-                      ? (ht ? 'Fichye a depase limit 15 Mo.' : 'Le fichier dépasse la limite de 15 Mo.')
+                      ? (ht ? 'Fichye a depase limit 2 Mo pou telechajman sa a.' : 'Le fichier dépasse la limite de 2 Mo pour ce parcours de téléversement.')
                       : (ht ? 'Kalite fichye sa a pa aksepte.' : 'Ce type de fichier n’est pas accepté.')}
                 </p>
               )}
