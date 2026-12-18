@@ -3,7 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { BookOpen, Plus, FileText, ExternalLink, Layers } from 'lucide-react';
+import { BookOpen, Plus, FileText, ExternalLink, Layers } from '../icons/SchoolIcons';
 import { VirtualClassroom } from './VirtualClassroom';
 
 type Course = {
