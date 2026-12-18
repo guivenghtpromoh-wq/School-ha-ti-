@@ -426,6 +426,9 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
       return res.status(404).json({ error: 'Membre du personnel introuvable.' });
     }
     const staff = existing[0];
+    if (staff.status !== 'ACTIVE') {
+      return res.status(409).json({ error: staff.status === 'ARCHIVED' ? 'Un dossier archivé ne peut pas être suspendu.' : 'Ce membre du personnel n’est pas actif.' });
+    }
     const [teacherLink] = await db.select({ userId: teachers.userId }).from(teachers).where(and(
       eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
     )).limit(1);
@@ -504,6 +507,9 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
       return res.status(404).json({ error: 'Membre du personnel introuvable.' });
     }
     const staff = existing[0];
+    if (staff.status !== 'SUSPENDED') {
+      return res.status(409).json({ error: staff.status === 'ARCHIVED' ? 'Un dossier terminé ou archivé ne peut pas être réactivé.' : 'Seul un membre suspendu peut être réactivé.' });
+    }
     const [teacherLink] = await db.select({ userId: teachers.userId }).from(teachers).where(and(
       eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
     )).limit(1);
