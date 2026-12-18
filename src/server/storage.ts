@@ -191,7 +191,8 @@ export async function deleteFile(storageKeyOrUrl: string): Promise<void> {
     throw new Error('Stockage S3 obligatoire pour la suppression de fichier en production.');
   }
 
-  const fileName = path.basename(storageKeyOrUrl);
+  const fileName = getLocalStorageFileName(storageKeyOrUrl);
+  if (!fileName) throw new Error('Référence de fichier local invalide.');
   const localPath = getLocalFilePath(fileName);
   if (localPath && fs.existsSync(localPath)) {
     await fs.promises.unlink(localPath);
@@ -241,8 +242,10 @@ export async function getDocumentDownload(fileUrlOrKey: string, downloadFileName
     throw new Error('Fichier introuvable sur le stockage S3.');
   }
 
-  // Check local file (dev/test only)
-  const fileName = path.basename(fileUrlOrKey);
+  // Check local file (dev/test only). Local URLs encode the filename;
+  // decode only this application-owned route and reject path-like values.
+  const fileName = getLocalStorageFileName(fileUrlOrKey);
+  if (!fileName) throw new Error('Référence de fichier local invalide.');
   const localPath = getLocalFilePath(fileName);
   if (localPath) {
     return { type: 'FILE', target: localPath };
@@ -294,6 +297,25 @@ export async function getFileUrl(storageKey: string): Promise<string> {
   }
 
   return `/api/documents/local/${encodeURIComponent(storageKey)}`;
+}
+
+function getLocalStorageFileName(fileUrlOrKey: string): string | null {
+  const localPrefix = '/api/documents/local/';
+  let candidate = fileUrlOrKey;
+  if (candidate.startsWith(localPrefix)) {
+    try {
+      candidate = decodeURIComponent(candidate.slice(localPrefix.length));
+    } catch {
+      return null;
+    }
+  }
+  // A local object is always stored as a single generated filename. Reject
+  // encoded separators and traversal rather than silently reducing a path.
+  if (!candidate || candidate.includes('/') || candidate.includes('\\') ||
+      candidate === '.' || candidate === '..' || path.basename(candidate) !== candidate) {
+    return null;
+  }
+  return candidate;
 }
 
 export function getLocalFilePath(fileName: string): string | null {
