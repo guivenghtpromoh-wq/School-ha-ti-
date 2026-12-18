@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS certificate_records (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   student_id TEXT NOT NULL REFERENCES students(id),
-  document_id TEXT NOT NULL REFERENCES documents(id),
+  document_id TEXT REFERENCES documents(id),
   certificate_number TEXT NOT NULL,
   certificate_type TEXT NOT NULL CHECK (certificate_type IN ('ENROLLMENT', 'ATTENDANCE', 'COMPLETION', 'CONDUCT', 'OTHER')),
   title TEXT NOT NULL,
