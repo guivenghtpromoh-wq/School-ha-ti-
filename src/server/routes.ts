@@ -3179,7 +3179,7 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
         eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id),
         eq(teacherAssignments.subjectId, framework.subjectId)
       )) : [];
-      const classIds = [...new Set(assignedRows.map(row => row.classId))];
+      const classIds: string[] = Array.from(new Set<string>(assignedRows.map(row => String(row.classId))));
       const visibleStudents = classIds.length ? await db.select({ id: students.id }).from(students).where(and(
         eq(students.organizationId, orgId), inArray(students.classId, classIds)
       )) : [];
