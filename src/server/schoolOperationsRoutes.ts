@@ -2206,7 +2206,7 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
   const org = orgId(req, res); if (!org) return;
   try {
     const studentId = requiredText(req.body?.studentId, 'Élève', 128);
-    const documentId = requiredText(req.body?.documentId, 'Document officiel', 128);
+    const documentId = req.body?.documentId == null || req.body.documentId === '' ? null : requiredText(req.body.documentId, 'Document officiel', 128);
     const certificateType = requiredText(req.body?.certificateType, 'Type de certificat', 40).toUpperCase();
     const title = requiredText(req.body?.title, 'Titre du certificat', 180);
     const academicYear = req.body?.academicYear == null || req.body.academicYear === ''
@@ -2224,14 +2224,16 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
       const studentRows = (studentResult as any).rows || studentResult;
       if (!studentRows.length) throw new Error('Élève actif introuvable dans cet établissement.');
 
-      const documentResult = await tx.execute(sql`
-        SELECT id FROM documents
-        WHERE id = ${documentId} AND organization_id = ${org}
-          AND student_id = ${studentId} AND category IN ('CERTIFICAT', 'CERTIFICATE')
-        FOR UPDATE
-      `);
-      const documentRows = (documentResult as any).rows || documentResult;
-      if (!documentRows.length) throw new Error('Le document doit être un certificat téléversé pour cet élève.');
+      if (documentId) {
+        const documentResult = await tx.execute(sql`
+          SELECT id FROM documents
+          WHERE id = ${documentId} AND organization_id = ${org}
+            AND student_id = ${studentId} AND category IN ('CERTIFICAT', 'CERTIFICATE')
+          FOR UPDATE
+        `);
+        const documentRows = (documentResult as any).rows || documentResult;
+        if (!documentRows.length) throw new Error('Le document doit être un certificat téléversé pour cet élève.');
+      }
 
       const sequenceResult = await tx.execute(sql`
         INSERT INTO certificate_sequences (organization_id, current_value)
