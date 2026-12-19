@@ -104,7 +104,7 @@ describe('School Administration permissions — tenant-scoped read and write con
     const response = await request(app)
       .get(`/api/documents/${ordinaryDocumentId}/download`)
       .set('Authorization', `Bearer ${token}`);
-    expect(response.status).not.toBe(403);
+    expect(response.status).toBe(404); // Authorized by category policy; test object intentionally has no physical file.
 
     const events = await db.select().from(auditLogs).where(eq(auditLogs.entityId, ordinaryDocumentId));
     expect(events.some((event) => event.action === 'DOWNLOAD_DOCUMENT')).toBe(true);
