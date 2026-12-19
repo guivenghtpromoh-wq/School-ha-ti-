@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { deleteRemoteObject, getRemoteDownload, getSelectedStorageProvider, parseStorageReference, persistStorageMetadata, putRemoteObject, readRemoteObject, type StorageProvider } from './storage-providers.ts';
+
 import { buildS3ObjectBaseUrl } from './storage-url.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -498,7 +499,7 @@ export async function getPresignedUploadUrl(options: {
     });
     // 15-minute presigned upload ticket
     const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
-    const fileUrl = `${getObjectBaseUrl()}/${storageKey}`;
+    const fileUrl = `${endpoint?.replace(/\/$/, '')}/${bucket}/${storageKey}`;
     return { uploadUrl, storageKey, fileUrl, method: 'PUT', storageType: 'S3' };
   }
 

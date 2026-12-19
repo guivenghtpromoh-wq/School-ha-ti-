@@ -1,0 +1,186 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { eq } from 'drizzle-orm';
+import { createExpressApp } from '../../server.ts';
+import { db, initDatabase } from '../../src/db/index.ts';
+import {
+  organizations, users, sessions, auditLogs, personnel, personnelPermissions,
+  hrEmployees, hrContracts, hrLeaves, hrPayroll,
+} from '../../src/db/schema.ts';
+import { createSession } from '../../src/server/auth.ts';
+
+describe('School HR workflows (Phase 5 N05)', () => {
+  let app: any;
+  let directionToken: string;
+  let reviewerToken: string;
+  const orgA = 'org_hr_p5_a';
+  const orgB = 'org_hr_p5_b';
+  const directionId = 'usr_hr_p5_direction';
+  const reviewerId = 'usr_hr_p5_reviewer';
+  const employeeUserId = 'usr_hr_p5_employee';
+  const secondEmployeeUserId = 'usr_hr_p5_employee_2';
+  const thirdEmployeeUserId = 'usr_hr_p5_employee_3';
+  const fourthEmployeeUserId = 'usr_hr_p5_employee_4';
+  const fifthEmployeeUserId = 'usr_hr_p5_employee_5';
+  const csrf = 'csrf_hr_p5_test';
+
+  const auth = (token: string) => {
+    const apply = (test: any) => test.set('Cookie', [`sh_session=${token}`, `sh_csrf=${csrf}`]).set('x-csrf-token', csrf);
+    return {
+      get: (path: string) => apply(request(app).get(path)),
+      post: (path: string, body: any) => apply(request(app).post(path).send(body)),
+      patch: (path: string, body: any) => apply(request(app).patch(path).send(body)),
+    };
+  };
+  const direction = () => auth(directionToken);
+  const reviewer = () => auth(reviewerToken);
+
+  beforeAll(async () => {
+    await initDatabase();
+    app = await createExpressApp();
+    await db.insert(organizations).values([
+      { id: orgA, name: 'HR School A', code: 'HRA', status: 'ACTIVE' },
+      { id: orgB, name: 'HR School B', code: 'HRB', status: 'ACTIVE' },
+    ]).onConflictDoNothing();
+    await db.insert(users).values([
+      { id: directionId, organizationId: orgA, institutionalId: 'DIR-HRA', email: 'direction.hr.p5@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction RH A', isActive: true },
+      { id: reviewerId, organizationId: orgA, institutionalId: 'RH-HRA', email: 'reviewer.hr.p5@test.ht', passwordHash: 'test', role: 'RH', fullName: 'Responsable RH A', isActive: true },
+      { id: employeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-1', email: 'employee.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Employé RH A', isActive: true },
+      { id: secondEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-2', email: 'employee2.hr.p5@test.ht', passwordHash: 'test', role: 'ADMINISTRATION', fullName: 'Deuxième employé RH A', isActive: true },
+      { id: thirdEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-3', email: 'employee3.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Troisième employé RH A', isActive: true },
+      { id: fourthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-4', email: 'employee4.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Quatrième employé RH A', isActive: true },
+      { id: fifthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-5', email: 'employee5.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Cinquième employé RH A', isActive: true },
+    ]).onConflictDoNothing();
+    await db.insert(personnel).values([
+      { id: 'personnel_hr_p5_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-HRA', firstName: 'Direction', lastName: 'RH', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
+      { id: 'personnel_hr_p5_reviewer', organizationId: orgA, userId: reviewerId, matricule: 'P-RH-HRA', firstName: 'Responsable', lastName: 'RH', gender: 'F', functionTitle: 'Responsable RH', status: 'ACTIVE' },
+    ]).onConflictDoNothing();
+    const permissions = ['hr.records.read', 'hr.records.manage', 'hr.payroll.read', 'hr.payroll.manage'];
+    await db.insert(personnelPermissions).values(
+      [directionId, reviewerId].flatMap((userId) => permissions.map((permission) => ({
+        id: `perm_hr_p5_${userId}_${permission.replaceAll('.', '_')}`,
+        organizationId: orgA,
+        personnelId: userId === directionId ? 'personnel_hr_p5_direction' : 'personnel_hr_p5_reviewer',
+        permission,
+        grantedByUserId: directionId,
+      }))),
+    ).onConflictDoNothing();
+    directionToken = await createSession({
+      id: directionId, organizationId: orgA, institutionalId: 'DIR-HRA',
+      email: 'direction.hr.p5@test.ht', role: 'DIRECTION', fullName: 'Direction RH A',
+      phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+    reviewerToken = await createSession({
+      id: reviewerId, organizationId: orgA, institutionalId: 'RH-HRA',
+      email: 'reviewer.hr.p5@test.ht', role: 'RH', fullName: 'Responsable RH A',
+      phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+  });
+
+  afterAll(async () => {
+    await db.delete(sessions).where(eq(sessions.userId, directionId));
+    await db.delete(sessions).where(eq(sessions.userId, reviewerId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, reviewerId));
+    await db.delete(hrPayroll).where(eq(hrPayroll.organizationId, orgA));
+    await db.delete(hrLeaves).where(eq(hrLeaves.organizationId, orgA));
+    await db.delete(hrContracts).where(eq(hrContracts.organizationId, orgA));
+    await db.delete(hrEmployees).where(eq(hrEmployees.organizationId, orgA));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
+    await db.delete(users).where(eq(users.id, directionId));
+    await db.delete(users).where(eq(users.id, reviewerId));
+    await db.delete(users).where(eq(users.id, employeeUserId));
+    await db.delete(users).where(eq(users.id, secondEmployeeUserId));
+    await db.delete(users).where(eq(users.id, thirdEmployeeUserId));
+    await db.delete(users).where(eq(users.id, fourthEmployeeUserId));
+    await db.delete(users).where(eq(users.id, fifthEmployeeUserId));
+    await db.delete(organizations).where(eq(organizations.id, orgA));
+    await db.delete(organizations).where(eq(organizations.id, orgB));
+  });
+
+  const createEmployee = async (userId = employeeUserId, matricule = 'EMP-001') =>
+    direction().post('/api/operations/hr/employees', {
+      userId, matricule, department: 'Pédagogie', position: 'Professeur',
+      hireDate: '2026-01-05', baseSalary: 45000,
+    });
+
+  it('prevents duplicate employee accounts and case-insensitive matricules', async () => {
+    const first = await createEmployee();
+    expect(first.status).toBe(201);
+    const duplicateAccount = await createEmployee(employeeUserId, 'EMP-002');
+    expect(duplicateAccount.status).toBe(400);
+    const duplicateMatricule = await createEmployee(secondEmployeeUserId, 'emp-001');
+    expect(duplicateMatricule.status).toBe(400);
+  });
+
+  it('enforces employee lifecycle and keeps ended records terminal', async () => {
+    const created = await createEmployee(secondEmployeeUserId, 'EMP-002');
+    expect(created.status).toBe(201);
+    const suspended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'SUSPENDED' });
+    expect(suspended.status).toBe(200);
+    const reactivated = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
+    expect(reactivated.status).toBe(200);
+    const ended = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ENDED' });
+    expect(ended.status).toBe(200);
+    const reopened = await direction().patch(`/api/operations/hr/employees/${created.body.id}/status`, { status: 'ACTIVE' });
+    expect(reopened.status).toBe(409);
+  });
+
+  it('rejects overlapping active contracts and supports terminal contract closure', async () => {
+    const employee = await createEmployee(thirdEmployeeUserId, 'EMP-003');
+    expect(employee.status).toBe(201);
+    const first = await direction().post('/api/operations/hr/contracts', {
+      employeeId: employee.body.id, contractType: 'CDD', startDate: '2026-01-01', endDate: '2026-06-30',
+    });
+    expect(first.status).toBe(201);
+    const overlap = await direction().post('/api/operations/hr/contracts', {
+      employeeId: employee.body.id, contractType: 'VACATION', startDate: '2026-05-01', endDate: '2026-08-31',
+    });
+    expect(overlap.status).toBe(400);
+    const closed = await direction().patch(`/api/operations/hr/contracts/${first.body.id}/status`, { status: 'TERMINATED' });
+    expect(closed.status).toBe(200);
+    const second = await direction().post('/api/operations/hr/contracts', {
+      employeeId: employee.body.id, contractType: 'CDD', startDate: '2026-07-01', endDate: '2026-12-31',
+    });
+    expect(second.status).toBe(201);
+    const reopen = await direction().patch(`/api/operations/hr/contracts/${first.body.id}/status`, { status: 'EXPIRED' });
+    expect(reopen.status).toBe(409);
+  });
+
+  it('rejects overlapping pending or approved leave requests', async () => {
+    const employee = await createEmployee(fourthEmployeeUserId, 'EMP-004');
+    expect(employee.status).toBe(201);
+    const first = await direction().post('/api/operations/hr/leaves', {
+      employeeId: employee.body.id, leaveType: 'ANNUAL',
+      startDate: '2026-08-10', endDate: '2026-08-20', reason: 'Congé annuel',
+    });
+    expect(first.status).toBe(201);
+    const overlap = await direction().post('/api/operations/hr/leaves', {
+      employeeId: employee.body.id, leaveType: 'SPECIAL',
+      startDate: '2026-08-18', endDate: '2026-08-22', reason: 'Chevauchement',
+    });
+    expect(overlap.status).toBe(400);
+  });
+
+  it('requires independent payroll approval before payment and records the payment date', async () => {
+    const employee = await createEmployee(fifthEmployeeUserId, 'EMP-005');
+    expect(employee.status).toBe(201);
+    const payroll = await direction().post('/api/operations/hr/payroll', {
+      employeeId: employee.body.id, period: '2026-09', baseSalary: 45000, allowances: 1500, deductions: 500,
+    });
+    expect(payroll.status).toBe(201);
+    const selfApproval = await direction().post(`/api/operations/hr/payroll/${payroll.body.id}/approve`, {});
+    expect(selfApproval.status).toBe(403);
+    const paidBeforeApproval = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-09-30' });
+    expect(paidBeforeApproval.status).toBe(409);
+    const approved = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/approve`, {});
+    expect(approved.status).toBe(200);
+    const paid = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-09-30' });
+    expect(paid.status).toBe(200);
+    expect(paid.body.status).toBe('PAID');
+    expect(paid.body.paymentDate).toBe('2026-09-30');
+    const duplicatePayment = await reviewer().post(`/api/operations/hr/payroll/${payroll.body.id}/pay`, { paymentDate: '2026-10-01' });
+    expect(duplicatePayment.status).toBe(409);
+  });
+});

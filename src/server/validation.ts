@@ -87,14 +87,22 @@ export const attendanceSessionSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
   teacherId: z.string().optional(),
   subjectId: z.string().optional().nullable(),
-  date: z.string().min(1, 'Date requise.'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
   records: z.array(
     z.object({
       studentId: z.string().min(1),
       status: z.enum(['PRESENT', 'ABSENT', 'RETARD', 'EXCUSE']),
-      note: z.string().optional(),
+      note: z.string().max(500).optional(),
     })
-  ).min(1, 'Au moins un élève requis dans l’appel.'),
+  ).min(1, 'Au moins un élève requis dans l’appel.').superRefine((items, context) => {
+    const seen = new Set<string>();
+    items.forEach((item, index) => {
+      if (seen.has(item.studentId)) {
+        context.addIssue({ code: 'custom', path: [index, 'studentId'], message: 'Un élève ne peut apparaître qu’une seule fois dans une feuille de présence.' });
+      }
+      seen.add(item.studentId);
+    });
+  }),
 });
 
 export const timetableCreateSchema = z.object({
@@ -113,9 +121,9 @@ export const assessmentCreateSchema = z.object({
   teacherId: z.string().optional(),
   termId: z.string().optional(),
   title: z.string().min(1, 'Titre de l’évaluation requis.'),
-  maxScore: z.coerce.number().positive('La note maximale doit être positive.').default(100),
-  weight: z.coerce.number().positive('Le coefficient doit être positif.').default(1),
-  date: z.string().min(1, 'Date requise.'),
+  maxScore: z.coerce.number().finite().positive('La note maximale doit être positive.').default(100),
+  weight: z.coerce.number().finite().positive('Le coefficient doit être positif.').default(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
 });
 
 export const assessmentStatusSchema = z.object({
@@ -127,10 +135,18 @@ export const gradesSubmitSchema = z.object({
     z.object({
       studentId: z.string().min(1),
       score: z.coerce.number().refine((val) => Number.isFinite(val) && val >= 0, 'La note doit être un nombre fini supérieur ou égal à zéro.'),
-      comment: z.string().optional(),
-      reason: z.string().optional(),
+      comment: z.string().max(500).optional(),
+      reason: z.string().max(500).optional(),
     })
-  ).min(1, 'Au moins une note requise.'),
+  ).min(1, 'Au moins une note requise.').superRefine((items, context) => {
+    const seen = new Set<string>();
+    items.forEach((item, index) => {
+      if (seen.has(item.studentId)) {
+        context.addIssue({ code: 'custom', path: [index, 'studentId'], message: 'Un élève ne peut apparaître qu’une seule fois dans une soumission de notes.' });
+      }
+      seen.add(item.studentId);
+    });
+  }),
 });
 
 export const courseCreateSchema = z.object({

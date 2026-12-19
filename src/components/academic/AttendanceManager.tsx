@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { UserCheck, Check, X, Clock, AlertCircle } from 'lucide-react';
 
+const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+
 export const AttendanceManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -12,7 +14,7 @@ export const AttendanceManager: React.FC = () => {
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
-  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [attendanceDate, setAttendanceDate] = useState(getLocalDateString());
   const [records, setRecords] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -42,17 +44,23 @@ export const AttendanceManager: React.FC = () => {
     async function loadStudentsAndAttendance() {
       setLoading(true);
       try {
-        const [stRes, attRes] = await Promise.all([
-          apiFetch<any[]>(`/classes/${selectedClassId}/students`).catch(() => []),
-          apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`).catch(() => []),
-        ]);
-        setStudents(stRes || []);
+        const stRes: any[] = [];
+        let page = 1;
+        let hasMore = true;
+        while (hasMore) {
+          const pageResult = await apiFetch<any>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100&page=${page}&paginated=true`);
+          stRes.push(...(pageResult?.data || []));
+          hasMore = Boolean(pageResult?.pagination?.hasMore);
+          page += 1;
+        }
+        const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`);
+        setStudents(stRes);
         const recMap: Record<string, string> = {};
-        (stRes || []).forEach((s) => {
+        stRes.forEach((s) => {
           recMap[s.id] = 'PRESENT';
         });
         (attRes || []).forEach((a) => {
-          recMap[a.studentId] = a.status;
+          recMap[a.studentId] = a.status === 'RETARD' ? 'LATE' : a.status === 'EXCUSE' ? 'EXCUSED' : a.status;
         });
         setRecords(recMap);
       } catch (err: any) {
@@ -78,7 +86,7 @@ export const AttendanceManager: React.FC = () => {
         studentId,
         classId: selectedClassId,
         date: attendanceDate,
-        status,
+        status: status === 'LATE' ? 'RETARD' : status === 'EXCUSED' ? 'EXCUSE' : status,
       }));
       if (user?.role === 'DIRECTION' && !selectedTeacherId) {
         throw new Error('Sélectionnez l’enseignant responsable de cette séance.');
@@ -178,7 +186,7 @@ export const AttendanceManager: React.FC = () => {
                   const currentStatus = records[st.id] || 'PRESENT';
                   return (
                     <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
-                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name}</td>
+                      <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</td>
                       <td className="p-3.5">
                         <div className="flex items-center gap-1.5">
                           <button
@@ -245,7 +253,7 @@ export const AttendanceManager: React.FC = () => {
               { value: 'EXCUSED', label: 'Justifié', active: 'bg-[#315C9B] text-white' },
             ];
             return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
-              <p className="text-sm font-semibold text-[#17251D]">{st.name}</p>
+              <p className="text-sm font-semibold text-[#17251D]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p>
               <div className="grid grid-cols-2 gap-2">
                 {options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>)}
               </div>

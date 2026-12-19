@@ -55,7 +55,7 @@ describe('CampusLink', () => {
     await makeUser('cl_student_a2', ORG_A, 'ELEVE', 'Élève Rose');
     await makeUser('cl_adult_b', ORG_B, 'PROFESSEUR', 'Prof Luc');
     await makeUser('cl_mod_b', ORG_B, 'PROFESSEUR', 'Modératrice Anne');
-    await makeUser('cl_mod_a', ORG_A, 'PROFESSEUR', 'Modérateur Paul');
+    await makeUser('cl_mod_a_review', ORG_A, 'PROFESSEUR', 'Modérateur A révision');
     // Élève mineur (date de naissance School Haïti)
     const minorBirth = `${new Date().getFullYear() - 14}-03-10`;
     for (const [sid, uid] of [['stu_cl_a', 'cl_student_a'], ['stu_cl_a2', 'cl_student_a2']]) {
@@ -222,12 +222,11 @@ describe('CampusLink', () => {
     expect(queueB.status).toBe(200);
     expect(queueB.body.items.some((item: any) => item.id === appeal.body.id)).toBe(false);
 
-    // Un autre modérateur de A examine le recours; l’auteur de la décision ne peut pas le traiter.
-    await exec(sql`INSERT INTO cl_moderators (user_id, scope, organization_id, granted_by) VALUES ('cl_mod_a', 'ORGANIZATION', ${ORG_A}, 'cl_director_a') ON CONFLICT DO NOTHING`);
-    const queueA = await api('cl_mod_a').get('/moderation/appeals');
+    await exec(sql`INSERT INTO cl_moderators (user_id, scope, organization_id, granted_by) VALUES ('cl_mod_a_review', 'ORGANIZATION', ${ORG_A}, 'cl_mod_b') ON CONFLICT DO NOTHING`);
+    const queueA = await api('cl_mod_a_review').get('/moderation/appeals');
     expect(queueA.status).toBe(200);
     expect(queueA.body.items.some((item: any) => item.id === appeal.body.id)).toBe(true);
-    const validDecision = await api('cl_mod_a').post(`/moderation/appeals/${appeal.body.id}/decide`, {
+    const validDecision = await api('cl_mod_a_review').post(`/moderation/appeals/${appeal.body.id}/decide`, {
       decision: 'UPHELD',
       reason: 'Examen indépendant par le modérateur de A',
     });
@@ -238,6 +237,44 @@ describe('CampusLink', () => {
       reason: 'Test de refus inter-établissements',
     });
     expect(foreignDecision.status).toBe(404);
+  });
+
+  it('verrouille le cycle des signalements et interdit au rapporteur de les traiter', async () => {
+    await exec(sql`INSERT INTO cl_moderators (user_id, scope, organization_id, granted_by)
+      VALUES ('cl_mod_a_review', 'ORGANIZATION', ${ORG_A}, 'cl_director_a') ON CONFLICT DO NOTHING`);
+    const { res } = await publishImage('cl_teacher_a', 'PUBLIC');
+    const report = await api('cl_mod_a_review').post('/reports', {
+      targetType: 'POST', targetId: res.body.post.id, reason: 'SPAM', details: 'Signalement pour vérifier les conflits d’intérêts',
+    });
+    expect(report.status).toBe(201);
+
+    const selfTake = await api('cl_mod_a_review').post(`/moderation/reports/${report.body.id}/status`, { status: 'IN_REVIEW' });
+    expect(selfTake.status).toBe(404);
+
+    const take = await api('cl_director_a').post(`/moderation/reports/${report.body.id}/status`, { status: 'IN_REVIEW' });
+    expect(take.status).toBe(200);
+    expect(take.body.status).toBe('IN_REVIEW');
+
+    const decision = await api('cl_director_a').post(`/moderation/reports/${report.body.id}/decision`, {
+      action: 'REMOVE_CONTENT', reason: 'Contenu non conforme après examen',
+    });
+    expect(decision.status).toBe(200);
+    expect(decision.body.status).toBe('RESOLVED');
+
+    const reopen = await api('cl_director_a').post(`/moderation/reports/${report.body.id}/status`, { status: 'ACTION_REQUIRED' });
+    expect(reopen.status).toBe(409);
+  });
+
+  it('rend les signalements concurrents idempotents pour un même auteur et une même cible', async () => {
+    const { res } = await publishImage('cl_mod_b', 'PUBLIC');
+    const payload = { targetType: 'POST', targetId: res.body.post.id, reason: 'SPAM', details: 'Signalement simultané' };
+    const [first, second] = await Promise.all([
+      api('cl_adult_b').post('/reports', payload),
+      api('cl_adult_b').post('/reports', payload),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 201]);
+    expect([first.body.duplicate === true, second.body.duplicate === true].filter(Boolean)).toHaveLength(1);
+    expect(first.body.id).toBe(second.body.id);
   });
 
   it('commentaires, réponses et suppression par l’auteur', async () => {

@@ -9,6 +9,9 @@ import { createSession } from '../../src/server/auth.ts';
 describe('Institutional Setup & API Flow Integration', () => {
   let app: any;
   let tenantADirectionToken: string;
+  let teacherAcademicToken: string;
+  let studentAcademicToken: string;
+  let parentAcademicToken: string;
 
   beforeAll(async () => {
     await initDatabase();
@@ -36,6 +39,17 @@ describe('Institutional Setup & API Flow Integration', () => {
     ]).onConflictDoNothing();
     const [tenantAUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_a')).limit(1);
     tenantADirectionToken = await createSession(tenantAUser);
+    await db.insert(users).values([
+      { id: 'usr_teacher_academic', organizationId: 'org_test_1', institutionalId: 'PROF-ACA-A', email: 'teacher.academic@test.ht', passwordHash: 'test_hash', role: 'PROFESSEUR', fullName: 'Professeur Test', phone: '', isActive: true },
+      { id: 'usr_student_academic', organizationId: 'org_test_1', institutionalId: 'ELE-ACA-A', email: 'student.academic@test.ht', passwordHash: 'test_hash', role: 'ELEVE', fullName: 'Élève Test', phone: '', isActive: true },
+      { id: 'usr_parent_academic', organizationId: 'org_test_1', institutionalId: 'PAR-ACA-A', email: 'parent.academic@test.ht', passwordHash: 'test_hash', role: 'PARENT', fullName: 'Parent Test', phone: '', isActive: true },
+    ]).onConflictDoNothing();
+    const [teacherUser] = await db.select().from(users).where(eq(users.id, 'usr_teacher_academic')).limit(1);
+    const [studentUser] = await db.select().from(users).where(eq(users.id, 'usr_student_academic')).limit(1);
+    const [parentUser] = await db.select().from(users).where(eq(users.id, 'usr_parent_academic')).limit(1);
+    teacherAcademicToken = await createSession(teacherUser);
+    studentAcademicToken = await createSession(studentUser);
+    parentAcademicToken = await createSession(parentUser);
     await db.insert(documents).values({
       id: 'doc_private_tenant_b', organizationId: 'org_test_2', title: 'Document privé B', category: 'TEST',
       fileUrl: 'storage://appwrite/private-file-b', studentId: null, uploadedByUserId: 'usr_doc_tenant_b',
@@ -140,10 +154,29 @@ describe('Institutional Setup & API Flow Integration', () => {
       '/api/operations/admissions/classes',
       '/api/operations/inventory/transactions',
       '/api/operations/hr/users',
+      '/api/grades/my-results',
+      '/api/attendance/my-records',
+      '/api/academic/eligible-teachers',
     ];
     for (const endpoint of endpoints) {
       const response = await request(app).get(endpoint);
       expect([401, 403], endpoint).toContain(response.status);
+    }
+  });
+
+  it('should enforce academic report-card generation permissions for direction, teacher, student and parent', async () => {
+    const direction = await request(app)
+      .post('/api/report-cards/generate')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({});
+    expect(direction.status).toBe(400); // Direction reaches business validation; missing payload is rejected.
+
+    for (const token of [teacherAcademicToken, studentAcademicToken, parentAcademicToken]) {
+      const response = await request(app)
+        .post('/api/report-cards/generate')
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(response.status).toBe(403);
     }
   });
 
@@ -175,6 +208,12 @@ describe('Institutional Setup & API Flow Integration', () => {
     await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_a'));
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_a'));
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_b'));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_teacher_academic'));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_student_academic'));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_parent_academic'));
+    await db.delete(users).where(eq(users.id, 'usr_teacher_academic'));
+    await db.delete(users).where(eq(users.id, 'usr_student_academic'));
+    await db.delete(users).where(eq(users.id, 'usr_parent_academic'));
     await db.delete(organizations).where(eq(organizations.id, 'org_test_1'));
     await db.delete(organizations).where(eq(organizations.id, 'org_test_2'));
     await db.delete(schoolRequests).where(eq(schoolRequests.email, 'direction@trinite.edu.ht'));

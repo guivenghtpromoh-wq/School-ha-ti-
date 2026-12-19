@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   admissions, classes, students, users,
@@ -8,10 +8,10 @@ import {
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
   inventoryItems, inventoryTransactions,
-  maintenanceTickets,
+  maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
-  healthRecords, disciplineIncidents, notifications, demoDataRegistry,
+  healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, notificationPreferences, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -367,22 +367,90 @@ schoolOperationsRouter.post('/operations/transport/vehicles', ...transportManage
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.patch('/operations/transport/vehicles/:id/status', ...transportManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'MAINTENANCE', 'INACTIVE'].includes(status)) throw new Error('Statut du véhicule invalide.');
+    const updated = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.params.id}))`);
+      const [vehicle] = await tx.select({ id: transportVehicles.id }).from(transportVehicles)
+        .where(and(eq(transportVehicles.id, req.params.id), eq(transportVehicles.organizationId, org))).limit(1);
+      if (!vehicle) return null;
+      if (status !== 'ACTIVE') {
+        const activeAssignments = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+          .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+          .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.status, 'ACTIVE'), eq(transportRoutes.vehicleId, vehicle.id)));
+        if (activeAssignments.length) throw new Error('Terminez ou suspendez les affectations avant de rendre ce véhicule indisponible.');
+      }
+      const [row] = await tx.update(transportVehicles).set({ status }).where(and(eq(transportVehicles.id, vehicle.id), eq(transportVehicles.organizationId, org))).returning();
+      return row;
+    });
+    if (!updated) return res.status(404).json({ error: 'Véhicule introuvable.' });
+    await audit(req, org, 'TRANSPORT_VEHICLE_STATUS_CHANGED', 'TRANSPORT_VEHICLE', updated.id, status);
+    return res.json(updated);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/operations/transport/routes', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(transportRoutes).where(eq(transportRoutes.organizationId, org))); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les itinéraires.' }); }
+  try {
+    const rows = await db.select({
+      id: transportRoutes.id, name: transportRoutes.name, stops: transportRoutes.stops,
+      scheduleTime: transportRoutes.scheduleTime, vehicleId: transportRoutes.vehicleId,
+      status: transportRoutes.status, createdAt: transportRoutes.createdAt,
+      vehiclePlateNumber: transportVehicles.plateNumber, vehicleCapacity: transportVehicles.capacity,
+      vehicleStatus: transportVehicles.status,
+    }).from(transportRoutes)
+      .leftJoin(transportVehicles, and(eq(transportRoutes.vehicleId, transportVehicles.id), eq(transportVehicles.organizationId, org)))
+      .where(eq(transportRoutes.organizationId, org));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les itinéraires.' }); }
 });
 schoolOperationsRouter.post('/operations/transport/routes', ...transportManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const vehicleId = b.vehicleId ? requiredText(b.vehicleId, 'Véhicule', 100) : null;
-    if (vehicleId) { const v = await db.select({ id: transportVehicles.id }).from(transportVehicles).where(and(eq(transportVehicles.id, vehicleId), eq(transportVehicles.organizationId, org))).limit(1); if (!v.length) throw new Error('Véhicule introuvable dans cet établissement.'); }
+    if (vehicleId) {
+      const [vehicle] = await db.select({ id: transportVehicles.id, status: transportVehicles.status })
+        .from(transportVehicles).where(and(eq(transportVehicles.id, vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+      if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Le véhicule est introuvable ou indisponible.');
+    }
     const id = 'route_' + crypto.randomUUID();
-    const [row] = await db.insert(transportRoutes).values({ id, organizationId: org, vehicleId, name: requiredText(b.name, 'Nom de l’itinéraire', 120), stops: requiredText(b.stops, 'Arrêts', 2000), scheduleTime: requiredText(b.scheduleTime, 'Horaire', 40) }).returning();
+    const [row] = await db.insert(transportRoutes).values({ id, organizationId: org, vehicleId, name: requiredText(b.name, 'Nom de l’itinéraire', 120), stops: requiredText(b.stops, 'Arrêts', 2000), scheduleTime: requiredText(b.scheduleTime, 'Horaire', 40), status: 'ACTIVE' }).returning();
     await audit(req, org, 'TRANSPORT_ROUTE_CREATED', 'TRANSPORT_ROUTE', id, row.name);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.patch('/operations/transport/routes/:id/status', ...transportManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'INACTIVE'].includes(status)) throw new Error('Statut de l’itinéraire invalide.');
+    const updated = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.params.id}))`);
+      const [route] = await tx.select({ id: transportRoutes.id, vehicleId: transportRoutes.vehicleId }).from(transportRoutes)
+        .where(and(eq(transportRoutes.id, req.params.id), eq(transportRoutes.organizationId, org))).limit(1);
+      if (!route) return null;
+      if (route.vehicleId) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${route.vehicleId}))`);
+      if (status === 'INACTIVE') {
+        const activeAssignments = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+          .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.routeId, route.id), eq(transportAssignments.status, 'ACTIVE')));
+        if (activeAssignments.length) throw new Error('Terminez ou suspendez les affectations avant de désactiver cet itinéraire.');
+      } else if (route.vehicleId) {
+        const [vehicle] = await tx.select({ status: transportVehicles.status }).from(transportVehicles)
+          .where(and(eq(transportVehicles.id, route.vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+        if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Impossible d’activer un itinéraire dont le véhicule est indisponible.');
+      }
+      const [row] = await tx.update(transportRoutes).set({ status }).where(and(eq(transportRoutes.id, route.id), eq(transportRoutes.organizationId, org))).returning();
+      return row;
+    });
+    if (!updated) return res.status(404).json({ error: 'Itinéraire introuvable.' });
+    await audit(req, org, 'TRANSPORT_ROUTE_STATUS_CHANGED', 'TRANSPORT_ROUTE', updated.id, status);
+    return res.json(updated);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/operations/transport/students', ...transportRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -416,9 +484,22 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [student] = await tx.select({ id: students.id }).from(students)
         .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
-      const [route] = await tx.select({ id: transportRoutes.id }).from(transportRoutes)
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${routeId}))`);
+      const [route] = await tx.select({
+        id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status,
+      }).from(transportRoutes)
         .where(and(eq(transportRoutes.id, routeId), eq(transportRoutes.organizationId, org))).limit(1);
-      if (!student || !route) throw new Error('Élève inscrit ou itinéraire introuvable dans cet établissement.');
+      if (!student || !route || route.status !== 'ACTIVE') throw new Error('Élève inscrit ou itinéraire actif introuvable dans cet établissement.');
+      if (route.vehicleId) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${route.vehicleId}))`);
+        const [vehicle] = await tx.select({ id: transportVehicles.id, capacity: transportVehicles.capacity, status: transportVehicles.status })
+          .from(transportVehicles).where(and(eq(transportVehicles.id, route.vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+        if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Le véhicule affecté à cet itinéraire est indisponible.');
+        const occupied = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+          .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+          .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.status, 'ACTIVE'), eq(transportRoutes.vehicleId, vehicle.id)));
+        if (occupied.length >= vehicle.capacity) throw new Error('La capacité maximale du véhicule est atteinte.');
+      }
       const [existing] = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
         .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.studentId, studentId), eq(transportAssignments.status, 'ACTIVE'))).limit(1);
       if (existing) throw new Error('Cet élève possède déjà une affectation de transport active.');
@@ -429,6 +510,55 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
     });
     await audit(req, org, 'TRANSPORT_STUDENT_ASSIGNED', 'TRANSPORT_ASSIGNMENT', row.id, studentId);
     return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/transport/assignments/:id/status', ...transportManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut de l’affectation invalide.');
+    const updated = await db.transaction(async (tx) => {
+      const [assignment] = await tx.select({
+        id: transportAssignments.id, studentId: transportAssignments.studentId,
+        routeId: transportAssignments.routeId, status: transportAssignments.status,
+        vehicleId: transportRoutes.vehicleId,
+      }).from(transportAssignments)
+        .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+        .where(and(eq(transportAssignments.id, req.params.id), eq(transportAssignments.organizationId, org))).limit(1);
+      if (!assignment) return null;
+      if (assignment.status === 'ENDED' && status !== 'ENDED') {
+        throw new Error('Une affectation terminée est définitive. Créez une nouvelle affectation pour reprendre le transport.');
+      }
+      if (status === 'ACTIVE' && assignment.status !== 'ACTIVE') {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.studentId}))`);
+        const [student] = await tx.select({ id: students.id }).from(students)
+          .where(and(eq(students.id, assignment.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.routeId}))`);
+        const [route] = await tx.select({ id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status })
+          .from(transportRoutes).where(and(eq(transportRoutes.id, assignment.routeId), eq(transportRoutes.organizationId, org))).limit(1);
+        if (!student || !route || route.status !== 'ACTIVE') throw new Error('L’élève ou l’itinéraire n’est plus admissible.');
+        const [existing] = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+          .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.studentId, assignment.studentId), eq(transportAssignments.status, 'ACTIVE'), sql`${transportAssignments.id} <> ${assignment.id}`)).limit(1);
+        if (existing) throw new Error('Cet élève possède déjà une affectation active.');
+        if (route.vehicleId) {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${route.vehicleId}))`);
+          const [vehicle] = await tx.select({ id: transportVehicles.id, capacity: transportVehicles.capacity, status: transportVehicles.status })
+            .from(transportVehicles).where(and(eq(transportVehicles.id, route.vehicleId), eq(transportVehicles.organizationId, org))).limit(1);
+          if (!vehicle || vehicle.status !== 'ACTIVE') throw new Error('Le véhicule est indisponible.');
+          const occupied = await tx.select({ id: transportAssignments.id }).from(transportAssignments)
+            .innerJoin(transportRoutes, and(eq(transportAssignments.routeId, transportRoutes.id), eq(transportRoutes.organizationId, org)))
+            .where(and(eq(transportAssignments.organizationId, org), eq(transportAssignments.status, 'ACTIVE'), eq(transportRoutes.vehicleId, vehicle.id), sql`${transportAssignments.id} <> ${assignment.id}`));
+          if (occupied.length >= vehicle.capacity) throw new Error('La capacité maximale du véhicule est atteinte.');
+        }
+      }
+      const [row] = await tx.update(transportAssignments).set({ status })
+        .where(and(eq(transportAssignments.id, assignment.id), eq(transportAssignments.organizationId, org))).returning();
+      return row;
+    });
+    if (!updated) return res.status(404).json({ error: 'Affectation introuvable.' });
+    await audit(req, org, 'TRANSPORT_ASSIGNMENT_STATUS_CHANGED', 'TRANSPORT_ASSIGNMENT', updated.id, status);
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 
@@ -443,10 +573,28 @@ schoolOperationsRouter.post('/operations/canteen/menus', ...canteenManage, async
   try {
     const b = req.body || {}; const day = Number(b.dayOfWeek);
     if (!Number.isInteger(day) || day < 1 || day > 5) throw new Error('Le jour doit être compris entre 1 (lundi) et 5 (vendredi).');
+    const weekDate = validDate(b.weekDate, 'Début de semaine');
+    const [year, month, date] = weekDate.split('-').map(Number);
+    if (new Date(Date.UTC(year, month - 1, date)).getUTCDay() !== 1) throw new Error('La date de début de semaine doit être un lundi.');
     const id = 'menu_' + crypto.randomUUID();
-    const [row] = await db.insert(canteenMenus).values({ id, organizationId: org, weekDate: validDate(b.weekDate, 'Début de semaine'), dayOfWeek: day, mealDescription: requiredText(b.mealDescription, 'Menu', 1000), allergens: typeof b.allergens === 'string' ? b.allergens.slice(0, 500) : '' }).returning();
+    const [row] = await db.insert(canteenMenus).values({ id, organizationId: org, weekDate, dayOfWeek: day, mealDescription: requiredText(b.mealDescription, 'Menu', 1000), allergens: typeof b.allergens === 'string' ? b.allergens.trim().slice(0, 500) : '', status: 'DRAFT' }).returning();
     await audit(req, org, 'CANTEEN_MENU_CREATED', 'CANTEEN_MENU', id, row.mealDescription);
     return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.patch('/operations/canteen/menus/:id/status', ...canteenManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(status)) throw new Error('Statut de menu invalide.');
+    const [menu] = await db.select().from(canteenMenus).where(and(eq(canteenMenus.id, req.params.id), eq(canteenMenus.organizationId, org))).limit(1);
+    if (!menu) return res.status(404).json({ error: 'Menu introuvable.' });
+    if (menu.status === 'ARCHIVED' && status !== 'ARCHIVED') throw new Error('Un menu archivé ne peut pas être réactivé. Créez un nouveau menu.');
+    if (status === 'PUBLISHED' && menu.status === 'ARCHIVED') throw new Error('Un menu archivé ne peut pas être publié.');
+    const [updated] = await db.update(canteenMenus).set({ status })
+      .where(and(eq(canteenMenus.id, menu.id), eq(canteenMenus.organizationId, org))).returning();
+    await audit(req, org, 'CANTEEN_MENU_STATUS_CHANGED', 'CANTEEN_MENU', menu.id, status);
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/canteen/students', ...canteenRead, async (req: AuthenticatedRequest, res) => {
@@ -471,30 +619,96 @@ schoolOperationsRouter.post('/operations/canteen/subscriptions', ...canteenManag
     if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
     const planType = String(b.planType || '');
     if (!['DAILY', 'MONTHLY', 'ANNUAL'].includes(planType)) throw new Error('Type d’abonnement invalide.');
+    const validUntil = validDate(b.validUntil, 'Date de fin');
+    if (validUntil < new Date().toISOString().slice(0, 10)) throw new Error('La date de fin ne peut pas être dans le passé.');
     const id = 'canteen_' + crypto.randomUUID();
-    const [row] = await db.insert(canteenSubscriptions).values({ id, organizationId: org, studentId, planType, validUntil: validDate(b.validUntil, 'Date de fin'), status: 'ACTIVE' }).returning();
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
+      const [active] = await tx.select({ id: canteenSubscriptions.id }).from(canteenSubscriptions)
+        .where(and(eq(canteenSubscriptions.organizationId, org), eq(canteenSubscriptions.studentId, studentId), eq(canteenSubscriptions.status, 'ACTIVE'))).limit(1);
+      if (active) throw new Error('Cet élève possède déjà un abonnement cantine actif.');
+      const [created] = await tx.insert(canteenSubscriptions).values({ id, organizationId: org, studentId, planType, validUntil, status: 'ACTIVE' }).returning();
+      return created;
+    });
     await audit(req, org, 'CANTEEN_SUBSCRIPTION_CREATED', 'CANTEEN_SUBSCRIPTION', id, studentId);
     return res.status(201).json(row);
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.patch('/operations/canteen/subscriptions/:id/status', ...canteenManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut d’abonnement invalide.');
+    const updated = await db.transaction(async (tx) => {
+      const [subscription] = await tx.select().from(canteenSubscriptions)
+        .where(and(eq(canteenSubscriptions.id, req.params.id), eq(canteenSubscriptions.organizationId, org))).limit(1);
+      if (!subscription) return null;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${subscription.studentId}))`);
+      if (subscription.status === 'ENDED' && status !== 'ENDED') throw new Error('Un abonnement terminé est définitif. Créez un nouvel abonnement.');
+      if (status === 'ACTIVE' && subscription.status !== 'ACTIVE') {
+        const [other] = await tx.select({ id: canteenSubscriptions.id }).from(canteenSubscriptions)
+          .where(and(eq(canteenSubscriptions.organizationId, org), eq(canteenSubscriptions.studentId, subscription.studentId), eq(canteenSubscriptions.status, 'ACTIVE'), sql`${canteenSubscriptions.id} <> ${subscription.id}`)).limit(1);
+        if (other) throw new Error('Cet élève possède déjà un autre abonnement actif.');
+        const [student] = await tx.select({ id: students.id }).from(students)
+          .where(and(eq(students.id, subscription.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        if (!student || subscription.validUntil < new Date().toISOString().slice(0, 10)) throw new Error('L’élève ou la période de validité n’est plus admissible.');
+      }
+      const [result] = await tx.update(canteenSubscriptions).set({ status })
+        .where(and(eq(canteenSubscriptions.id, subscription.id), eq(canteenSubscriptions.organizationId, org))).returning();
+      return result;
+    });
+    if (!updated) return res.status(404).json({ error: 'Abonnement introuvable.' });
+    await audit(req, org, 'CANTEEN_SUBSCRIPTION_STATUS_CHANGED', 'CANTEEN_SUBSCRIPTION', updated.id, status);
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 
 // 5. Inventory and stock movement ledger
 schoolOperationsRouter.get('/operations/inventory/items', ...inventoryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(inventoryItems).where(eq(inventoryItems.organizationId, org)).orderBy(inventoryItems.name)); }
-  catch { return res.status(500).json({ error: 'Impossible de charger l’inventaire.' }); }
+  try {
+    const rows = await db.select().from(inventoryItems)
+      .where(eq(inventoryItems.organizationId, org)).orderBy(inventoryItems.name);
+    return res.json(rows.map((item) => ({ ...item, lowStock: item.quantity <= item.minThreshold })));
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’inventaire.' }); }
 });
+
 schoolOperationsRouter.post('/operations/inventory/items', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const quantity = Number(b.quantity ?? 0);
+    const b = req.body || {};
+    const code = requiredText(b.code, 'Code article', 60).toLocaleUpperCase();
+    const name = requiredText(b.name, 'Nom article', 160);
+    const category = requiredText(b.category, 'Catégorie', 80);
+    const quantity = Number(b.quantity ?? 0);
+    const minThreshold = Number(b.minThreshold ?? 5);
+    const unitValue = Number(b.unitValue ?? 0);
     if (!Number.isInteger(quantity) || quantity < 0 || quantity > 1000000) throw new Error('Quantité initiale invalide.');
+    if (!Number.isInteger(minThreshold) || minThreshold < 0 || minThreshold > 1000000) throw new Error('Le seuil minimum doit être un entier positif ou nul.');
+    if (!Number.isFinite(unitValue) || unitValue < 0 || unitValue > 9999999999.99) throw new Error('Valeur unitaire invalide.');
+    const unit = typeof b.unit === 'string' && b.unit.trim() ? requiredText(b.unit, 'Unité', 30) : 'UNITÉ';
     const id = 'item_' + crypto.randomUUID();
-    const [row] = await db.insert(inventoryItems).values({ id, organizationId: org, code: requiredText(b.code, 'Code article', 60), name: requiredText(b.name, 'Nom article', 160), category: requiredText(b.category, 'Catégorie', 80), quantity, unit: typeof b.unit === 'string' ? b.unit.slice(0, 30) : 'UNITÉ', minThreshold: Number.isInteger(Number(b.minThreshold)) && Number(b.minThreshold) >= 0 ? Number(b.minThreshold) : 5, unitValue: (() => { const value = Number(b.unitValue || 0); if (!Number.isFinite(value) || value < 0) throw new Error('Valeur unitaire invalide.'); return value.toFixed(2); })() }).returning();
+    const [row] = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(inventoryItems).values({
+        id, organizationId: org, code, name, category, quantity, unit,
+        minThreshold, unitValue: unitValue.toFixed(2),
+      }).returning();
+      if (quantity > 0) {
+        await tx.insert(inventoryTransactions).values({
+          id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId: id,
+          transactionType: 'ENTRY', quantity, reference: 'STOCK_INITIAL',
+          performedByUserId: req.user!.id, date: new Date().toISOString().slice(0, 10),
+          notes: 'Stock initial à la création de l’article',
+        });
+      }
+      return [created];
+    });
     await audit(req, org, 'INVENTORY_ITEM_CREATED', 'INVENTORY_ITEM', id, row.name);
-    return res.status(201).json(row);
+    if (quantity > 0) await audit(req, org, 'INVENTORY_MOVEMENT', 'INVENTORY_ITEM', id, `ENTRY ${quantity} — stock initial`);
+    return res.status(201).json({ ...row, lowStock: row.quantity <= row.minThreshold });
   } catch (e) { return fail(res, e); }
 });
+
 schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -516,67 +730,196 @@ schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRea
 schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const itemId = requiredText(b.itemId, 'Article', 100); const type = String(b.transactionType || '');
+    const b = req.body || {};
+    const itemId = requiredText(b.itemId, 'Article', 100);
+    const type = String(b.transactionType || '');
     if (!['ENTRY', 'EXIT', 'ADJUSTMENT'].includes(type)) throw new Error('Type de mouvement invalide.');
-    const qty = positiveInt(b.quantity, 'Quantité', 1000000);
-    const row = await db.transaction(async (tx) => {
-      const [item] = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org))).for('update');
-      if (!item) throw new Error('Article introuvable.');
+    const qty = type === 'ADJUSTMENT'
+      ? Number(b.quantity)
+      : positiveInt(b.quantity, 'Quantité', 1000000);
+    if (!Number.isInteger(qty) || qty < 0 || qty > 1000000 || (type !== 'ADJUSTMENT' && qty === 0)) {
+      throw new Error(type === 'ADJUSTMENT' ? 'Le stock ajusté doit être un entier compris entre 0 et 1 000 000.' : 'La quantité doit être un entier positif.');
+    }
+    const date = validDate(b.date || new Date().toISOString().slice(0, 10), 'Date');
+    const reference = typeof b.reference === 'string' ? b.reference.trim().slice(0, 100) : '';
+    const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 1000) : '';
+    const result = await db.transaction(async (tx) => {
+      const [item] = await tx.select().from(inventoryItems)
+        .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org))).for('update');
+      if (!item) throw new Error('Article introuvable dans cet établissement.');
       const next = type === 'ENTRY' ? item.quantity + qty : type === 'EXIT' ? item.quantity - qty : qty;
       if (next < 0) throw new Error('Stock insuffisant pour cette sortie.');
-      await tx.update(inventoryItems).set({ quantity: next }).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org)));
-      const [movement] = await tx.insert(inventoryTransactions).values({ id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId, transactionType: type, quantity: qty, reference: typeof b.reference === 'string' ? b.reference.slice(0, 100) : '', performedByUserId: req.user!.id, date: validDate(b.date || new Date().toISOString().slice(0, 10), 'Date'), notes: typeof b.notes === 'string' ? b.notes.slice(0, 1000) : '' }).returning();
-      return movement;
+      if (next > 1000000) throw new Error('Le stock ne peut pas dépasser 1 000 000 unités.');
+      const [movement] = await tx.insert(inventoryTransactions).values({
+        id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId,
+        transactionType: type, quantity: qty, reference,
+        performedByUserId: req.user!.id, date, notes,
+      }).returning();
+      await tx.update(inventoryItems).set({ quantity: next })
+        .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org)));
+      return { movement, previousQuantity: item.quantity, resultingQuantity: next };
     });
-    await audit(req, org, 'INVENTORY_MOVEMENT', 'INVENTORY_TRANSACTION', row.id, `${type} ${qty} — ${itemId}`);
-    return res.status(201).json(row);
+    await audit(req, org, 'INVENTORY_MOVEMENT', 'INVENTORY_TRANSACTION', result.movement.id,
+      `${type} ${qty} — ${itemId}; stock ${result.previousQuantity} → ${result.resultingQuantity}`);
+    return res.status(201).json({
+      ...result.movement, previousQuantity: result.previousQuantity,
+      resultingQuantity: result.resultingQuantity,
+    });
   } catch (e) { return fail(res, e); }
 });
 
-// 6. Maintenance tickets and work tracking
+// 6. Maintenance: incident register, assigned work, costs and immutable event history.
+schoolOperationsRouter.get('/operations/maintenance/personnel', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)))
+      .orderBy(users.fullName);
+    return res.json(rows.filter((person) => ['DIRECTION', 'SERVICES_SCOLAIRES', 'ADMINISTRATION', 'RH', 'PROFESSEUR'].includes(person.role || '')));
+  } catch { return res.status(500).json({ error: 'Impossible de charger le personnel.' }); }
+});
+
 schoolOperationsRouter.get('/operations/maintenance', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(maintenanceTickets).where(eq(maintenanceTickets.organizationId, org)).orderBy(desc(maintenanceTickets.createdAt))); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les interventions.' }); }
+  try {
+    const rows = await db.select({
+      id: maintenanceTickets.id, organizationId: maintenanceTickets.organizationId,
+      title: maintenanceTickets.title, description: maintenanceTickets.description, asset: maintenanceTickets.asset,
+      assetType: maintenanceTickets.assetType, priority: maintenanceTickets.priority, status: maintenanceTickets.status,
+      assignedTo: maintenanceTickets.assignedTo, assignedToUserId: maintenanceTickets.assignedToUserId,
+      assigneeName: users.fullName, dueDate: maintenanceTickets.dueDate, cost: maintenanceTickets.cost,
+      actualCost: maintenanceTickets.actualCost, reportedByUserId: maintenanceTickets.reportedByUserId,
+      completedAt: maintenanceTickets.completedAt, createdAt: maintenanceTickets.createdAt, updatedAt: maintenanceTickets.updatedAt,
+    }).from(maintenanceTickets)
+      .leftJoin(users, and(eq(maintenanceTickets.assignedToUserId, users.id), eq(users.organizationId, org)))
+      .where(eq(maintenanceTickets.organizationId, org)).orderBy(desc(maintenanceTickets.createdAt));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les interventions.' }); }
 });
+
+schoolOperationsRouter.get('/operations/maintenance/:id/events', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [ticket] = await db.select({ id: maintenanceTickets.id }).from(maintenanceTickets)
+      .where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org))).limit(1);
+    if (!ticket) return res.status(404).json({ error: 'Intervention introuvable.' });
+    const events = await db.select({
+      id: maintenanceTicketEvents.id, eventType: maintenanceTicketEvents.eventType,
+      previousStatus: maintenanceTicketEvents.previousStatus, nextStatus: maintenanceTicketEvents.nextStatus,
+      note: maintenanceTicketEvents.note, performedByUserId: maintenanceTicketEvents.performedByUserId,
+      performerName: users.fullName, createdAt: maintenanceTicketEvents.createdAt,
+    }).from(maintenanceTicketEvents)
+      .leftJoin(users, eq(maintenanceTicketEvents.performedByUserId, users.id))
+      .where(and(eq(maintenanceTicketEvents.ticketId, ticket.id), eq(maintenanceTicketEvents.organizationId, org)))
+      .orderBy(desc(maintenanceTicketEvents.createdAt));
+    return res.json(events);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique.' }); }
+});
+
 schoolOperationsRouter.post('/operations/maintenance', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const priority = String(b.priority || 'MEDIUM');
+    const b = req.body || {};
+    const priority = String(b.priority || 'MEDIUM');
+    const assetType = String(b.assetType || 'EQUIPMENT');
     if (!['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(priority)) throw new Error('Priorité invalide.');
+    if (!['EQUIPMENT', 'ROOM', 'BUILDING', 'OTHER'].includes(assetType)) throw new Error('Type de bien invalide.');
+    const estimate = Number(b.cost ?? 0);
+    if (!Number.isFinite(estimate) || estimate < 0 || estimate > 9999999999.99) throw new Error('Coût estimé invalide.');
+    const dueDate = b.dueDate ? validDate(b.dueDate, 'Échéance') : null;
+    const assignedToUserId = b.assignedToUserId ? requiredText(b.assignedToUserId, 'Responsable', 100) : null;
+    if (assignedToUserId) {
+      const [person] = await db.select({ id: users.id }).from(users)
+        .where(and(eq(users.id, assignedToUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+      if (!person) throw new Error('Le responsable doit être un compte actif de cet établissement.');
+    }
     const id = 'maint_' + crypto.randomUUID();
-    const [row] = await db.insert(maintenanceTickets).values({ id, organizationId: org, title: requiredText(b.title, 'Titre', 180), description: requiredText(b.description, 'Description', 3000), asset: requiredText(b.asset, 'Équipement/local', 160), priority, status: 'PENDING', assignedTo: typeof b.assignedTo === 'string' ? b.assignedTo.slice(0, 120) : '', cost: (() => { const value = Number(b.cost || 0); if (!Number.isFinite(value) || value < 0) throw new Error('Coût estimé invalide.'); return value.toFixed(2); })() }).returning();
+    const row = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(maintenanceTickets).values({
+        id, organizationId: org, title: requiredText(b.title, 'Titre', 180),
+        description: requiredText(b.description, 'Description', 3000),
+        asset: requiredText(b.asset, 'Équipement/local', 160), assetType, priority,
+        status: 'PENDING', assignedTo: '', assignedToUserId, dueDate,
+        cost: estimate.toFixed(2), actualCost: '0.00', reportedByUserId: req.user!.id,
+      }).returning();
+      await tx.insert(maintenanceTicketEvents).values({
+        id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: id,
+        eventType: 'CREATED', nextStatus: 'PENDING', note: 'Incident déclaré',
+        performedByUserId: req.user!.id,
+      });
+      return created;
+    });
     await audit(req, org, 'MAINTENANCE_TICKET_CREATED', 'MAINTENANCE_TICKET', id, row.title);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+
 schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const status = String(req.body?.status || '');
-    if (!['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(status)) throw new Error('Statut invalide.');
+    if (!['PENDING', 'IN_PROGRESS', 'SUSPENDED', 'COMPLETED', 'CANCELLED'].includes(status)) throw new Error('Statut invalide.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
     const row = await db.transaction(async (tx) => {
+      // Serialize all lifecycle changes for this ticket, including competing requests.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.params.id}))`);
       const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
-        .from(maintenanceTickets)
-        .where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
+        .from(maintenanceTickets).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
         .for('update').limit(1);
       if (!current) return null;
       const allowed: Record<string, string[]> = {
-        PENDING: ['IN_PROGRESS', 'COMPLETED'],
-        IN_PROGRESS: ['COMPLETED'],
-        COMPLETED: [],
+        PENDING: ['IN_PROGRESS', 'CANCELLED'],
+        IN_PROGRESS: ['SUSPENDED', 'COMPLETED', 'CANCELLED'],
+        SUSPENDED: ['IN_PROGRESS', 'CANCELLED'],
+        COMPLETED: [], CANCELLED: [],
       };
       if (current.status === status) throw new Error('Cette intervention possède déjà ce statut.');
-      if (!(allowed[current.status] || []).includes(status)) {
-        throw new Error('Transition de statut non autorisée pour cette intervention.');
-      }
-      const [updated] = await tx.update(maintenanceTickets).set({ status })
-        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+      if (!(allowed[current.status] || []).includes(status)) throw new Error('Transition de statut non autorisée pour cette intervention.');
+      const completedAt = status === 'COMPLETED' ? new Date() : null;
+      const [updated] = await tx.update(maintenanceTickets).set({ status, completedAt, updatedAt: new Date() })
+        .where(and(
+          eq(maintenanceTickets.id, current.id),
+          eq(maintenanceTickets.organizationId, org),
+          eq(maintenanceTickets.status, current.status),
+        )).returning();
+      if (!updated) throw new Error('Cette intervention a été modifiée par une autre opération. Rechargez-la avant de réessayer.');
+      await tx.insert(maintenanceTicketEvents).values({
+        id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: current.id,
+        eventType: 'STATUS_CHANGED', previousStatus: current.status, nextStatus: status,
+        note, performedByUserId: req.user!.id,
+      });
       return updated;
     });
     if (!row) return res.status(404).json({ error: 'Intervention introuvable.' });
     await audit(req, org, 'MAINTENANCE_STATUS_CHANGED', 'MAINTENANCE_TICKET', row.id, status);
     return res.json(row);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/maintenance/:id/costs', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const actualCost = Number(req.body?.actualCost);
+    if (!Number.isFinite(actualCost) || actualCost < 0 || actualCost > 9999999999.99) throw new Error('Coût réel invalide.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+    const updated = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
+        .from(maintenanceTickets).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return null;
+      if (current.status === 'CANCELLED') throw new Error('Impossible de modifier les coûts d’une intervention annulée.');
+      const [row] = await tx.update(maintenanceTickets).set({ actualCost: actualCost.toFixed(2), updatedAt: new Date() })
+        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+      await tx.insert(maintenanceTicketEvents).values({
+        id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: current.id,
+        eventType: 'COST_UPDATED', note: note || 'Coût réel mis à jour',
+        performedByUserId: req.user!.id,
+      });
+      return row;
+    });
+    if (!updated) return res.status(404).json({ error: 'Intervention introuvable.' });
+    await audit(req, org, 'MAINTENANCE_COST_UPDATED', 'MAINTENANCE_TICKET', updated.id, actualCost.toFixed(2));
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 
@@ -592,25 +935,76 @@ schoolOperationsRouter.get('/operations/hr/users', ...hrRead, async (req: Authen
 
 schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, employeeName: users.fullName, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const userId = requiredText(b.userId, 'Compte utilisateur', 100);
-    const [u] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.organizationId, org))).limit(1);
-    if (!u) throw new Error('Le compte utilisateur doit appartenir à cet établissement.');
-    const id = 'hr_' + crypto.randomUUID(); const salary = Number(b.baseSalary);
+    const b = req.body || {};
+    const userId = requiredText(b.userId, 'Compte utilisateur', 100);
+    const matricule = requiredText(b.matricule, 'Matricule', 60).toUpperCase();
+    const salary = Number(b.baseSalary);
     if (!Number.isFinite(salary) || salary < 0 || salary > 100000000) throw new Error('Salaire de base invalide.');
-    const [row] = await db.insert(hrEmployees).values({ id, organizationId: org, userId, matricule: requiredText(b.matricule, 'Matricule', 60), department: requiredText(b.department, 'Service', 100), position: requiredText(b.position, 'Fonction', 100), hireDate: validDate(b.hireDate, 'Date d’embauche'), baseSalary: salary.toFixed(2), status: 'ACTIVE' }).returning();
-    await audit(req, org, 'HR_EMPLOYEE_CREATED', 'HR_EMPLOYEE', id, row.matricule);
-    return res.status(201).json(row);
+    const department = requiredText(b.department, 'Service', 100);
+    const position = requiredText(b.position, 'Fonction', 100);
+    const hireDate = validDate(b.hireDate, 'Date d’embauche');
+    const result = await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-user:${userId}`}))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-matricule:${matricule.toLowerCase()}`}))`);
+      const [u] = await tx.select({ id: users.id }).from(users)
+        .where(and(eq(users.id, userId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+      if (!u) throw new Error('Le compte utilisateur doit être actif et appartenir à cet établissement.');
+      const byUser = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
+        .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.userId, userId))).limit(1);
+      if (byUser.length) throw new Error('Ce compte possède déjà un dossier RH dans cet établissement.');
+      const byMatricule = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
+        .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${matricule.toLowerCase()}`)).limit(1);
+      if (byMatricule.length) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
+      const id = 'hr_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrEmployees).values({
+        id, organizationId: org, userId, matricule, department, position, hireDate,
+        baseSalary: salary.toFixed(2), status: 'ACTIVE',
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_EMPLOYEE_CREATED', 'HR_EMPLOYEE', result.id, result.matricule);
+    return res.status(201).json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut du dossier employé invalide.');
+    const result = await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-status:${req.params.id}`}))`);
+      const [current] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status })
+        .from(hrEmployees).where(and(eq(hrEmployees.id, req.params.id), eq(hrEmployees.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status === 'ENDED') return { kind: 'TERMINAL' as const };
+      const allowed: Record<string, string[]> = { ACTIVE: ['SUSPENDED', 'ENDED'], SUSPENDED: ['ACTIVE', 'ENDED'] };
+      if (current.status === status) return { kind: 'UNCHANGED' as const };
+      if (!(allowed[current.status] || []).includes(status)) return { kind: 'INVALID' as const };
+      const [row] = await tx.update(hrEmployees).set({ status })
+        .where(and(eq(hrEmployees.id, current.id), eq(hrEmployees.organizationId, org), eq(hrEmployees.status, current.status)))
+        .returning();
+      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Dossier employé introuvable.' });
+    if (result.kind === 'TERMINAL') return res.status(409).json({ error: 'Un dossier employé terminé ne peut pas être réactivé.' });
+    if (result.kind === 'UNCHANGED') return res.status(409).json({ error: 'Ce dossier possède déjà ce statut.' });
+    if (result.kind === 'INVALID') return res.status(400).json({ error: 'Transition de statut non autorisée.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Ce dossier a été modifié par une autre opération.' });
+    await audit(req, org, 'HR_EMPLOYEE_STATUS_CHANGED', 'HR_EMPLOYEE', result.row.id, status);
+    return res.json(result.row);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/hr/contracts', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrContracts).where(eq(hrContracts.organizationId, org)); await audit(req, org, 'HR_CONTRACTS_VIEWED', 'HR_CONTRACT', org, `Consultation de ${rows.length} contrat(s) RH.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrContracts.id, employeeId: hrContracts.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, contractType: hrContracts.contractType, startDate: hrContracts.startDate, endDate: hrContracts.endDate, terms: hrContracts.terms, status: hrContracts.status, createdAt: hrContracts.createdAt }).from(hrContracts).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrContracts.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrContracts.organizationId, org)); await audit(req, org, 'HR_CONTRACTS_VIEWED', 'HR_CONTRACT', org, `Consultation de ${rows.length} contrat(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les contrats.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -618,23 +1012,66 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100); const type = String(b.contractType || '');
     if (!['CDI', 'CDD', 'VACATION'].includes(type)) throw new Error('Type de contrat invalide.');
-    const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee) throw new Error('Employé introuvable.');
     const startDate = validDate(b.startDate, 'Début du contrat');
     const endDate = b.endDate ? validDate(b.endDate, 'Fin du contrat') : null;
     if (endDate && endDate < startDate) throw new Error('La fin du contrat ne peut pas précéder son début.');
-    const id = 'contract_' + crypto.randomUUID();
-    const [row] = await db.insert(hrContracts).values({
-      id, organizationId: org, employeeId, contractType: type, startDate, endDate,
-      terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE',
-    }).returning();
-    await audit(req, org, 'HR_CONTRACT_CREATED', 'HR_CONTRACT', id, employeeId);
-    return res.status(201).json(row);
+    const result = await db.transaction(async (tx: any) => {
+      const lockKey = `hr-contract:${org}:${employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status }).from(hrEmployees)
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
+      if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer un contrat.');
+      const overlapping = await tx.select({ id: hrContracts.id }).from(hrContracts).where(and(
+        eq(hrContracts.organizationId, org),
+        eq(hrContracts.employeeId, employeeId),
+        eq(hrContracts.status, 'ACTIVE'),
+        sql`(${hrContracts.endDate} IS NULL OR ${hrContracts.endDate} >= ${startDate})`,
+        ...(endDate ? [sql`${hrContracts.startDate} <= ${endDate}`] : []),
+      )).limit(1);
+      if (overlapping.length) throw new Error('Un contrat actif chevauche déjà cette période pour cet employé.');
+      const id = 'contract_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrContracts).values({
+        id, organizationId: org, employeeId, contractType: type, startDate, endDate,
+        terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE',
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_CONTRACT_CREATED', 'HR_CONTRACT', result.id, employeeId);
+    return res.status(201).json(result);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.patch('/operations/hr/contracts/:id/status', ...hrManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['TERMINATED', 'EXPIRED'].includes(status)) throw new Error('Statut de clôture du contrat invalide.');
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: hrContracts.id, status: hrContracts.status, employeeId: hrContracts.employeeId,
+        endDate: hrContracts.endDate,
+      }).from(hrContracts).where(and(eq(hrContracts.id, req.params.id), eq(hrContracts.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'ACTIVE') return { kind: 'CONFLICT' as const };
+      if (status === 'EXPIRED' && (!current.endDate || current.endDate > new Date().toISOString().slice(0, 10))) {
+        return { kind: 'NOT_EXPIRED' as const };
+      }
+      const [row] = await tx.update(hrContracts).set({ status })
+        .where(and(eq(hrContracts.id, current.id), eq(hrContracts.organizationId, org), eq(hrContracts.status, 'ACTIVE')))
+        .returning();
+      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Contrat introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Ce contrat est déjà clôturé ou a été modifié.' });
+    if (result.kind === 'NOT_EXPIRED') return res.status(400).json({ error: 'Un contrat ne peut être marqué expiré qu’après sa date de fin.' });
+    await audit(req, org, 'HR_CONTRACT_CLOSED', 'HR_CONTRACT', result.row.id, status);
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/operations/hr/leaves', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrLeaves).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrLeaves.id, employeeId: hrLeaves.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, leaveType: hrLeaves.leaveType, startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, reason: hrLeaves.reason, status: hrLeaves.status, approvedByUserId: hrLeaves.approvedByUserId, createdByUserId: hrLeaves.createdByUserId, decidedByUserId: hrLeaves.decidedByUserId, decidedAt: hrLeaves.decidedAt, createdAt: hrLeaves.createdAt }).from(hrLeaves).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrLeaves.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les congés.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -642,15 +1079,31 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: Au
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100); const leaveType = String(b.leaveType || '');
     if (!['ANNUAL', 'SICK', 'MATERNITY', 'SPECIAL'].includes(leaveType)) throw new Error('Type de congé invalide.');
-    const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee) throw new Error('Employé introuvable.');
     const startDate = validDate(b.startDate, 'Début');
     const endDate = validDate(b.endDate, 'Fin');
     if (endDate < startDate) throw new Error('La date de fin du congé doit être égale ou postérieure à la date de début.');
-    const id = 'leave_' + crypto.randomUUID();
-    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate, endDate, reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING' }).returning();
-    await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', id, employeeId);
-    return res.status(201).json(row);
+    const result = await db.transaction(async (tx: any) => {
+      const lockKey = `hr-leave:${org}:${employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status }).from(hrEmployees)
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
+      if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour enregistrer un congé.');
+      const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
+        eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, employeeId),
+        sql`${hrLeaves.status} IN ('PENDING', 'APPROVED')`,
+        sql`${hrLeaves.startDate} <= ${endDate}`,
+        sql`${hrLeaves.endDate} >= ${startDate}`,
+      )).limit(1);
+      if (overlapping.length) throw new Error('Une demande de congé en attente ou approuvée chevauche déjà cette période.');
+      const id = 'leave_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrLeaves).values({
+        id, organizationId: org, employeeId, leaveType, startDate, endDate,
+        reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING', createdByUserId: req.user!.id,
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', result.id, employeeId);
+    return res.status(201).json(result);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -658,25 +1111,42 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
   try {
     const status = String(req.body?.status || '');
     if (!['APPROVED', 'REJECTED'].includes(status)) throw new Error('Décision invalide.');
-    const [existing] = await db.select({ id: hrLeaves.id, status: hrLeaves.status })
-      .from(hrLeaves)
-      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
-      .limit(1);
-    if (!existing) return res.status(404).json({ error: 'Demande de congé introuvable.' });
-    if (existing.status !== 'PENDING') {
-      return res.status(409).json({ error: 'Cette demande a déjà été traitée et ne peut plus être décidée.' });
-    }
-    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: req.user!.id })
-      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING')))
-      .returning();
-    if (!row) return res.status(409).json({ error: 'Cette demande vient d’être traitée par un autre utilisateur.' });
-    await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', row.id, status);
-    return res.json(row);
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: hrLeaves.id, status: hrLeaves.status, employeeId: hrLeaves.employeeId,
+        startDate: hrLeaves.startDate, endDate: hrLeaves.endDate,
+      }).from(hrLeaves).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'PENDING') return { kind: 'CONFLICT' as const };
+      const lockKey = `hr-leave:${org}:${current.employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      if (status === 'APPROVED') {
+        const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
+          eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, current.employeeId),
+          sql`${hrLeaves.id} <> ${current.id}`,
+          eq(hrLeaves.status, 'APPROVED'),
+          sql`${hrLeaves.startDate} <= ${current.endDate}`,
+          sql`${hrLeaves.endDate} >= ${current.startDate}`,
+        )).limit(1);
+        if (overlapping.length) return { kind: 'OVERLAP' as const };
+      }
+      const [row] = await tx.update(hrLeaves).set({
+        status, approvedByUserId: status === 'APPROVED' ? req.user!.id : null,
+        decidedByUserId: req.user!.id, decidedAt: new Date(),
+      }).where(and(eq(hrLeaves.id, current.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING'))).returning();
+      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Demande de congé introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Cette demande a déjà été traitée ou modifiée.' });
+    if (result.kind === 'OVERLAP') return res.status(409).json({ error: 'Un congé déjà approuvé chevauche cette période.' });
+    await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', result.row.id, status);
+    return res.json(result.row);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/hr/payroll', ...payrollRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(hrPayroll).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
+  try { const rows = await db.select({ id: hrPayroll.id, employeeId: hrPayroll.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, period: hrPayroll.period, baseSalary: hrPayroll.baseSalary, deductions: hrPayroll.deductions, allowances: hrPayroll.allowances, netSalary: hrPayroll.netSalary, status: hrPayroll.status, createdByUserId: hrPayroll.createdByUserId, approvedByUserId: hrPayroll.approvedByUserId, approvedAt: hrPayroll.approvedAt, paymentDate: hrPayroll.paymentDate, createdAt: hrPayroll.createdAt }).from(hrPayroll).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrPayroll.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrPayroll.organizationId, org)).orderBy(desc(hrPayroll.period)); await audit(req, org, 'HR_PAYROLL_VIEWED', 'HR_PAYROLL', org, `Consultation de ${rows.length} ligne(s) de paie.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger la paie.' }); }
 });
 schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (req: AuthenticatedRequest, res) => {
@@ -684,7 +1154,7 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100);
     const [employee] = await db.select().from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee) throw new Error('Employé introuvable.');
+    if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer une fiche de paie.');
     const period = requiredText(b.period, 'Période', 7);
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('La période doit être un mois valide au format AAAA-MM.');
     const base = Number(b.baseSalary ?? employee.baseSalary), deductions = Number(b.deductions || 0), allowances = Number(b.allowances || 0);
@@ -710,6 +1180,7 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
         allowances: allowances.toFixed(2),
         netSalary: (base + allowances - deductions).toFixed(2),
         status: 'DRAFT',
+        createdByUserId: req.user!.id,
       }).returning();
       return row;
     });
@@ -718,9 +1189,108 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
   } catch (e) { return fail(res, e); }
 });
 
-// 8. Confidential student health records (direction only; never expose to parent/teacher lists)
+// Payroll approval is a maker-checker action: the creator cannot approve their own draft.
+schoolOperationsRouter.post('/operations/hr/payroll/:id/approve', ...payrollManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: hrPayroll.id,
+        status: hrPayroll.status,
+        createdByUserId: hrPayroll.createdByUserId,
+      }).from(hrPayroll)
+        .where(and(eq(hrPayroll.id, req.params.id), eq(hrPayroll.organizationId, org)))
+        .limit(1)
+        .for('update');
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'DRAFT') return { kind: 'CONFLICT' as const };
+      if (!current.createdByUserId) return { kind: 'LEGACY' as const };
+      if (current.createdByUserId === req.user!.id) return { kind: 'SELF_APPROVAL' as const };
+      const [updated] = await tx.update(hrPayroll).set({
+        status: 'APPROVED',
+        approvedByUserId: req.user!.id,
+        approvedAt: new Date(),
+      }).where(and(
+        eq(hrPayroll.id, current.id),
+        eq(hrPayroll.organizationId, org),
+        eq(hrPayroll.status, 'DRAFT'),
+      )).returning();
+      return updated ? { kind: 'APPROVED' as const, row: updated } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Fiche de paie introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Cette fiche de paie a déjà été traitée.' });
+    if (result.kind === 'LEGACY') return res.status(409).json({ error: 'Cette fiche historique ne possède pas de créateur vérifiable et ne peut pas être approuvée automatiquement. Recréez-la selon la procédure de votre établissement.' });
+    if (result.kind === 'SELF_APPROVAL') return res.status(403).json({ error: 'Le créateur d’une fiche de paie ne peut pas approuver sa propre fiche.' });
+    await audit(req, org, 'HR_PAYROLL_APPROVED', 'HR_PAYROLL', result.row.id, 'Approbation par un utilisateur distinct du créateur.');
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
+// Payroll payment is recorded only after independent approval; the date is explicit and immutable.
+schoolOperationsRouter.post('/operations/hr/payroll/:id/pay', ...payrollManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const paymentDate = validDate(req.body?.paymentDate || new Date().toISOString().slice(0, 10), 'Date de paiement');
+    if (paymentDate > new Date().toISOString().slice(0, 10)) throw new Error('La date de paiement ne peut pas être dans le futur.');
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({ id: hrPayroll.id, status: hrPayroll.status })
+        .from(hrPayroll).where(and(eq(hrPayroll.id, req.params.id), eq(hrPayroll.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'APPROVED') return { kind: 'CONFLICT' as const };
+      const [row] = await tx.update(hrPayroll).set({ status: 'PAID', paymentDate })
+        .where(and(eq(hrPayroll.id, current.id), eq(hrPayroll.organizationId, org), eq(hrPayroll.status, 'APPROVED')))
+        .returning();
+      return row ? { kind: 'PAID' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Fiche de paie introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Seule une fiche approuvée peut être marquée comme payée.' });
+    await audit(req, org, 'HR_PAYROLL_PAID', 'HR_PAYROLL', result.row.id, paymentDate);
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
+// Private payslips: an authenticated employee can retrieve only their own approved or paid records.
+schoolOperationsRouter.get('/operations/hr/me/payslips', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({
+      id: hrPayroll.id,
+      period: hrPayroll.period,
+      baseSalary: hrPayroll.baseSalary,
+      allowances: hrPayroll.allowances,
+      deductions: hrPayroll.deductions,
+      netSalary: hrPayroll.netSalary,
+      status: hrPayroll.status,
+      approvedAt: hrPayroll.approvedAt,
+      paymentDate: hrPayroll.paymentDate,
+      employeeName: users.fullName,
+      employeeMatricule: hrEmployees.matricule,
+      department: hrEmployees.department,
+      position: hrEmployees.position,
+    }).from(hrPayroll)
+      .innerJoin(hrEmployees, and(eq(hrEmployees.id, hrPayroll.employeeId), eq(hrEmployees.organizationId, org)))
+      .innerJoin(users, and(eq(users.id, hrEmployees.userId), eq(users.organizationId, org)))
+      .where(and(
+        eq(hrPayroll.organizationId, org),
+        eq(hrEmployees.userId, req.user!.id),
+        sql`${hrPayroll.status} IN ('APPROVED', 'PAID')`,
+      ))
+      .orderBy(desc(hrPayroll.period));
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    await audit(req, org, 'HR_OWN_PAYSLIPS_VIEWED', 'HR_PAYROLL', req.user!.id, `Consultation de ${rows.length} bulletin(s) personnel(s).`);
+    return res.json(rows);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger vos bulletins de paie.' });
+  }
+});
+
+// 8. Confidential student health records (strict permission, no-store responses and metadata-only history)
 schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
       .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
@@ -730,57 +1300,180 @@ schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (
 
 schoolOperationsRouter.get('/operations/health', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(healthRecords).where(eq(healthRecords.organizationId, org)).orderBy(desc(healthRecords.updatedAt)); await audit(req, org, 'STUDENT_HEALTH_RECORDS_VIEWED', 'HEALTH_RECORD', org, `Consultation de ${rows.length} dossier(s) médical(aux).`); return res.json(rows); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les dossiers médicaux.' }); }
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    // The directory never returns allergy details, emergency instructions or medical notes.
+    const rows = await db.select({
+      id: healthRecords.id,
+      studentId: healthRecords.studentId,
+      studentName: sql<string>`${students.firstName} || ' ' || ${students.lastName}`,
+      matricule: students.matricule,
+      bloodGroup: healthRecords.bloodGroup,
+      hasAllergies: sql<boolean>`length(trim(coalesce(${healthRecords.allergies}, ''))) > 0`,
+      updatedAt: healthRecords.updatedAt,
+      reviewedAt: healthRecords.reviewedAt,
+    }).from(healthRecords)
+      .innerJoin(students, and(eq(students.id, healthRecords.studentId), eq(students.organizationId, org)))
+      .where(eq(healthRecords.organizationId, org))
+      .orderBy(desc(healthRecords.updatedAt));
+    await audit(req, org, 'STUDENT_HEALTH_RECORDS_VIEWED', 'HEALTH_RECORD', org, `Consultation de ${rows.length} résumé(s) de dossier médical.`);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les dossiers médicaux.' }); }
 });
+
+schoolOperationsRouter.get('/operations/health/:studentId/events', ...healthRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    const [record] = await db.select({ id: healthRecords.id }).from(healthRecords)
+      .where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
+    if (!record) return res.status(404).json({ error: 'Dossier médical introuvable.' });
+    const events = await db.select({
+      id: healthRecordEvents.id,
+      eventType: healthRecordEvents.eventType,
+      changedFields: healthRecordEvents.changedFields,
+      createdAt: healthRecordEvents.createdAt,
+      performerName: users.fullName,
+    }).from(healthRecordEvents)
+      .innerJoin(users, eq(users.id, healthRecordEvents.performedByUserId))
+      .where(and(eq(healthRecordEvents.organizationId, org), eq(healthRecordEvents.healthRecordId, record.id)))
+      .orderBy(desc(healthRecordEvents.createdAt));
+    await audit(req, org, 'STUDENT_HEALTH_HISTORY_VIEWED', 'HEALTH_RECORD', record.id, `Consultation de ${events.length} événement(s) de suivi.`);
+    return res.json(events);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique médical.' }); }
+});
+
 schoolOperationsRouter.get('/operations/health/:studentId', ...healthRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
-    const [row] = await db.select().from(healthRecords).where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
+    const [row] = await db.select().from(healthRecords)
+      .where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org))).limit(1);
     if (!row) return res.status(404).json({ error: 'Dossier médical introuvable.' });
-    await audit(req, org, 'STUDENT_HEALTH_RECORD_VIEWED', 'HEALTH_RECORD', row.id, 'Consultation d’un dossier médical.');
+    await audit(req, org, 'STUDENT_HEALTH_RECORD_VIEWED', 'HEALTH_RECORD', row.id, 'Consultation d’un dossier médical confidentiel.');
     return res.json(row);
   } catch { return res.status(500).json({ error: 'Impossible de charger le dossier médical.' }); }
 });
+
 schoolOperationsRouter.put('/operations/health/:studentId', ...healthManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
-    const studentId = req.params.studentId;
-    const b = req.body || {};
+    const studentId = requiredText(req.params.studentId, 'Élève', 100);
+    const b = req.body;
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Error('Données du dossier médical invalides.');
+    const optionalHealthText = (value: unknown, label: string, max: number) => {
+      if (value === undefined || value === null) return '';
+      if (typeof value !== 'string') throw new Error(`${label} doit être un texte.`);
+      const normalized = value.trim();
+      if (normalized.length > max) throw new Error(`${label} ne peut pas dépasser ${max} caractères.`);
+      return normalized;
+    };
+    const bloodGroup = optionalHealthText(b.bloodGroup, 'Groupe sanguin', 5).toUpperCase();
+    if (!['', 'UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].includes(bloodGroup)) {
+      throw new Error('Groupe sanguin invalide.');
+    }
     const values = {
-      bloodGroup: typeof b.bloodGroup === 'string' ? b.bloodGroup.trim().slice(0, 5) : '',
-      allergies: typeof b.allergies === 'string' ? b.allergies.trim().slice(0, 1000) : '',
-      emergencyInstructions: typeof b.emergencyInstructions === 'string' ? b.emergencyInstructions.trim().slice(0, 2000) : '',
-      medicalNotes: typeof b.medicalNotes === 'string' ? b.medicalNotes.trim().slice(0, 3000) : '',
+      bloodGroup,
+      allergies: optionalHealthText(b.allergies, 'Allergies', 1000),
+      emergencyInstructions: optionalHealthText(b.emergencyInstructions, 'Consignes d’urgence', 2000),
+      medicalNotes: optionalHealthText(b.medicalNotes, 'Notes médicales', 3000),
       confidential: true,
       updatedAt: new Date(),
+      updatedByUserId: req.user!.id,
     };
-    const row = await db.transaction(async (tx: any) => {
+    const result = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [student] = await tx.select({ id: students.id }).from(students)
         .where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
       if (!student) return null;
-      const [existing] = await tx.select({ id: healthRecords.id }).from(healthRecords)
-        .where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org))).limit(1);
+      const [existing] = await tx.select().from(healthRecords)
+        .where(and(eq(healthRecords.studentId, studentId), eq(healthRecords.organizationId, org)))
+        .for('update').limit(1);
+      const fieldNames = ['bloodGroup', 'allergies', 'emergencyInstructions', 'medicalNotes'] as const;
+      const changedFields = existing
+        ? fieldNames.filter((field) => (existing[field] || '') !== values[field])
+        : [...fieldNames];
+      if (existing && changedFields.length === 0) return { row: existing, changedFields, eventType: null as string | null };
+      let row: any;
+      let eventType: string;
       if (existing) {
-        const [updated] = await tx.update(healthRecords).set(values)
-          .where(and(eq(healthRecords.id, existing.id), eq(healthRecords.organizationId, org))).returning();
-        return updated;
+        const [updated] = await tx.update(healthRecords).set({
+          ...values, reviewedAt: null, reviewedByUserId: null,
+        }).where(and(eq(healthRecords.id, existing.id), eq(healthRecords.organizationId, org))).returning();
+        row = updated;
+        eventType = 'UPDATED';
+      } else {
+        const [created] = await tx.insert(healthRecords).values({
+          id: 'health_' + crypto.randomUUID(), organizationId: org, studentId,
+          ...values, createdByUserId: req.user!.id,
+        }).returning();
+        row = created;
+        eventType = 'CREATED';
       }
-      const [created] = await tx.insert(healthRecords).values({
-        id: 'health_' + crypto.randomUUID(), organizationId: org, studentId, ...values,
-      }).returning();
-      return created;
+      await tx.insert(healthRecordEvents).values({
+        id: 'health_event_' + crypto.randomUUID(), organizationId: org,
+        healthRecordId: row.id, studentId, eventType, changedFields,
+        performedByUserId: req.user!.id,
+      });
+      return { row, changedFields, eventType };
     });
-    if (!row) return res.status(404).json({ error: 'Élève introuvable.' });
-    await audit(req, org, 'STUDENT_HEALTH_RECORD_UPDATED', 'HEALTH_RECORD', row.id, 'Dossier médical modifié.');
-    return res.json(row);
+    if (!result) return res.status(404).json({ error: 'Élève introuvable dans cet établissement.' });
+    if (result.eventType) {
+      await audit(req, org, result.eventType === 'CREATED' ? 'STUDENT_HEALTH_RECORD_CREATED' : 'STUDENT_HEALTH_RECORD_UPDATED',
+        'HEALTH_RECORD', result.row.id, `Champs modifiés : ${result.changedFields.join(', ') || 'aucun'}.`);
+    }
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.post('/operations/health/:studentId/review', ...healthManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    const result = await db.transaction(async (tx: any) => {
+      const [row] = await tx.select().from(healthRecords)
+        .where(and(eq(healthRecords.studentId, req.params.studentId), eq(healthRecords.organizationId, org)))
+        .for('update').limit(1);
+      if (!row) return null;
+      const reviewedAt = new Date();
+      const [updated] = await tx.update(healthRecords).set({
+        reviewedAt, reviewedByUserId: req.user!.id,
+      }).where(and(eq(healthRecords.id, row.id), eq(healthRecords.organizationId, org))).returning();
+      await tx.insert(healthRecordEvents).values({
+        id: 'health_event_' + crypto.randomUUID(), organizationId: org,
+        healthRecordId: row.id, studentId: row.studentId, eventType: 'REVIEWED',
+        changedFields: [], performedByUserId: req.user!.id,
+      });
+      return updated;
+    });
+    if (!result) return res.status(404).json({ error: 'Dossier médical introuvable.' });
+    await audit(req, org, 'STUDENT_HEALTH_RECORD_REVIEWED', 'HEALTH_RECORD', result.id, 'Vérification périodique du dossier enregistrée.');
+    return res.json(result);
   } catch (e) { return fail(res, e); }
 });
 
 // 9. Student discipline and safeguarding incidents
+const disciplineNoStore = (res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Pragma', 'no-cache');
+};
+
+const disciplineStatusTransitions: Record<string, string[]> = {
+  RECORDED: ['UNDER_REVIEW', 'DISMISSED'],
+  UNDER_REVIEW: ['RESOLVED', 'DISMISSED'],
+  RESOLVED: [],
+  DISMISSED: [],
+};
+
 schoolOperationsRouter.get('/operations/discipline/students', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
       .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
@@ -788,52 +1481,245 @@ schoolOperationsRouter.get('/operations/discipline/students', ...disciplineRead,
   } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour la discipline.' }); }
 });
 
+schoolOperationsRouter.get('/operations/discipline/personnel', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)));
+    return res.json(rows.filter((row) => ['DIRECTION', 'SERVICES_SCOLAIRES', 'ADMINISTRATION'].includes(row.role)));
+  } catch { return res.status(500).json({ error: 'Impossible de charger le personnel habilitable.' }); }
+});
+
 schoolOperationsRouter.get('/operations/discipline', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { const rows = await db.select().from(disciplineIncidents).where(eq(disciplineIncidents.organizationId, org)).orderBy(desc(disciplineIncidents.incidentDate)); await audit(req, org, 'DISCIPLINE_RECORDS_VIEWED', 'DISCIPLINE_INCIDENT', org, `Consultation de ${rows.length} incident(s) disciplinaires.`); return res.json(rows); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les incidents.' }); }
+  disciplineNoStore(res);
+  try {
+    const rows = await db.select({
+      id: disciplineIncidents.id, studentId: disciplineIncidents.studentId,
+      incidentDate: disciplineIncidents.incidentDate, incidentType: disciplineIncidents.incidentType,
+      severity: disciplineIncidents.severity, status: disciplineIncidents.status,
+      assignedToUserId: disciplineIncidents.assignedToUserId,
+      createdAt: disciplineIncidents.createdAt, updatedAt: disciplineIncidents.updatedAt,
+      studentFirstName: students.firstName, studentLastName: students.lastName,
+      studentMatricule: students.matricule,
+    }).from(disciplineIncidents)
+      .innerJoin(students, and(eq(students.id, disciplineIncidents.studentId), eq(students.organizationId, org)))
+      .where(eq(disciplineIncidents.organizationId, org))
+      .orderBy(desc(disciplineIncidents.incidentDate), desc(disciplineIncidents.createdAt));
+    await audit(req, org, 'DISCIPLINE_RECORDS_VIEWED', 'DISCIPLINE_INCIDENT', org, `Consultation de ${rows.length} résumé(s) d’incident(s).`);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les incidents.' }); }
 });
+
+schoolOperationsRouter.get('/operations/discipline/:id/events', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const incidentId = requiredText(req.params.id, 'Incident', 120);
+    const [incident] = await db.select({ id: disciplineIncidents.id }).from(disciplineIncidents)
+      .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
+    if (!incident) return res.status(404).json({ error: 'Incident introuvable.' });
+    const rows = await db.select({
+      id: disciplineIncidentEvents.id, eventType: disciplineIncidentEvents.eventType,
+      fromStatus: disciplineIncidentEvents.fromStatus, toStatus: disciplineIncidentEvents.toStatus,
+      changedFields: disciplineIncidentEvents.changedFields, createdAt: disciplineIncidentEvents.createdAt,
+      performerName: users.fullName,
+    }).from(disciplineIncidentEvents)
+      .innerJoin(users, and(eq(users.id, disciplineIncidentEvents.performedByUserId), eq(users.organizationId, org)))
+      .where(and(eq(disciplineIncidentEvents.organizationId, org), eq(disciplineIncidentEvents.incidentId, incidentId)))
+      .orderBy(desc(disciplineIncidentEvents.createdAt));
+    return res.json(rows);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/operations/discipline/:id', ...disciplineRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const incidentId = requiredText(req.params.id, 'Incident', 120);
+    const [row] = await db.select({
+      id: disciplineIncidents.id, organizationId: disciplineIncidents.organizationId,
+      studentId: disciplineIncidents.studentId, reportedByUserId: disciplineIncidents.reportedByUserId,
+      assignedToUserId: disciplineIncidents.assignedToUserId, incidentDate: disciplineIncidents.incidentDate,
+      incidentType: disciplineIncidents.incidentType, description: disciplineIncidents.description,
+      severity: disciplineIncidents.severity, sanction: disciplineIncidents.sanction,
+      resolutionNote: disciplineIncidents.resolutionNote, status: disciplineIncidents.status,
+      resolvedAt: disciplineIncidents.resolvedAt, resolvedByUserId: disciplineIncidents.resolvedByUserId,
+      createdAt: disciplineIncidents.createdAt, updatedAt: disciplineIncidents.updatedAt,
+      studentFirstName: students.firstName, studentLastName: students.lastName, studentMatricule: students.matricule,
+      reporterName: users.fullName,
+    }).from(disciplineIncidents)
+      .innerJoin(students, and(eq(students.id, disciplineIncidents.studentId), eq(students.organizationId, org)))
+      .innerJoin(users, and(eq(users.id, disciplineIncidents.reportedByUserId), eq(users.organizationId, org)))
+      .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
+    if (!row) return res.status(404).json({ error: 'Incident introuvable.' });
+    return res.json(row);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.post('/operations/discipline', ...disciplineManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
   try {
-    const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100); const severity = String(b.severity || '');
+    const b = req.body || {};
+    const studentId = requiredText(b.studentId, 'Élève', 100);
+    const severity = String(b.severity || '');
+    const incidentType = String(b.incidentType || 'BEHAVIOR');
     if (!['MINOR', 'MODERATE', 'MAJOR', 'CRITICAL'].includes(severity)) throw new Error('Niveau de gravité invalide.');
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org))).limit(1);
-    if (!student) throw new Error('Élève introuvable dans cet établissement.');
+    if (!['BEHAVIOR', 'ATTENDANCE', 'SAFETY', 'PROPERTY', 'ACADEMIC', 'OTHER'].includes(incidentType)) throw new Error('Type d’incident invalide.');
+    const [student] = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+    if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
+    let assignedToUserId: string | null = null;
+    if (b.assignedToUserId) {
+      assignedToUserId = requiredText(b.assignedToUserId, 'Responsable', 100);
+      const [assignee] = await db.select({ id: users.id, role: users.role }).from(users)
+        .where(and(eq(users.id, assignedToUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+      if (!assignee || !['DIRECTION', 'SERVICES_SCOLAIRES', 'ADMINISTRATION'].includes(assignee.role)) {
+        throw new Error('Le responsable doit être un membre actif et habilité du même établissement.');
+      }
+    }
+    const description = requiredText(b.description, 'Description factuelle', 3000);
+    if (typeof b.sanction !== 'undefined' && typeof b.sanction !== 'string') throw new Error('La mesure prise doit être un texte.');
+    if (typeof b.sanction === 'string' && b.sanction.length > 1000) throw new Error('La mesure prise dépasse 1000 caractères.');
     const id = 'incident_' + crypto.randomUUID();
-    const [row] = await db.insert(disciplineIncidents).values({ id, organizationId: org, studentId, reportedByUserId: req.user!.id, incidentDate: validDate(b.incidentDate, 'Date de l’incident'), description: requiredText(b.description, 'Description', 3000), severity, sanction: typeof b.sanction === 'string' ? b.sanction.slice(0, 1000) : '', status: 'RECORDED' }).returning();
+    const [row] = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(disciplineIncidents).values({
+        id, organizationId: org, studentId, reportedByUserId: req.user!.id, assignedToUserId,
+        incidentDate: validDate(b.incidentDate, 'Date de l’incident'), incidentType,
+        description, severity, sanction: typeof b.sanction === 'string' ? b.sanction.trim() : '',
+        status: 'RECORDED', updatedAt: new Date(),
+      }).returning();
+      await tx.insert(disciplineIncidentEvents).values({
+        id: 'discipline_event_' + crypto.randomUUID(), organizationId: org, incidentId: id,
+        eventType: 'CREATED', toStatus: 'RECORDED',
+        changedFields: ['studentId', 'incidentDate', 'incidentType', 'description', 'severity', 'assignedToUserId'],
+        performedByUserId: req.user!.id,
+      });
+      return [created];
+    });
     await audit(req, org, 'DISCIPLINE_INCIDENT_RECORDED', 'DISCIPLINE_INCIDENT', id, severity);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
 
-// 10. In-app notices and read receipts
+schoolOperationsRouter.patch('/operations/discipline/:id/status', ...disciplineManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  disciplineNoStore(res);
+  try {
+    const incidentId = requiredText(req.params.id, 'Incident', 120);
+    const nextStatus = String(req.body?.status || '');
+    if (!['RECORDED', 'UNDER_REVIEW', 'RESOLVED', 'DISMISSED'].includes(nextStatus)) throw new Error('Statut disciplinaire invalide.');
+    if (typeof req.body?.resolutionNote !== 'undefined' && typeof req.body.resolutionNote !== 'string') throw new Error('La note de clôture doit être un texte.');
+    const resolutionNote = typeof req.body?.resolutionNote === 'string' ? req.body.resolutionNote.trim() : '';
+    if (resolutionNote.length > 1000) throw new Error('La note de clôture dépasse 1000 caractères.');
+    if (['RESOLVED', 'DISMISSED'].includes(nextStatus) && !resolutionNote) throw new Error('Une note de clôture est obligatoire pour terminer un incident.');
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM discipline_incidents WHERE id = ${incidentId} AND organization_id = ${org} FOR UPDATE`);
+      const [current] = await tx.select().from(disciplineIncidents)
+        .where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).limit(1);
+      if (!current) throw new Error('Incident introuvable.');
+      if (!(disciplineStatusTransitions[current.status] || []).includes(nextStatus)) {
+        throw new Error(`Transition impossible : ${current.status} → ${nextStatus}.`);
+      }
+      const now = new Date();
+      const [updated] = await tx.update(disciplineIncidents).set({
+        status: nextStatus, resolutionNote: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? resolutionNote : current.resolutionNote,
+        resolvedAt: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? now : null,
+        resolvedByUserId: ['RESOLVED', 'DISMISSED'].includes(nextStatus) ? req.user!.id : null,
+        updatedAt: now,
+      }).where(and(eq(disciplineIncidents.id, incidentId), eq(disciplineIncidents.organizationId, org))).returning();
+      await tx.insert(disciplineIncidentEvents).values({
+        id: 'discipline_event_' + crypto.randomUUID(), organizationId: org, incidentId,
+        eventType: 'STATUS_CHANGED', fromStatus: current.status, toStatus: nextStatus,
+        changedFields: ['status', ...(['RESOLVED', 'DISMISSED'].includes(nextStatus) ? ['resolutionNote', 'resolvedAt', 'resolvedByUserId'] : [])],
+        performedByUserId: req.user!.id,
+      });
+      return updated;
+    });
+    await audit(req, org, 'DISCIPLINE_INCIDENT_STATUS_CHANGED', 'DISCIPLINE_INCIDENT', incidentId, `${result.status}`);
+    return res.json(result);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : '';
+    if (message === 'Incident introuvable.') return res.status(404).json({ error: message });
+    return fail(res, e);
+  }
+});
+// 10. Notifications scolaires : boîte personnelle, préférences et annonces ciblées.
+const notificationTypes = ['GRADE', 'ATTENDANCE', 'MESSAGE', 'ASSIGNMENT', 'PAYMENT', 'ANNOUNCEMENT'] as const;
+const notificationRoles = ['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'] as const;
 schoolOperationsRouter.get('/operations/notifications', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(notifications).where(and(eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).orderBy(desc(notifications.createdAt)).limit(100)); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les notifications.' }); }
+  try {
+    const conditions = [eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id)];
+    if (typeof req.query.type === 'string' && notificationTypes.includes(req.query.type as typeof notificationTypes[number])) conditions.push(eq(notifications.type, req.query.type));
+    if (req.query.unreadOnly === 'true') conditions.push(eq(notifications.isRead, false));
+    const n = Number(req.query.limit || 100), limit = Number.isInteger(n) ? Math.min(100, Math.max(1, n)) : 100;
+    res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('Pragma', 'no-cache');
+    return res.json(await db.select().from(notifications).where(and(...conditions)).orderBy(desc(notifications.createdAt)).limit(limit));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les notifications.' }); }
+});
+schoolOperationsRouter.get('/operations/notifications/unread-count', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [result] = await db.select({ count: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id), eq(notifications.isRead, false)));
+    res.setHeader('Cache-Control', 'private, no-store'); return res.json({ count: Number(result?.count || 0) });
+  } catch { return res.status(500).json({ error: 'Impossible de compter les notifications non lues.' }); }
+});
+schoolOperationsRouter.get('/operations/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const saved = await db.select({ type: notificationPreferences.type, enabled: notificationPreferences.enabled }).from(notificationPreferences).where(and(eq(notificationPreferences.organizationId, org), eq(notificationPreferences.userId, req.user!.id)));
+    const byType = new Map(saved.map(item => [item.type, item.enabled]));
+    return res.json(notificationTypes.map(type => ({ type, enabled: byType.get(type) ?? true })));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les préférences.' }); }
+});
+schoolOperationsRouter.put('/operations/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const preferences = req.body?.preferences;
+    if (!Array.isArray(preferences) || preferences.length > notificationTypes.length) throw new Error('Liste de préférences invalide.');
+    const seen = new Set<string>();
+    for (const p of preferences) { if (!p || !notificationTypes.includes(p.type) || typeof p.enabled !== 'boolean' || seen.has(p.type)) throw new Error('Préférence invalide ou dupliquée.'); seen.add(p.type); }
+    await db.transaction(async tx => { for (const p of preferences) await tx.insert(notificationPreferences).values({ id: 'ntfp_' + crypto.randomUUID(), organizationId: org, userId: req.user!.id, type: p.type, enabled: p.enabled, updatedAt: new Date() }).onConflictDoUpdate({ target: [notificationPreferences.organizationId, notificationPreferences.userId, notificationPreferences.type], set: { enabled: p.enabled, updatedAt: new Date() } }); });
+    return res.json({ saved: preferences.length });
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.get('/operations/notifications/sent', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: notifications.id, title: notifications.title, body: notifications.body, type: notifications.type, userId: notifications.userId, recipientName: users.fullName, recipientRole: users.role, isRead: notifications.isRead, createdAt: notifications.createdAt, readAt: notifications.readAt }).from(notifications).innerJoin(users, and(eq(users.id, notifications.userId), eq(users.organizationId, org))).where(eq(notifications.organizationId, org)).orderBy(desc(notifications.createdAt)).limit(200);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique des envois.' }); }
 });
 schoolOperationsRouter.post('/operations/notifications', ...directionOnly, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const title = requiredText(b.title, 'Titre', 160); const body = requiredText(b.body, 'Message', 2000);
-    const type = String(b.type || 'ANNOUNCEMENT');
-    if (!['GRADE', 'ATTENDANCE', 'MESSAGE', 'ASSIGNMENT', 'PAYMENT', 'ANNOUNCEMENT'].includes(type)) throw new Error('Type de notification invalide.');
-    const targetUserId = typeof b.userId === 'string' && b.userId ? b.userId : null;
-    const recipients = targetUserId
-      ? await db.select({ id: users.id }).from(users).where(and(eq(users.id, targetUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1)
-      : await db.select({ id: users.id }).from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)));
+    const b = req.body || {}, title = requiredText(b.title, 'Titre', 160), body = requiredText(b.body, 'Message', 2000), type = String(b.type || 'ANNOUNCEMENT');
+    if (!notificationTypes.includes(type as typeof notificationTypes[number])) throw new Error('Type de notification invalide.');
+    const userId = typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null, role = typeof b.targetRole === 'string' && b.targetRole ? b.targetRole : null;
+    if (userId && role) throw new Error('Choisissez un seul destinataire : compte individuel ou rôle.');
+    if (role && !notificationRoles.includes(role as typeof notificationRoles[number])) throw new Error('Rôle destinataire invalide.');
+    const link = typeof b.link === 'string' ? b.link.trim() : '';
+    if (link && (!link.startsWith('/') || link.startsWith('//') || link.includes('\\') || link.includes('://'))) throw new Error('Le lien doit être un chemin interne à l’établissement.');
+    const recipients = await db.select({ id: users.id }).from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true), ...(userId ? [eq(users.id, userId)] : []), ...(role ? [eq(users.role, role)] : [])));
     if (!recipients.length) throw new Error('Aucun destinataire actif trouvé dans cet établissement.');
-    const rows = recipients.map(u => ({ id: 'ntf_' + crypto.randomUUID(), organizationId: org, userId: u.id, type, title, body, link: typeof b.link === 'string' ? b.link.slice(0, 300) : '', isRead: false }));
-    await db.insert(notifications).values(rows);
-    await audit(req, org, 'SCHOOL_NOTIFICATION_SENT', 'NOTIFICATION', rows[0].id, `Notification envoyée à ${rows.length} compte(s).`);
-    return res.status(201).json({ sent: rows.length });
+    const disabledRows = await db.select({ userId: notificationPreferences.userId }).from(notificationPreferences).where(and(eq(notificationPreferences.organizationId, org), eq(notificationPreferences.type, type), eq(notificationPreferences.enabled, false), inArray(notificationPreferences.userId, recipients.map(r => r.id))));
+    const disabled = new Set(disabledRows.map(r => r.userId)), eligible = recipients.filter(r => !disabled.has(r.id));
+    const rows = eligible.map(r => ({ id: 'ntf_' + crypto.randomUUID(), organizationId: org, userId: r.id, type, title, body, link, isRead: false }));
+    if (rows.length) await db.insert(notifications).values(rows);
+    await audit(req, org, 'SCHOOL_NOTIFICATION_SENT', 'NOTIFICATION', rows[0]?.id || 'none', `Notification ${type} envoyée à ${rows.length} compte(s); ${disabled.size} préférence(s) respectée(s).`);
+    return res.status(201).json({ sent: rows.length, skippedByPreferences: disabled.size });
   } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.post('/operations/notifications/read-all', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try { const rows = await db.update(notifications).set({ isRead: true, readAt: new Date() }).where(and(eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id), eq(notifications.isRead, false))).returning({ id: notifications.id }); return res.json({ markedRead: rows.length }); }
+  catch { return res.status(500).json({ error: 'Impossible de marquer les notifications comme lues.' }); }
 });
 schoolOperationsRouter.post('/operations/notifications/:id/read', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try {
-    const [row] = await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning();
-    return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' });
-  } catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
+  try { const [row] = await db.update(notifications).set({ isRead: true, readAt: new Date() }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning(); return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' }); }
+  catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
 });
