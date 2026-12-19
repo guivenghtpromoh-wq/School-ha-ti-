@@ -86,6 +86,8 @@ describe('School certificate register (Phase 9)', () => {
     expect(issued.body.verificationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(issued.body.archiveDocumentId).toBeTruthy();
     expect(issued.body.pdfPath).toBe('/api/certificates/' + issued.body.id + '/pdf');
+    const anonymousPdf = await request(app).get(issued.body.pdfPath);
+    expect(anonymousPdf.status).toBe(401);
     const archivedPdf = await auth(directionToken).get(issued.body.pdfPath);
     expect(archivedPdf.status).toBe(200);
     expect(archivedPdf.headers['content-type']).toContain('application/pdf');
