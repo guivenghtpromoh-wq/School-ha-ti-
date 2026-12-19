@@ -8,12 +8,12 @@ import { useAuth } from '../../context/AuthContext';
 type Student = { id: string; firstName: string; lastName: string; matricule: string };
 type SchoolDocument = { id: string; title: string; category: string; studentId: string | null; fileUrl: string };
 type Certificate = {
-  id: string; student_id: string; document_id: string; certificate_number: string;
+  id: string; student_id: string; document_id: string | null; archive_document_id: string | null; certificate_number: string;
   certificate_type: string; title: string; academic_year: string | null; status: string;
   issued_at: string; revoked_at: string | null; revocation_reason: string | null;
   first_name: string; last_name: string;
 };
-type IssuedCertificate = { id: string; certificateNumber: string; status: string; issuedAt: string; verificationToken: string; verificationPath: string; publicPagePath: string };
+type IssuedCertificate = { id: string; certificateNumber: string; status: string; issuedAt: string; verificationToken: string; verificationPath: string; publicPagePath: string; archiveDocumentId: string; pdfPath: string };
 
 const types = [
   { value: 'ENROLLMENT', fr: 'Certificat de scolarité', ht: 'Sètifika lekòl' },
@@ -40,8 +40,6 @@ const CertificateManager: React.FC = () => {
   const [title, setTitle] = useState('Certificat de scolarité');
   const [academicYear, setAcademicYear] = useState('');
   const [issuedCertificate, setIssuedCertificate] = useState<IssuedCertificate | null>(null);
-  const [issuedStudent, setIssuedStudent] = useState<Student | null>(null);
-  const [issuedDetails, setIssuedDetails] = useState<{ title: string; academicYear: string; certificateType: string } | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [revokeId, setRevokeId] = useState('');
   const [revokeReason, setRevokeReason] = useState('');
@@ -98,8 +96,6 @@ const CertificateManager: React.FC = () => {
         body: JSON.stringify({ studentId, documentId: documentId || null, certificateType, title: title.trim(), academicYear: academicYear.trim() || null }),
       });
       setIssuedCertificate(result);
-      setIssuedStudent(students.find((item) => item.id === studentId) || null);
-      setIssuedDetails({ title: title.trim(), academicYear: academicYear.trim(), certificateType });
       const publicUrl = window.location.origin + result.publicPagePath;
       const qr = await QRCode.toDataURL(publicUrl, { width: 220, margin: 1, errorCorrectionLevel: 'M' });
       setQrDataUrl(qr);
@@ -137,48 +133,9 @@ const CertificateManager: React.FC = () => {
   };
 
   const printCertificate = () => {
-    if (!issuedCertificate || !qrDataUrl) return;
-    const student = issuedStudent;
-    if (!student || !issuedDetails) return;
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      showToast(ht ? 'Pèmèt fenèt pop-up yo pou enprime.' : 'Autorisez les fenêtres pop-up pour imprimer.', 'error');
-      return;
-    }
-    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => {
-      if (character === '&') return '&amp;';
-      if (character === '<') return '&lt;';
-      if (character === '>') return '&gt;';
-      if (character === '"') return '&quot;';
-      return '&#39;';
-    });
-    const certificateTypeLabel = types.find((item) => item.value === issuedDetails.certificateType);
-    const schoolName = escapeHtml(organization?.name || '');
-    const studentName = escapeHtml(student.firstName + ' ' + student.lastName);
-    const typeLabel = escapeHtml(issuedDetails.title || (certificateTypeLabel ? (ht ? certificateTypeLabel.ht : certificateTypeLabel.fr) : 'Certificat'));
-    const number = escapeHtml(issuedCertificate.certificateNumber);
-    const year = escapeHtml(issuedDetails.academicYear || '—');
-    const date = escapeHtml(new Intl.DateTimeFormat(ht ? 'ht-HT' : 'fr-FR', { dateStyle: 'long' }).format(new Date(issuedCertificate.issuedAt)));
-    const matricule = escapeHtml(student.matricule);
-    const qr = escapeHtml(qrDataUrl);
-    const heading = ht ? 'SÈTIFIKA OFISYÈL' : 'CERTIFICAT OFFICIEL';
-    const bodyText = ht
-      ? 'Nou sètifye dokiman sa a soti nan rejis ofisyèl etablisman an.'
-      : 'Le présent document est délivré à partir des données scolaires enregistrées par l’établissement.';
-    printWindow.document.open();
-    printWindow.document.write('<!doctype html><html lang="' + (ht ? 'ht' : 'fr') + '"><head><meta charset="utf-8"><title>' + number + '</title><style>' +
-      'body{font-family:Georgia,serif;color:#17251d;margin:0;padding:44px;background:#fff}.sheet{max-width:850px;margin:0 auto;border:8px double #176b4a;padding:54px 48px;min-height:620px;position:relative}.school{text-align:center;font:700 17px Arial,sans-serif;letter-spacing:2px;color:#176b4a;text-transform:uppercase}.line{height:1px;background:#c9d5cd;margin:24px 0}.heading{text-align:center;font-size:32px;letter-spacing:2px;margin:38px 0}.copy{text-align:center;font-size:18px;line-height:1.8;margin:38px 0}.name{text-align:center;font-size:29px;font-weight:bold;border-bottom:1px solid #9aab9f;padding:12px}.meta{display:flex;justify-content:space-between;gap:24px;margin-top:54px;font:14px Arial,sans-serif}.qr{width:118px;height:118px}.footer{margin-top:44px;display:flex;justify-content:space-between;align-items:end;font:12px Arial,sans-serif}.number{font-weight:bold;color:#176b4a}@media print{body{padding:0}.sheet{max-width:none;min-height:690px;margin:0;border:8px double #176b4a;page-break-inside:avoid}@page{size:A4;margin:14mm}}</style></head><body><main class="sheet"><div class="school">' + schoolName + '</div><div class="line"></div><h1 class="heading">' + heading + '</h1><p class="copy">' + bodyText + '</p><div class="name">' + studentName + '</div><p style="text-align:center;font:14px Arial,sans-serif">Matricule : ' + matricule + '</p><p class="copy">' + typeLabel + '</p><div class="meta"><div><p>Année scolaire / Ane akademik : <strong>' + year + '</strong></p><p>Numéro / Nimewo : <span class="number">' + number + '</span></p><p>Date : ' + date + '</p></div><img class="qr" src="' + qr + '" alt="QR verification"></div><div class="footer"><span>Vérification publique / Verifikasyon piblik</span><span>Direction</span></div></main></body></html>');
-    printWindow.document.close();
-    const image = printWindow.document.querySelector('img');
-    if (image) {
-      image.onload = () => printWindow.print();
-      image.onerror = () => printWindow.print();
-    } else printWindow.print();
-  };
-
-  const formatDate = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(ht ? 'ht-HT' : 'fr-FR', { dateStyle: 'medium' }).format(date);
+    if (!issuedCertificate?.pdfPath) return;
+    const pdfWindow = window.open(issuedCertificate.pdfPath, '_blank', 'noopener,noreferrer');
+    if (!pdfWindow) showToast(ht ? 'Pèmèt fenèt pop-up yo pou louvri PDF la.' : 'Autorisez les fenêtres pop-up pour ouvrir le PDF.', 'error');
   };
 
   return (
@@ -261,6 +218,7 @@ const CertificateManager: React.FC = () => {
                   <p className="mt-1 text-sm text-[var(--sh-muted)]">{certificate.first_name} {certificate.last_name} · {certificate.academic_year || '—'} · {formatDate(certificate.issued_at)}</p>
                   <p className="mt-1 text-xs text-[var(--sh-muted)]">{certificate.status === 'ISSUED' ? (ht ? 'Valab' : 'Valide') : (ht ? 'Revoke' : 'Révoqué')}</p>
                   {certificate.revocation_reason && <p className="mt-1 text-xs text-[var(--sh-muted)]">{certificate.revocation_reason}</p>}
+                  {certificate.archive_document_id && <a href={'/api/certificates/' + certificate.id + '/pdf'} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-10 items-center rounded-lg border border-[var(--sh-border)] px-3 text-sm">{ht ? 'Louvri PDF achive' : 'Ouvrir le PDF archivé'}</a>}
                 </div>
                 {certificate.status === 'ISSUED' && <button type="button" onClick={() => setRevokeId(certificate.id)} className="min-h-10 rounded-lg border border-red-500/40 px-3 text-sm text-red-600">{ht ? 'Revoke' : 'Révoquer'}</button>}
               </article>
