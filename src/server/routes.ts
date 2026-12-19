@@ -7194,13 +7194,19 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
       db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
     ]);
 
-    const response: Record<string, number | boolean | string> = {
+    const role = req.user!.role;
+    const response: Record<string, any> = {
       studentsCount: Number(studentsResult[0]?.count || 0),
       teachersCount: Number(teachersResult[0]?.count || 0),
       classesCount: Number(classesResult[0]?.count || 0),
     };
+    const chartPoints = (result: any) => {
+      const rows = result?.rows || result || [];
+      return rows.map((row: any) => ({ label: String(row.label), value: Number(row.count || 0) }));
+    };
+    const dashboardCharts: Array<{ key: string; points: Array<{ label: string; value: number }> }> = [];
 
-    if (req.user!.role === 'DIRECTION' || req.user!.role === 'COMPTABILITE') {
+    if (role === 'DIRECTION' || role === 'COMPTABILITE') {
       const [invoicesResult, paymentsResult, registersResult] = await Promise.all([
         db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
         db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
@@ -7217,8 +7223,66 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
         hasOpenRegister: registersResult.some(register => register.isOpen),
         totalCashBalance: totalCashBalance.toFixed(2),
       });
+      const invoiceStatus = await db.execute(sql`
+        SELECT status AS label, COUNT(*)::int AS count
+        FROM invoices WHERE organization_id = ${orgId}
+        GROUP BY status ORDER BY status
+      `);
+      dashboardCharts.push({ key: 'invoiceStatus', points: chartPoints(invoiceStatus) });
     }
 
+    if (role === 'ADMINISTRATION') {
+      const [pendingAdmissions, documentsCount, admissionStatus] = await Promise.all([
+        db.select({ count: count() }).from(admissions).where(and(eq(admissions.organizationId, orgId), eq(admissions.status, 'PENDING'))),
+        db.select({ count: count() }).from(documents).where(eq(documents.organizationId, orgId)),
+        db.execute(sql`SELECT status AS label, COUNT(*)::int AS count FROM admissions WHERE organization_id = ${orgId} GROUP BY status ORDER BY status`),
+      ]);
+      Object.assign(response, {
+        pendingAdmissionsCount: Number(pendingAdmissions[0]?.count || 0),
+        documentsCount: Number(documentsCount[0]?.count || 0),
+      });
+      dashboardCharts.push({ key: 'admissionStatus', points: chartPoints(admissionStatus) });
+    }
+
+    if (role === 'RH') {
+      const [employeesCount, activeEmployees, pendingLeaves, payrollStatus, leaveStatus] = await Promise.all([
+        db.select({ count: count() }).from(hrEmployees).where(eq(hrEmployees.organizationId, orgId)),
+        db.select({ count: count() }).from(hrEmployees).where(and(eq(hrEmployees.organizationId, orgId), eq(hrEmployees.status, 'ACTIVE'))),
+        db.select({ count: count() }).from(hrLeaves).where(and(eq(hrLeaves.organizationId, orgId), eq(hrLeaves.status, 'PENDING'))),
+        db.execute(sql`SELECT status AS label, COUNT(*)::int AS count FROM hr_payroll WHERE organization_id = ${orgId} GROUP BY status ORDER BY status`),
+        db.execute(sql`SELECT status AS label, COUNT(*)::int AS count FROM hr_leaves WHERE organization_id = ${orgId} GROUP BY status ORDER BY status`),
+      ]);
+      Object.assign(response, {
+        employeesCount: Number(employeesCount[0]?.count || 0),
+        activeEmployeesCount: Number(activeEmployees[0]?.count || 0),
+        pendingLeavesCount: Number(pendingLeaves[0]?.count || 0),
+      });
+      dashboardCharts.push({ key: 'payrollStatus', points: chartPoints(payrollStatus) });
+      dashboardCharts.push({ key: 'leaveStatus', points: chartPoints(leaveStatus) });
+    }
+
+    if (role === 'SERVICES_SCOLAIRES') {
+      const [lowStock, openMaintenance, activeTransport, overdueLoans, maintenanceStatus, inventoryStatus] = await Promise.all([
+        db.execute(sql`SELECT COUNT(*)::int AS count FROM inventory_items WHERE organization_id = ${orgId} AND quantity <= min_threshold`),
+        db.execute(sql`SELECT COUNT(*)::int AS count FROM maintenance_tickets WHERE organization_id = ${orgId} AND status IN ('PENDING', 'IN_PROGRESS', 'SUSPENDED')`),
+        db.select({ count: count() }).from(transportAssignments).where(and(eq(transportAssignments.organizationId, orgId), eq(transportAssignments.status, 'ACTIVE'))),
+        db.select({ count: count() }).from(libraryLoans).where(and(eq(libraryLoans.organizationId, orgId), eq(libraryLoans.status, 'OVERDUE'))),
+        db.execute(sql`SELECT status AS label, COUNT(*)::int AS count FROM maintenance_tickets WHERE organization_id = ${orgId} GROUP BY status ORDER BY status`),
+        db.execute(sql`SELECT CASE WHEN quantity <= min_threshold THEN 'LOW_STOCK' ELSE 'AVAILABLE' END AS label, COUNT(*)::int AS count FROM inventory_items WHERE organization_id = ${orgId} GROUP BY CASE WHEN quantity <= min_threshold THEN 'LOW_STOCK' ELSE 'AVAILABLE' END ORDER BY label`),
+      ]);
+      const lowStockRows = (lowStock as any).rows || lowStock;
+      const maintenanceRows = (openMaintenance as any).rows || openMaintenance;
+      Object.assign(response, {
+        lowStockItemsCount: Number(lowStockRows[0]?.count || 0),
+        openMaintenanceCount: Number(maintenanceRows[0]?.count || 0),
+        activeTransportAssignmentsCount: Number(activeTransport[0]?.count || 0),
+        overdueLibraryLoansCount: Number(overdueLoans[0]?.count || 0),
+      });
+      dashboardCharts.push({ key: 'maintenanceStatus', points: chartPoints(maintenanceStatus) });
+      dashboardCharts.push({ key: 'inventoryStatus', points: chartPoints(inventoryStatus) });
+    }
+
+    response.dashboardCharts = dashboardCharts;
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     return res.json(response);
