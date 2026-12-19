@@ -377,6 +377,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .patch(`/api/users/${studentUserA.id}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${studentTokenA}`)
       .send({ role: 'DIRECTION' });
 
@@ -392,6 +394,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post('/api/platform-admin/permissions')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${teacherTokenA}`)
       .send({ permission: 'platform.schools.create' });
 
@@ -423,6 +427,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post(`/api/conversations/${conversationAId}/messages`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${studentTokenA}`)
       .send({ content: 'Spam message', messageType: 'TEXT' });
 
@@ -433,6 +439,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post('/api/conversations')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', 'Bearer ' + platformAdminToken)
       .send({ recipientId: studentUserA.id });
     expect(res.status).toBe(403);
@@ -442,6 +450,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post('/api/conversations')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({ recipientId: { id: studentUserA.id } });
     expect(res.status).toBe(400);
@@ -451,6 +461,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post(`/api/conversations/${conversationAId}/messages`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenB}`)
       .send({
         ciphertext: 'Y2lwaGVydGV4dA==',
@@ -519,6 +531,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const crossPaymentRes = await request(app)
       .post('/api/finance/payments')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenB}`)
       .send({
         invoiceId: invoiceAId,
@@ -533,6 +547,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const overpaymentRes = await request(app)
       .post('/api/finance/payments')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         invoiceId: invoiceAId,
@@ -567,6 +583,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const reqRes = await request(app)
       .post('/api/school-requests')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         institutionName: 'Lycée Excellence Nord',
         institutionType: 'SECONDAIRE',
@@ -588,6 +606,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const approveRes = await request(app)
       .post(`/api/platform-admin/school-requests/${reqId}/approve`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({});
@@ -627,6 +647,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const activateRes = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         code: expiredInvitation.rawCode,
         identifier: 'EXP-001',
@@ -668,6 +690,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const firstRes = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         code: invitation.rawCode,
         identifier: 'ELV-SINGLE-01',
@@ -679,6 +703,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const secondRes = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         code: invitation.rawCode,
         identifier: 'ELV-SINGLE-01',
@@ -751,6 +777,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({ schoolCode: 'TEST-A', identifier: 'nonexistent', password: 'wrong' });
 
     expect([400, 401, 429]).toContain(res.status);
@@ -762,6 +790,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const res = await request(app)
       .post('/api/students')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({ firstName: 'Test', lastName: 'Sans date', gender: 'M', matricule: 'NO-BIRTH-DATE' });
 
@@ -788,6 +818,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const missingTeacher = await request(app)
       .post('/api/attendance')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         classId: attendanceClassAId,
@@ -800,6 +832,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const foreignTeacher = await request(app)
       .post('/api/attendance')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         classId: attendanceClassAId,
@@ -835,6 +869,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const suspend = await request(app)
       .post(`/api/direction/personnel/${foreignLinkedPersonnelId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({ reason: 'Test de liaison inter-établissements' });
     expect(suspend.status).toBe(200);
@@ -913,6 +949,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const response = await request(app)
       .post('/api/personnel')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({
         matricule,
@@ -1100,6 +1138,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const response = await request(app)
       .delete('/api/operations/demo-data')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({ confirmation: 'SUPPRIMER DONNEES TEST' });
     expect(response.status).toBe(404);
@@ -1188,6 +1228,8 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const activated = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({ code: invitation.rawCode, identifier: email, password: 'NewGuardianPassword2026!' });
 
     expect(activated.status).toBe(201);
