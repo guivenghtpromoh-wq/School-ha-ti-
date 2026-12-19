@@ -77,7 +77,6 @@ const AttendanceTrendChart: React.FC<{ data: AttendanceTrendPoint[]; language: '
   const max = Math.max(1, ...data.map((point) => point.present + point.absent + point.late + point.excused));
   const chartHeight = 172;
   const baseY = 190;
-  const topY = 12;
   const step = data.length ? 600 / data.length : 0;
   const barWidth = Math.max(3, Math.min(22, step * 0.58));
   const series = [
@@ -93,8 +92,8 @@ const AttendanceTrendChart: React.FC<{ data: AttendanceTrendPoint[]; language: '
     >
       {!data.length ? <EmptyChart language={language} /> : (
         <>
-          <div className="overflow-hidden">
-            <svg viewBox="0 0 640 232" role="img" aria-label={language === 'ht' ? 'Grafik prezans pa semèn' : 'Graphique des présences par semaine'} className="sh-analytics-svg w-full">
+          <div className="overflow-x-auto">
+            <svg viewBox="0 0 640 232" role="img" aria-label={language === 'ht' ? 'Grafik prezans pa semèn' : 'Graphique des présences par semaine'} className="sh-analytics-svg w-full min-w-[520px]">
               {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
                 const y = baseY - ratio * chartHeight;
                 return <g key={ratio}>
