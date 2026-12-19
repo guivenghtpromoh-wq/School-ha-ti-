@@ -16,8 +16,18 @@ type AnalyticsData = {
   options: { classes: Array<{ id: string; name: string }>; subjects: Array<{ id: string; name: string }> };
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+const localDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+const today = () => localDateValue(new Date());
+const daysAgo = (days: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return localDateValue(date);
+};
 
 const AcademicAnalyticsManager: React.FC = () => {
   const { language } = useLanguage();
@@ -153,7 +163,7 @@ const AcademicAnalyticsManager: React.FC = () => {
             }}
             language={ht ? 'ht' : 'fr'}
           />
-          <p className="text-xs text-[var(--sh-muted)]">{ht ? 'Done yo soti dirèkteman nan baz done lekòl la. Grafik anime yo ap vini nan Faz 9.1.' : 'Les données proviennent directement de la base scolaire. Les graphiques animés sont réservés à la Phase 9.1.'}</p>
+          <p className="text-xs text-[var(--sh-muted)]">{ht ? 'Done yo soti dirèkteman nan baz done lekòl la. Grafik yo ajou selon filtè ou chwazi yo.' : 'Les données proviennent directement de la base scolaire. Les graphiques sont actualisés selon les filtres sélectionnés.'}</p>
         </>
       )}
     </section>
