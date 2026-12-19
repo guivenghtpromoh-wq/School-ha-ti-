@@ -225,7 +225,7 @@ const PurchaseManager: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ amount: values.amount, paymentReference: values.reference.trim(), cashSessionId: values.cashSessionId, reauthPassword: values.password }),
       });
-      setPaymentValues((current) => ({ ...current, [entry.id]: { amount: '', reference: '', password: '' } }));
+      setPaymentValues((current) => ({ ...current, [entry.id]: { amount: '', reference: '', password: '', cashSessionId: '' } }));
       showToast(ht ? 'Peman an anrejistre.' : 'Paiement enregistré.', 'success');
       await load();
     } catch (error: any) { showToast(error?.message || 'Paiement impossible.', 'error'); }
