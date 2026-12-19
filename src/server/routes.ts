@@ -7274,12 +7274,12 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
       if (classId || subjectId) {
         return res.status(400).json({ error: 'Les filtres de classe et de matière ne sont pas disponibles dans cet espace personnel.' });
       }
-      const visibleStudentIds = role === 'ELEVE'
-        ? (() => [])()
-        : await getGuardianChildrenIds(req.user!.id, orgId);
+      let visibleStudentIds: string[] = [];
       if (role === 'ELEVE') {
         const studentRecord = await getStudentForUser(req.user!.id, orgId);
-        if (studentRecord) visibleStudentIds.push(studentRecord.id);
+        if (studentRecord) visibleStudentIds = [studentRecord.id];
+      } else {
+        visibleStudentIds = await getGuardianChildrenIds(req.user!.id, orgId);
       }
       if (visibleStudentIds.length > 0) {
         const idsSql = sql.join(visibleStudentIds.map((id) => sql`${id}`), sql`, `);
