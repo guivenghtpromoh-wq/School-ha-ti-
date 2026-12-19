@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, Building2, CalendarDays, ClipboardList, GraduationCap,
   HeartPulse, Library, MessageCircle, ShieldCheck, Users, Wallet, Bus,
-  Utensils, Home, Video, BriefcaseBusiness, Globe2, Menu, X
+  Utensils, Home, Video, BriefcaseBusiness, Globe2, Menu, X, Mail, Phone
 } from 'lucide-react';
 import SchoolRequestModal from './SchoolRequestModal';
 
@@ -50,6 +50,8 @@ export const PublicPortal: React.FC = () => {
             <a href="#plateforme" className="transition hover:text-[#087C4B]">La plateforme</a>
             <a href="#espaces" className="transition hover:text-[#087C4B]">Les espaces</a>
             <a href="#modules" className="transition hover:text-[#087C4B]">Les services</a>
+            <a href="#fondateur" className="transition hover:text-[#087C4B]">Le fondateur</a>
+            <a href="#contact" className="transition hover:text-[#087C4B]">Contact</a>
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
@@ -71,6 +73,8 @@ export const PublicPortal: React.FC = () => {
               <a href="#plateforme" onClick={() => setMenuOpen(false)}>La plateforme</a>
               <a href="#espaces" onClick={() => setMenuOpen(false)}>Les espaces</a>
               <a href="#modules" onClick={() => setMenuOpen(false)}>Les services</a>
+              <a href="#fondateur" onClick={() => setMenuOpen(false)}>Le fondateur</a>
+              <a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a>
               <Link to="/auth/personnel" className="pt-2 text-[#087C4B]">Se connecter</Link>
               <button onClick={() => { setMenuOpen(false); setRequestOpen(true); }} className="rounded-xl bg-[#0B3D2E] px-4 py-3 text-left text-white">Inscrire une école</button>
             </nav>
@@ -183,6 +187,41 @@ export const PublicPortal: React.FC = () => {
           </div>
         </section>
 
+        <section id="fondateur" className="bg-white py-16 sm:py-20">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-[0.8fr_1.2fr] lg:px-8">
+            <div className="mx-auto w-full max-w-sm overflow-hidden rounded-[1.75rem] border border-[#E3EAE5] bg-[#F1F6F2] shadow-xl shadow-[#0B3D2E]/10">
+              <img src="/founder.jpg" alt="Portrait du fondateur de School Haïti" className="aspect-[4/5] w-full object-cover object-center" loading="lazy" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">À L’ORIGINE DU PROJET</p>
+              <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Le fondateur de School Haïti</h2>
+              <p className="mt-5 text-base leading-8 text-[#536159]">Guivendjy Michel est à l’origine de School Haïti, une initiative conçue pour accompagner la transformation numérique du secteur éducatif haïtien.</p>
+              <p className="mt-4 text-sm leading-7 text-[#69766F]">Sa démarche repose sur une vision claire : réunir les outils essentiels de la vie scolaire dans un environnement numérique cohérent, accessible et adapté aux réalités des établissements, des équipes éducatives, des élèves et des familles.</p>
+              <p className="mt-4 text-sm leading-7 text-[#69766F]">School Haïti traduit cette ambition en une plateforme intégrée qui vise à simplifier l’organisation, améliorer le suivi scolaire et faciliter la communication au sein de la communauté éducative.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="contact" className="bg-[#F1F6F2] py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">CONTACT ET ASSISTANCE</p>
+              <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Restons en contact.</h2>
+              <p className="mt-4 text-sm leading-7 text-[#69766F]">Pour toute question concernant School Haïti, une demande d’information ou un besoin d’assistance, utilisez les coordonnées officielles ci-dessous.</p>
+            </div>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              <a href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
+                <span><span className="block text-xs font-semibold text-[#849188]">E-mail et support</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
+              </a>
+              <a href="tel:+5094229212655528787" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Phone className="h-5 w-5" /></span>
+                <span><span className="block text-xs font-semibold text-[#849188]">Téléphone</span><span className="mt-1 block text-sm font-bold text-[#14251B]">+509 4229 2126 / 5552 8787</span></span>
+              </a>
+            </div>
+          </div>
+        </section>
+
         <section className="bg-[#071C15] py-14 text-white sm:py-16">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 px-5 md:flex-row md:items-center lg:px-8">
             <div className="max-w-2xl">
@@ -201,6 +240,7 @@ export const PublicPortal: React.FC = () => {
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-7 text-xs text-[#69766F] sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <div className="flex items-center gap-2.5"><img src="/school-haiti.svg" alt="" className="h-8 w-8 object-contain" /><span className="font-bold text-[#26382D]">SCHOOL HAÏTI</span></div>
           <p>Tout l’établissement. Un seul système.</p>
+          <p>schoolhaiti07@gmail.com · +509 4229 2126 / 5552 8787</p>
           <Link to="/auth/personnel" className="font-bold text-[#087C4B] hover:underline">Accès à la plateforme</Link>
         </div>
       </footer>
