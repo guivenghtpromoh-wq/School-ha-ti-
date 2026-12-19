@@ -394,6 +394,7 @@ const PurchaseManager: React.FC = () => {
                     <div className="text-right"><p className="font-semibold">{money(entry.amount)}</p><p className="text-xs text-[var(--sh-muted)]">{money(entry.amount_paid)} · {statusLabel(entry.status)}</p></div>
                   </div>
                   {entry.status !== 'PAID' && (
+                    <>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <label className="text-xs text-[var(--sh-muted)]">{ht ? 'Sesyon kès ouvè' : 'Session de caisse ouverte'}
                         <select value={values.cashSessionId} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, cashSessionId: e.target.value } }))} required className="mt-1 min-h-10 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm">
@@ -413,6 +414,7 @@ const PurchaseManager: React.FC = () => {
                       <button type="button" onClick={() => void pay(entry)} disabled={saving || !values.cashSessionId} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-sm font-semibold text-white sm:col-span-2">{ht ? 'Anrejistre peman' : 'Enregistrer le paiement'}</button>
                     </div>
                     {!cashSessions.length && <p className="text-xs text-amber-700">{ht ? 'Ou dwe louvri pwòp sesyon kès ou anvan peman an.' : 'Ouvrez votre propre session de caisse avant d’effectuer ce paiement.'}</p>}
+                    </>
                   )}
                 </article>
               );
