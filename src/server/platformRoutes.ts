@@ -612,6 +612,7 @@ platformRouter.post('/school-requests', publicRequestLimiter, async (req, res: R
 
 // 1. STATS OVERVIEW
 platformRouter.get('/platform-admin/stats', requireAuth, requirePlatformPerm('platform.reports.read'), async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     // Total schools
     const schoolCountRes = await db
@@ -1963,6 +1964,7 @@ platformRouter.patch('/platform-admin/support/tickets/:id', requireAuth, require
 
 // Platform reports
 platformRouter.get('/platform-admin/reports', requireAuth, requirePlatformPerm('platform.reports.read'), async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     const schoolsByDept = await db
       .select({
