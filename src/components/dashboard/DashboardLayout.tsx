@@ -15,6 +15,7 @@ import {
   BookOpen,
   Banknote,
   MessageSquare,
+  Bell,
   Globe,
   ShieldAlert,
   LogOut,
@@ -43,6 +44,7 @@ const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManag
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
+const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
@@ -201,7 +203,7 @@ export const DashboardLayout: React.FC = () => {
   };
 
   // CampusLink est un espace intégré, accessible sous son propre nom.
-  const menuItems = [...getMenuItems(), { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
+  const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
     DIRECTION: ['OVERVIEW', 'STUDENTS', 'COMPETENCIES', 'CAMPUSLINK'],
@@ -357,6 +359,7 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'NOTIFICATIONS' && <NotificationCenter />}
             {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}

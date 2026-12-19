@@ -944,8 +944,15 @@ export const notifications = pgTable('notifications', {
   body: text('body').notNull(),
   link: text('link').default(''),
   isRead: boolean('is_read').default(false).notNull(),
+  readAt: timestamp('read_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [index('notifications_org_user_read_created_idx').on(table.organizationId, table.userId, table.isRead, table.createdAt)]);
+
+export const notificationPreferences = pgTable('notification_preferences', {
+  id: text('id').primaryKey(), organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(), type: text('type').notNull(),
+  enabled: boolean('enabled').default(true).notNull(), createdAt: timestamp('created_at').defaultNow().notNull(), updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('notification_preferences_org_user_type_uq').on(table.organizationId, table.userId, table.type), index('notification_preferences_org_user_idx').on(table.organizationId, table.userId)]);
 
 // 37. AUDIT LOGS (Immutable Operations History)
 export const auditLogs = pgTable('audit_logs', {

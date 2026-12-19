@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   admissions, classes, students, users,
@@ -11,7 +11,7 @@ import {
   maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
-  healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, demoDataRegistry,
+  healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, notificationPreferences, demoDataRegistry,
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -1646,33 +1646,80 @@ schoolOperationsRouter.patch('/operations/discipline/:id/status', ...disciplineM
     return fail(res, e);
   }
 });
-// 10. In-app notices and read receipts
+// 10. Notifications scolaires : boîte personnelle, préférences et annonces ciblées.
+const notificationTypes = ['GRADE', 'ATTENDANCE', 'MESSAGE', 'ASSIGNMENT', 'PAYMENT', 'ANNOUNCEMENT'] as const;
+const notificationRoles = ['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'] as const;
 schoolOperationsRouter.get('/operations/notifications', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(notifications).where(and(eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).orderBy(desc(notifications.createdAt)).limit(100)); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les notifications.' }); }
+  try {
+    const conditions = [eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id)];
+    if (typeof req.query.type === 'string' && notificationTypes.includes(req.query.type as typeof notificationTypes[number])) conditions.push(eq(notifications.type, req.query.type));
+    if (req.query.unreadOnly === 'true') conditions.push(eq(notifications.isRead, false));
+    const n = Number(req.query.limit || 100), limit = Number.isInteger(n) ? Math.min(100, Math.max(1, n)) : 100;
+    res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('Pragma', 'no-cache');
+    return res.json(await db.select().from(notifications).where(and(...conditions)).orderBy(desc(notifications.createdAt)).limit(limit));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les notifications.' }); }
+});
+schoolOperationsRouter.get('/operations/notifications/unread-count', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [result] = await db.select({ count: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id), eq(notifications.isRead, false)));
+    res.setHeader('Cache-Control', 'private, no-store'); return res.json({ count: Number(result?.count || 0) });
+  } catch { return res.status(500).json({ error: 'Impossible de compter les notifications non lues.' }); }
+});
+schoolOperationsRouter.get('/operations/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const saved = await db.select({ type: notificationPreferences.type, enabled: notificationPreferences.enabled }).from(notificationPreferences).where(and(eq(notificationPreferences.organizationId, org), eq(notificationPreferences.userId, req.user!.id)));
+    const byType = new Map(saved.map(item => [item.type, item.enabled]));
+    return res.json(notificationTypes.map(type => ({ type, enabled: byType.get(type) ?? true })));
+  } catch { return res.status(500).json({ error: 'Impossible de charger les préférences.' }); }
+});
+schoolOperationsRouter.put('/operations/notifications/preferences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const preferences = req.body?.preferences;
+    if (!Array.isArray(preferences) || preferences.length > notificationTypes.length) throw new Error('Liste de préférences invalide.');
+    const seen = new Set<string>();
+    for (const p of preferences) { if (!p || !notificationTypes.includes(p.type) || typeof p.enabled !== 'boolean' || seen.has(p.type)) throw new Error('Préférence invalide ou dupliquée.'); seen.add(p.type); }
+    await db.transaction(async tx => { for (const p of preferences) await tx.insert(notificationPreferences).values({ id: 'ntfp_' + crypto.randomUUID(), organizationId: org, userId: req.user!.id, type: p.type, enabled: p.enabled, updatedAt: new Date() }).onConflictDoUpdate({ target: [notificationPreferences.organizationId, notificationPreferences.userId, notificationPreferences.type], set: { enabled: p.enabled, updatedAt: new Date() } }); });
+    return res.json({ saved: preferences.length });
+  } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.get('/operations/notifications/sent', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: notifications.id, title: notifications.title, body: notifications.body, type: notifications.type, userId: notifications.userId, recipientName: users.fullName, recipientRole: users.role, isRead: notifications.isRead, createdAt: notifications.createdAt, readAt: notifications.readAt }).from(notifications).innerJoin(users, and(eq(users.id, notifications.userId), eq(users.organizationId, org))).where(eq(notifications.organizationId, org)).orderBy(desc(notifications.createdAt)).limit(200);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique des envois.' }); }
 });
 schoolOperationsRouter.post('/operations/notifications', ...directionOnly, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const title = requiredText(b.title, 'Titre', 160); const body = requiredText(b.body, 'Message', 2000);
-    const type = String(b.type || 'ANNOUNCEMENT');
-    if (!['GRADE', 'ATTENDANCE', 'MESSAGE', 'ASSIGNMENT', 'PAYMENT', 'ANNOUNCEMENT'].includes(type)) throw new Error('Type de notification invalide.');
-    const targetUserId = typeof b.userId === 'string' && b.userId ? b.userId : null;
-    const recipients = targetUserId
-      ? await db.select({ id: users.id }).from(users).where(and(eq(users.id, targetUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1)
-      : await db.select({ id: users.id }).from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)));
+    const b = req.body || {}, title = requiredText(b.title, 'Titre', 160), body = requiredText(b.body, 'Message', 2000), type = String(b.type || 'ANNOUNCEMENT');
+    if (!notificationTypes.includes(type as typeof notificationTypes[number])) throw new Error('Type de notification invalide.');
+    const userId = typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null, role = typeof b.targetRole === 'string' && b.targetRole ? b.targetRole : null;
+    if (userId && role) throw new Error('Choisissez un seul destinataire : compte individuel ou rôle.');
+    if (role && !notificationRoles.includes(role as typeof notificationRoles[number])) throw new Error('Rôle destinataire invalide.');
+    const link = typeof b.link === 'string' ? b.link.trim() : '';
+    if (link && (!link.startsWith('/') || link.startsWith('//') || link.includes('\\') || link.includes('://'))) throw new Error('Le lien doit être un chemin interne à l’établissement.');
+    const recipients = await db.select({ id: users.id }).from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true), ...(userId ? [eq(users.id, userId)] : []), ...(role ? [eq(users.role, role)] : [])));
     if (!recipients.length) throw new Error('Aucun destinataire actif trouvé dans cet établissement.');
-    const rows = recipients.map(u => ({ id: 'ntf_' + crypto.randomUUID(), organizationId: org, userId: u.id, type, title, body, link: typeof b.link === 'string' ? b.link.slice(0, 300) : '', isRead: false }));
-    await db.insert(notifications).values(rows);
-    await audit(req, org, 'SCHOOL_NOTIFICATION_SENT', 'NOTIFICATION', rows[0].id, `Notification envoyée à ${rows.length} compte(s).`);
-    return res.status(201).json({ sent: rows.length });
+    const disabledRows = await db.select({ userId: notificationPreferences.userId }).from(notificationPreferences).where(and(eq(notificationPreferences.organizationId, org), eq(notificationPreferences.type, type), eq(notificationPreferences.enabled, false), inArray(notificationPreferences.userId, recipients.map(r => r.id))));
+    const disabled = new Set(disabledRows.map(r => r.userId)), eligible = recipients.filter(r => !disabled.has(r.id));
+    const rows = eligible.map(r => ({ id: 'ntf_' + crypto.randomUUID(), organizationId: org, userId: r.id, type, title, body, link, isRead: false }));
+    if (rows.length) await db.insert(notifications).values(rows);
+    await audit(req, org, 'SCHOOL_NOTIFICATION_SENT', 'NOTIFICATION', rows[0]?.id || 'none', `Notification ${type} envoyée à ${rows.length} compte(s); ${disabled.size} préférence(s) respectée(s).`);
+    return res.status(201).json({ sent: rows.length, skippedByPreferences: disabled.size });
   } catch (e) { return fail(res, e); }
+});
+schoolOperationsRouter.post('/operations/notifications/read-all', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try { const rows = await db.update(notifications).set({ isRead: true, readAt: new Date() }).where(and(eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id), eq(notifications.isRead, false))).returning({ id: notifications.id }); return res.json({ markedRead: rows.length }); }
+  catch { return res.status(500).json({ error: 'Impossible de marquer les notifications comme lues.' }); }
 });
 schoolOperationsRouter.post('/operations/notifications/:id/read', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try {
-    const [row] = await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning();
-    return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' });
-  } catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
+  try { const [row] = await db.update(notifications).set({ isRead: true, readAt: new Date() }).where(and(eq(notifications.id, req.params.id), eq(notifications.organizationId, org), eq(notifications.userId, req.user!.id))).returning(); return row ? res.json(row) : res.status(404).json({ error: 'Notification introuvable.' }); }
+  catch { return res.status(500).json({ error: 'Impossible de marquer la notification comme lue.' }); }
 });
