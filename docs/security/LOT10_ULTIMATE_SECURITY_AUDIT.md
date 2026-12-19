@@ -13,8 +13,8 @@ Auditer puis renforcer toute la plateforme : portail public, dix espaces, API, b
 
 | Priorité | Constat | Preuve / portée | État |
 |---|---|---|---|
-| Critique | Des identifiants de services ont été exposés dans un ancien `.env.example` de l'historique Git. | `docs/security/CREDENTIAL_ROTATION_REQUIRED.md` indique explicitement que la rotation fournisseur n'est pas confirmée. | Bloquant externe |
-| Élevée | Les secrets exposés nécessitent révocation, rotation coordonnée, contrôle des journaux et mise à jour du coffre de production. | Procédure et services concernés documentés; aucune console fournisseur accessible dans cette session. | Non vérifié / opérateur |
+| Critique | Des identifiants de services ont été exposés dans un ancien `.env.example` de l'historique Git. | Les identifiants concernés ont été révoqués selon la confirmation explicite de l'opérateur (2026-12-19). | Révocation confirmée par l'opérateur |
+| Élevée | Les secrets exposés nécessitaient une révocation fournisseur. | L'opérateur confirme que cette opération est déjà terminée; aucune nouvelle révocation n'est demandée. | Clos selon confirmation opérateur |
 | Élevée | La branche de sécurité créée est actuellement non protégée. | Métadonnées GitHub de `security/lot-10-ultimate`: protection désactivée, aucun contrôle obligatoire. | Configuration GitHub à durcir |
 | Élevée | La sécurité réelle de production n'est pas certifiable par les seuls tests du dépôt. | Pas d'accès aux journaux fournisseurs, à la base de production, aux configurations Cloudflare/Railway ou à un environnement de préproduction dans cette session. | Vérification externe requise |
 | À auditer | Contrôles d'authentification, MFA/réauthentification, permissions, isolation multi-établissement, IDOR, CSRF, WebSocket, téléversements, documents privés, secrets, journalisation et restauration. | Code et tests existants identifiés; couverture et efficacité à revalider. | Ouvert |
@@ -47,6 +47,18 @@ Auditer puis renforcer toute la plateforme : portail public, dix espaces, API, b
 
 **Le Lot 10 ne sera clos que si aucun constat critique/élevé non accepté ne subsiste, si les tests de sécurité passent sur le SHA final, si les secrets exposés sont effectivement révoqués/rotés, si la configuration d'hébergement est vérifiée et si une restauration de sauvegarde est démontrée.** Un scan CI vert seul ne suffit pas.
 
+
+### Quatrième revue ciblée — isolation multi-établissement et permissions
+
+- **Contrôles d'accès aux élèves** : les helpers `requireStudentAccess`, `requireParentChildAccess`, `requireTeacherClassAccess` et `requireTeacherSubjectAccess` recherchent les dossiers/classes/matières dans le `organizationId` de la session. Les parents sont limités aux liens enregistrés dans `studentGuardians`; les enseignants aux classes/matières affectées dans `teacherAssignments`; les élèves à leur propre dossier. La Direction reste limitée à son établissement. Constat de code favorable, à compléter par les tests CI et les tests d'intégration.
+- **Finance** : `GET /finance/invoices` impose le `organizationId` de la session et limite les élèves à leur dossier, les parents à leurs enfants; les enseignants sont refusés. Les rôles Direction/Comptabilité peuvent consulter les factures de leur établissement, avec filtrage optionnel par élève. Les requêtes examinées joignent les factures aux élèves; l'audit de toutes les mutations financières reste ouvert.
+- **Santé scolaire** : les routes examinées exigent Direction + permissions `student.health.read/manage`, filtrent les dossiers et élèves par établissement, mettent les réponses en `private, no-store` et journalisent les consultations. Les listes ne retournent pas les notes médicales détaillées.
+- **Discipline** : les routes examinées exigent Direction ou Services scolaires avec permission `student.discipline.read/manage`; les lectures et jointures vérifient l'établissement, et les réponses sensibles sont marquées no-store. La granularité des permissions et les règles de conservation restent à vérifier.
+- **Dossiers du personnel** : les routes consultées filtrent les fiches, documents, historique, permissions, comptes liés, enseignants, RH et sessions par `organizationId`. Le téléchargement des documents du personnel joint la fiche du personnel dans le même établissement et journalise l'accès.
+- **Écart P1 maintenu — documents d'élèves pour ADMINISTRATION** : `GET /documents/:id/download` donne un accès direct à tout document lié à un élève du même établissement au rôle `ADMINISTRATION` après la permission générale `documents.read`, sans vérifier la relation avec l'élève ni une permission par catégorie. Cela confirme le constat P1 déjà décrit; aucune correction n'est appliquée tant que la politique métier sur les documents scolaires, médicaux et disciplinaires n'est pas décidée.
+- **Amélioration de couverture de test** : le test inter-tenant de factures existant utilisait l'identifiant utilisateur comme `studentId`, au lieu de l'identifiant réel du dossier élève. Un test supplémentaire utilise désormais le véritable `studentAId` et attend un refus `403` pour un élève d'un autre établissement. Commit de test : `8e4134f9728ad70c338ae57b094ed6e6c327c525`. Résultat CI de ce nouveau commit à confirmer.
+- **Limite** : ces observations proviennent du code de la branche et des tests présents. Elles ne prouvent pas à elles seules que toutes les routes des dix espaces, les données de production ou les règles d'infrastructure sont sûres.
+
 ## Hors périmètre automatique
 
 Aucun accès direct aux comptes fournisseurs, aucune rotation de secrets, aucun changement de production, aucune réécriture de l'historique Git, aucun force-push et aucun déploiement ne sont effectués sans autorisation explicite et procédure de sauvegarde/validation.
@@ -56,7 +68,7 @@ Aucun accès direct aux comptes fournisseurs, aucune rotation de secrets, aucun 
 ### Démarrage
 - Création de la branche dédiée `security/lot-10-ultimate` depuis le SHA `569ca1b`.
 - Vérification du workflow CI du SHA de base : réussite complète, y compris TypeScript, tests automatisés, build frontend et conteneur de production. Cette réussite n'est pas une certification de sécurité.
-- Revue des documents de sécurité existants : rotation des identifiants historiques toujours non confirmée; limites de l'audit de code explicitement reconnues.
+- Revue des documents de sécurité existants : à cette date, le guide signalait une rotation non confirmée. Mise à jour le 2026-12-19 : l'opérateur confirme que les identifiants exposés ont déjà été révoqués; cette opération n'est plus une tâche en attente.
 - Métadonnées GitHub de la branche dédiée : protection désactivée. À corriger dans les paramètres du dépôt avec des contrôles obligatoires avant fusion.
 
 ### Première revue ciblée du code — points à vérifier avant correction
@@ -75,7 +87,7 @@ Ces points restent **à confirmer par tests et par vérification de la configura
 - **Documents liés aux élèves — autorisation administrative trop large à arbitrer** : la route `GET /documents/:id/download` exige `documents.read`. Pour le rôle `ADMINISTRATION`, ce middleware vérifie une permission active sur le dossier du personnel, puis le handler accorde l'accès sans vérifier le lien parent-enfant, l'affectation ou une permission par catégorie de document. Un membre de l'administration possédant `documents.read` peut donc télécharger tous les documents rattachés à des élèves de son établissement. L'isolation entre établissements reste vérifiée par `organizationId`, mais la séparation interne des documents ordinaires et des documents hautement sensibles n'est pas démontrée. **Décision requise** : déterminer si `documents.read` autorise réellement tous les dossiers d'élèves, ou s'il faut des permissions distinctes (par exemple documents scolaires, médicaux et disciplinaires) et une journalisation renforcée. Ce point est classé **P1 à arbitrer**, pas comme exploitation confirmée.
 - **Contrôle de session WebSocket** : la fonction `isWebSocketSessionConsistent` compare désormais identité, portée, établissement, identité plateforme, révocation et expiration. Les tests dédiés couvrent les incohérences principales (8 cas).
 - **Preuve CI sur le dernier commit examiné** : le commit `b1e9e1c690956007d1962d81f4a08e226b5401b9` a terminé avec succès les workflows `School Haiti CI` et `Historical secret scan (read-only)`. Cela valide les contrôles automatisés exécutés par ces workflows uniquement; cela ne prouve ni la révocation des secrets historiques ni la sécurité de la production.
-- **État du risque des secrets historiques** : toujours bloquant tant que les identifiants listés dans `CREDENTIAL_ROTATION_REQUIRED.md` n'ont pas été révoqués et remplacés dans les consoles des fournisseurs. Le scan historique réussi ne remplace pas cette rotation.
+- **État des secrets historiques (mise à jour 2026-12-19)** : l'opérateur confirme que les identifiants exposés listés dans `CREDENTIAL_ROTATION_REQUIRED.md` ont déjà été révoqués. Aucune nouvelle révocation n'est requise dans ce lot. Le scan historique réussi reste une preuve de scan du dépôt, distincte de cette confirmation opérateur.
 
 
 
