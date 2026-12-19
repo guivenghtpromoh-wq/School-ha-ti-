@@ -97,6 +97,7 @@ const copy = {
       title: 'Espace pédagogique',
       description: 'Vos outils de cours, de suivi des classes et d’évaluation.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Mes statistiques pédagogiques', description: 'Suivre les présences et les résultats de mes classes attribuées.', icon: Activity },
         { tab: 'TIMETABLE', title: 'Mon emploi du temps', description: 'Consulter les horaires et les séances prévues.', icon: CalendarDays },
         { tab: 'ATTENDANCE', title: 'Faire l’appel', description: 'Enregistrer les présences des classes autorisées.', icon: ClipboardCheck },
         { tab: 'COURSES', title: 'Cours et devoirs', description: 'Préparer les contenus et suivre les travaux.', icon: BookOpen },
@@ -109,6 +110,7 @@ const copy = {
       title: 'Mon parcours scolaire',
       description: 'Retrouvez les cours, les devoirs, les résultats et les informations de votre scolarité.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Mes statistiques scolaires', description: 'Suivre ma présence et mes résultats publiés.', icon: Activity },
         { tab: 'COURSES', title: 'Mes cours et devoirs', description: 'Consulter les ressources et travaux disponibles.', icon: BookOpen },
         { tab: 'TIMETABLE', title: 'Mon emploi du temps', description: 'Voir les cours et les horaires publiés.', icon: CalendarDays },
         { tab: 'GRADES', title: 'Mes résultats', description: 'Consulter les notes rendues accessibles.', icon: Award },
@@ -121,6 +123,7 @@ const copy = {
       title: 'Suivi de la scolarité familiale',
       description: 'Accédez aux informations scolaires des enfants qui vous sont rattachés.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Statistiques de mes enfants', description: 'Suivre les présences et les résultats publiés des enfants liés.', icon: Activity },
         { tab: 'ATTENDANCE', title: 'Suivi des présences', description: 'Consulter les absences et présences accessibles.', icon: ClipboardCheck },
         { tab: 'GRADES', title: 'Résultats scolaires', description: 'Suivre les notes publiées des enfants liés.', icon: Award },
         { tab: 'BULLETINS', title: 'Bulletins scolaires', description: 'Consulter les bulletins disponibles.', icon: FileText },
@@ -183,6 +186,7 @@ const copy = {
       title: 'Espas pedagojik',
       description: 'Zouti pou kou, swivi klas ak evalyasyon ou yo.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Estatistik pedagojik mwen', description: 'Swiv prezans ak rezilta klas mwen gen dwa suiv yo.', icon: Activity },
         { tab: 'TIMETABLE', title: 'Orè mwen', description: 'Konsilte orè ak sesyon ki prevwa yo.', icon: CalendarDays },
         { tab: 'ATTENDANCE', title: 'Fè apèl', description: 'Anrejistre prezans nan klas ou gen dwa antre ladan yo.', icon: ClipboardCheck },
         { tab: 'COURSES', title: 'Kou ak devwa', description: 'Prepare kontni epi suiv travay yo.', icon: BookOpen },
@@ -195,6 +199,7 @@ const copy = {
       title: 'Chemen lekòl mwen',
       description: 'Jwenn kou, devwa, rezilta ak enfòmasyon sou etid ou.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Estatistik lekòl mwen', description: 'Swiv prezans mwen ak rezilta ki pibliye yo.', icon: Activity },
         { tab: 'COURSES', title: 'Kou ak devwa mwen', description: 'Konsilte resous ak travay ki disponib yo.', icon: BookOpen },
         { tab: 'TIMETABLE', title: 'Orè mwen', description: 'Gade kou ak lè yo pibliye yo.', icon: CalendarDays },
         { tab: 'GRADES', title: 'Rezilta mwen', description: 'Konsilte nòt ki disponib yo.', icon: Award },
@@ -207,6 +212,7 @@ const copy = {
       title: 'Swivi lekòl fanmi an',
       description: 'Aksede enfòmasyon lekòl timoun ki asosye ak kont ou.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Estatistik pitit mwen yo', description: 'Swiv prezans ak rezilta ki pibliye pou timoun ki asosye yo.', icon: Activity },
         { tab: 'ATTENDANCE', title: 'Swivi prezans', description: 'Konsilte absans ak prezans ki disponib yo.', icon: ClipboardCheck },
         { tab: 'GRADES', title: 'Rezilta lekòl', description: 'Swiv nòt timoun ki asosye yo.', icon: Award },
         { tab: 'BULLETINS', title: 'Bilten lekòl', description: 'Konsilte bilten ki disponib yo.', icon: FileText },
