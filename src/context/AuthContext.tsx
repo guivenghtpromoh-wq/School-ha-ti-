@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiFetch, getPrivateKey, generateE2EEKeyPair, storePrivateKey } from '../api/client';
-import { firebaseSignIn, firebaseCreateOrSignIn } from '../firebaseAuth';
+import { firebaseSignIn, firebaseCreateOrSignIn, firebaseSendEmailVerification } from '../firebaseAuth';
 
 export interface User {
   id: string;
@@ -91,6 +91,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ identifier: loginIdentifier, password: String(password || ''), schoolCode, category, role: credentials?.role }),
       });
       const result = await firebaseSignIn(migration.email, String(password || ''));
+      if (!migration.emailVerified) {
+        await firebaseSendEmailVerification(result.idToken);
+        throw new Error('Votre ancien compte a été relié à Firebase. Un e-mail de vérification vient d’être envoyé à ' + migration.email + '. Vérifiez votre boîte de réception, puis reconnectez-vous.');
+      }
       return result;
     };
     let firebaseResult;
