@@ -2379,7 +2379,7 @@ schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: Aut
 
     const verificationToken = decryptCertificateVerificationToken(certificate.verification_token_ciphertext);
     const publicBaseUrl = process.env.PUBLIC_APP_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
-    const verificationUrl = publicBaseUrl + '/api/certificates/verify/' + verificationToken;
+    const verificationUrl = publicBaseUrl + '/verify/certificate/' + verificationToken;
     const pdf = createCertificatePdf({
       organizationName: certificate.organization_name,
       studentName: certificate.first_name + ' ' + certificate.last_name,
