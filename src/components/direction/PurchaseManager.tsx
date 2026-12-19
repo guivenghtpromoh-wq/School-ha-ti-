@@ -270,7 +270,7 @@ const PurchaseManager: React.FC = () => {
           <div className="space-y-3 sm:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-semibold">{ht ? 'Atik ki nan demann lan' : 'Articles de la demande'}</h4>
-              <button type="button" disabled={purchaseLines.length >= 30 || !items.length} onClick={() => setPurchaseLines((current) => [...current, { itemId: items.find((item) => !current.some((line) => line.itemId === item.id))?.id || '', quantity: '1', unitCost: String(items.find((item) => !current.some((line) => line.itemId === item.id))?.unitValue || '0.00') }])} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm disabled:opacity-50">{ht ? 'Ajoute yon atik' : 'Ajouter un article'}</button>
+              <button type="button" disabled={purchaseLines.length >= 30 || !items.some((item) => !purchaseLines.some((line) => line.itemId === item.id))} onClick={() => setPurchaseLines((current) => [...current, { itemId: items.find((item) => !current.some((line) => line.itemId === item.id))?.id || '', quantity: '1', unitCost: String(items.find((item) => !current.some((line) => line.itemId === item.id))?.unitValue || '0.00') }])} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm disabled:opacity-50">{ht ? 'Ajoute yon atik' : 'Ajouter un article'}</button>
             </div>
             {purchaseLines.map((line, index) => (
               <div key={index} className="grid gap-2 rounded-lg border border-[var(--sh-border)] p-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto]">
