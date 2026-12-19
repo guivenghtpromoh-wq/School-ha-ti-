@@ -209,14 +209,18 @@ export const PublicPortal: React.FC = () => {
               <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Restons en contact.</h2>
               <p className="mt-4 text-sm leading-7 text-[#69766F]">Pour toute question concernant School Haïti, une demande d’information ou un besoin d’assistance, utilisez les coordonnées officielles ci-dessous.</p>
             </div>
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <a href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
-                <span><span className="block text-xs font-semibold text-[#849188]">E-mail et support</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
+                <span><span className="block text-xs font-semibold text-[#849188]">E-mail</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
               </a>
-              <a href="tel:+5094229212655528787" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
+              <div className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Phone className="h-5 w-5" /></span>
-                <span><span className="block text-xs font-semibold text-[#849188]">Téléphone</span><span className="mt-1 block text-sm font-bold text-[#14251B]">+509 4229 2126 / 5552 8787</span></span>
+                <span><span className="block text-xs font-semibold text-[#849188]">Contact téléphonique</span><span className="mt-1 block text-sm font-bold text-[#14251B]">+509 4229 2126 / 5552 8787</span></span>
+              </div>
+              <a href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
+                <span><span className="block text-xs font-semibold text-[#849188]">Support</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
               </a>
             </div>
           </div>
