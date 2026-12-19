@@ -7299,7 +7299,7 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
     const attendanceClassFilter = classId ? sql`AND ats.class_id = ${classId}` : sql``;
     const attendanceSubjectFilter = subjectId ? sql`AND ats.subject_id = ${subjectId}` : sql``;
     const gradeClassFilter = classId ? sql`AND a.class_id = ${classId}` : sql``;
-    const gradeSubjectFilter = subjectId ? sql`AND a.subject_id = ${subjectId}` : sql`;
+    const gradeSubjectFilter = subjectId ? sql`AND a.subject_id = ${subjectId}` : sql``;
     const attendanceTeacherScope = role === 'PROFESSEUR' ? sql`AND EXISTS (
       SELECT 1 FROM teacher_assignments ta
       INNER JOIN teachers t ON t.id = ta.teacher_id
@@ -7338,12 +7338,16 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
           AND a.date >= ${from} AND a.date <= ${to}
           ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope}
       `),
-      db.select({ id: classes.id, name: classes.name }).from(classes)
-        .where(and(eq(classes.organizationId, orgId), ...(role === 'PROFESSEUR' && allowedClassIds.length ? [inArray(classes.id, allowedClassIds)] : [])))
-        .orderBy(asc(classes.name)),
-      db.select({ id: subjects.id, name: subjects.name }).from(subjects)
-        .where(and(eq(subjects.organizationId, orgId), ...(role === 'PROFESSEUR' && allowedSubjectIds.length ? [inArray(subjects.id, allowedSubjectIds)] : [])))
-        .orderBy(asc(subjects.name)),
+      role === 'PROFESSEUR' && !allowedClassIds.length
+        ? Promise.resolve([])
+        : db.select({ id: classes.id, name: classes.name }).from(classes)
+          .where(and(eq(classes.organizationId, orgId), ...(role === 'PROFESSEUR' ? [inArray(classes.id, allowedClassIds)] : [])))
+          .orderBy(asc(classes.name)),
+      role === 'PROFESSEUR' && !allowedSubjectIds.length
+        ? Promise.resolve([])
+        : db.select({ id: subjects.id, name: subjects.name }).from(subjects)
+          .where(and(eq(subjects.organizationId, orgId), ...(role === 'PROFESSEUR' ? [inArray(subjects.id, allowedSubjectIds)] : [])))
+          .orderBy(asc(subjects.name)),
     ]);
 
     const attendanceRows = (attendanceResult as any).rows || attendanceResult;
