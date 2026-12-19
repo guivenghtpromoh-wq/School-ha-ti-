@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isCsrfExemptRequest } from '../../src/server/auth.ts';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { csrfProtection, isCsrfExemptRequest } from '../../src/server/auth.ts';
 
 describe('CSRF public-route exemptions', () => {
   it('keeps the public school-request endpoint exact', () => {
@@ -34,5 +37,44 @@ describe('CSRF public-route exemptions', () => {
     expect(isCsrfExemptRequest('GET', '/school-requests')).toBe(false);
     expect(isCsrfExemptRequest('POST', '/not-school-requests')).toBe(false);
     expect(isCsrfExemptRequest('POST', '/school-requests-evil')).toBe(false);
+  });
+
+  it('blocks cookie-authenticated platform approval routes without a CSRF proof', async () => {
+    const app = express();
+    app.use(cookieParser());
+    app.use('/api', csrfProtection);
+    app.post('/api/platform-admin/school-requests/:id/approve', (_req, res) => res.sendStatus(204));
+
+    const response = await request(app)
+      .post('/api/platform-admin/school-requests/req_123/approve')
+      .set('Cookie', 'sh_session=opaque-session');
+
+    expect(response.status).toBe(403);
+  });
+
+  it('keeps the exact public school-request submission reachable', async () => {
+    const app = express();
+    app.use(cookieParser());
+    app.use('/api', csrfProtection);
+    app.post('/api/school-requests', (_req, res) => res.sendStatus(201));
+
+    const response = await request(app).post('/api/school-requests');
+    expect(response.status).toBe(201);
+  });
+
+  it('requires same-origin or a CSRF token for login mutations', async () => {
+    const app = express();
+    app.use(cookieParser());
+    app.use('/api', csrfProtection);
+    app.post('/api/auth/login', (_req, res) => res.sendStatus(204));
+
+    const blocked = await request(app).post('/api/auth/login');
+    expect(blocked.status).toBe(403);
+
+    const allowed = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://school.test')
+      .set('Host', 'school.test');
+    expect(allowed.status).toBe(204);
   });
 });
