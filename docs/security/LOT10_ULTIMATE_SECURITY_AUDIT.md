@@ -77,3 +77,12 @@ Ces points restent **à confirmer par tests et par vérification de la configura
 - **Preuve CI sur le dernier commit examiné** : le commit `b1e9e1c690956007d1962d81f4a08e226b5401b9` a terminé avec succès les workflows `School Haiti CI` et `Historical secret scan (read-only)`. Cela valide les contrôles automatisés exécutés par ces workflows uniquement; cela ne prouve ni la révocation des secrets historiques ni la sécurité de la production.
 - **État du risque des secrets historiques** : toujours bloquant tant que les identifiants listés dans `CREDENTIAL_ROTATION_REQUIRED.md` n'ont pas été révoqués et remplacés dans les consoles des fournisseurs. Le scan historique réussi ne remplace pas cette rotation.
 
+
+
+### Troisième revue ciblée — CSRF des demandes d'établissement
+
+- **Vulnérabilité confirmée dans l'ancienne règle d'exemption** : le contrôle CSRF utilisait `req.path.includes('/school-requests')`. Cette sous-chaîne correspondait aussi aux routes authentifiées `/platform-admin/school-requests/:id/status`, `/reject` et `/approve`. Ces opérations de gestion étaient donc exclues du contrôle CSRF malgré l'authentification par cookie. Les gardes de permission plateforme et de réauthentification restaient présentes, mais ne remplacent pas une protection CSRF.
+- **Correction appliquée sur la branche dédiée** : remplacement des exemptions par une fonction de correspondance exacte. Seuls `POST /school-requests` et les deux routes de soumission bootstrap avec jeton dans le chemin restent exemptés. Les routes de connexion et mutations de compte ne sont plus exemptées et doivent fournir un jeton CSRF valide ou une origine strictement identique.
+- **Tests de non-régression ajoutés** : chemins de gestion plateforme, routes ressemblantes, chemins bootstrap et mutations d'authentification.
+- **État de validation** : correction et tests poussés; exécution CI du commit de test en attente au moment de cette revue. Aucun déploiement ni changement de production.
+- **Risque résiduel à examiner** : les soumissions publiques de demandes d'établissement restent exemptées de CSRF; leur protection contre l'abus doit reposer sur les limites de débit, les validations et les contrôles anti-automatisation. Les endpoints bootstrap reposent sur des jetons de capacité à usage contrôlé; leur expiration, usage unique et révocation doivent être vérifiés séparément.
