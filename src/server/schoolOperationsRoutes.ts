@@ -666,20 +666,49 @@ schoolOperationsRouter.patch('/operations/canteen/subscriptions/:id/status', ...
 // 5. Inventory and stock movement ledger
 schoolOperationsRouter.get('/operations/inventory/items', ...inventoryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(inventoryItems).where(eq(inventoryItems.organizationId, org)).orderBy(inventoryItems.name)); }
-  catch { return res.status(500).json({ error: 'Impossible de charger l’inventaire.' }); }
+  try {
+    const rows = await db.select().from(inventoryItems)
+      .where(eq(inventoryItems.organizationId, org)).orderBy(inventoryItems.name);
+    return res.json(rows.map((item) => ({ ...item, lowStock: item.quantity <= item.minThreshold })));
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’inventaire.' }); }
 });
+
 schoolOperationsRouter.post('/operations/inventory/items', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const quantity = Number(b.quantity ?? 0);
+    const b = req.body || {};
+    const code = requiredText(b.code, 'Code article', 60).toLocaleUpperCase();
+    const name = requiredText(b.name, 'Nom article', 160);
+    const category = requiredText(b.category, 'Catégorie', 80);
+    const quantity = Number(b.quantity ?? 0);
+    const minThreshold = Number(b.minThreshold ?? 5);
+    const unitValue = Number(b.unitValue ?? 0);
     if (!Number.isInteger(quantity) || quantity < 0 || quantity > 1000000) throw new Error('Quantité initiale invalide.');
+    if (!Number.isInteger(minThreshold) || minThreshold < 0 || minThreshold > 1000000) throw new Error('Le seuil minimum doit être un entier positif ou nul.');
+    if (!Number.isFinite(unitValue) || unitValue < 0 || unitValue > 9999999999.99) throw new Error('Valeur unitaire invalide.');
+    const unit = typeof b.unit === 'string' && b.unit.trim() ? requiredText(b.unit, 'Unité', 30) : 'UNITÉ';
     const id = 'item_' + crypto.randomUUID();
-    const [row] = await db.insert(inventoryItems).values({ id, organizationId: org, code: requiredText(b.code, 'Code article', 60), name: requiredText(b.name, 'Nom article', 160), category: requiredText(b.category, 'Catégorie', 80), quantity, unit: typeof b.unit === 'string' ? b.unit.slice(0, 30) : 'UNITÉ', minThreshold: Number.isInteger(Number(b.minThreshold)) && Number(b.minThreshold) >= 0 ? Number(b.minThreshold) : 5, unitValue: (() => { const value = Number(b.unitValue || 0); if (!Number.isFinite(value) || value < 0) throw new Error('Valeur unitaire invalide.'); return value.toFixed(2); })() }).returning();
+    const [row] = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(inventoryItems).values({
+        id, organizationId: org, code, name, category, quantity, unit,
+        minThreshold, unitValue: unitValue.toFixed(2),
+      }).returning();
+      if (quantity > 0) {
+        await tx.insert(inventoryTransactions).values({
+          id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId: id,
+          transactionType: 'ENTRY', quantity, reference: 'STOCK_INITIAL',
+          performedByUserId: req.user!.id, date: new Date().toISOString().slice(0, 10),
+          notes: 'Stock initial à la création de l’article',
+        });
+      }
+      return [created];
+    });
     await audit(req, org, 'INVENTORY_ITEM_CREATED', 'INVENTORY_ITEM', id, row.name);
-    return res.status(201).json(row);
+    if (quantity > 0) await audit(req, org, 'INVENTORY_MOVEMENT', 'INVENTORY_ITEM', id, `ENTRY ${quantity} — stock initial`);
+    return res.status(201).json({ ...row, lowStock: row.quantity <= row.minThreshold });
   } catch (e) { return fail(res, e); }
 });
+
 schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
@@ -701,20 +730,41 @@ schoolOperationsRouter.get('/operations/inventory/transactions', ...inventoryRea
 schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const itemId = requiredText(b.itemId, 'Article', 100); const type = String(b.transactionType || '');
+    const b = req.body || {};
+    const itemId = requiredText(b.itemId, 'Article', 100);
+    const type = String(b.transactionType || '');
     if (!['ENTRY', 'EXIT', 'ADJUSTMENT'].includes(type)) throw new Error('Type de mouvement invalide.');
-    const qty = positiveInt(b.quantity, 'Quantité', 1000000);
-    const row = await db.transaction(async (tx) => {
-      const [item] = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org))).for('update');
-      if (!item) throw new Error('Article introuvable.');
+    const qty = type === 'ADJUSTMENT'
+      ? Number(b.quantity)
+      : positiveInt(b.quantity, 'Quantité', 1000000);
+    if (!Number.isInteger(qty) || qty < 0 || qty > 1000000 || (type !== 'ADJUSTMENT' && qty === 0)) {
+      throw new Error(type === 'ADJUSTMENT' ? 'Le stock ajusté doit être un entier compris entre 0 et 1 000 000.' : 'La quantité doit être un entier positif.');
+    }
+    const date = validDate(b.date || new Date().toISOString().slice(0, 10), 'Date');
+    const reference = typeof b.reference === 'string' ? b.reference.trim().slice(0, 100) : '';
+    const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 1000) : '';
+    const result = await db.transaction(async (tx) => {
+      const [item] = await tx.select().from(inventoryItems)
+        .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org))).for('update');
+      if (!item) throw new Error('Article introuvable dans cet établissement.');
       const next = type === 'ENTRY' ? item.quantity + qty : type === 'EXIT' ? item.quantity - qty : qty;
       if (next < 0) throw new Error('Stock insuffisant pour cette sortie.');
-      await tx.update(inventoryItems).set({ quantity: next }).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org)));
-      const [movement] = await tx.insert(inventoryTransactions).values({ id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId, transactionType: type, quantity: qty, reference: typeof b.reference === 'string' ? b.reference.slice(0, 100) : '', performedByUserId: req.user!.id, date: validDate(b.date || new Date().toISOString().slice(0, 10), 'Date'), notes: typeof b.notes === 'string' ? b.notes.slice(0, 1000) : '' }).returning();
-      return movement;
+      if (next > 1000000) throw new Error('Le stock ne peut pas dépasser 1 000 000 unités.');
+      const [movement] = await tx.insert(inventoryTransactions).values({
+        id: 'stock_' + crypto.randomUUID(), organizationId: org, itemId,
+        transactionType: type, quantity: qty, reference,
+        performedByUserId: req.user!.id, date, notes,
+      }).returning();
+      await tx.update(inventoryItems).set({ quantity: next })
+        .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.organizationId, org)));
+      return { movement, previousQuantity: item.quantity, resultingQuantity: next };
     });
-    await audit(req, org, 'INVENTORY_MOVEMENT', 'INVENTORY_TRANSACTION', row.id, `${type} ${qty} — ${itemId}`);
-    return res.status(201).json(row);
+    await audit(req, org, 'INVENTORY_MOVEMENT', 'INVENTORY_TRANSACTION', result.movement.id,
+      `${type} ${qty} — ${itemId}; stock ${result.previousQuantity} → ${result.resultingQuantity}`);
+    return res.status(201).json({
+      ...result.movement, previousQuantity: result.previousQuantity,
+      resultingQuantity: result.resultingQuantity,
+    });
   } catch (e) { return fail(res, e); }
 });
 
