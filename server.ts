@@ -137,7 +137,7 @@ export async function createExpressApp() {
     '/verify',
   ]);
   app.use('/api/auth', (req, res, next) => {
-    if (rateLimitedAuthPaths.has(req.path.replace(/\\/+$/, '') || '/')) {
+    if (rateLimitedAuthPaths.has(req.path.replace(/\/+$/, '') || '/')) {
       return authLimiter(req, res, next);
     }
     return next();
