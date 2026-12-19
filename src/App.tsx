@@ -14,6 +14,7 @@ import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
 import CertificateVerificationPage from './components/public/CertificateVerificationPage';
+import PublicPortalHomePage from './components/public/PublicPortalHomePage';
 
 const CampusLinkApp = React.lazy(() => import('./campuslink/CampusLinkApp'));
 
@@ -47,6 +48,8 @@ const MainRoutes: React.FC = () => {
 
   return (
     <Routes>
+      <Route path="/" element={user ? <Navigate to={user.scope === 'PLATFORM' && user.platformIdentityId ? '/platform-admin/dashboard' : '/dashboard'} replace /> : <PublicPortalHomePage />} />
+      <Route path="/auth/personnel" element={<AuthScreen />} />
       <Route path="/verify/certificate/:token" element={<CertificateVerificationPage />} />
       <Route path="/secure-bootstrap/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
