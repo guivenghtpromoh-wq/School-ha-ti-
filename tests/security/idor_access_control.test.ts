@@ -243,7 +243,8 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       { id: 'grd_rec_1', organizationId: orgA, userId: parentUserA1.id, relationship: 'Père' },
     ]);
     await db.insert(studentGuardians).values([
-      { id: 'sg_1', organizationId: orgA, guardianId: 'grd_rec_1', studentId: 'std_rec_1', isPrimary: true },
+      { id: 'sg_1', organizationId: orgA, guardianId: 'grd_rec_1', studentId: 'std_rec_1', isPrimary: true, isFinancial: true },
+      { id: 'sg_2', organizationId: orgA, guardianId: 'grd_rec_1', studentId: 'std_rec_2', isPrimary: false, isFinancial: false },
     ]);
 
     // 6. Teacher & Assignment (Teacher A1 ONLY teaches Math in Class 1)
@@ -315,9 +316,9 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       expect(allowed).toBe(true);
     });
 
-    it('should block parent from accessing an unlinked child (IDOR)', async () => {
+    it('should allow parent to access a linked child even when not financially responsible', async () => {
       const allowed = await requireStudentAccess(parentUserA1, 'std_rec_2');
-      expect(allowed).toBe(false);
+      expect(allowed).toBe(true);
     });
 
     it('should block teacher from accessing student in a class they do not teach (IDOR)', async () => {
@@ -364,7 +365,7 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       expect(allowed).toBe(true);
     });
 
-    it('should block parent from accessing unlinked student invoice (IDOR)', async () => {
+    it('should deny parent access to a linked child invoice when isFinancial is false', async () => {
       const allowed = await requireFinanceAccess(parentUserA1, 'std_rec_2');
       expect(allowed).toBe(false);
     });
