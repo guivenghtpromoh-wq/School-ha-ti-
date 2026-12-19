@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 const verificationSecret = () => {
   const secret = process.env.CERTIFICATE_TOKEN_ENCRYPTION_KEY || process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) throw new Error('Une clé stable de chiffrement des certificats de 32 caractères minimum est requise.');
-  return crypto.createHash('sha256').update(secret, 'utf8').digest();
+  return crypto.createHash('sha256').update('school-haiti:certificate-token-encryption:v1:', 'utf8').update(secret, 'utf8').digest();
 };
 
 export function encryptCertificateVerificationToken(token: string): string {
