@@ -68,6 +68,17 @@ Auditer puis renforcer toute la plateforme : portail public, dix espaces, API, b
 - **Commits** : `dd574cc` (helper d'autorisation), `e1812f0` (routes financières), `7acf1a8` (tests). Le correctif du helper a été complété par la restauration explicite du droit familial général dans `requireStudentAccess`, puis par le contrôle financier sur le détail d'une quittance. Commits complémentaires : `965259b` et `bcc8281`. Les exécutions CI du SHA courant doivent terminer avant de déclarer la correction validée.
 - **Priorité** : P1 — confidentialité des données financières d'élèves et respect de la responsabilité financière définie par l'établissement.
 
+
+### Sixième revue ciblée — RH, rendez-vous, notifications et opérations scolaires
+
+- **Paie RH** : les listes et mutations sont limitées par `organizationId`; la création vérifie que l'employé appartient à l'établissement et qu'il est actif. L'approbation impose un maker-checker (le créateur ne peut pas approuver sa propre fiche), et le paiement n'est possible qu'après approbation. Le endpoint des bulletins personnels filtre sur `hrEmployees.userId = session.userId`, sur le même établissement et sur les statuts APPROVED/PAID, avec réponses no-store. Aucun IDOR confirmé dans les handlers examinés.
+- **Dossiers RH/personnel** : les consultations, documents, permissions, historique, comptes liés et téléchargements sont limités par l'établissement; le téléchargement joint le document au dossier personnel du même établissement et journalise l'accès. Ces routes sont actuellement réservées au rôle DIRECTION; l'accès RH via les routes opérationnelles séparées est contrôlé par `hr.records.*` et `hr.payroll.*`.
+- **Santé et discipline** : les routes examinées imposent l'établissement dans les lectures et mutations, vérifient l'existence de l'élève/dossier dans le même établissement, et les réponses sensibles utilisent `private, no-store`. Les consultations médicales détaillées et historiques sont journalisées. Les routes de discipline vérifient également les liens élèves et utilisateurs sur le même établissement.
+- **Rendez-vous** : les parents ne peuvent demander un rendez-vous que pour un enfant lié; les élèves uniquement pour eux-mêmes. Les rendez-vous et événements sont limités au demandeur, au personnel concerné, ou à Direction/Administration, avec contrôle d'établissement. Les réponses de consultation sont no-store.
+- **Notifications** : boîte personnelle, compteurs, préférences et marquage comme lu filtrent simultanément sur l'établissement et l'utilisateur connecté. Les envois Direction sélectionnent les destinataires actifs dans l'établissement et respectent les préférences.
+- **Achats et inventaire** : les handlers examinés filtrent les demandes, lignes, fournisseurs, articles, approbations et réceptions par établissement; les décisions et réceptions verrouillent les demandes et vérifient leur état. Aucun IDOR confirmé sur les extraits contrôlés; une revue exhaustive de chaque route d'achat et de chaque transition reste nécessaire.
+- **Limite de portée** : cette revue est une inspection ciblée du code, pas une preuve d'exécution de chaque route. Elle ne remplace pas les tests d'intégration multi-tenant ni un test d'intrusion complet.
+
 ## Hors périmètre automatique
 
 Aucun accès direct aux comptes fournisseurs, aucune rotation de secrets, aucun changement de production, aucune réécriture de l'historique Git, aucun force-push et aucun déploiement ne sont effectués sans autorisation explicite et procédure de sauvegarde/validation.
