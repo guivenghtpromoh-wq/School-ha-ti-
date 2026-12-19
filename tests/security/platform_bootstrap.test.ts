@@ -135,6 +135,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -180,6 +182,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const missingMfaRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -192,6 +196,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const invalidMfaRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -216,6 +222,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const attackRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -234,6 +242,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const legitimateRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -266,6 +276,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${expiredToken}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -287,6 +299,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${invalidToken}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -308,6 +322,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${usedToken}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -335,6 +351,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const firstSubmit = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'First Platform Admin',
         email: platformAdminEmail,
@@ -348,6 +366,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const secondSubmit = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Attacker Impersonator',
         email: platformAdminEmail,
@@ -367,6 +387,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       request(app)
         .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           fullName: 'Race Admin A',
           email: platformAdminEmail,
@@ -377,6 +399,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
       request(app)
         .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           fullName: 'Race Admin B',
           email: platformAdminEmail,
@@ -402,6 +426,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const res = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Unauthorized Admin',
         email: 'attacker@evilcorp.com',
@@ -428,6 +454,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${freshToken}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         fullName: 'Latecomer Admin',
         email: 'late@schoolhait.com',
@@ -492,6 +520,8 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const loginRes = await request(app)
       .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         category: 'PERSONNEL',
         schoolCode: 'ECOLE-01',
