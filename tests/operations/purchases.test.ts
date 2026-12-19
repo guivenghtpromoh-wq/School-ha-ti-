@@ -7,7 +7,7 @@ import {
   organizations, users, sessions, auditLogs, inventoryItems, inventoryTransactions,
   purchaseSequences, purchaseSuppliers, purchaseRequests, purchaseRequestLines,
   purchaseApprovals, purchaseReceipts, purchaseReceiptLines,
-  purchaseFinanceEntries, purchasePaymentEvents,
+  purchaseFinanceEntries, purchasePaymentEvents, accounts, cashRegisters, cashSessions, journalEntries, journalLines,
 } from '../../src/db/schema.ts';
 import { createSession, createReauthToken } from '../../src/server/auth.ts';
 
@@ -22,6 +22,8 @@ describe('School procurement workflow (Phase 9)', () => {
   const receiverId = 'usr_procurement_receiver';
   const itemId = 'item_procurement_p9';
   const secondItemId = 'item_procurement_p9_second';
+  const cashRegisterId = 'cash_register_procurement_p9';
+  const cashSessionId = 'cash_session_procurement_p9';
   const csrf = 'csrf_procurement_p9';
 
   const auth = (token: string) => {
@@ -52,6 +54,19 @@ describe('School procurement workflow (Phase 9)', () => {
       { id: itemId, organizationId: org, code: 'PUR-P9-001', name: 'Papier A4', category: 'FOURNITURES', quantity: 10, unit: 'paquet', minThreshold: 2, unitValue: '25.50' },
       { id: secondItemId, organizationId: org, code: 'PUR-P9-002', name: 'Stylos bleus', category: 'FOURNITURES', quantity: 5, unit: 'boîte', minThreshold: 1, unitValue: '8.00' },
     ]).onConflictDoNothing();
+    await db.insert(accounts).values([
+      { id: 'acc_procurement_cash', organizationId: org, code: '531', name: 'Caisse', type: 'ASSET' },
+      { id: 'acc_procurement_supplier', organizationId: org, code: '401', name: 'Fournisseurs', type: 'LIABILITY' },
+      { id: 'acc_procurement_expense', organizationId: org, code: '601', name: 'Achats', type: 'EXPENSE' },
+    ]).onConflictDoNothing();
+    await db.insert(cashRegisters).values({
+      id: cashRegisterId, organizationId: org, name: 'Caisse achats', currency: 'HTG',
+      currentBalance: '1000.00', isOpen: true,
+    }).onConflictDoNothing();
+    await db.insert(cashSessions).values({
+      id: cashSessionId, cashRegisterId, cashierId: approverId,
+      openingBalance: '1000.00', theoreticalBalance: '1000.00', status: 'OPEN',
+    }).onConflictDoNothing();
 
     requesterToken = await createSession({
       id: requesterId, organizationId: org, institutionalId: 'DIR-PUR-REQ',
@@ -77,6 +92,13 @@ describe('School procurement workflow (Phase 9)', () => {
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
     await db.delete(purchasePaymentEvents).where(eq(purchasePaymentEvents.organizationId, org));
     await db.delete(purchaseFinanceEntries).where(eq(purchaseFinanceEntries.organizationId, org));
+    await db.delete(journalLines).where(eq(journalLines.journalEntryId, 'unused'));
+    const orgJournalEntries = await db.select({ id: journalEntries.id }).from(journalEntries).where(eq(journalEntries.organizationId, org));
+    for (const entry of orgJournalEntries) await db.delete(journalLines).where(eq(journalLines.journalEntryId, entry.id));
+    await db.delete(journalEntries).where(eq(journalEntries.organizationId, org));
+    await db.delete(cashSessions).where(eq(cashSessions.id, cashSessionId));
+    await db.delete(cashRegisters).where(eq(cashRegisters.id, cashRegisterId));
+    await db.delete(accounts).where(eq(accounts.organizationId, org));
     await db.delete(purchaseReceiptLines).where(eq(purchaseReceiptLines.organizationId, org));
     await db.delete(purchaseReceipts).where(eq(purchaseReceipts.organizationId, org));
     await db.delete(purchaseApprovals).where(eq(purchaseApprovals.organizationId, org));
@@ -154,6 +176,11 @@ describe('School procurement workflow (Phase 9)', () => {
     });
     expect(invoice.status).toBe(201);
     expect(invoice.body.status).toBe('UNPAID');
+    expect(invoice.body.journal_entry_id).toBeTruthy();
+    const invoiceLines = await db.select().from(journalLines).where(eq(journalLines.journalEntryId, invoice.body.journal_entry_id));
+    expect(invoiceLines).toHaveLength(2);
+    expect(invoiceLines.reduce((sum, line) => sum + Math.round(Number(line.debit) * 100), 0)).toBe(17000);
+    expect(invoiceLines.reduce((sum, line) => sum + Math.round(Number(line.credit) * 100), 0)).toBe(17000);
 
     const missingReauth = await auth(approverToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
       amount: '50.00', paymentReference: 'VIR-PUR-001',
@@ -161,13 +188,13 @@ describe('School procurement workflow (Phase 9)', () => {
     expect(missingReauth.status).toBe(428);
 
     const partialPayment = await auth(approverToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
-      amount: '50.00', paymentReference: 'VIR-PUR-001',
+      amount: '50.00', paymentReference: 'CAISSE-PUR-001', cashSessionId,
     }, createReauthToken(approverId));
     expect(partialPayment.status).toBe(200);
     expect(partialPayment.body.status).toBe('PARTIALLY_PAID');
 
     const finalPayment = await auth(approverToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
-      amount: '120.00', paymentReference: 'VIR-PUR-002',
+      amount: '120.00', paymentReference: 'CAISSE-PUR-002', cashSessionId,
     }, createReauthToken(approverId));
     expect(finalPayment.status).toBe(200);
     expect(finalPayment.body.status).toBe('PAID');
@@ -178,5 +205,21 @@ describe('School procurement workflow (Phase 9)', () => {
 
     const movementRows = await db.select().from(inventoryTransactions).where(eq(inventoryTransactions.organizationId, org));
     expect(movementRows).toHaveLength(4);
+
+    const paymentEvents = await db.select().from(purchasePaymentEvents).where(eq(purchasePaymentEvents.organizationId, org));
+    expect(paymentEvents).toHaveLength(2);
+    expect(paymentEvents.every((event) => event.cashSessionId === cashSessionId && Boolean(event.journalEntryId))).toBe(true);
+    const paymentJournalLines = await Promise.all(paymentEvents.map((event) =>
+      db.select().from(journalLines).where(eq(journalLines.journalEntryId, event.journalEntryId!))
+    ));
+    for (const lines of paymentJournalLines) {
+      expect(lines).toHaveLength(2);
+      expect(lines.reduce((sum, line) => sum + Math.round(Number(line.debit) * 100), 0))
+        .toBe(lines.reduce((sum, line) => sum + Math.round(Number(line.credit) * 100), 0));
+    }
+    const [updatedSession] = await db.select().from(cashSessions).where(eq(cashSessions.id, cashSessionId));
+    const [updatedRegister] = await db.select().from(cashRegisters).where(eq(cashRegisters.id, cashRegisterId));
+    expect(Number(updatedSession.theoreticalBalance)).toBeCloseTo(830, 2);
+    expect(Number(updatedRegister.currentBalance)).toBeCloseTo(830, 2);
   });
 });
