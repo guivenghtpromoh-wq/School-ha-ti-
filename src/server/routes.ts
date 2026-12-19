@@ -157,7 +157,6 @@ import { supportRouter } from './supportRoutes.ts';
 import { createCampusLinkRouter } from './campuslink/index.ts';
 import {
   requireStudentAccess,
-  requireParentChildAccess,
   requireTeacherClassAccess,
   requireTeacherSubjectAccess,
   requireAssessmentAccess,
