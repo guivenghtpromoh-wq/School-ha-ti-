@@ -169,6 +169,7 @@ import {
   getStudentForUser,
   getTeacherAssignedClassIds,
   getGuardianChildrenIds,
+  getGuardianFinancialChildrenIds,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
 import { firebaseAuthRouter } from './firebaseRoutes.ts';
@@ -5378,7 +5379,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
       }
       invoiceConditions.push(eq(invoices.studentId, student.id));
     } else if (userRole === 'PARENT') {
-      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      const childrenIds = await getGuardianFinancialChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
       if (requestedStudentId) {
         if (!childrenIds.includes(requestedStudentId)) {
@@ -5955,7 +5956,7 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
       if (!student) return res.json([]);
       paymentConditions.push(eq(payments.studentId, student.id));
     } else if (userRole === 'PARENT') {
-      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      const childrenIds = await getGuardianFinancialChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
       paymentConditions.push(inArray(payments.studentId, childrenIds));
     } else {
@@ -6054,7 +6055,7 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
       if (!student) return res.json([]);
       receiptConditions.push(eq(payments.studentId, student.id));
     } else if (userRole === 'PARENT') {
-      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      const childrenIds = await getGuardianFinancialChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
       receiptConditions.push(inArray(payments.studentId, childrenIds));
     } else {
