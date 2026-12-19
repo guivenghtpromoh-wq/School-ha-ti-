@@ -55,6 +55,7 @@ describe('CampusLink', () => {
     await makeUser('cl_student_a2', ORG_A, 'ELEVE', 'Élève Rose');
     await makeUser('cl_adult_b', ORG_B, 'PROFESSEUR', 'Prof Luc');
     await makeUser('cl_mod_b', ORG_B, 'PROFESSEUR', 'Modératrice Anne');
+    await makeUser('cl_mod_a', ORG_A, 'PROFESSEUR', 'Modérateur Paul');
     // Élève mineur (date de naissance School Haïti)
     const minorBirth = `${new Date().getFullYear() - 14}-03-10`;
     for (const [sid, uid] of [['stu_cl_a', 'cl_student_a'], ['stu_cl_a2', 'cl_student_a2']]) {
@@ -221,9 +222,16 @@ describe('CampusLink', () => {
     expect(queueB.status).toBe(200);
     expect(queueB.body.items.some((item: any) => item.id === appeal.body.id)).toBe(false);
 
-    const queueA = await api('cl_director_a').get('/moderation/appeals');
+    // Un autre modérateur de A examine le recours; l’auteur de la décision ne peut pas le traiter.
+    await exec(sql`INSERT INTO cl_moderators (user_id, scope, organization_id, granted_by) VALUES ('cl_mod_a', 'ORGANIZATION', ${ORG_A}, 'cl_director_a') ON CONFLICT DO NOTHING`);
+    const queueA = await api('cl_mod_a').get('/moderation/appeals');
     expect(queueA.status).toBe(200);
     expect(queueA.body.items.some((item: any) => item.id === appeal.body.id)).toBe(true);
+    const validDecision = await api('cl_mod_a').post(`/moderation/appeals/${appeal.body.id}/decide`, {
+      decision: 'UPHELD',
+      reason: 'Examen indépendant par le modérateur de A',
+    });
+    expect(validDecision.status).toBe(200);
 
     const foreignDecision = await api('cl_mod_b').post(`/moderation/appeals/${appeal.body.id}/decide`, {
       decision: 'UPHELD',
