@@ -79,6 +79,13 @@ Auditer puis renforcer toute la plateforme : portail public, dix espaces, API, b
 - **Achats et inventaire** : les handlers examinés filtrent les demandes, lignes, fournisseurs, articles, approbations et réceptions par établissement; les décisions et réceptions verrouillent les demandes et vérifient leur état. Aucun IDOR confirmé sur les extraits contrôlés; une revue exhaustive de chaque route d'achat et de chaque transition reste nécessaire.
 - **Limite de portée** : cette revue est une inspection ciblée du code, pas une preuve d'exécution de chaque route. Elle ne remplace pas les tests d'intégration multi-tenant ni un test d'intrusion complet.
 
+
+### CI — correction des tests après renforcement CSRF
+
+- L'exécution CI du commit `9026441` a passé les contrôles de scripts, sauvegarde/restauration simulées, dépendances, migrations, licences et TypeScript, mais a échoué pendant les tests automatisés : 30 tests échouaient sur 391, dans 7 fichiers. Les réponses observées étaient des refus CSRF `403` car plusieurs requêtes de test mutantes ne fournissaient ni jeton CSRF ni en-tête Origin; les assertions attendaient ensuite des statuts métier.
+- Le middleware CSRF n'a pas été assoupli. Les tests d'intégration et de sécurité concernés ont été mis à jour pour simuler une requête same-origin en ajoutant `Origin: http://127.0.0.1` aux opérations POST/PUT/PATCH/DELETE. Les tests spécifiques qui vérifient le refus CSRF restent distincts.
+- Commit de correction des fixtures/tests : `3c7bf07`. Le dernier ajustement documentaire de `authorization.ts` est `2abb151`. L'exécution CI sur la tête actuelle doit encore terminer; aucun résultat vert n'est revendiqué à ce stade.
+- Le build Cloudflare Pages de la branche sécurité pour le commit `9026441` a réussi et a produit un aperçu de branche. Il s'agit d'un aperçu de branche, pas d'un déploiement de production.
 ## Hors périmètre automatique
 
 Aucun accès direct aux comptes fournisseurs, aucune rotation de secrets, aucun changement de production, aucune réécriture de l'historique Git, aucun force-push et aucun déploiement ne sont effectués sans autorisation explicite et procédure de sauvegarde/validation.
