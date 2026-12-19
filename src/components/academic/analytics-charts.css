@@ -1,0 +1,10 @@
+.sh-analytics-svg { display: block; min-height: 150px; overflow: visible; }
+.sh-chart-line { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: sh-chart-draw 900ms cubic-bezier(.22,.61,.36,1) forwards; }
+.sh-chart-bar { transform-box: fill-box; transform-origin: center bottom; animation: sh-chart-rise 520ms cubic-bezier(.2,.7,.25,1) both; }
+.sh-chart-ring { animation: sh-chart-ring-in 850ms ease-out both; }
+@keyframes sh-chart-draw { to { stroke-dashoffset: 0; } }
+@keyframes sh-chart-rise { from { transform: scaleY(.08); opacity: .45; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes sh-chart-ring-in { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sh-chart-line, .sh-chart-bar, .sh-chart-ring { animation: none !important; }
+}
