@@ -62,6 +62,7 @@ const copy = {
       title: 'Espace Administration',
       description: 'Gestion des dossiers scolaires, des admissions et des opérations administratives quotidiennes.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Indicateurs administratifs et scolaires', description: 'Suivre les admissions, les effectifs et les tendances scolaires autorisées.', icon: Activity },
         { tab: 'STUDENTS', title: 'Dossiers des élèves', description: 'Consulter et traiter les dossiers scolaires autorisés.', icon: GraduationCap },
         { tab: 'GUARDIANS', title: 'Parents et tuteurs', description: 'Gérer les liens entre les familles et les élèves.', icon: Users },
         { tab: 'DOCUMENTS', title: 'Documents scolaires', description: 'Gérer les dossiers, certificats et documents de l’établissement.', icon: FileText },
@@ -151,6 +152,7 @@ const copy = {
       title: 'Espas Administrasyon',
       description: 'Jesyon dosye elèv, admisyon ak operasyon administratif chak jou.',
       actions: [
+        { tab: 'ANALYTICS', title: 'Endikatè administratif ak lekòl', description: 'Swiv admisyon, kantite elèv ak tandans lekòl ki otorize yo.', icon: Activity },
         { tab: 'STUDENTS', title: 'Dosye elèv yo', description: 'Konsilte epi trete dosye lekòl ki otorize yo.', icon: GraduationCap },
         { tab: 'GUARDIANS', title: 'Paran ak responsab', description: 'Jere lyen ant fanmi yo ak elèv yo.', icon: Users },
         { tab: 'DOCUMENTS', title: 'Dokiman lekòl', description: 'Jere dosye, sètifika ak dokiman lekòl la.', icon: FileText },
