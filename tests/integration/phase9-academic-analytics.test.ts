@@ -121,6 +121,12 @@ describe('Phase 9 filtered academic analytics', () => {
     expect(response.body.grades).toMatchObject({
       assessmentsCount: 1, gradedCount: 2, averageScore: 14, averagePercentage: 70,
     });
+    expect(response.body.trends.attendance).toEqual([{
+      period: '2026-12-08', present: 1, absent: 1, late: 0, excused: 0,
+    }]);
+    expect(response.body.trends.grades).toEqual([{
+      period: '2026-12-08', assessmentsCount: 1, gradedCount: 2, averagePercentage: 70,
+    }]);
     expect(response.body.options.classes).toHaveLength(2);
     expect(response.body.options.subjects).toHaveLength(2);
   });
