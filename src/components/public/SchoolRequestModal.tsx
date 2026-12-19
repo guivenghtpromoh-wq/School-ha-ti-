@@ -46,7 +46,7 @@ export const SchoolRequestModal: React.FC<SchoolRequestModalProps> = ({ isOpen, 
     e.preventDefault();
     setLoading(true);
     try {
-      await apiFetch('/public/school-request', {
+      await apiFetch('/school-requests', {
         method: 'POST',
         body: JSON.stringify(formData),
       });
@@ -118,8 +118,9 @@ export const SchoolRequestModal: React.FC<SchoolRequestModalProps> = ({ isOpen, 
                   >
                     <option value="FONDAMENTALE">Fondamentale (1ère - 9ème AF)</option>
                     <option value="SECONDAIRE">Secondaire (NS1 - NS4)</option>
-                    <option value="COMPLET">Complet (Fondamentale + Secondaire)</option>
-                    <option value="PROFESSIONNEL">Technique & Professionnel</option>
+                    <option value="COLLEGE">Collège</option>
+                    <option value="UNIVERSITE">Université</option>
+                    <option value="AUTRE">Autre établissement</option>
                   </select>
                 </div>
               </div>
