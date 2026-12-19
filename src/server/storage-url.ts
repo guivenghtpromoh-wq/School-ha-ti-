@@ -5,7 +5,7 @@ export function buildS3ObjectBaseUrl(
   forcePathStyle: boolean,
 ): string {
   if (!endpoint) return '';
-  const base = endpoint.replace(/\\/+$/, '');
+  const base = endpoint.replace(/\/+$/, '');
   if (forcePathStyle) return `${base}/${bucket}`;
   const parsed = new URL(base);
   return `${parsed.protocol}//${bucket}.${parsed.host}`;
