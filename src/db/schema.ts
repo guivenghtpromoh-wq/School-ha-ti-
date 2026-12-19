@@ -1506,6 +1506,7 @@ export const certificateRecords = pgTable('certificate_records', {
   verificationTokenHash: text('verification_token_hash').notNull().unique(),
   verificationTokenCiphertext: text('verification_token_ciphertext'),
   archiveDocumentId: text('archive_document_id').references(() => documents.id),
+  archiveSnapshot: text('archive_snapshot'),
   status: text('status').default('ISSUED').notNull(),
   issuedByUserId: text('issued_by_user_id').references(() => users.id).notNull(),
   issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
