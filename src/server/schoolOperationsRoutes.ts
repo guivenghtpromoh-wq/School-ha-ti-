@@ -941,14 +941,65 @@ schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: Au
 schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const userId = requiredText(b.userId, 'Compte utilisateur', 100);
-    const [u] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.organizationId, org))).limit(1);
-    if (!u) throw new Error('Le compte utilisateur doit appartenir à cet établissement.');
-    const id = 'hr_' + crypto.randomUUID(); const salary = Number(b.baseSalary);
+    const b = req.body || {};
+    const userId = requiredText(b.userId, 'Compte utilisateur', 100);
+    const matricule = requiredText(b.matricule, 'Matricule', 60).toUpperCase();
+    const salary = Number(b.baseSalary);
     if (!Number.isFinite(salary) || salary < 0 || salary > 100000000) throw new Error('Salaire de base invalide.');
-    const [row] = await db.insert(hrEmployees).values({ id, organizationId: org, userId, matricule: requiredText(b.matricule, 'Matricule', 60), department: requiredText(b.department, 'Service', 100), position: requiredText(b.position, 'Fonction', 100), hireDate: validDate(b.hireDate, 'Date d’embauche'), baseSalary: salary.toFixed(2), status: 'ACTIVE' }).returning();
-    await audit(req, org, 'HR_EMPLOYEE_CREATED', 'HR_EMPLOYEE', id, row.matricule);
-    return res.status(201).json(row);
+    const department = requiredText(b.department, 'Service', 100);
+    const position = requiredText(b.position, 'Fonction', 100);
+    const hireDate = validDate(b.hireDate, 'Date d’embauche');
+    const result = await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-user:${userId}`}))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-matricule:${matricule.toLowerCase()}`}))`);
+      const [u] = await tx.select({ id: users.id }).from(users)
+        .where(and(eq(users.id, userId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+      if (!u) throw new Error('Le compte utilisateur doit être actif et appartenir à cet établissement.');
+      const byUser = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
+        .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.userId, userId))).limit(1);
+      if (byUser.length) throw new Error('Ce compte possède déjà un dossier RH dans cet établissement.');
+      const byMatricule = await tx.select({ id: hrEmployees.id }).from(hrEmployees)
+        .where(and(eq(hrEmployees.organizationId, org), sql`lower(trim(${hrEmployees.matricule})) = ${matricule.toLowerCase()}`)).limit(1);
+      if (byMatricule.length) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
+      const id = 'hr_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrEmployees).values({
+        id, organizationId: org, userId, matricule, department, position, hireDate,
+        baseSalary: salary.toFixed(2), status: 'ACTIVE',
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_EMPLOYEE_CREATED', 'HR_EMPLOYEE', result.id, result.matricule);
+    return res.status(201).json(result);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/hr/employees/:id/status', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['ACTIVE', 'SUSPENDED', 'ENDED'].includes(status)) throw new Error('Statut du dossier employé invalide.');
+    const result = await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${`hr-employee-status:${req.params.id}`}))`);
+      const [current] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status })
+        .from(hrEmployees).where(and(eq(hrEmployees.id, req.params.id), eq(hrEmployees.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status === 'ENDED') return { kind: 'TERMINAL' as const };
+      const allowed: Record<string, string[]> = { ACTIVE: ['SUSPENDED', 'ENDED'], SUSPENDED: ['ACTIVE', 'ENDED'] };
+      if (current.status === status) return { kind: 'UNCHANGED' as const };
+      if (!(allowed[current.status] || []).includes(status)) return { kind: 'INVALID' as const };
+      const [row] = await tx.update(hrEmployees).set({ status })
+        .where(and(eq(hrEmployees.id, current.id), eq(hrEmployees.organizationId, org), eq(hrEmployees.status, current.status)))
+        .returning();
+      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Dossier employé introuvable.' });
+    if (result.kind === 'TERMINAL') return res.status(409).json({ error: 'Un dossier employé terminé ne peut pas être réactivé.' });
+    if (result.kind === 'UNCHANGED') return res.status(409).json({ error: 'Ce dossier possède déjà ce statut.' });
+    if (result.kind === 'INVALID') return res.status(400).json({ error: 'Transition de statut non autorisée.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Ce dossier a été modifié par une autre opération.' });
+    await audit(req, org, 'HR_EMPLOYEE_STATUS_CHANGED', 'HR_EMPLOYEE', result.row.id, status);
+    return res.json(result.row);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/hr/contracts', ...hrRead, async (req: AuthenticatedRequest, res) => {
@@ -961,20 +1012,63 @@ schoolOperationsRouter.post('/operations/hr/contracts', ...hrManage, async (req:
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100); const type = String(b.contractType || '');
     if (!['CDI', 'CDD', 'VACATION'].includes(type)) throw new Error('Type de contrat invalide.');
-    const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee) throw new Error('Employé introuvable.');
     const startDate = validDate(b.startDate, 'Début du contrat');
     const endDate = b.endDate ? validDate(b.endDate, 'Fin du contrat') : null;
     if (endDate && endDate < startDate) throw new Error('La fin du contrat ne peut pas précéder son début.');
-    const id = 'contract_' + crypto.randomUUID();
-    const [row] = await db.insert(hrContracts).values({
-      id, organizationId: org, employeeId, contractType: type, startDate, endDate,
-      terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE',
-    }).returning();
-    await audit(req, org, 'HR_CONTRACT_CREATED', 'HR_CONTRACT', id, employeeId);
-    return res.status(201).json(row);
+    const result = await db.transaction(async (tx: any) => {
+      const lockKey = `hr-contract:${org}:${employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status }).from(hrEmployees)
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
+      if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer un contrat.');
+      const overlapping = await tx.select({ id: hrContracts.id }).from(hrContracts).where(and(
+        eq(hrContracts.organizationId, org),
+        eq(hrContracts.employeeId, employeeId),
+        eq(hrContracts.status, 'ACTIVE'),
+        sql`(${hrContracts.endDate} IS NULL OR ${hrContracts.endDate} >= ${startDate})`,
+        ...(endDate ? [sql`${hrContracts.startDate} <= ${endDate}`] : []),
+      )).limit(1);
+      if (overlapping.length) throw new Error('Un contrat actif chevauche déjà cette période pour cet employé.');
+      const id = 'contract_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrContracts).values({
+        id, organizationId: org, employeeId, contractType: type, startDate, endDate,
+        terms: typeof b.terms === 'string' ? b.terms.slice(0, 3000) : '', status: 'ACTIVE',
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_CONTRACT_CREATED', 'HR_CONTRACT', result.id, employeeId);
+    return res.status(201).json(result);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.patch('/operations/hr/contracts/:id/status', ...hrManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const status = String(req.body?.status || '');
+    if (!['TERMINATED', 'EXPIRED'].includes(status)) throw new Error('Statut de clôture du contrat invalide.');
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: hrContracts.id, status: hrContracts.status, employeeId: hrContracts.employeeId,
+        endDate: hrContracts.endDate,
+      }).from(hrContracts).where(and(eq(hrContracts.id, req.params.id), eq(hrContracts.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'ACTIVE') return { kind: 'CONFLICT' as const };
+      if (status === 'EXPIRED' && (!current.endDate || current.endDate > new Date().toISOString().slice(0, 10))) {
+        return { kind: 'NOT_EXPIRED' as const };
+      }
+      const [row] = await tx.update(hrContracts).set({ status })
+        .where(and(eq(hrContracts.id, current.id), eq(hrContracts.organizationId, org), eq(hrContracts.status, 'ACTIVE')))
+        .returning();
+      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Contrat introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Ce contrat est déjà clôturé ou a été modifié.' });
+    if (result.kind === 'NOT_EXPIRED') return res.status(400).json({ error: 'Un contrat ne peut être marqué expiré qu’après sa date de fin.' });
+    await audit(req, org, 'HR_CONTRACT_CLOSED', 'HR_CONTRACT', result.row.id, status);
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
 schoolOperationsRouter.get('/operations/hr/leaves', ...hrRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try { const rows = await db.select({ id: hrLeaves.id, employeeId: hrLeaves.employeeId, employeeName: users.fullName, employeeMatricule: hrEmployees.matricule, leaveType: hrLeaves.leaveType, startDate: hrLeaves.startDate, endDate: hrLeaves.endDate, reason: hrLeaves.reason, status: hrLeaves.status, approvedByUserId: hrLeaves.approvedByUserId, createdByUserId: hrLeaves.createdByUserId, decidedByUserId: hrLeaves.decidedByUserId, decidedAt: hrLeaves.decidedAt, createdAt: hrLeaves.createdAt }).from(hrLeaves).innerJoin(hrEmployees, and(eq(hrEmployees.id, hrLeaves.employeeId), eq(hrEmployees.organizationId, org))).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrLeaves.organizationId, org)).orderBy(desc(hrLeaves.createdAt)); await audit(req, org, 'HR_LEAVES_VIEWED', 'HR_LEAVE', org, `Consultation de ${rows.length} demande(s) de congé.`); return res.json(rows); }
@@ -985,15 +1079,31 @@ schoolOperationsRouter.post('/operations/hr/leaves', ...hrManage, async (req: Au
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100); const leaveType = String(b.leaveType || '');
     if (!['ANNUAL', 'SICK', 'MATERNITY', 'SPECIAL'].includes(leaveType)) throw new Error('Type de congé invalide.');
-    const [employee] = await db.select({ id: hrEmployees.id }).from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee) throw new Error('Employé introuvable.');
     const startDate = validDate(b.startDate, 'Début');
     const endDate = validDate(b.endDate, 'Fin');
     if (endDate < startDate) throw new Error('La date de fin du congé doit être égale ou postérieure à la date de début.');
-    const id = 'leave_' + crypto.randomUUID();
-    const [row] = await db.insert(hrLeaves).values({ id, organizationId: org, employeeId, leaveType, startDate, endDate, reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING', createdByUserId: req.user!.id }).returning();
-    await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', id, employeeId);
-    return res.status(201).json(row);
+    const result = await db.transaction(async (tx: any) => {
+      const lockKey = `hr-leave:${org}:${employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      const [employee] = await tx.select({ id: hrEmployees.id, status: hrEmployees.status }).from(hrEmployees)
+        .where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
+      if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour enregistrer un congé.');
+      const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
+        eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, employeeId),
+        sql`${hrLeaves.status} IN ('PENDING', 'APPROVED')`,
+        sql`${hrLeaves.startDate} <= ${endDate}`,
+        sql`${hrLeaves.endDate} >= ${startDate}`,
+      )).limit(1);
+      if (overlapping.length) throw new Error('Une demande de congé en attente ou approuvée chevauche déjà cette période.');
+      const id = 'leave_' + crypto.randomUUID();
+      const [row] = await tx.insert(hrLeaves).values({
+        id, organizationId: org, employeeId, leaveType, startDate, endDate,
+        reason: requiredText(b.reason, 'Motif', 1000), status: 'PENDING', createdByUserId: req.user!.id,
+      }).returning();
+      return row;
+    });
+    await audit(req, org, 'HR_LEAVE_CREATED', 'HR_LEAVE', result.id, employeeId);
+    return res.status(201).json(result);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, async (req: AuthenticatedRequest, res) => {
@@ -1001,20 +1111,37 @@ schoolOperationsRouter.patch('/operations/hr/leaves/:id/status', ...hrManage, as
   try {
     const status = String(req.body?.status || '');
     if (!['APPROVED', 'REJECTED'].includes(status)) throw new Error('Décision invalide.');
-    const [existing] = await db.select({ id: hrLeaves.id, status: hrLeaves.status })
-      .from(hrLeaves)
-      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
-      .limit(1);
-    if (!existing) return res.status(404).json({ error: 'Demande de congé introuvable.' });
-    if (existing.status !== 'PENDING') {
-      return res.status(409).json({ error: 'Cette demande a déjà été traitée et ne peut plus être décidée.' });
-    }
-    const [row] = await db.update(hrLeaves).set({ status, approvedByUserId: status === 'APPROVED' ? req.user!.id : null, decidedByUserId: req.user!.id, decidedAt: new Date() })
-      .where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING')))
-      .returning();
-    if (!row) return res.status(409).json({ error: 'Cette demande vient d’être traitée par un autre utilisateur.' });
-    await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', row.id, status);
-    return res.json(row);
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({
+        id: hrLeaves.id, status: hrLeaves.status, employeeId: hrLeaves.employeeId,
+        startDate: hrLeaves.startDate, endDate: hrLeaves.endDate,
+      }).from(hrLeaves).where(and(eq(hrLeaves.id, req.params.id), eq(hrLeaves.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'PENDING') return { kind: 'CONFLICT' as const };
+      const lockKey = `hr-leave:${org}:${current.employeeId}`;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+      if (status === 'APPROVED') {
+        const overlapping = await tx.select({ id: hrLeaves.id }).from(hrLeaves).where(and(
+          eq(hrLeaves.organizationId, org), eq(hrLeaves.employeeId, current.employeeId),
+          sql`${hrLeaves.id} <> ${current.id}`,
+          eq(hrLeaves.status, 'APPROVED'),
+          sql`${hrLeaves.startDate} <= ${current.endDate}`,
+          sql`${hrLeaves.endDate} >= ${current.startDate}`,
+        )).limit(1);
+        if (overlapping.length) return { kind: 'OVERLAP' as const };
+      }
+      const [row] = await tx.update(hrLeaves).set({
+        status, approvedByUserId: status === 'APPROVED' ? req.user!.id : null,
+        decidedByUserId: req.user!.id, decidedAt: new Date(),
+      }).where(and(eq(hrLeaves.id, current.id), eq(hrLeaves.organizationId, org), eq(hrLeaves.status, 'PENDING'))).returning();
+      return row ? { kind: 'UPDATED' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Demande de congé introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Cette demande a déjà été traitée ou modifiée.' });
+    if (result.kind === 'OVERLAP') return res.status(409).json({ error: 'Un congé déjà approuvé chevauche cette période.' });
+    await audit(req, org, 'HR_LEAVE_DECIDED', 'HR_LEAVE', result.row.id, status);
+    return res.json(result.row);
   } catch (e) { return fail(res, e); }
 });
 schoolOperationsRouter.get('/operations/hr/payroll', ...payrollRead, async (req: AuthenticatedRequest, res) => {
@@ -1027,7 +1154,7 @@ schoolOperationsRouter.post('/operations/hr/payroll', ...payrollManage, async (r
   try {
     const b = req.body || {}; const employeeId = requiredText(b.employeeId, 'Employé', 100);
     const [employee] = await db.select().from(hrEmployees).where(and(eq(hrEmployees.id, employeeId), eq(hrEmployees.organizationId, org))).limit(1);
-    if (!employee) throw new Error('Employé introuvable.');
+    if (!employee || employee.status !== 'ACTIVE') throw new Error('Un dossier employé actif est requis pour créer une fiche de paie.');
     const period = requiredText(b.period, 'Période', 7);
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('La période doit être un mois valide au format AAAA-MM.');
     const base = Number(b.baseSalary ?? employee.baseSalary), deductions = Number(b.deductions || 0), allowances = Number(b.allowances || 0);
@@ -1095,6 +1222,30 @@ schoolOperationsRouter.post('/operations/hr/payroll/:id/approve', ...payrollMana
     if (result.kind === 'LEGACY') return res.status(409).json({ error: 'Cette fiche historique ne possède pas de créateur vérifiable et ne peut pas être approuvée automatiquement. Recréez-la selon la procédure de votre établissement.' });
     if (result.kind === 'SELF_APPROVAL') return res.status(403).json({ error: 'Le créateur d’une fiche de paie ne peut pas approuver sa propre fiche.' });
     await audit(req, org, 'HR_PAYROLL_APPROVED', 'HR_PAYROLL', result.row.id, 'Approbation par un utilisateur distinct du créateur.');
+    return res.json(result.row);
+  } catch (e) { return fail(res, e); }
+});
+
+// Payroll payment is recorded only after independent approval; the date is explicit and immutable.
+schoolOperationsRouter.post('/operations/hr/payroll/:id/pay', ...payrollManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const paymentDate = validDate(req.body?.paymentDate || new Date().toISOString().slice(0, 10), 'Date de paiement');
+    if (paymentDate > new Date().toISOString().slice(0, 10)) throw new Error('La date de paiement ne peut pas être dans le futur.');
+    const result = await db.transaction(async (tx: any) => {
+      const [current] = await tx.select({ id: hrPayroll.id, status: hrPayroll.status })
+        .from(hrPayroll).where(and(eq(hrPayroll.id, req.params.id), eq(hrPayroll.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'NOT_FOUND' as const };
+      if (current.status !== 'APPROVED') return { kind: 'CONFLICT' as const };
+      const [row] = await tx.update(hrPayroll).set({ status: 'PAID', paymentDate })
+        .where(and(eq(hrPayroll.id, current.id), eq(hrPayroll.organizationId, org), eq(hrPayroll.status, 'APPROVED')))
+        .returning();
+      return row ? { kind: 'PAID' as const, row } : { kind: 'CONFLICT' as const };
+    });
+    if (result.kind === 'NOT_FOUND') return res.status(404).json({ error: 'Fiche de paie introuvable.' });
+    if (result.kind === 'CONFLICT') return res.status(409).json({ error: 'Seule une fiche approuvée peut être marquée comme payée.' });
+    await audit(req, org, 'HR_PAYROLL_PAID', 'HR_PAYROLL', result.row.id, paymentDate);
     return res.json(result.row);
   } catch (e) { return fail(res, e); }
 });
