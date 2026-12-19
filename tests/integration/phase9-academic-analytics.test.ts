@@ -153,6 +153,9 @@ describe('Phase 9 filtered academic analytics', () => {
     expect(csv.status).toBe(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text).toContain('taux_presence_pourcent');
+    expect(csv.text).toContain('presence_hebdomadaire');
+    expect(csv.text).toContain('resultats_hebdomadaires');
+    expect(csv.text).toContain('2026-12-07');
     expect(csv.text).toContain('70');
     expect(csv.text).not.toContain('Élève');
 
