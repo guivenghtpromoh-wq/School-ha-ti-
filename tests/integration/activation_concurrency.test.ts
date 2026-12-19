@@ -60,6 +60,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
     // Fire two activation requests in parallel
     const req1 = request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: rawCode,
         identifier: 'ELV-CONC-001',
@@ -69,6 +70,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     const req2 = request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: rawCode,
         identifier: 'ELV-CONC-001',
@@ -109,6 +111,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     const res = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: validRaw,
         identifier: 'ELV-VALID-001',
@@ -144,6 +147,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     const res = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: usedRaw,
         identifier: 'ELV-USED-002',
@@ -174,6 +178,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     const res = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: expRaw,
         identifier: 'ELV-EXP-003',
@@ -204,6 +209,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
 
     const res = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: revRaw,
         identifier: 'ELV-REV-004',
@@ -218,6 +224,7 @@ describe('Concurrent Activation & Row Locking Security', () => {
   it('should reject incorrect code hash / non-existent activation code', async () => {
     const res = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: 'SCH-NON-EXISTENT-CODE-999',
         identifier: 'ELV-NON-EXISTENT',
