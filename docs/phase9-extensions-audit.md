@@ -195,3 +195,12 @@ Cependant, le fichier `tests/academic/competency_frameworks.test.ts` ne contient
 - les évaluations et preuves restent isolées par établissement.
 
 Il s'agit d'un manque de couverture de tests identifié, pas d'une vulnérabilité démontrée par la revue statique.
+
+### Mise à jour après validation du commit 427b2d2 — 18 décembre 2026
+
+- Le test des permissions Compétences a été renforcé : professeur affecté/non affecté, consultation d'un référentiel actif, évaluation, ajout de preuves, refus d'accès au référentiel brouillon. Le nettoyage des fixtures respecte désormais les dépendances étrangères entre évaluations, référentiels, matières, classes et élèves.
+- La CI School Haiti CI sur le commit 427b2d26bf6cc05ce45c05c09c9d8bc20fccb896 est terminée avec succès : migrations PostgreSQL, audits des dépendances et licences, TypeScript, tests automatisés, build frontend et conteneur de production.
+- Le scan historique des secrets sur ce même commit est également réussi.
+- La concurrence de réservation d'un même créneau est couverte par un test d'intégration qui exige exactement une réservation acceptée et une refusée.
+- Les limites de sortie demeurent : vérification Android physique; décision sur l'archivage PDF des certificats; demandes d'achat multi-lignes dans l'interface; intégration des paiements fournisseurs au grand livre et à la caisse; approfondissement des filtres/exports analytiques; vérification supplémentaire des permissions et de l'isolation tenant pour les six axes.
+- Cette validation confirme un jalon technique, pas la fermeture de la Phase 9. La Phase 9.1 / N.O.0 reste différée jusqu'à la clôture explicite de la Phase 9.
