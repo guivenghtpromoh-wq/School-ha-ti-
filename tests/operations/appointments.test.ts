@@ -5,7 +5,7 @@ import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
   organizations, users, sessions, auditLogs, students, guardians, studentGuardians,
-  appointmentSlots, appointments, appointmentEvents,
+  appointmentSlots, appointments, appointmentEvents, notifications, notificationPreferences,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
@@ -62,6 +62,8 @@ describe('School appointment workflow (Phase 9)', () => {
     await db.delete(sessions).where(eq(sessions.userId, parentId));
     await db.delete(sessions).where(eq(sessions.userId, teacherId));
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
+    await db.delete(notifications).where(eq(notifications.organizationId, org));
+    await db.delete(notificationPreferences).where(eq(notificationPreferences.organizationId, org));
     await db.delete(appointmentEvents).where(eq(appointmentEvents.organizationId, org));
     await db.delete(appointments).where(eq(appointments.organizationId, org));
     await db.delete(appointmentSlots).where(eq(appointmentSlots.organizationId, org));
@@ -106,6 +108,8 @@ describe('School appointment workflow (Phase 9)', () => {
     });
     expect(requested.status).toBe(201);
     expect(requested.body.status).toBe('PENDING');
+    const requestNotifications = await db.select().from(notifications).where(eq(notifications.userId, teacherId));
+    expect(requestNotifications.some((item) => item.type === 'APPOINTMENT' && item.title === 'Nouvelle demande de rendez-vous' && item.link.includes(requested.body.id))).toBe(true);
 
     const teacherView = await auth(teacherToken).get('/api/appointments');
     expect(teacherView.status).toBe(200);
@@ -115,10 +119,14 @@ describe('School appointment workflow (Phase 9)', () => {
       action: 'PROPOSE', proposedSlotId: alternative.body.id, note: 'Autre horaire disponible.',
     });
     expect(proposal.status).toBe(200);
+    const parentProposalNotifications = await db.select().from(notifications).where(eq(notifications.userId, parentId));
+    expect(parentProposalNotifications.some((item) => item.title === 'Nouvel horaire proposé' && item.link.includes(requested.body.id))).toBe(true);
 
     const accepted = await auth(parentToken).post(`/api/appointments/${requested.body.id}/accept-proposal`, {});
     expect(accepted.status).toBe(200);
     expect(accepted.body.status).toBe('CONFIRMED');
+    const acceptedNotifications = await db.select().from(notifications).where(eq(notifications.userId, teacherId));
+    expect(acceptedNotifications.some((item) => item.title === 'Proposition de rendez-vous acceptée' && item.link.includes(requested.body.id))).toBe(true);
 
     const history = await db.select().from(appointmentEvents).where(eq(appointmentEvents.appointmentId, requested.body.id));
     expect(history.map((event) => event.eventType)).toEqual(expect.arrayContaining(['REQUESTED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED']));
@@ -141,6 +149,29 @@ describe('School appointment workflow (Phase 9)', () => {
     ]);
     expect(attempts.filter((result) => result.status === 201)).toHaveLength(1);
     expect(attempts.filter((result) => result.status === 400)).toHaveLength(1);
+  });
+
+  it('respects a staff member’s disabled appointment notification preference', async () => {
+    const start = new Date(Date.now() + 120 * 60 * 60 * 1000);
+    start.setUTCMinutes(0, 0, 0);
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const slot = await auth(teacherToken).post('/api/appointments/slots', {
+      startsAt: start.toISOString(), endsAt: end.toISOString(),
+    });
+    expect(slot.status).toBe(201);
+    await db.insert(notificationPreferences).values({
+      id: 'pref_appointments_p9_disabled', organizationId: org, userId: teacherId,
+      type: 'APPOINTMENT', enabled: false,
+    }).onConflictDoNothing();
+    const before = (await db.select().from(notifications).where(eq(notifications.userId, teacherId)))
+      .filter((item) => item.link.includes('/appointments?id='));
+    const requested = await auth(parentToken).post('/api/appointments', {
+      slotId: slot.body.id, studentId, subject: 'Demande avec notification désactivée',
+    });
+    expect(requested.status).toBe(201);
+    const after = (await db.select().from(notifications).where(eq(notifications.userId, teacherId)))
+      .filter((item) => item.link.includes('/appointments?id='));
+    expect(after).toHaveLength(before.length);
   });
 
   it('does not expose another requester’s appointments', async () => {
