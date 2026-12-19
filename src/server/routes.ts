@@ -7234,7 +7234,7 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
   try {
     const orgId = req.user?.organizationId;
     const role = req.user?.role;
-    if (!orgId || req.user?.scope !== 'SCHOOL' || !['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR'].includes(role || '')) {
+    if (!orgId || req.user?.scope !== 'SCHOOL' || !['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role || '')) {
       return res.status(403).json({ error: 'Accès non autorisé aux analyses scolaires.' });
     }
 
@@ -7266,8 +7266,26 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
     }
 
     let teacherScope = sql``;
+    let studentAttendanceScope = sql``;
+    let studentGradeScope = sql``;
     let allowedClassIds: string[] = [];
     let allowedSubjectIds: string[] = [];
+    if (role === 'ELEVE' || role === 'PARENT') {
+      if (classId || subjectId) {
+        return res.status(400).json({ error: 'Les filtres de classe et de matière ne sont pas disponibles dans cet espace personnel.' });
+      }
+      const visibleStudentIds = role === 'ELEVE'
+        ? (await getStudentForUser(req.user!.id, orgId))?.id ? [(await getStudentForUser(req.user!.id, orgId))!.id] : []
+        : await getGuardianChildrenIds(req.user!.id, orgId);
+      if (visibleStudentIds.length > 0) {
+        const idsSql = sql.join(visibleStudentIds.map((id) => sql`${id}`), sql`, `);
+        studentAttendanceScope = sql`AND ar.student_id IN (${idsSql})`;
+        studentGradeScope = sql`AND g.student_id IN (${idsSql})`;
+      } else {
+        studentAttendanceScope = sql`AND 1 = 0`;
+        studentGradeScope = sql`AND 1 = 0`;
+      }
+    }
     if (role === 'PROFESSEUR') {
       const assigned = await db.select({
         classId: teacherAssignments.classId,
@@ -7322,7 +7340,7 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         WHERE ats.organization_id = ${orgId}
           AND ats.status = 'COMPLETED'
           AND ats.date >= ${from} AND ats.date <= ${to}
-          ${attendanceClassFilter} ${attendanceSubjectFilter} ${attendanceTeacherScope}
+          ${attendanceClassFilter} ${attendanceSubjectFilter} ${attendanceTeacherScope} ${studentAttendanceScope}
         GROUP BY ar.status
       `),
       db.execute(sql`
@@ -7339,7 +7357,7 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         WHERE a.organization_id = ${orgId}
           AND a.status IN ('PUBLISHED', 'LOCKED')
           AND a.date >= ${from} AND a.date <= ${to}
-          ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope}
+          ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope} ${studentGradeScope}
       `),
       db.execute(sql`
         SELECT date_trunc('week', ats.date::timestamp)::date::text AS period,
@@ -7353,7 +7371,7 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         WHERE ats.organization_id = ${orgId}
           AND ats.status = 'COMPLETED'
           AND ats.date >= ${from} AND ats.date <= ${to}
-          ${attendanceClassFilter} ${attendanceSubjectFilter} ${attendanceTeacherScope}
+          ${attendanceClassFilter} ${attendanceSubjectFilter} ${attendanceTeacherScope} ${studentAttendanceScope}
         GROUP BY date_trunc('week', ats.date::timestamp)
         ORDER BY date_trunc('week', ats.date::timestamp)
       `),
@@ -7371,16 +7389,16 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         WHERE a.organization_id = ${orgId}
           AND a.status IN ('PUBLISHED', 'LOCKED')
           AND a.date >= ${from} AND a.date <= ${to}
-          ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope}
+          ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope} ${studentGradeScope}
         GROUP BY date_trunc('week', a.date::timestamp)
         ORDER BY date_trunc('week', a.date::timestamp)
       `),
-      role === 'PROFESSEUR' && !allowedClassIds.length
+      (role === 'ELEVE' || role === 'PARENT') || (role === 'PROFESSEUR' && !allowedClassIds.length)
         ? Promise.resolve([])
         : db.select({ id: classes.id, name: classes.name }).from(classes)
           .where(and(eq(classes.organizationId, orgId), ...(role === 'PROFESSEUR' ? [inArray(classes.id, allowedClassIds)] : [])))
           .orderBy(asc(classes.name)),
-      role === 'PROFESSEUR' && !allowedSubjectIds.length
+      (role === 'ELEVE' || role === 'PARENT') || (role === 'PROFESSEUR' && !allowedSubjectIds.length)
         ? Promise.resolve([])
         : db.select({ id: subjects.id, name: subjects.name }).from(subjects)
           .where(and(eq(subjects.organizationId, orgId), ...(role === 'PROFESSEUR' ? [inArray(subjects.id, allowedSubjectIds)] : [])))
