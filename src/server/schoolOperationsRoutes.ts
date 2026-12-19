@@ -1900,6 +1900,22 @@ async function appointmentEvent(tx: any, org: string, appointmentId: string, act
   });
 }
 
+async function appointmentNotification(tx: any, org: string, userId: string, appointmentId: string, title: string, body: string) {
+  const [preference] = await tx.select({ enabled: notificationPreferences.enabled })
+    .from(notificationPreferences)
+    .where(and(
+      eq(notificationPreferences.organizationId, org),
+      eq(notificationPreferences.userId, userId),
+      eq(notificationPreferences.type, 'APPOINTMENT'),
+    )).limit(1);
+  if (preference && !preference.enabled) return;
+  await tx.insert(notifications).values({
+    id: 'ntf_' + crypto.randomUUID(), organizationId: org, userId,
+    type: 'APPOINTMENT', title, body: body.slice(0, 500),
+    link: '/appointments?id=' + encodeURIComponent(appointmentId), isRead: false,
+  });
+}
+
 
 schoolOperationsRouter.get('/appointments/timezone', requireAuth, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
@@ -2021,6 +2037,7 @@ schoolOperationsRouter.post('/appointments', requireAuth, requireRole([...appoin
         subject, message, status: 'PENDING',
       });
       await appointmentEvent(tx, org, id, req.user!.id, 'REQUESTED');
+      await appointmentNotification(tx, org, slot.staffUserId, id, 'Nouvelle demande de rendez-vous', subject);
     });
     await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_REQUESTED', entity: 'APPOINTMENT', entityId: id });
     return res.status(201).json({ id, status: 'PENDING' });
@@ -2084,6 +2101,14 @@ schoolOperationsRouter.patch('/appointments/:id/respond', requireAuth, requireRo
         await tx.update(appointments).set({ status: 'COMPLETED', updatedAt: new Date() }).where(eq(appointments.id, current.id));
         await appointmentEvent(tx, org, current.id, req.user!.id, 'COMPLETED', note);
       } else throw new Error('Cette transition de statut n’est pas autorisée.');
+      const notificationTitles: Record<string, string> = {
+        CONFIRM: 'Rendez-vous confirmé',
+        DECLINE: 'Demande de rendez-vous refusée',
+        PROPOSE: 'Nouvel horaire proposé',
+        COMPLETE: 'Rendez-vous terminé',
+      };
+      await appointmentNotification(tx, org, current.requesterUserId, current.id,
+        notificationTitles[action], note || current.subject);
       return { id: current.id, action };
     });
     await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_' + result.action, entity: 'APPOINTMENT', entityId: result.id, details: note });
@@ -2098,9 +2123,12 @@ schoolOperationsRouter.post('/appointments/:id/accept-proposal', requireAuth, re
       const [row] = await tx.select().from(appointments)
         .where(and(eq(appointments.id, req.params.id), eq(appointments.organizationId, org), eq(appointments.requesterUserId, req.user!.id))).for('update');
       if (!row || row.status !== 'PROPOSED' || !row.proposedSlotId) throw new Error('Aucune proposition active pour ce rendez-vous.');
+      const [staffSlot] = await tx.select({ staffUserId: appointmentSlots.staffUserId }).from(appointmentSlots)
+        .where(and(eq(appointmentSlots.id, row.proposedSlotId), eq(appointmentSlots.organizationId, org))).limit(1);
       await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, row.slotId), eq(appointmentSlots.status, 'BOOKED')));
       await tx.update(appointments).set({ slotId: row.proposedSlotId, proposedSlotId: null, status: 'CONFIRMED', updatedAt: new Date() }).where(eq(appointments.id, row.id));
       await appointmentEvent(tx, org, row.id, req.user!.id, 'ALTERNATIVE_ACCEPTED');
+      if (staffSlot) await appointmentNotification(tx, org, staffSlot.staffUserId, row.id, 'Proposition de rendez-vous acceptée', row.subject);
     });
     await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_ALTERNATIVE_ACCEPTED', entity: 'APPOINTMENT', entityId: req.params.id });
     return res.json({ id: req.params.id, status: 'CONFIRMED' });
@@ -2114,10 +2142,13 @@ schoolOperationsRouter.post('/appointments/:id/cancel', requireAuth, async (req:
       const [row] = await tx.select().from(appointments)
         .where(and(eq(appointments.id, req.params.id), eq(appointments.organizationId, org), eq(appointments.requesterUserId, req.user!.id))).for('update');
       if (!row || !['PENDING', 'PROPOSED', 'CONFIRMED'].includes(row.status)) throw new Error('Ce rendez-vous ne peut plus être annulé.');
+      const [staffSlot] = await tx.select({ staffUserId: appointmentSlots.staffUserId }).from(appointmentSlots)
+        .where(and(eq(appointmentSlots.id, row.slotId), eq(appointmentSlots.organizationId, org))).limit(1);
       await tx.update(appointments).set({ status: 'CANCELLED', updatedAt: new Date() }).where(eq(appointments.id, row.id));
       await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, row.slotId), eq(appointmentSlots.status, 'BOOKED')));
       if (row.proposedSlotId) await tx.update(appointmentSlots).set({ status: 'OPEN' }).where(and(eq(appointmentSlots.id, row.proposedSlotId), eq(appointmentSlots.status, 'BOOKED')));
       await appointmentEvent(tx, org, row.id, req.user!.id, 'CANCELLED');
+      if (staffSlot) await appointmentNotification(tx, org, staffSlot.staffUserId, row.id, 'Rendez-vous annulé', row.subject);
     });
     await logAudit({ organizationId: org, userId: req.user!.id, action: 'APPOINTMENT_CANCELLED', entity: 'APPOINTMENT', entityId: req.params.id });
     return res.json({ id: req.params.id, status: 'CANCELLED' });
