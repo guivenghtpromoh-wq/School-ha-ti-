@@ -123,13 +123,25 @@ export async function createExpressApp() {
     validate: { xForwardedForHeader: false, forwardedHeader: false },
     message: { error: 'Trop de tentatives de connexion. Compte temporairement protégé (15 min).' },
   });
-  app.use('/api/auth/login', authLimiter);
-  app.use('/api/auth/mfa-verify', authLimiter);
-  app.use('/api/auth/reauthenticate', authLimiter);
-  app.use('/api/auth/activate', authLimiter);
-  app.use('/api/auth/reset-password', authLimiter);
-  app.use('/api/auth/forgot-password', authLimiter);
-  app.use('/api/auth/verify', authLimiter);
+  // Mount the shared limiter once. Reusing one express-rate-limit instance
+  // across several app.use() mounts can count a single request more than once
+  // when middleware traversal overlaps. Keep the protected route allowlist
+  // explicit so unrelated /api/auth endpoints retain their existing behavior.
+  const rateLimitedAuthPaths = new Set([
+    '/login',
+    '/mfa-verify',
+    '/reauthenticate',
+    '/activate',
+    '/reset-password',
+    '/forgot-password',
+    '/verify',
+  ]);
+  app.use('/api/auth', (req, res, next) => {
+    if (rateLimitedAuthPaths.has(req.path.replace(/\\/+$/, '') || '/')) {
+      return authLimiter(req, res, next);
+    }
+    return next();
+  });
 
   // Security response headers
   app.use((_req, res, next) => {
