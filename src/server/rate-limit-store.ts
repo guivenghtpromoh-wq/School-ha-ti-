@@ -6,9 +6,14 @@ import { redisClient } from './redis.ts';
  */
 export function createRedisRateLimitStore(prefix: string) {
   let windowMs = 15 * 60 * 1000;
-  const keyFor = (key: string) => `school-haiti:rate-limit:${prefix}:${key}`;
+  // express-rate-limit uses Store.prefix when validating that independently
+  // configured limiters do not count the same request against one shared key.
+  // Expose the same namespace used by keyFor so stacked limits remain distinct.
+  const storePrefix = `school-haiti:rate-limit:${prefix}:`;
+  const keyFor = (key: string) => `${storePrefix}${key}`;
 
   return {
+    prefix: storePrefix,
     init(options: { windowMs: number }) {
       windowMs = options.windowMs;
     },
