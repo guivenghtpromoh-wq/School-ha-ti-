@@ -110,6 +110,7 @@ export const DashboardLayout: React.FC = () => {
       case 'ADMINISTRATION':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
+          { id: 'ANALYTICS', label: language === 'ht' ? 'Analiz akademik' : 'Analytique scolaire', icon: Activity },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
@@ -147,6 +148,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'ANALYTICS', label: language === 'ht' ? 'Analiz akademik' : 'Analytique scolaire', icon: Activity },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_entry'), icon: Award },
           { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award },
@@ -161,6 +163,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('my_space'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'ANALYTICS', label: language === 'ht' ? 'Analiz akademik' : 'Analytique scolaire', icon: Activity },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'GRADES', label: t('grades_exams'), icon: Award },
@@ -174,6 +177,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Paran yo' : 'Espace Parents', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'ANALYTICS', label: language === 'ht' ? 'Analiz akademik' : 'Analytique scolaire', icon: Activity },
           { id: 'ASSIGNMENTS', label: 'Devoirs', icon: FileText },
           { id: 'GRADES', label: t('grades_exams'), icon: Award },
           { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
@@ -205,9 +209,9 @@ export const DashboardLayout: React.FC = () => {
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'PURCHASES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'APPOINTMENTS', 'CAMPUSLINK'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'PURCHASES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'APPOINTMENTS', 'GRADES', 'CAMPUSLINK'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'APPOINTMENTS', 'GRADES', 'CAMPUSLINK'],
-    PARENT: ['OVERVIEW', 'GRADES', 'APPOINTMENTS', 'FINANCE', 'CAMPUSLINK'],
+    PROFESSEUR: ['OVERVIEW', 'ANALYTICS', 'ATTENDANCE', 'APPOINTMENTS', 'GRADES', 'CAMPUSLINK'],
+    ELEVE: ['OVERVIEW', 'ANALYTICS', 'COURSES', 'APPOINTMENTS', 'GRADES', 'CAMPUSLINK'],
+    PARENT: ['OVERVIEW', 'ANALYTICS', 'GRADES', 'APPOINTMENTS', 'FINANCE', 'CAMPUSLINK'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
@@ -223,25 +227,25 @@ export const DashboardLayout: React.FC = () => {
     ],
     PROFESSEUR: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'TIMETABLE', 'APPOINTMENTS'] },
+      { title: 'ESPACE PERSONNEL', ids: ['OVERVIEW', 'ANALYTICS', 'TIMETABLE', 'APPOINTMENTS'] },
       { title: 'SUIVI PÉDAGOGIQUE', ids: ['ATTENDANCE', 'GRADES', 'COURSES', 'ASSIGNMENTS', 'BULLETINS'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES', 'APPOINTMENTS'] },
     ],
     ELEVE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'MON ESPACE', ids: ['OVERVIEW', 'TIMETABLE', 'APPOINTMENTS'] },
+      { title: 'MON ESPACE', ids: ['OVERVIEW', 'ANALYTICS', 'TIMETABLE', 'APPOINTMENTS'] },
       { title: 'APPRENTISSAGE', ids: ['COURSES', 'ASSIGNMENTS', 'GRADES', 'BULLETINS'] },
       { title: 'VIE SCOLAIRE', ids: ['ATTENDANCE', 'APPOINTMENTS', 'MESSAGES'] },
     ],
     PARENT: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ATTENDANCE', 'TIMETABLE', 'APPOINTMENTS'] },
+      { title: 'SUIVI DE MON ENFANT', ids: ['OVERVIEW', 'ANALYTICS', 'ATTENDANCE', 'TIMETABLE', 'APPOINTMENTS'] },
       { title: 'SCOLARITÉ', ids: ['GRADES', 'ASSIGNMENTS', 'BULLETINS', 'FINANCE'] },
       { title: 'COMMUNICATION', ids: ['MESSAGES'] },
     ],
     ADMINISTRATION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'ACCUEIL', ids: ['OVERVIEW', 'APPOINTMENTS'] },
+      { title: 'ACCUEIL', ids: ['OVERVIEW', 'ANALYTICS', 'APPOINTMENTS'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS', 'CERTIFICATES'] },
       { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'PURCHASES', 'APPOINTMENTS', 'MESSAGES'] },
     ],
@@ -364,7 +368,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}
-            {activeTab === 'ANALYTICS' && role === 'DIRECTION' && <AcademicAnalyticsManager />}
+            {activeTab === 'ANALYTICS' && ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role) && <AcademicAnalyticsManager />}
             {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'CERTIFICATES' && (role === 'DIRECTION' || role === 'ADMINISTRATION') && <CertificateManager />}
