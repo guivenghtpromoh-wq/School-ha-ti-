@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { deleteRemoteObject, getRemoteDownload, getSelectedStorageProvider, parseStorageReference, persistStorageMetadata, putRemoteObject, readRemoteObject, type StorageProvider } from './storage-providers.ts';
+import { buildS3ObjectBaseUrl } from './storage-url.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const endpoint = process.env.S3_ENDPOINT;
@@ -12,13 +13,7 @@ const bucket = process.env.S3_BUCKET || (isProduction ? '' : 'school-haiti-bucke
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 const forcePathStyle = process.env.S3_FORCE_PATH_STYLE !== 'false';
-const getObjectBaseUrl = () => {
-  if (!endpoint) return '';
-  const base = endpoint.replace(/\/$/, '');
-  if (forcePathStyle) return `${base}/${bucket}`;
-  const parsed = new URL(base);
-  return `${parsed.protocol}//${bucket}.${parsed.host}`;
-};
+const getObjectBaseUrl = () => buildS3ObjectBaseUrl(endpoint, bucket, forcePathStyle);
 
 if (isProduction && getSelectedStorageProvider() === 'S3' && (!endpoint || !accessKeyId || !secretAccessKey || !bucket)) {
   throw new Error('[STORAGE_ERROR] En production, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY sont obligatoires. Le serveur ne peut pas démarrer avec un stockage vidéo non configuré.');
