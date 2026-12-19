@@ -7451,6 +7451,18 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         ['notes_enregistrees', String(result.grades.gradedCount)],
         ['moyenne_brute', String(result.grades.averageScore)],
         ['moyenne_pourcent', String(result.grades.averagePercentage)],
+        [],
+        ['presence_hebdomadaire', 'semaine', 'presents', 'absents', 'retards', 'excuses'],
+        ...result.trends.attendance.map((point) => [
+          'presence_hebdomadaire', point.period, String(point.present), String(point.absent),
+          String(point.late), String(point.excused),
+        ]),
+        [],
+        ['resultats_hebdomadaires', 'semaine', 'evaluations_publiees', 'notes_enregistrees', 'moyenne_pourcent'],
+        ...result.trends.grades.map((point) => [
+          'resultats_hebdomadaires', point.period, String(point.assessmentsCount),
+          String(point.gradedCount), String(point.averagePercentage),
+        ]),
       ];
       const csv = '\uFEFF' + csvRows.map((row) => row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(';')).join('\r\n');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
