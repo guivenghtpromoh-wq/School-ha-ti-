@@ -112,6 +112,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should NOT return session directly upon Platform Admin login, but issue an MFA challenge token', async () => {
       const res = await request(app)
         .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           identifier: platformAdminEmail,
           password: platformPassword,
@@ -132,6 +133,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should reject invalid or incorrect MFA codes', async () => {
       const res = await request(app)
         .post('/api/auth/mfa-verify')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           mfaChallengeToken: challengeToken,
           mfaCode: '000000', // Invalid TOTP
@@ -148,6 +150,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
       const res = await request(app)
         .post('/api/auth/mfa-verify')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           mfaChallengeToken: challengeToken,
           mfaCode: validTotp,
@@ -171,6 +174,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       // Get a new challenge token
       const loginRes = await request(app)
         .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           identifier: platformAdminEmail,
           password: platformPassword,
@@ -181,6 +185,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
       const verifyRes = await request(app)
         .post('/api/auth/mfa-verify')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           mfaChallengeToken: newChallenge,
           recoveryCode,
@@ -195,6 +200,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('rejects a school-scoped session from platform-admin routes', async () => {
       const res = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${directionSessionToken}`)
         .send({ reason: 'Should be rejected' });
 
@@ -234,6 +240,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should reject suspending a school if reauthentication credentials are missing', async () => {
       const res = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .send({ reason: 'Non-paiement des droits de plateforme' });
 
@@ -244,6 +251,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should reject reauthentication with wrong password', async () => {
       const res = await request(app)
         .post('/api/auth/reauthenticate')
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .send({ password: 'WrongPassword123' });
 
@@ -254,6 +262,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should issue a 5-minute valid reauth token upon successful password reauthentication', async () => {
       const res = await request(app)
         .post('/api/auth/reauthenticate')
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .send({ password: platformPassword });
 
@@ -267,6 +276,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       // Now attempt suspending the school with the X-Reauth-Token header
       const suspendRes = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .set('X-Reauth-Token', reauthToken)
         .send({ reason: 'Audit de sécurité validé' });
@@ -281,6 +291,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
 
       const res = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .set('X-Reauth-Password', platformPassword)
         .send({ reason: 'Test inline reauth' });
@@ -298,6 +309,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should reject Direction logging in under STUDENT_GUARDIAN category', async () => {
       const res = await request(app)
         .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           schoolCode: testSchoolCode,
           identifier: 'DIR-SEC-01',
@@ -312,6 +324,7 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
     it('should allow Direction logging in under PERSONNEL category and determine role authoritatively', async () => {
       const res = await request(app)
         .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
         .send({
           schoolCode: testSchoolCode,
           identifier: 'DIR-SEC-01',
