@@ -204,3 +204,40 @@ Il s'agit d'un manque de couverture de tests identifié, pas d'une vulnérabilit
 - La concurrence de réservation d'un même créneau est couverte par un test d'intégration qui exige exactement une réservation acceptée et une refusée.
 - Les limites de sortie demeurent : vérification Android physique; décision sur l'archivage PDF des certificats; demandes d'achat multi-lignes dans l'interface; intégration des paiements fournisseurs au grand livre et à la caisse; approfondissement des filtres/exports analytiques; vérification supplémentaire des permissions et de l'isolation tenant pour les six axes.
 - Cette validation confirme un jalon technique, pas la fermeture de la Phase 9. La Phase 9.1 / N.O.0 reste différée jusqu'à la clôture explicite de la Phase 9.
+
+
+## Mise à jour de travail — extensions Phase 9
+
+Cette section remplace les réserves historiques lorsque le code ci-dessous les a corrigées. Elle ne vaut pas validation finale tant que la CI du SHA courant et l'acceptation Android ne sont pas terminées.
+
+### Analytique — filtres et export ajoutés
+- Nouvelle route `GET /dashboard/analytics` : agrégations réelles des présences terminées et des notes publiées/verrouillées.
+- Filtres serveur par dates, classe et matière; intervalle maximal contrôlé; identifiants de classe/matière vérifiés dans le même établissement.
+- Pour les professeurs, les données et les options de filtre sont restreintes aux couples classe/matière réellement attribués.
+- Export CSV agrégé, sans identité d'élève, avec journalisation de la consultation et de l'export.
+- Nouvel écran Direction bilingue `AcademicAnalyticsManager`; les graphiques et animations restent réservés à la Phase 9.1.
+
+### Rendez-vous — notifications ajoutées
+- Les demandes, confirmations/refus, propositions alternatives, acceptations, annulations et finalisations produisent des notifications internes destinées à l'autre participant.
+- Les préférences individuelles de type `APPOINTMENT` sont respectées; les notifications sont créées dans la transaction du changement de statut.
+- Tests ajoutés pour la notification du personnel, la notification de proposition au parent, l'acceptation et la désactivation par préférence.
+
+### Certificats — archive documentaire PDF ajoutée
+- Chaque nouveau certificat conserve son jeton de vérification sous forme chiffrée AES-256-GCM, en plus du hash utilisé par la vérification publique.
+- L'émission crée aussi une entrée documentaire `CERTIFICAT` liée au certificat. Le PDF A4 est généré à la demande depuis les données vérifiées, avec QR de vérification et filigrane si le certificat est révoqué.
+- Le téléchargement PDF exige une session authentifiée et une autorisation Direction/Administration, élève propriétaire ou parent lié. Le registre Direction/Administration expose le PDF archivé.
+- Le binaire PDF est régénéré à la demande à partir de l'enregistrement documentaire et du jeton chiffré; il n'est pas conservé comme fichier binaire séparé dans le stockage objet. Les certificats historiques émis avant l'ajout du jeton chiffré ne disposent pas automatiquement de cette nouvelle archive PDF et doivent être réémis pour en bénéficier.
+
+### Achats — demandes multi-lignes et comptabilisation ajoutées
+- Le formulaire permet plusieurs articles par demande, jusqu'à 30 lignes, avec contrôles de quantité/coût et prévention des doublons.
+- Les tests couvrent une demande multi-lignes et des réceptions partielles sur plusieurs articles.
+- Nouvelle migration `0065_procurement_accounting_posting.sql` : lien entre factures fournisseurs, paiements, écritures comptables et sessions de caisse.
+- L'enregistrement d'une facture génère une écriture équilibrée débit 601 / crédit 401. Le paiement génère débit 401 / crédit 531, exige une session de caisse ouverte appartenant au caissier, vérifie la devise et le solde disponible, puis diminue le solde théorique de la session et le solde de la caisse.
+- Les comptes 601, 401 et 531 doivent exister avec les types comptables attendus. Les paiements restent en espèces; aucune méthode bancaire, MonCash ou NatCash n'est introduite.
+- Les références de paiement sont uniques par établissement et les événements gardent les identifiants de session et d'écriture.
+
+### Validation à terminer
+- Le workflow CI du commit antérieur `fca5a95` a détecté une erreur TypeScript dans les identifiants d'affectation analytique; la conversion explicite en chaînes a été corrigée dans un commit ultérieur.
+- Les notifications de rendez-vous, l'archive PDF et les nouveaux tests analytiques/comptables ont été ajoutés après cette exécution; ils doivent tous passer la CI complète sur le SHA final.
+- Vérifier les tests de concurrence et d'isolation inter-établissements des six axes, puis faire l'acceptation tactile/réactive sur un appareil Android réel.
+- Ne pas commencer la Phase 9.1 / N.O.0 avant la réussite de ces validations et la clôture explicite de la Phase 9.
