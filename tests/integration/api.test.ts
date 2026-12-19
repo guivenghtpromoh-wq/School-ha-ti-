@@ -66,6 +66,8 @@ describe('Institutional Setup & API Flow Integration', () => {
     const res = await request(app)
       .post('/api/admin/institutional-init')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .set('Authorization', 'Bearer dummy_token_for_route_check')
       .send({
@@ -80,6 +82,8 @@ describe('Institutional Setup & API Flow Integration', () => {
     const res = await request(app)
       .post('/api/school-requests')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         institutionName: 'Collège de la Trinité',
@@ -104,6 +108,8 @@ describe('Institutional Setup & API Flow Integration', () => {
     const res = await request(app)
       .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         identifier: 'nonexistent@test.ht',
@@ -119,6 +125,8 @@ describe('Institutional Setup & API Flow Integration', () => {
     const res = await request(app)
       .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         schoolCode: 'LCT',
@@ -143,11 +151,15 @@ describe('Institutional Setup & API Flow Integration', () => {
     const list = await request(app).get(`/api/courses/${courseId}/virtual-sessions`);
     const create = await request(app).post(`/api/courses/${courseId}/virtual-sessions`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1').send({
       title: 'Séance test', scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     });
     const join = await request(app).post(`/api/courses/${courseId}/virtual-sessions/${sessionId}/join`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1');
     const attendance = await request(app).get(`/api/courses/${courseId}/virtual-sessions/${sessionId}/attendance`);
     for (const response of [list, create, join, attendance]) {
@@ -180,6 +192,8 @@ describe('Institutional Setup & API Flow Integration', () => {
     const direction = await request(app)
       .post('/api/report-cards/generate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .set('Authorization', `Bearer ${tenantADirectionToken}`)
       .send({});
@@ -189,6 +203,8 @@ describe('Institutional Setup & API Flow Integration', () => {
       const response = await request(app)
         .post('/api/report-cards/generate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
         .set('Authorization', `Bearer ${token}`)
         .send({});
