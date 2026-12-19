@@ -169,6 +169,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const res = await request(app)
       .post('/api/school-requests')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         institutionName: 'Institution Mixte Sainte-Rose',
         institutionType: 'SECONDAIRE',
@@ -258,6 +260,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const approveRes = await request(app)
       .post(`/api/platform-admin/school-requests/${createdSchoolRequestId}/approve`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({});
@@ -286,6 +290,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const activateRes = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         code: generatedDirectionCode,
         identifier: 'direction@sainterose.edu.ht',
@@ -307,6 +313,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const reuseRes = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         code: generatedDirectionCode,
         identifier: 'direction@sainterose.edu.ht',
@@ -322,6 +330,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const createStaffRes = await request(app)
       .post('/api/direction/personnel')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
         matricule: 'ENS-MATH-01',
@@ -354,6 +364,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const permRes = await request(app)
       .post(`/api/direction/personnel/${personnelId}/permissions`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
         permissions: ['academic.grades.manage', 'academic.attendance.take'],
@@ -366,6 +378,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const inviteRes = await request(app)
       .post(`/api/direction/personnel/${personnelId}/invitation`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`);
 
     expect(inviteRes.status).toBe(200);
@@ -376,6 +390,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const suspendRes = await request(app)
       .post(`/api/direction/personnel/${personnelId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ reason: 'Congé prolongé' });
 
@@ -390,6 +406,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const suspended = await request(app)
       .patch(`/api/platform-admin/users/${encodeURIComponent(directionUser.id)}/status`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({ isActive: false });
@@ -400,6 +418,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const reactivated = await request(app)
       .patch(`/api/platform-admin/users/${encodeURIComponent(directionUser.id)}/status`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({ isActive: true });
@@ -422,6 +442,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const linked = await request(app)
       .post(`/api/direction/personnel/${personnelId}/link-account`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ email: directionUser.email });
     expect(linked.status).toBe(200);
@@ -459,6 +481,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const created = await request(app)
       .post('/api/support/tickets')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ subject: 'Impossible de consulter un bulletin', description: 'Le module bulletin affiche une erreur lors de l’ouverture.', category: 'TECHNICAL', priority: 'HIGH' });
     expect(created.status).toBe(201);
@@ -473,6 +497,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const reply = await request(app)
       .post(`/api/platform-admin/support/tickets/${ticketId}/messages`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .send({ body: 'Nous avons bien reçu votre demande. Merci de préciser le navigateur utilisé.' });
     expect(reply.status).toBe(201);
@@ -480,6 +506,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const schoolReply = await request(app)
       .post(`/api/support/tickets/${ticketId}/messages`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ body: 'Le problème apparaît sur Android et sur ordinateur.' });
     expect(schoolReply.status).toBe(201);
@@ -500,6 +528,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const resolved = await request(app)
       .patch(`/api/platform-admin/support/tickets/${ticketId}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .send({ status: 'RESOLVED', priority: 'HIGH', resolution: 'Parcours vérifié et solution communiquée.' });
     expect(resolved.status).toBe(200);
@@ -508,6 +538,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const closedReply = await request(app)
       .post(`/api/support/tickets/${ticketId}/messages`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ body: 'Nouvelle réponse après résolution.' });
     expect(closedReply.status).toBe(409);
@@ -518,6 +550,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const student = await request(app)
       .post('/api/students')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ firstName: 'Élève', lastName: 'Activation', gender: 'F', birthDate: '2012-04-15', matricule: `ACT-${suffix}` });
     expect(student.status).toBe(201);
@@ -526,6 +560,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const renewedStudent = await request(app)
       .post(`/api/students/${student.body.id}/activation-code`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(renewedStudent.status).toBe(201);
     expect(renewedStudent.body.activationCode).toBeTruthy();
@@ -538,6 +574,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const guardian = await request(app)
       .post('/api/guardians')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
         fullName: 'Parent Activation Test', email: `parent.${suffix}@test.schoolhait.ht`,
@@ -550,6 +588,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const renewedGuardian = await request(app)
       .post(`/api/guardians/${guardian.body.id}/activation-code`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(renewedGuardian.status).toBe(201);
     expect(renewedGuardian.body.activationCode).toBeTruthy();
@@ -573,6 +613,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const update = await request(app)
       .patch(`/api/platform-admin/identities/${encodeURIComponent(ownIdentity.id)}/permissions`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({ permissions: ['platform.security.manage', 'platform.users.read', 'platform.users.manage'] });
@@ -583,6 +625,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const invalid = await request(app)
       .patch(`/api/platform-admin/identities/${encodeURIComponent(ownIdentity.id)}/permissions`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({ permissions: ['platform.superuser.root'] });
@@ -602,6 +646,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const created = await request(app)
       .post('/api/operations/features/digital-lab/records')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
         title: 'Laboratoire informatique principal',
@@ -621,6 +667,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const invalid = await request(app)
       .post('/api/operations/features/competitions/records')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ title: 'Dossier incomplet', payload: { category: 'Mathématiques' } });
 
@@ -629,6 +677,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const archived = await request(app)
       .delete(`/api/operations/features/digital-lab/records/${encodeURIComponent(created.body.id)}`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`);
 
     expect(archived.status).toBe(200);
@@ -650,7 +700,9 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(studentRecord.matricule).toBe(studentMatricule);
 
     const studentActivation = await request(app).post('/api/auth/activate')
-      .set('Origin', 'http://127.0.0.1').send({
+      .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token').send({
       code: studentRes.body.activationCode, identifier: studentMatricule, password: 'StudentActivation2026!Pass',
     });
     expect([200, 201]).toContain(studentActivation.status);
@@ -705,7 +757,9 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       }
 
       const activated = await request(app).post('/api/auth/activate')
-      .set('Origin', 'http://127.0.0.1').send({
+      .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token').send({
         code: created.body.activationCode,
         identifier: matricule,
         password: 'PersonnelActivation2026!Pass',
@@ -729,6 +783,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const student = await request(app)
       .post('/api/students')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ firstName: 'Élève', lastName: 'Import', gender: 'M', birthDate: '2011-03-20', matricule: 'BULK-ELV-' + suffix });
     expect(student.status).toBe(201);
@@ -737,6 +793,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const parentBatch = await request(app)
       .post('/api/guardians/bulk-import')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ rows: [{
         fullName: 'Parent Import Test', email: parentEmail, phone: '+50930000021',
@@ -749,7 +807,9 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(parentCode).toBeTruthy();
 
     const parentActivation = await request(app).post('/api/auth/activate')
-      .set('Origin', 'http://127.0.0.1').send({
+      .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token').send({
       code: parentCode, identifier: parentEmail, password: 'ParentBulk2026!Pass',
     });
     expect(parentActivation.status).toBe(201);
@@ -764,6 +824,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const teacherBatch = await request(app)
       .post('/api/personnel/bulk-import')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ role: 'PROFESSEUR', rows: [{
         matricule: 'BULK-TCH-' + suffix, firstName: 'Marie', lastName: 'Professeur',
@@ -774,7 +836,9 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(teacherBatch.status).toBe(201);
     expect(teacherBatch.body.imported).toBe(1);
     const teacherActivation = await request(app).post('/api/auth/activate')
-      .set('Origin', 'http://127.0.0.1').send({
+      .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token').send({
       code: teacherBatch.body.personnel[0].activationCode,
       identifier: teacherEmail, password: 'TeacherBulk2026!Pass',
     });
@@ -784,6 +848,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const staffBatch = await request(app)
       .post('/api/personnel/bulk-import')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ role: 'ADMINISTRATION', rows: [{
         matricule: 'BULK-PER-' + suffix, firstName: 'Jean', lastName: 'Administratif',
@@ -794,7 +860,9 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(staffBatch.status).toBe(201);
     expect(staffBatch.body.imported).toBe(1);
     const staffActivation = await request(app).post('/api/auth/activate')
-      .set('Origin', 'http://127.0.0.1').send({
+      .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token').send({
       code: staffBatch.body.personnel[0].activationCode,
       identifier: staffEmail, password: 'StaffBulk2026!Pass',
     });
