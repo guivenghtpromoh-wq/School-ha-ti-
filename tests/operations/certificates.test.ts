@@ -84,6 +84,16 @@ describe('School certificate register (Phase 9)', () => {
     expect(issued.status).toBe(201);
     expect(issued.body.certificateNumber).toMatch(/^CERT-\d{4}-000001$/);
     expect(issued.body.verificationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(issued.body.archiveDocumentId).toBeTruthy();
+    expect(issued.body.pdfPath).toBe('/api/certificates/' + issued.body.id + '/pdf');
+    const archivedPdf = await auth(directionToken).get(issued.body.pdfPath);
+    expect(archivedPdf.status).toBe(200);
+    expect(archivedPdf.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.isBuffer(archivedPdf.body)).toBe(true);
+    expect(archivedPdf.body.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+    const [archiveDocument] = await db.select().from(documents).where(eq(documents.id, issued.body.archiveDocumentId));
+    expect(archiveDocument.category).toBe('CERTIFICAT');
+    expect(archiveDocument.fileUrl).toBe(issued.body.pdfPath);
 
     const verified = await request(app).get(issued.body.verificationPath);
     expect(verified.status).toBe(200);
@@ -111,6 +121,9 @@ describe('School certificate register (Phase 9)', () => {
     );
     expect(revoked.status).toBe(200);
     expect(revoked.body.status).toBe('REVOKED');
+    const revokedPdf = await auth(directionToken).get(issued.body.pdfPath);
+    expect(revokedPdf.status).toBe(200);
+    expect(Buffer.from(revokedPdf.body).toString('latin1')).toContain('REVOQUE');
 
     const revokedVerification = await request(app).get(issued.body.verificationPath);
     expect(revokedVerification.status).toBe(200);
