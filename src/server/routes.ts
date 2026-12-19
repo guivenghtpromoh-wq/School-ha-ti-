@@ -106,6 +106,7 @@ import { verifyTotpCode } from '../utils/totp.ts';
 import { decryptBootstrapMfaSecret } from './crypto.ts';
 import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
+import { isSensitiveDocumentCategory } from './document-security.ts';
 import {
   uploadFile,
   deleteFile,
@@ -6108,7 +6109,23 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
       return res.status(403).json({ error: 'Accès non autorisé à un document d’un autre établissement.' });
     }
 
-    // 3. Vérifier studentId et autorisations
+    // 3. Administration has school-document access, never blanket access to sensitive records.
+    // Medical and disciplinary records require a separate, explicitly authorized workflow.
+    const restrictedCategory = isSensitiveDocumentCategory(doc.category);
+    if (user.role === 'ADMINISTRATION' && restrictedCategory) {
+      await logAudit({
+        organizationId: orgId,
+        userId: user.id,
+        action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD',
+        entity: 'DOCUMENT',
+        entityId: doc.id,
+        details: 'Accès Administration refusé à un document médical ou disciplinaire.',
+      });
+      return res.status(403).json({ error: 'Accès réservé aux personnes explicitement habilitées pour cette catégorie de document.' });
+    }
+
+    // Administration may read ordinary school/administrative documents within its tenant.
+    // All other roles retain the student/document-level authorization checks.
     if (doc.studentId) {
       const hasStudentAccess = user.role === 'ADMINISTRATION' ? true : await requireStudentAccess(user, doc.studentId);
       if (!hasStudentAccess) {
