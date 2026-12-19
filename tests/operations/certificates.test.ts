@@ -111,6 +111,12 @@ describe('School certificate register (Phase 9)', () => {
     expect(archivedPdf.headers['content-type']).toContain('application/pdf');
     expect(Buffer.isBuffer(archivedPdf.body)).toBe(true);
     expect(archivedPdf.body.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+    expect(archivedPdf.body.toString('latin1')).toContain('Confidentiel');
+    await db.update(students).set({ lastName: 'Nom modifié après émission' }).where(eq(students.id, studentId));
+    const regeneratedPdf = await auth(directionToken).get(issued.body.pdfPath);
+    expect(regeneratedPdf.status).toBe(200);
+    expect(regeneratedPdf.body.toString('latin1')).toContain('Confidentiel');
+    expect(regeneratedPdf.body.toString('latin1')).not.toContain('Nom modifié après émission');
     const [archiveDocument] = await db.select().from(documents).where(eq(documents.id, issued.body.archiveDocumentId));
     expect(archiveDocument.category).toBe('CERTIFICAT');
     expect(archiveDocument.fileUrl).toBe(issued.body.pdfPath);
