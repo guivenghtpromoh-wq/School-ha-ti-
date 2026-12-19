@@ -72,7 +72,8 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
   }
 
   if (user.role === 'PARENT') {
-    return await requireParentChildAccess(user, studentId);
+    const financialChildren = await getGuardianFinancialChildrenIds(user.id, orgId);
+    return financialChildren.includes(studentId);
   }
 
   if (user.role === 'PROFESSEUR') {
@@ -321,6 +322,33 @@ export async function getGuardianChildrenIds(userId: string, orgId: string): Pro
     ));
 
   return Array.from(new Set(links.map((l: { studentId: string }) => l.studentId)));
+}
+
+
+/**
+ * Get only student IDs for which this guardian is explicitly responsible financially.
+ * This is intentionally separate from general parent-child visibility.
+ */
+export async function getGuardianFinancialChildrenIds(userId: string, orgId: string): Promise<string[]> {
+  const guardian = await getGuardianForUser(userId, orgId);
+  if (!guardian) return [];
+
+  const links = await db
+    .select({ studentId: studentGuardians.studentId })
+    .from(studentGuardians)
+    .innerJoin(students, and(
+      eq(students.id, studentGuardians.studentId),
+      eq(students.organizationId, orgId),
+      eq(studentGuardians.organizationId, orgId),
+    ))
+    .where(and(
+      eq(studentGuardians.organizationId, orgId),
+      eq(students.organizationId, orgId),
+      eq(studentGuardians.guardianId, guardian.id),
+      eq(studentGuardians.isFinancial, true),
+    ));
+
+  return Array.from(new Set(links.map((link: { studentId: string }) => link.studentId)));
 }
 
 /**
