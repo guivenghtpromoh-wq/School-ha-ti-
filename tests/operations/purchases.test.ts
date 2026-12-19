@@ -92,7 +92,6 @@ describe('School procurement workflow (Phase 9)', () => {
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
     await db.delete(purchasePaymentEvents).where(eq(purchasePaymentEvents.organizationId, org));
     await db.delete(purchaseFinanceEntries).where(eq(purchaseFinanceEntries.organizationId, org));
-    await db.delete(journalLines).where(eq(journalLines.journalEntryId, 'unused'));
     const orgJournalEntries = await db.select({ id: journalEntries.id }).from(journalEntries).where(eq(journalEntries.organizationId, org));
     for (const entry of orgJournalEntries) await db.delete(journalLines).where(eq(journalLines.journalEntryId, entry.id));
     await db.delete(journalEntries).where(eq(journalEntries.organizationId, org));
