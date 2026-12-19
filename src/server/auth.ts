@@ -252,12 +252,11 @@ export function isStrictSameOrigin(originOrReferer: string, req: Request): boole
  * routes such as /platform-admin/school-requests/:id/approve.
  */
 export function isCsrfExemptRequest(method: string, requestPath: string): boolean {
-  if (!['POST'].includes(method.toUpperCase())) return false;
-  const path = requestPath.replace(/\\/+$/, '') || '/';
+  if (method.toUpperCase() !== 'POST') return false;
+  const path = requestPath.replace(/\/+$/, '') || '/';
   if (path === '/school-requests') return true;
-  return /^\\/(?:platform-bootstrap|bootstrap\\/platform-admin)\\/submit\\/[^/]+$/.test(path);
+  return /^\/(?:platform-bootstrap|bootstrap\/platform-admin)\/submit\/[^/]+$/.test(path);
 }
-
 export function csrfProtection(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return next();
