@@ -3,7 +3,6 @@ import QRCode from 'qrcode';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { useAuth } from '../../context/AuthContext';
 
 type Student = { id: string; firstName: string; lastName: string; matricule: string };
 type SchoolDocument = { id: string; title: string; category: string; studentId: string | null; fileUrl: string };
@@ -26,7 +25,6 @@ const types = [
 
 const CertificateManager: React.FC = () => {
   const { showToast } = useToast();
-  const { organization } = useAuth();
   const { language } = useLanguage();
   const ht = language === 'ht';
   const [students, setStudents] = useState<Student[]>([]);
@@ -134,8 +132,9 @@ const CertificateManager: React.FC = () => {
 
   const printCertificate = () => {
     if (!issuedCertificate?.pdfPath) return;
-    const pdfWindow = window.open(issuedCertificate.pdfPath, '_blank', 'noopener,noreferrer');
+    const pdfWindow = window.open(issuedCertificate.pdfPath, '_blank');
     if (!pdfWindow) showToast(ht ? 'Pèmèt fenèt pop-up yo pou louvri PDF la.' : 'Autorisez les fenêtres pop-up pour ouvrir le PDF.', 'error');
+    else pdfWindow.opener = null;
   };
 
   return (
