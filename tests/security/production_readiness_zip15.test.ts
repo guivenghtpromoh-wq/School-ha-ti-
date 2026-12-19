@@ -175,6 +175,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
   it('TEST 2: Body organizationId tampering rejected/overridden by server authority', async () => {
     const res = await request(app)
       .post('/api/personnel')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         organizationId: schoolBId, // Malicious spoofing attempt
@@ -228,6 +229,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     // Platform user has no platform.schools.suspend permission yet
     const res = await request(app)
       .post(`/api/platform/schools/${schoolAId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${platformAdminToken}`)
       .send({ reason: 'Non-paiement' });
 
@@ -246,6 +248,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
 
     const res = await request(app)
       .post(`/api/platform/schools/${schoolAId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${platformAdminToken}`)
       .set('X-Reauth-Password', 'Zip15SecurePass2026!')
       .send({ reason: 'Audit administratif' });
@@ -357,6 +360,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
   it('TEST 14: Platform Admin login requires MFA before issuing full session', async () => {
     const res = await request(app)
       .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         identifier: 'plat.admin@zip15.test',
         password: 'Zip15SecurePass2026!',
@@ -389,6 +393,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     // First reset
     const res1 = await request(app)
       .post('/api/auth/reset-password')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         token: resetRaw,
         password: 'BrandNewPassword2026!#',
@@ -398,6 +403,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     // Second reset with the same token MUST fail
     const res2 = await request(app)
       .post('/api/auth/reset-password')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         token: resetRaw,
         password: 'AnotherPassword2026!#',
