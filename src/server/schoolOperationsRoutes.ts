@@ -8,7 +8,7 @@ import {
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
   inventoryItems, inventoryTransactions,
-  maintenanceTickets,
+  maintenanceTickets, maintenanceTicketEvents,
   boardingRooms, boardingAssignments,
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
   healthRecords, disciplineIncidents, notifications, demoDataRegistry,
@@ -768,50 +768,158 @@ schoolOperationsRouter.post('/operations/inventory/transactions', ...inventoryMa
   } catch (e) { return fail(res, e); }
 });
 
-// 6. Maintenance tickets and work tracking
+// 6. Maintenance: incident register, assigned work, costs and immutable event history.
+schoolOperationsRouter.get('/operations/maintenance/personnel', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({ id: users.id, fullName: users.fullName, role: users.role })
+      .from(users).where(and(eq(users.organizationId, org), eq(users.isActive, true)))
+      .orderBy(users.fullName);
+    return res.json(rows.filter((person) => ['DIRECTION', 'SERVICES_SCOLAIRES', 'ADMINISTRATION', 'RH', 'PROFESSEUR'].includes(person.role || '')));
+  } catch { return res.status(500).json({ error: 'Impossible de charger le personnel.' }); }
+});
+
 schoolOperationsRouter.get('/operations/maintenance', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(maintenanceTickets).where(eq(maintenanceTickets.organizationId, org)).orderBy(desc(maintenanceTickets.createdAt))); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les interventions.' }); }
+  try {
+    const rows = await db.select({
+      id: maintenanceTickets.id, organizationId: maintenanceTickets.organizationId,
+      title: maintenanceTickets.title, description: maintenanceTickets.description, asset: maintenanceTickets.asset,
+      assetType: maintenanceTickets.assetType, priority: maintenanceTickets.priority, status: maintenanceTickets.status,
+      assignedTo: maintenanceTickets.assignedTo, assignedToUserId: maintenanceTickets.assignedToUserId,
+      assigneeName: users.fullName, dueDate: maintenanceTickets.dueDate, cost: maintenanceTickets.cost,
+      actualCost: maintenanceTickets.actualCost, reportedByUserId: maintenanceTickets.reportedByUserId,
+      completedAt: maintenanceTickets.completedAt, createdAt: maintenanceTickets.createdAt, updatedAt: maintenanceTickets.updatedAt,
+    }).from(maintenanceTickets)
+      .leftJoin(users, and(eq(maintenanceTickets.assignedToUserId, users.id), eq(users.organizationId, org)))
+      .where(eq(maintenanceTickets.organizationId, org)).orderBy(desc(maintenanceTickets.createdAt));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les interventions.' }); }
 });
+
+schoolOperationsRouter.get('/operations/maintenance/:id/events', ...maintenanceRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [ticket] = await db.select({ id: maintenanceTickets.id }).from(maintenanceTickets)
+      .where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org))).limit(1);
+    if (!ticket) return res.status(404).json({ error: 'Intervention introuvable.' });
+    const events = await db.select({
+      id: maintenanceTicketEvents.id, eventType: maintenanceTicketEvents.eventType,
+      previousStatus: maintenanceTicketEvents.previousStatus, nextStatus: maintenanceTicketEvents.nextStatus,
+      note: maintenanceTicketEvents.note, performedByUserId: maintenanceTicketEvents.performedByUserId,
+      performerName: users.fullName, createdAt: maintenanceTicketEvents.createdAt,
+    }).from(maintenanceTicketEvents)
+      .leftJoin(users, eq(maintenanceTicketEvents.performedByUserId, users.id))
+      .where(and(eq(maintenanceTicketEvents.ticketId, ticket.id), eq(maintenanceTicketEvents.organizationId, org)))
+      .orderBy(desc(maintenanceTicketEvents.createdAt));
+    return res.json(events);
+  } catch { return res.status(500).json({ error: 'Impossible de charger l’historique.' }); }
+});
+
 schoolOperationsRouter.post('/operations/maintenance', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
-    const b = req.body || {}; const priority = String(b.priority || 'MEDIUM');
+    const b = req.body || {};
+    const priority = String(b.priority || 'MEDIUM');
+    const assetType = String(b.assetType || 'EQUIPMENT');
     if (!['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(priority)) throw new Error('Priorité invalide.');
+    if (!['EQUIPMENT', 'ROOM', 'BUILDING', 'OTHER'].includes(assetType)) throw new Error('Type de bien invalide.');
+    const estimate = Number(b.cost ?? 0);
+    if (!Number.isFinite(estimate) || estimate < 0 || estimate > 9999999999.99) throw new Error('Coût estimé invalide.');
+    const dueDate = b.dueDate ? validDate(b.dueDate, 'Échéance') : null;
+    const assignedToUserId = b.assignedToUserId ? requiredText(b.assignedToUserId, 'Responsable', 100) : null;
+    if (assignedToUserId) {
+      const [person] = await db.select({ id: users.id }).from(users)
+        .where(and(eq(users.id, assignedToUserId), eq(users.organizationId, org), eq(users.isActive, true))).limit(1);
+      if (!person) throw new Error('Le responsable doit être un compte actif de cet établissement.');
+    }
     const id = 'maint_' + crypto.randomUUID();
-    const [row] = await db.insert(maintenanceTickets).values({ id, organizationId: org, title: requiredText(b.title, 'Titre', 180), description: requiredText(b.description, 'Description', 3000), asset: requiredText(b.asset, 'Équipement/local', 160), priority, status: 'PENDING', assignedTo: typeof b.assignedTo === 'string' ? b.assignedTo.slice(0, 120) : '', cost: (() => { const value = Number(b.cost || 0); if (!Number.isFinite(value) || value < 0) throw new Error('Coût estimé invalide.'); return value.toFixed(2); })() }).returning();
+    const row = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(maintenanceTickets).values({
+        id, organizationId: org, title: requiredText(b.title, 'Titre', 180),
+        description: requiredText(b.description, 'Description', 3000),
+        asset: requiredText(b.asset, 'Équipement/local', 160), assetType, priority,
+        status: 'PENDING', assignedTo: '', assignedToUserId, dueDate,
+        cost: estimate.toFixed(2), actualCost: '0.00', reportedByUserId: req.user!.id,
+      }).returning();
+      await tx.insert(maintenanceTicketEvents).values({
+        id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: id,
+        eventType: 'CREATED', nextStatus: 'PENDING', note: 'Incident déclaré',
+        performedByUserId: req.user!.id,
+      });
+      return created;
+    });
     await audit(req, org, 'MAINTENANCE_TICKET_CREATED', 'MAINTENANCE_TICKET', id, row.title);
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+
 schoolOperationsRouter.patch('/operations/maintenance/:id/status', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const status = String(req.body?.status || '');
-    if (!['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(status)) throw new Error('Statut invalide.');
+    if (!['PENDING', 'IN_PROGRESS', 'SUSPENDED', 'COMPLETED', 'CANCELLED'].includes(status)) throw new Error('Statut invalide.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
     const row = await db.transaction(async (tx) => {
+      // Serialize all lifecycle changes for this ticket, including competing requests.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${req.params.id}))`);
       const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
-        .from(maintenanceTickets)
-        .where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
+        .from(maintenanceTickets).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
         .for('update').limit(1);
       if (!current) return null;
       const allowed: Record<string, string[]> = {
-        PENDING: ['IN_PROGRESS', 'COMPLETED'],
-        IN_PROGRESS: ['COMPLETED'],
-        COMPLETED: [],
+        PENDING: ['IN_PROGRESS', 'CANCELLED'],
+        IN_PROGRESS: ['SUSPENDED', 'COMPLETED', 'CANCELLED'],
+        SUSPENDED: ['IN_PROGRESS', 'CANCELLED'],
+        COMPLETED: [], CANCELLED: [],
       };
       if (current.status === status) throw new Error('Cette intervention possède déjà ce statut.');
-      if (!(allowed[current.status] || []).includes(status)) {
-        throw new Error('Transition de statut non autorisée pour cette intervention.');
-      }
-      const [updated] = await tx.update(maintenanceTickets).set({ status })
-        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+      if (!(allowed[current.status] || []).includes(status)) throw new Error('Transition de statut non autorisée pour cette intervention.');
+      const completedAt = status === 'COMPLETED' ? new Date() : null;
+      const [updated] = await tx.update(maintenanceTickets).set({ status, completedAt, updatedAt: new Date() })
+        .where(and(
+          eq(maintenanceTickets.id, current.id),
+          eq(maintenanceTickets.organizationId, org),
+          eq(maintenanceTickets.status, current.status),
+        )).returning();
+      if (!updated) throw new Error('Cette intervention a été modifiée par une autre opération. Rechargez-la avant de réessayer.');
+      await tx.insert(maintenanceTicketEvents).values({
+        id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: current.id,
+        eventType: 'STATUS_CHANGED', previousStatus: current.status, nextStatus: status,
+        note, performedByUserId: req.user!.id,
+      });
       return updated;
     });
     if (!row) return res.status(404).json({ error: 'Intervention introuvable.' });
     await audit(req, org, 'MAINTENANCE_STATUS_CHANGED', 'MAINTENANCE_TICKET', row.id, status);
     return res.json(row);
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.patch('/operations/maintenance/:id/costs', ...maintenanceManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const actualCost = Number(req.body?.actualCost);
+    if (!Number.isFinite(actualCost) || actualCost < 0 || actualCost > 9999999999.99) throw new Error('Coût réel invalide.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+    const updated = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: maintenanceTickets.id, status: maintenanceTickets.status })
+        .from(maintenanceTickets).where(and(eq(maintenanceTickets.id, req.params.id), eq(maintenanceTickets.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return null;
+      if (current.status === 'CANCELLED') throw new Error('Impossible de modifier les coûts d’une intervention annulée.');
+      const [row] = await tx.update(maintenanceTickets).set({ actualCost: actualCost.toFixed(2), updatedAt: new Date() })
+        .where(and(eq(maintenanceTickets.id, current.id), eq(maintenanceTickets.organizationId, org))).returning();
+      await tx.insert(maintenanceTicketEvents).values({
+        id: 'maint_event_' + crypto.randomUUID(), organizationId: org, ticketId: current.id,
+        eventType: 'COST_UPDATED', note: note || 'Coût réel mis à jour',
+        performedByUserId: req.user!.id,
+      });
+      return row;
+    });
+    if (!updated) return res.status(404).json({ error: 'Intervention introuvable.' });
+    await audit(req, org, 'MAINTENANCE_COST_UPDATED', 'MAINTENANCE_TICKET', updated.id, actualCost.toFixed(2));
+    return res.json(updated);
   } catch (e) { return fail(res, e); }
 });
 
