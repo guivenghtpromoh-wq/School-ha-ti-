@@ -53,10 +53,13 @@ export const DashboardLayout: React.FC = () => {
   const [menuSearch, setMenuSearch] = useState('');
 
   useEffect(() => {
-    if (role === 'DIRECTION' || role === 'COMPTABILITE') {
+    if (['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(role)) {
+      setStats(null);
       apiFetch('/dashboard/stats')
         .then((data) => setStats(data))
         .catch((err) => console.warn('Failed to load dashboard stats:', err));
+    } else {
+      setStats(null);
     }
   }, [role, activeTab]);
 
