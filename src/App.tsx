@@ -9,6 +9,7 @@ import AuthScreen from './components/auth/AuthScreen';
 import ActivateAccount from './components/auth/ActivateAccount';
 import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
 import OnboardingScreen from './components/onboarding/OnboardingScreen';
+import PublicPortal from './components/public/PublicPortal';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
 
@@ -48,6 +49,9 @@ const MainRoutes: React.FC = () => {
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/auth/activate" element={<ActivateAccount />} />
+      <Route path="/auth/personnel" element={<AuthScreen />} />
+      <Route path="/auth/eleve-parent" element={<AuthScreen />} />
+      <Route path="/auth" element={<Navigate to="/auth/personnel" replace />} />
       <Route path="/activate" element={<ActivateAccount />} />
       <Route
         path="/onboarding"
@@ -90,10 +94,8 @@ const MainRoutes: React.FC = () => {
                 <CallModal />
               </>
             )
-          ) : onboardingCompleted ? (
-            <AuthScreen />
           ) : (
-            <OnboardingScreen onComplete={() => setOnboardingCompleted(true)} />
+            <PublicPortal />
           )
         }
       />
