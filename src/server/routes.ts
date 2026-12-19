@@ -7279,8 +7279,8 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
           eq(teachers.organizationId, orgId),
           eq(teachers.userId, req.user!.id),
         ));
-      allowedClassIds = [...new Set(assigned.map((item) => item.classId))];
-      allowedSubjectIds = [...new Set(assigned.map((item) => item.subjectId))];
+      allowedClassIds = [...new Set(assigned.map((item) => String(item.classId)))];
+      allowedSubjectIds = [...new Set(assigned.map((item) => String(item.subjectId)))];
       if ((classId && !allowedClassIds.includes(classId)) || (subjectId && !allowedSubjectIds.includes(subjectId)) ||
           (classId && subjectId && !assigned.some((item) => item.classId === classId && item.subjectId === subjectId))) {
         return res.status(403).json({ error: 'Les filtres demandés dépassent vos classes ou matières attribuées.' });
