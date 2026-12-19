@@ -3,7 +3,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, students, guardians, studentGuardians } from '../../src/db/schema.ts';
+import { organizations, users, sessions, students, guardians, studentGuardians, auditLogs } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 
 describe('Phase 9 dashboard analytics access control', () => {
@@ -73,6 +73,7 @@ describe('Phase 9 dashboard analytics access control', () => {
   });
 
   afterAll(async () => {
+    await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
     await db.delete(studentGuardians).where(eq(studentGuardians.id, 'sg_phase9_dashboard_parent_student'));
     await db.delete(guardians).where(eq(guardians.id, guardianId));
     await db.delete(students).where(eq(students.id, studentId));
