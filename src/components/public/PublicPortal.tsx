@@ -190,7 +190,7 @@ export const PublicPortal: React.FC = () => {
         <section id="fondateur" className="bg-white py-16 sm:py-20">
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-[0.8fr_1.2fr] lg:px-8">
             <div className="mx-auto w-full max-w-sm overflow-hidden rounded-[1.75rem] border border-[#E3EAE5] bg-[#F1F6F2] shadow-xl shadow-[#0B3D2E]/10">
-              <img src="/founder.jpg" alt="Portrait du fondateur de School Haïti" className="aspect-[4/5] w-full object-cover object-center" loading="lazy" />
+              <img src="https://raw.githubusercontent.com/guivenghtpromoh-wq/School-ha-ti-/feat/school-haiti-complete-platform/public/founder.jpg" alt="Portrait du fondateur de School Haïti" className="aspect-[4/5] w-full object-cover object-center" loading="lazy" />
             </div>
             <div>
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">À L’ORIGINE DU PROJET</p>
