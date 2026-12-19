@@ -264,3 +264,13 @@ Cette section actualise les mentions historiques de report de la Phase 9.1 / N.O
 - Le nettoyage des données de test supprime les journaux d'audit avant les comptes utilisateurs afin de respecter les clés étrangères.
 - La CI complète du SHA courant doit encore confirmer les tests, le build frontend et le conteneur de production. L'acceptation Android physique reste à effectuer.
 - Aucun déploiement ni aucune fusion n'est autorisé par cette mise à jour.
+
+
+### Portail public — page d’accueil et formulaire d’adhésion raccordés
+- Une page d’accueil publique bilingue français/créole haïtien est intégrée à la route racine pour les visiteurs non authentifiés.
+- Elle présente les fonctions de la plateforme, les accès aux comptes et le processus de demande d’adhésion d’un établissement, sans afficher de statistiques inventées ni de données d’établissements.
+- Le formulaire d’adhésion utilise maintenant l’endpoint réellement exposé par l’API (`/school-requests`) et les valeurs de type d’établissement acceptées par la validation serveur (`FONDAMENTALE`, `SECONDAIRE`, `COLLEGE`, `UNIVERSITE`, `AUTRE`). Les valeurs précédentes `/public/school-request`, `COMPLET` et `PROFESSIONNEL` ne correspondaient pas au contrat backend.
+- La page décrit la vérification publique des certificats et renvoie les visiteurs vers leur lien ou QR de vérification; elle ne permet pas de rechercher des certificats par numéro.
+- Aucun tableau statistique public n’est activé. Avant toute publication d’indicateurs d’un établissement, il faut un mécanisme explicite et révocable de consentement/publication, des agrégats minimaux anti-réidentification et des tests dédiés. Les données internes des dix espaces restent privées.
+- La CI complète du commit précédent `ad1deb04e0bfcd758054b26ddacbb3e21923b183` a réussi, y compris les tests, le build frontend et le conteneur de production. Cette réussite ne valide pas les nouveaux changements du portail public : une nouvelle CI doit passer sur le SHA qui les contient.
+- Aucun merge ni déploiement n’a été effectué.
