@@ -59,6 +59,15 @@ Auditer puis renforcer toute la plateforme : portail public, dix espaces, API, b
 - **Amélioration de couverture de test** : le test inter-tenant de factures existant utilisait l'identifiant utilisateur comme `studentId`, au lieu de l'identifiant réel du dossier élève. Un test supplémentaire utilise désormais le véritable `studentAId` et attend un refus `403` pour un élève d'un autre établissement. Commit de test : `8e4134f9728ad70c338ae57b094ed6e6c327c525`. Résultat CI de ce nouveau commit à confirmer.
 - **Limite** : ces observations proviennent du code de la branche et des tests présents. Elles ne prouvent pas à elles seules que toutes les routes des dix espaces, les données de production ou les règles d'infrastructure sont sûres.
 
+
+### Cinquième revue ciblée — responsabilité financière des parents
+
+- **Vulnérabilité confirmée dans le code** : le modèle `student_guardians` comporte un booléen `isFinancial` distinct du lien parent-enfant général. Les routes de consultation des factures, paiements et reçus utilisaient toutefois `getGuardianChildrenIds`, qui retourne tous les enfants liés sans vérifier `isFinancial`. Un parent lié mais non responsable financièrement pouvait donc obtenir des données financières de l'élève. Le helper `requireFinanceAccess` avait la même faiblesse pour les demandes ciblant un élève.
+- **Correction sur la branche dédiée** : ajout de `getGuardianFinancialChildrenIds`, qui conserve les contrôles `organizationId` et `guardianId` et filtre explicitement `isFinancial = true`. Le contrôle `requireFinanceAccess` pour les parents utilise désormais cette liste. Les routes `GET /finance/invoices`, `GET /finance/payments` et `GET /finance/receipts` limitent désormais les parents aux liens financiers. Les autres espaces continuent d'utiliser les liens parent-enfant généraux, sans modifier la visibilité familiale ou scolaire.
+- **Tests de non-régression ajoutés** : le scénario IDOR établit deux liens pour le même parent : un lien financier et un lien familial non financier. Le parent conserve l'accès scolaire au deuxième enfant, mais le helper financier doit lui refuser l'accès aux factures. Un test d'intégration vérifie également qu'un élève d'un autre établissement ne peut pas cibler le véritable ID de dossier d'élève dans l'API des factures.
+- **Commits** : `dd574cc` (helper d'autorisation), `e1812f0` (routes financières), `7acf1a8` (tests). Les exécutions CI déclenchées pour ces changements doivent terminer avant de déclarer la correction validée.
+- **Priorité** : P1 — confidentialité des données financières d'élèves et respect de la responsabilité financière définie par l'établissement.
+
 ## Hors périmètre automatique
 
 Aucun accès direct aux comptes fournisseurs, aucune rotation de secrets, aucun changement de production, aucune réécriture de l'historique Git, aucun force-push et aucun déploiement ne sont effectués sans autorisation explicite et procédure de sauvegarde/validation.
