@@ -376,6 +376,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Student attempts to update their own role to DIRECTION
     const res = await request(app)
       .patch(`/api/users/${studentUserA.id}`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${studentTokenA}`)
       .send({ role: 'DIRECTION' });
 
@@ -390,6 +391,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('5. Impossibilité de s’attribuer une permission: Non-platform user cannot grant platform permissions', async () => {
     const res = await request(app)
       .post('/api/platform-admin/permissions')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${teacherTokenA}`)
       .send({ permission: 'platform.schools.create' });
 
@@ -420,6 +422,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Student A tries to post to private conversation between Direction and Teacher
     const res = await request(app)
       .post(`/api/conversations/${conversationAId}/messages`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${studentTokenA}`)
       .send({ content: 'Spam message', messageType: 'TEXT' });
 
@@ -429,6 +432,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('8a. Platform Admin cannot create a school conversation', async () => {
     const res = await request(app)
       .post('/api/conversations')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', 'Bearer ' + platformAdminToken)
       .send({ recipientId: studentUserA.id });
     expect(res.status).toBe(403);
@@ -437,6 +441,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('8a2. Conversation creation rejects malformed recipient identifiers', async () => {
     const res = await request(app)
       .post('/api/conversations')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({ recipientId: { id: studentUserA.id } });
     expect(res.status).toBe(400);
@@ -445,6 +450,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('8b. Messaging tenant isolation: users from another school cannot post to a foreign conversation', async () => {
     const res = await request(app)
       .post(`/api/conversations/${conversationAId}/messages`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenB}`)
       .send({
         ciphertext: 'Y2lwaGVydGV4dA==',
@@ -512,6 +518,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // School B cashier attempts to process payment on School A invoice
     const crossPaymentRes = await request(app)
       .post('/api/finance/payments')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenB}`)
       .send({
         invoiceId: invoiceAId,
@@ -525,6 +532,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Overpayment rejection
     const overpaymentRes = await request(app)
       .post('/api/finance/payments')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         invoiceId: invoiceAId,
@@ -558,6 +566,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Submit school request
     const reqRes = await request(app)
       .post('/api/school-requests')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         institutionName: 'Lycée Excellence Nord',
         institutionType: 'SECONDAIRE',
@@ -578,6 +587,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Platform Admin approves request
     const approveRes = await request(app)
       .post(`/api/platform-admin/school-requests/${reqId}/approve`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${platformAdminToken}`)
       .set('X-Reauth-Token', createReauthToken(platformAdminUser.id))
       .send({});
@@ -616,6 +626,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     const activateRes = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: expiredInvitation.rawCode,
         identifier: 'EXP-001',
@@ -656,6 +667,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // First use: must succeed
     const firstRes = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: invitation.rawCode,
         identifier: 'ELV-SINGLE-01',
@@ -666,6 +678,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Second use: must be rejected
     const secondRes = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         code: invitation.rawCode,
         identifier: 'ELV-SINGLE-01',
@@ -737,6 +750,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     // Verify rate limit headers exist on auth endpoint
     const res = await request(app)
       .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
       .send({ schoolCode: 'TEST-A', identifier: 'nonexistent', password: 'wrong' });
 
     expect([400, 401, 429]).toContain(res.status);
@@ -747,6 +761,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('17. Student creation rejects a missing or invented birth date', async () => {
     const res = await request(app)
       .post('/api/students')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({ firstName: 'Test', lastName: 'Sans date', gender: 'M', matricule: 'NO-BIRTH-DATE' });
 
@@ -772,6 +787,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('19. Attendance sessions never select an arbitrary teacher and reject cross-tenant teacher IDs', async () => {
     const missingTeacher = await request(app)
       .post('/api/attendance')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         classId: attendanceClassAId,
@@ -783,6 +799,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     const foreignTeacher = await request(app)
       .post('/api/attendance')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         classId: attendanceClassAId,
@@ -817,6 +834,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     const suspend = await request(app)
       .post(`/api/direction/personnel/${foreignLinkedPersonnelId}/suspend`)
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({ reason: 'Test de liaison inter-établissements' });
     expect(suspend.status).toBe(200);
@@ -894,6 +912,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const matricule = 'PROF-NODATE-' + crypto.randomUUID().slice(0, 8);
     const response = await request(app)
       .post('/api/personnel')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({
         matricule,
@@ -1080,6 +1099,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
   it('28. Demo-data cleanup endpoint is unavailable to school directors', async () => {
     const response = await request(app)
       .delete('/api/operations/demo-data')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', 'Bearer ' + dirTokenA)
       .send({ confirmation: 'SUPPRIMER DONNEES TEST' });
     expect(response.status).toBe(404);
@@ -1167,6 +1187,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
     const activated = await request(app)
       .post('/api/auth/activate')
+      .set('Origin', 'http://127.0.0.1')
       .send({ code: invitation.rawCode, identifier: email, password: 'NewGuardianPassword2026!' });
 
     expect(activated.status).toBe(201);
