@@ -246,3 +246,21 @@ Cette section remplace les réserves historiques lorsque le code ci-dessous les 
 
 - La migration `0067_appointment_notification_preferences.sql` ajoute `APPOINTMENT` aux types autorisés dans `notification_preferences`; sans cette évolution, la préférence de notification de rendez-vous était rejetée par la contrainte SQL.
 - Les tests PDF de certificats configurent explicitement `PUBLIC_APP_URL`, requis pour générer un QR de vérification sur une origine publique de confiance.
+
+## Phase 9.1 — extension des indicateurs à l'ensemble des espaces
+
+Cette section actualise les mentions historiques de report de la Phase 9.1 / N.O.0 ci-dessus. N.O.0 désigne bien la Phase 9.1 et n'est pas un lot distinct.
+
+### État du travail sur la branche
+- Les graphiques académiques sont affichés dans les vues d'accueil Direction, Administration, Professeur, Élève et Parent. Les séries viennent de `GET /dashboard/analytics` et restent soumises aux filtres et autorisations du serveur.
+- Les profils Élève et Parent reçoivent uniquement leurs propres données ou celles des enfants liés. Les filtres de classe/matière sont indisponibles dans ces vues personnelles.
+- Les vues Comptabilité, RH et Services scolaires reçoivent des indicateurs et répartitions opérationnelles dédiés depuis `GET /dashboard/stats` : factures, paie/congés, maintenance/stocks, transport et prêts bibliothèque.
+- Les indicateurs globaux établissement (effectifs, enseignants, classes) sont désormais limités aux rôles Direction et Administration. Les agrégats financiers restent limités à Direction et Comptabilité. Les réponses sont privées et non mises en cache.
+- Le Super Administrateur dispose déjà d'une vue générale et de rapports avec répartitions des établissements, utilisateurs et demandes, issus des données de plateforme.
+- Le code actuel ne contient pas encore de page d'accueil générale du Portail public : seules la vérification publique des certificats et la demande publique d'ouverture d'établissement existent. Aucun indicateur nominatif ou privé ne doit être exposé publiquement. La page publique et ses éventuelles statistiques agrégées autorisées restent à concevoir séparément.
+
+### Validation
+- Les tests couvrent les accès analytiques personnels Élève/Parent, le refus d'accès financier aux rôles non autorisés et la confidentialité des indicateurs globaux établissement.
+- Le nettoyage des données de test supprime les journaux d'audit avant les comptes utilisateurs afin de respecter les clés étrangères.
+- La CI complète du SHA courant doit encore confirmer les tests, le build frontend et le conteneur de production. L'acceptation Android physique reste à effectuer.
+- Aucun déploiement ni aucune fusion n'est autorisé par cette mise à jour.
