@@ -32,7 +32,8 @@ function ebmlElement(id: number[], data: Buffer): Buffer {
 function makeWebm(durationSeconds: number): Buffer {
   const scale = ebmlElement([0x2a, 0xd7, 0xb1], Buffer.from([0x0f, 0x42, 0x40]));
   const duration = Buffer.alloc(8);
-  duration.writeDoubleBE(durationSeconds, 0);
+  // Matroska Duration is expressed in TimecodeScale ticks (1 ms here), not seconds.
+  duration.writeDoubleBE(durationSeconds * 1000, 0);
   const durationElement = ebmlElement([0x44, 0x89], duration);
   const info = ebmlElement([0x15, 0x49, 0xa9, 0x66], Buffer.concat([scale, durationElement]));
   return Buffer.concat([Buffer.from([0x18, 0x53, 0x80, 0x67, 0x80 | info.length]), info]);
