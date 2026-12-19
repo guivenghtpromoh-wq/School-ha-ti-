@@ -176,6 +176,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res = await request(app)
       .post('/api/personnel')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${dirTokenA}`)
       .send({
         organizationId: schoolBId, // Malicious spoofing attempt
@@ -230,6 +232,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res = await request(app)
       .post(`/api/platform/schools/${schoolAId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminToken}`)
       .send({ reason: 'Non-paiement' });
 
@@ -249,6 +253,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res = await request(app)
       .post(`/api/platform/schools/${schoolAId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Authorization', `Bearer ${platformAdminToken}`)
       .set('X-Reauth-Password', 'Zip15SecurePass2026!')
       .send({ reason: 'Audit administratif' });
@@ -361,6 +367,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res = await request(app)
       .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         identifier: 'plat.admin@zip15.test',
         password: 'Zip15SecurePass2026!',
@@ -394,6 +402,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res1 = await request(app)
       .post('/api/auth/reset-password')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         token: resetRaw,
         password: 'BrandNewPassword2026!#',
@@ -404,6 +414,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     const res2 = await request(app)
       .post('/api/auth/reset-password')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .send({
         token: resetRaw,
         password: 'AnotherPassword2026!#',
