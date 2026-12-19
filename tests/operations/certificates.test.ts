@@ -8,6 +8,8 @@ import {
 } from '../../src/db/schema.ts';
 import { createSession, createReauthToken } from '../../src/server/auth.ts';
 
+process.env.PUBLIC_APP_URL ??= 'https://school-haiti.test';
+
 describe('School certificate register (Phase 9)', () => {
   let app: any;
   let directionToken = '';
