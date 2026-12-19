@@ -237,7 +237,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
  * - PROFESSEUR: strictly forbidden (always false)
  * - DIRECTION: administrative full access
  * - ELEVE: only own invoices
- * - PARENT: only linked children's invoices
+ * - PARENT: only invoices for children with an explicit financial-responsibility link
  */
 export async function requireFinanceAccess(user: User, studentId?: string): Promise<boolean> {
   if (!user.organizationId) return false;
