@@ -7313,7 +7313,7 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         AND (ats.subject_id IS NULL OR ta.subject_id = ats.subject_id)
     )` : sql``;
 
-    const [attendanceResult, gradeResult, classRows, subjectRows] = await Promise.all([
+    const [attendanceResult, gradeResult, attendanceTrendResult, gradeTrendResult, classRows, subjectRows] = await Promise.all([
       db.execute(sql`
         SELECT ar.status, COUNT(*)::int AS count
         FROM attendance_records ar
@@ -7341,6 +7341,40 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
           AND a.date >= ${from} AND a.date <= ${to}
           ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope}
       `),
+      db.execute(sql`
+        SELECT date_trunc('week', ats.date::timestamp)::date::text AS period,
+               COUNT(*) FILTER (WHERE ar.status = 'PRESENT')::int AS present,
+               COUNT(*) FILTER (WHERE ar.status = 'ABSENT')::int AS absent,
+               COUNT(*) FILTER (WHERE ar.status = 'RETARD')::int AS late,
+               COUNT(*) FILTER (WHERE ar.status = 'EXCUSE')::int AS excused
+        FROM attendance_records ar
+        INNER JOIN attendance_sessions ats ON ats.id = ar.session_id AND ats.organization_id = ${orgId}
+        INNER JOIN students st ON st.id = ar.student_id AND st.organization_id = ${orgId}
+        WHERE ats.organization_id = ${orgId}
+          AND ats.status = 'COMPLETED'
+          AND ats.date >= ${from} AND ats.date <= ${to}
+          ${attendanceClassFilter} ${attendanceSubjectFilter} ${attendanceTeacherScope}
+        GROUP BY date_trunc('week', ats.date::timestamp)
+        ORDER BY date_trunc('week', ats.date::timestamp)
+      `),
+      db.execute(sql`
+        SELECT date_trunc('week', a.date::timestamp)::date::text AS period,
+               COUNT(DISTINCT a.id)::int AS assessments_count,
+               COUNT(g.id)::int AS graded_count,
+               COALESCE(AVG(g.score * 100.0 / NULLIF(a.max_score, 0)), 0)::numeric(12,2) AS average_percentage
+        FROM assessments a
+        LEFT JOIN grades g ON g.assessment_id = a.id
+          AND EXISTS (
+            SELECT 1 FROM students st
+            WHERE st.id = g.student_id AND st.organization_id = a.organization_id
+          )
+        WHERE a.organization_id = ${orgId}
+          AND a.status IN ('PUBLISHED', 'LOCKED')
+          AND a.date >= ${from} AND a.date <= ${to}
+          ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope}
+        GROUP BY date_trunc('week', a.date::timestamp)
+        ORDER BY date_trunc('week', a.date::timestamp)
+      `),
       role === 'PROFESSEUR' && !allowedClassIds.length
         ? Promise.resolve([])
         : db.select({ id: classes.id, name: classes.name }).from(classes)
@@ -7355,6 +7389,8 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
 
     const attendanceRows = (attendanceResult as any).rows || attendanceResult;
     const gradeRows = (gradeResult as any).rows || gradeResult;
+    const attendanceTrendRows = (attendanceTrendResult as any).rows || attendanceTrendResult;
+    const gradeTrendRows = (gradeTrendResult as any).rows || gradeTrendResult;
     const counts: Record<string, number> = { PRESENT: 0, ABSENT: 0, RETARD: 0, EXCUSE: 0 };
     for (const row of attendanceRows as any[]) {
       if (Object.prototype.hasOwnProperty.call(counts, row.status)) counts[row.status] = Number(row.count || 0);
@@ -7375,6 +7411,21 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
         gradedCount: Number(gradesSummary.graded_count || 0),
         averageScore: Number(gradesSummary.average_score || 0),
         averagePercentage: Number(gradesSummary.average_percentage || 0),
+      },
+      trends: {
+        attendance: (attendanceTrendRows as any[]).map((row) => ({
+          period: String(row.period),
+          present: Number(row.present || 0),
+          absent: Number(row.absent || 0),
+          late: Number(row.late || 0),
+          excused: Number(row.excused || 0),
+        })),
+        grades: (gradeTrendRows as any[]).map((row) => ({
+          period: String(row.period),
+          assessmentsCount: Number(row.assessments_count || 0),
+          gradedCount: Number(row.graded_count || 0),
+          averagePercentage: Number(row.average_percentage || 0),
+        })),
       },
       options: { classes: classRows, subjects: subjectRows },
     };
