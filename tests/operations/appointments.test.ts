@@ -127,12 +127,56 @@ describe('School appointment workflow (Phase 9)', () => {
     expect(accepted.body.status).toBe('CONFIRMED');
     const acceptedNotifications = await db.select().from(notifications).where(eq(notifications.userId, teacherId));
     expect(acceptedNotifications.some((item) => item.title === 'Proposition de rendez-vous acceptée' && item.link.includes(requested.body.id))).toBe(true);
+    const completed = await auth(teacherToken).patch(`/api/appointments/${requested.body.id}/respond`, { action: 'COMPLETE', note: 'Rencontre terminée.' });
+    expect(completed.status).toBe(200);
+    const completedNotifications = await db.select().from(notifications).where(eq(notifications.userId, parentId));
+    expect(completedNotifications.some((item) => item.title === 'Rendez-vous terminé' && item.link.includes(requested.body.id))).toBe(true);
 
     const history = await db.select().from(appointmentEvents).where(eq(appointmentEvents.appointmentId, requested.body.id));
-    expect(history.map((event) => event.eventType)).toEqual(expect.arrayContaining(['REQUESTED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED']));
+    expect(history.map((event) => event.eventType)).toEqual(expect.arrayContaining(['REQUESTED', 'ALTERNATIVE_PROPOSED', 'ALTERNATIVE_ACCEPTED', 'COMPLETED']));
     const historyResponse = await auth(parentToken).get(`/api/appointments/${requested.body.id}/events`);
     expect(historyResponse.status).toBe(200);
-    expect(historyResponse.body).toHaveLength(3);
+    expect(historyResponse.body).toHaveLength(4);
+  });
+
+  it('notifies both participants about confirmations, refusals and cancellations', async () => {
+    const base = Date.now() + 132 * 60 * 60 * 1000;
+    const createSlot = async (hours: number) => {
+      const start = new Date(base + hours * 60 * 60 * 1000);
+      start.setUTCMinutes(0, 0, 0);
+      const end = new Date(start.getTime() + 30 * 60 * 1000);
+      const result = await auth(teacherToken).post('/api/appointments/slots', {
+        startsAt: start.toISOString(), endsAt: end.toISOString(),
+      });
+      expect(result.status).toBe(201);
+      return result.body.id as string;
+    };
+    const confirmSlot = await createSlot(0);
+    const cancelSlot = await createSlot(2);
+    const declineSlot = await createSlot(4);
+    const requestAppointment = async (slotId: string, subject: string) => {
+      const result = await auth(parentToken).post('/api/appointments', { slotId, studentId, subject });
+      expect(result.status).toBe(201);
+      return result.body.id as string;
+    };
+
+    const confirmId = await requestAppointment(confirmSlot, 'Confirmation de rendez-vous');
+    const confirmed = await auth(teacherToken).patch(`/api/appointments/${confirmId}/respond`, { action: 'CONFIRM' });
+    expect(confirmed.status).toBe(200);
+
+    const cancelId = await requestAppointment(cancelSlot, 'Annulation de rendez-vous');
+    const cancelled = await auth(parentToken).post(`/api/appointments/${cancelId}/cancel`, {});
+    expect(cancelled.status).toBe(200);
+
+    const declineId = await requestAppointment(declineSlot, 'Refus de rendez-vous');
+    const declined = await auth(teacherToken).patch(`/api/appointments/${declineId}/respond`, { action: 'DECLINE', note: 'Indisponible.' });
+    expect(declined.status).toBe(200);
+
+    const parentNotifications = await db.select().from(notifications).where(eq(notifications.userId, parentId));
+    const teacherNotifications = await db.select().from(notifications).where(eq(notifications.userId, teacherId));
+    expect(parentNotifications.some((item) => item.title === 'Rendez-vous confirmé' && item.link.includes(confirmId))).toBe(true);
+    expect(parentNotifications.some((item) => item.title === 'Demande de rendez-vous refusée' && item.link.includes(declineId))).toBe(true);
+    expect(teacherNotifications.some((item) => item.title === 'Rendez-vous annulé' && item.link.includes(cancelId))).toBe(true);
   });
 
   it('prevents two simultaneous requests from booking the same slot', async () => {
