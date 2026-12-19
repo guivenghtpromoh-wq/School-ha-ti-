@@ -5,7 +5,7 @@ import SchoolRequestModal from './SchoolRequestModal';
 
 const PublicPortalHomePage: React.FC = () => {
   const navigate = useNavigate();
-  const { language } = useLanguage();
+  const { language, setLanguage } = useLanguage();
   const ht = language === 'ht';
   const [requestOpen, setRequestOpen] = useState(false);
 
@@ -20,6 +20,10 @@ const PublicPortalHomePage: React.FC = () => {
               <span className="block text-[11px] text-[#647168]">{ht ? 'Platfòm edikasyon an' : 'Plateforme éducative'}</span>
             </span>
           </a>
+          <div className="flex shrink-0 items-center gap-1 rounded-lg border border-[#DCE6DE] p-1" role="group" aria-label={ht ? 'Chwazi lang' : 'Choisir la langue'}>
+            <button type="button" onClick={() => setLanguage('fr')} aria-pressed={!ht} className={(!ht ? 'bg-[#E7F1E9] text-[#174D35]' : 'text-[#647168] hover:bg-[#F4F7F4]') + ' min-h-9 rounded-md px-2.5 text-xs font-semibold'}>FR</button>
+            <button type="button" onClick={() => setLanguage('ht')} aria-pressed={ht} className={(ht ? 'bg-[#E7F1E9] text-[#174D35]' : 'text-[#647168] hover:bg-[#F4F7F4]') + ' min-h-9 rounded-md px-2.5 text-xs font-semibold'}>HT</button>
+          </div>
           <button
             type="button"
             onClick={() => navigate('/auth/personnel')}
