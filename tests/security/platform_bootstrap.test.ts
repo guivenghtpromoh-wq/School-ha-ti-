@@ -134,6 +134,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Submit bootstrap POST (client sends totpCode only, no mfaSecret)
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -178,6 +179,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Missing totpCode
     const missingMfaRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -189,6 +191,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Invalid totpCode
     const invalidMfaRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -212,6 +215,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // 1. Client attempts to provide their own chosen mfaSecret and corresponding TOTP
     const attackRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -229,6 +233,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const validServerTotp = generateTotpCode(testMfaSecret);
     const legitimateRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Michel Guiveng Owner',
         email: platformAdminEmail,
@@ -260,6 +265,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Submit should fail
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${expiredToken}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -280,6 +286,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${invalidToken}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -300,6 +307,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${usedToken}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Test Owner',
         email: 'owner@test.ht',
@@ -326,6 +334,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // First use: success with authorized PLATFORM_ADMIN_EMAIL and valid TOTP
     const firstSubmit = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'First Platform Admin',
         email: platformAdminEmail,
@@ -338,6 +347,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Second use with the same token: MUST be rejected
     const secondSubmit = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Attacker Impersonator',
         email: platformAdminEmail,
@@ -356,6 +366,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     const [res1, res2] = await Promise.all([
       request(app)
         .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
         .send({
           fullName: 'Race Admin A',
           email: platformAdminEmail,
@@ -365,6 +376,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
         }),
       request(app)
         .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
         .send({
           fullName: 'Race Admin B',
           email: platformAdminEmail,
@@ -389,6 +401,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Try submitting with an unauthorized email address
     const res = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${token}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Unauthorized Admin',
         email: 'attacker@evilcorp.com',
@@ -414,6 +427,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
 
     const submitRes = await request(app)
       .post(`/api/bootstrap/platform-admin/submit/${freshToken}`)
+      .set('Origin', 'http://127.0.0.1')
       .send({
         fullName: 'Latecomer Admin',
         email: 'late@schoolhait.com',
@@ -477,6 +491,7 @@ describe('Mandatory Platform Admin Bootstrap Security & Invariants', () => {
     // Login as this school user
     const loginRes = await request(app)
       .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         category: 'PERSONNEL',
         schoolCode: 'ECOLE-01',
