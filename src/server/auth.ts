@@ -245,24 +245,28 @@ export function isStrictSameOrigin(originOrReferer: string, req: Request): boole
   }
 }
 
+/**
+ * Only capability-token onboarding submissions and the exact public school
+ * request endpoint are exempt from cookie-based CSRF checks. Keep this list
+ * exact: substring exemptions can accidentally match authenticated admin
+ * routes such as /platform-admin/school-requests/:id/approve.
+ */
+export function isCsrfExemptRequest(method: string, requestPath: string): boolean {
+  if (!['POST'].includes(method.toUpperCase())) return false;
+  const path = requestPath.replace(/\\/+$/, '') || '/';
+  if (path === '/school-requests') return true;
+  return /^\\/(?:platform-bootstrap|bootstrap\\/platform-admin)\\/submit\\/[^/]+$/.test(path);
+}
+
 export function csrfProtection(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return next();
   }
 
-  // Exempt unauthenticated onboarding / auth entry points
-  if (
-    req.path.includes('/platform-bootstrap') ||
-    req.path.includes('/bootstrap/platform-admin') ||
-    req.path.includes('/auth/status') ||
-    req.path.includes('/auth/login') ||
-    req.path.includes('/auth/mfa-verify') ||
-    req.path.includes('/auth/activate') ||
-    req.path.includes('/auth/forgot-password') ||
-    req.path.includes('/auth/reset-password') ||
-    req.path.includes('/auth/verify') ||
-    req.path.includes('/school-requests')
-  ) {
+  // Public onboarding endpoints use one-time capability tokens in the URL.
+  // Do not exempt authentication endpoints: login and account mutations must
+  // still prove same-origin or provide a matching double-submit token.
+  if (isCsrfExemptRequest(req.method, req.path)) {
     return next();
   }
 
