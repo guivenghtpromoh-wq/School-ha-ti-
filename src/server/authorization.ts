@@ -72,8 +72,7 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
   }
 
   if (user.role === 'PARENT') {
-    const financialChildren = await getGuardianFinancialChildrenIds(user.id, orgId);
-    return financialChildren.includes(studentId);
+    return await requireParentChildAccess(user, studentId);
   }
 
   if (user.role === 'PROFESSEUR') {
@@ -258,7 +257,8 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
   }
 
   if (user.role === 'PARENT') {
-    return await requireParentChildAccess(user, studentId);
+    const financialChildren = await getGuardianFinancialChildrenIds(user.id, orgId);
+    return financialChildren.includes(studentId);
   }
 
   return false;
