@@ -9,6 +9,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
+import { db } from '../../db/index.ts';
 import {
   ClRequest, Viewer, handler, q, q1, fail, newId, notify, toIso, clAudit, canModerateOrg, isAnyModerator, isPlatformAdmin,
   canViewPost, canSeeUser, loadTargetUser, mediaUrl, requireMember, CL_PERMISSIONS,
@@ -120,24 +121,27 @@ function requireModerator(req: ClRequest, res: any, next: any) {
   next();
 }
 
-async function applyContentStatus(type: string, id: string, remove: boolean) {
-  if (type === 'POST') await q(sql`UPDATE cl_posts SET status = ${remove ? 'REMOVED' : 'AVAILABLE'}, updated_at = NOW() WHERE id = ${id} AND status IN ('AVAILABLE', 'REMOVED')`);
-  else if (type === 'COMMENT') await q(sql`UPDATE cl_comments SET status = ${remove ? 'REMOVED' : 'VISIBLE'} WHERE id = ${id}`);
-  else if (type === 'COMMUNITY') await q(sql`UPDATE cl_communities SET status = ${remove ? 'REMOVED' : 'ACTIVE'}, updated_at = NOW() WHERE id = ${id}`);
-  else if (type === 'EVENT') await q(sql`UPDATE cl_events SET status = ${remove ? 'REMOVED' : 'SCHEDULED'}, updated_at = NOW() WHERE id = ${id}`);
-  else if (type === 'MESSAGE' && remove) await q(sql`UPDATE cl_messages SET status = 'DELETED', ciphertext = '', iv = '' WHERE id = ${id}`);
+async function applyContentStatus(type: string, id: string, remove: boolean, tx: any = db) {
+  let rows: any[] = [];
+  if (type === 'POST') rows = await q(sql`UPDATE cl_posts SET status = ${remove ? 'REMOVED' : 'AVAILABLE'}, updated_at = NOW() WHERE id = ${id} AND status IN ('AVAILABLE', 'REMOVED') RETURNING id`, tx);
+  else if (type === 'COMMENT') rows = await q(sql`UPDATE cl_comments SET status = ${remove ? 'REMOVED' : 'VISIBLE'} WHERE id = ${id} RETURNING id`, tx);
+  else if (type === 'COMMUNITY') rows = await q(sql`UPDATE cl_communities SET status = ${remove ? 'REMOVED' : 'ACTIVE'}, updated_at = NOW() WHERE id = ${id} RETURNING id`, tx);
+  else if (type === 'EVENT') rows = await q(sql`UPDATE cl_events SET status = ${remove ? 'REMOVED' : 'SCHEDULED'}, updated_at = NOW() WHERE id = ${id} RETURNING id`, tx);
+  else if (type === 'MESSAGE' && remove) rows = await q(sql`UPDATE cl_messages SET status = 'DELETED', ciphertext = '', iv = '' WHERE id = ${id} RETURNING id`, tx);
   else fail(400, 'Ce type de contenu ne peut pas être retiré ainsi.', 'BAD_TARGET');
+  if (!rows.length) fail(409, 'Le contenu a changé ou ne peut plus recevoir cette action.', 'TARGET_STATE_CONFLICT');
 }
 
-async function applyUserStatus(userId: string, status: 'ACTIVE' | 'RESTRICTED' | 'SUSPENDED', days?: number) {
+async function applyUserStatus(userId: string, status: 'ACTIVE' | 'RESTRICTED' | 'SUSPENDED', days?: number, tx: any = db) {
   const until = status === 'RESTRICTED' ? new Date(Date.now() + (days || 7) * 86400000).toISOString() : null;
-  await q(sql`UPDATE cl_profiles SET account_status = ${status}, restricted_until = ${until}, updated_at = NOW() WHERE user_id = ${userId}`);
+  const rows = await q(sql`UPDATE cl_profiles SET account_status = ${status}, restricted_until = ${until}, updated_at = NOW() WHERE user_id = ${userId} RETURNING user_id`, tx);
+  if (!rows.length) fail(404, 'Compte cible introuvable.', 'TARGET_NOT_FOUND');
 }
 
 /** Exécute une décision de modération (utilisée par la file de signalements et l'administration). */
 export async function executeModerationAction(req: ClRequest, params: {
   action: typeof MOD_ACTIONS[number]; targetType: string; targetId: string; ownerId: string | null; organizationId: string; reason: string; days?: number; reportId?: string | null;
-}) {
+}, tx: any = db) {
   const v = req.viewer!;
   if (!canModerateOrg(v, params.organizationId)) fail(403, 'Hors de ton périmètre de modération.', 'OUT_OF_SCOPE');
   if (params.ownerId && params.ownerId === v.id) fail(403, 'Tu ne peux pas modérer ton propre contenu.', 'CONFLICT_OF_INTEREST');
@@ -146,11 +150,11 @@ export async function executeModerationAction(req: ClRequest, params: {
     fail(403, 'La suspension d’un compte relève de la modération globale.', 'GLOBAL_ONLY');
   }
   switch (params.action) {
-    case 'REMOVE_CONTENT': await applyContentStatus(params.targetType, params.targetId, true); break;
-    case 'RESTORE_CONTENT': await applyContentStatus(params.targetType, params.targetId, false); break;
-    case 'RESTRICT_USER': if (params.ownerId) await applyUserStatus(params.ownerId, 'RESTRICTED', params.days); break;
-    case 'SUSPEND_USER': if (params.ownerId) await applyUserStatus(params.ownerId, 'SUSPENDED'); break;
-    case 'REINSTATE_USER': if (params.ownerId) await applyUserStatus(params.ownerId, 'ACTIVE'); break;
+    case 'REMOVE_CONTENT': await applyContentStatus(params.targetType, params.targetId, true, tx); break;
+    case 'RESTORE_CONTENT': await applyContentStatus(params.targetType, params.targetId, false, tx); break;
+    case 'RESTRICT_USER': if (params.ownerId) await applyUserStatus(params.ownerId, 'RESTRICTED', params.days, tx); break;
+    case 'SUSPEND_USER': if (params.ownerId) await applyUserStatus(params.ownerId, 'SUSPENDED', undefined, tx); break;
+    case 'REINSTATE_USER': if (params.ownerId) await applyUserStatus(params.ownerId, 'ACTIVE', undefined, tx); break;
     default: break;
   }
   const actionId = newId('clma');
@@ -158,11 +162,8 @@ export async function executeModerationAction(req: ClRequest, params: {
     INSERT INTO cl_moderation_actions (id, report_id, actor_id, target_type, target_id, target_owner_id, action, reason)
     VALUES (${actionId}, ${params.reportId || null}, ${v.id}, ${params.targetType}, ${params.targetId}, ${params.ownerId}, ${params.action},
       ${params.reason + (params.action === 'RESTRICT_USER' ? ` (${params.days || 7} j)` : '')})
-  `);
-  await clAudit(req, { action: `MOD_${params.action}`, entityType: params.targetType, entityId: params.targetId, reason: params.reason, details: params.reportId ? `report=${params.reportId}` : '' });
-  if (params.ownerId && params.action !== 'DISMISS') {
-    await notify({ userId: params.ownerId, type: ['RESTRICT_USER', 'SUSPEND_USER', 'WARN_USER'].includes(params.action) ? 'SANCTION' : 'MODERATION_DECISION', entityType: 'MODERATION', entityId: actionId, data: { action: params.action, targetType: params.targetType } });
-  }
+  `, tx);
+  await clAudit(req, { action: `MOD_${params.action}`, entityType: params.targetType, entityId: params.targetId, reason: params.reason, details: params.reportId ? `report=${params.reportId}` : '' }, tx);
   return actionId;
 }
 
@@ -188,10 +189,17 @@ export function moderationRouter(): Router {
     const ownerMinor = target.ownerId ? (await q1(sql`SELECT is_minor FROM cl_profiles WHERE user_id = ${target.ownerId}`))?.is_minor : false;
     const priority = (URGENT.has(body.reason) ? 2 : 0) + (ownerMinor || v.isMinor ? 1 : 0);
     const id = newId('clrp');
-    await q(sql`
+    const inserted = await q(sql`
       INSERT INTO cl_reports (id, reporter_id, target_type, target_id, target_owner_id, organization_id, reason, details, evidence, priority)
       VALUES (${id}, ${v.id}, ${body.targetType}, ${body.targetId}, ${target.ownerId}, ${target.organizationId}, ${body.reason}, ${body.details}, ${body.evidence}, ${priority})
+      ON CONFLICT (reporter_id, target_type, target_id) WHERE status IN ('RECEIVED', 'IN_REVIEW', 'ACTION_REQUIRED') DO NOTHING
+      RETURNING id
     `);
+    if (!inserted.length) {
+      const duplicate = await q1(sql`SELECT id, status FROM cl_reports WHERE reporter_id = ${v.id} AND target_type = ${body.targetType} AND target_id = ${body.targetId} AND status IN ('RECEIVED','IN_REVIEW','ACTION_REQUIRED')`);
+      if (duplicate) return res.status(200).json({ id: duplicate.id, status: duplicate.status, duplicate: true });
+      fail(409, 'Le signalement a déjà été traité. Actualise la page avant de réessayer.', 'REPORT_CONFLICT');
+    }
     res.status(201).json({ id, status: 'RECEIVED' });
   }));
 
@@ -292,27 +300,36 @@ export function moderationRouter(): Router {
   r.post('/moderation/reports/:id/status', requireModerator, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
     const { status } = z.object({ status: z.enum(['IN_REVIEW', 'ACTION_REQUIRED']) }).parse(req.body || {});
-    const x = await q1(sql`SELECT r.* FROM cl_reports r WHERE r.id = ${req.params.id} AND ${moderationScopeSql(v)}`);
-    if (!x || x.target_owner_id === v.id) fail(404, 'Signalement introuvable.', 'NOT_FOUND');
-    await q(sql`UPDATE cl_reports SET status = ${status}, assigned_to = ${v.id}, updated_at = NOW() WHERE id = ${x.id}`);
-    await clAudit(req, { action: `MOD_REPORT_${status}`, entityType: 'REPORT', entityId: x.id });
+    await db.transaction(async (tx: any) => {
+      const x = await q1(sql`SELECT r.* FROM cl_reports r WHERE r.id = ${req.params.id} AND ${moderationScopeSql(v)} FOR UPDATE`, tx);
+      if (!x || x.target_owner_id === v.id || x.reporter_id === v.id) fail(404, 'Signalement introuvable.', 'NOT_FOUND');
+      const allowed = status === 'IN_REVIEW' ? x.status === 'RECEIVED' : ['RECEIVED', 'IN_REVIEW'].includes(x.status);
+      if (!allowed) fail(409, 'Cette transition de signalement n’est pas autorisée.', 'INVALID_REPORT_TRANSITION');
+      await q(sql`UPDATE cl_reports SET status = ${status}, assigned_to = ${v.id}, updated_at = NOW() WHERE id = ${x.id}`, tx);
+      await clAudit(req, { action: `MOD_REPORT_${status}`, entityType: 'REPORT', entityId: x.id }, tx);
+    });
     res.json({ status });
   }));
 
   r.post('/moderation/reports/:id/decision', requireModerator, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
     const body = z.object({ action: z.enum(MOD_ACTIONS), reason: z.string().trim().min(5, 'Indique un motif clair.').max(1000), days: z.number().int().min(1).max(90).optional() }).parse(req.body || {});
-    const x = await q1(sql`SELECT r.* FROM cl_reports r WHERE r.id = ${req.params.id} AND ${moderationScopeSql(v)}`);
-    if (!x || x.reporter_id === v.id) fail(404, 'Signalement introuvable.', 'NOT_FOUND');
-    if (!['RECEIVED', 'IN_REVIEW', 'ACTION_REQUIRED'].includes(x.status)) fail(400, 'Ce signalement est déjà traité.', 'CLOSED');
-    await executeModerationAction(req, { action: body.action, targetType: x.target_type, targetId: x.target_id, ownerId: x.target_owner_id, organizationId: x.organization_id, reason: body.reason, days: body.days, reportId: x.id });
-    const finalStatus = body.action === 'DISMISS' ? 'REJECTED' : 'RESOLVED';
-    const closed = await q(sql`
-      UPDATE cl_reports SET status = ${finalStatus}, assigned_to = ${v.id}, updated_at = NOW()
-      WHERE target_type = ${x.target_type} AND target_id = ${x.target_id} AND status IN ('RECEIVED','IN_REVIEW','ACTION_REQUIRED') RETURNING reporter_id
-    `);
-    for (const c of closed) await notify({ userId: c.reporter_id, type: 'MODERATION_DECISION', entityType: 'REPORT', entityId: x.id, data: { status: finalStatus } });
-    res.json({ status: finalStatus });
+    const outcome = await db.transaction(async (tx: any) => {
+      const x = await q1(sql`SELECT r.* FROM cl_reports r WHERE r.id = ${req.params.id} AND ${moderationScopeSql(v)} FOR UPDATE`, tx);
+      if (!x || x.reporter_id === v.id || x.target_owner_id === v.id) fail(404, 'Signalement introuvable.', 'NOT_FOUND');
+      if (!['RECEIVED', 'IN_REVIEW', 'ACTION_REQUIRED'].includes(x.status)) fail(409, 'Ce signalement est déjà traité.', 'CLOSED');
+      await q(sql`SELECT id FROM cl_reports WHERE target_type = ${x.target_type} AND target_id = ${x.target_id} AND status IN ('RECEIVED','IN_REVIEW','ACTION_REQUIRED') FOR UPDATE`, tx);
+      const actionId = await executeModerationAction(req, { action: body.action, targetType: x.target_type, targetId: x.target_id, ownerId: x.target_owner_id, organizationId: x.organization_id, reason: body.reason, days: body.days, reportId: x.id }, tx);
+      const finalStatus = body.action === 'DISMISS' ? 'REJECTED' : 'RESOLVED';
+      const closed = await q(sql`
+        UPDATE cl_reports SET status = ${finalStatus}, assigned_to = ${v.id}, updated_at = NOW()
+        WHERE target_type = ${x.target_type} AND target_id = ${x.target_id} AND status IN ('RECEIVED','IN_REVIEW','ACTION_REQUIRED') RETURNING reporter_id
+      `, tx);
+      return { finalStatus, reporters: closed.map((item: any) => item.reporter_id), actionId, ownerId: x.target_owner_id };
+    });
+    for (const userId of outcome.reporters) await notify({ userId, type: 'MODERATION_DECISION', entityType: 'REPORT', entityId: req.params.id, data: { status: outcome.finalStatus } });
+    if (outcome.ownerId && body.action !== 'DISMISS') await notify({ userId: outcome.ownerId, type: ['RESTRICT_USER', 'SUSPEND_USER', 'WARN_USER'].includes(body.action) ? 'SANCTION' : 'MODERATION_DECISION', entityType: 'MODERATION', entityId: outcome.actionId, data: { action: body.action, targetType: 'REPORT' } });
+    res.json({ status: outcome.finalStatus });
   }));
 
   // Action directe sans signalement préalable (ex. contenu repéré par un modérateur)
@@ -326,7 +343,8 @@ export function moderationRouter(): Router {
     else if (body.targetType === 'EVENT') { const e = await q1(sql`SELECT organizer_id, organization_id FROM cl_events WHERE id = ${body.targetId}`); ownerId = e?.organizer_id; orgId = e?.organization_id || ''; }
     else fail(400, 'Les messages ne peuvent être modérés que via un signalement.', 'MESSAGE_NEEDS_REPORT');
     if (!ownerId) fail(404, 'Cible introuvable.', 'NOT_FOUND');
-    const id = await executeModerationAction(req, { ...body, ownerId, organizationId: orgId });
+    const id = await db.transaction((tx: any) => executeModerationAction(req, { ...body, ownerId, organizationId: orgId }, tx));
+    if (ownerId && body.action !== 'DISMISS') await notify({ userId: ownerId, type: ['RESTRICT_USER', 'SUSPEND_USER', 'WARN_USER'].includes(body.action) ? 'SANCTION' : 'MODERATION_DECISION', entityType: 'MODERATION', entityId: id, data: { action: body.action, targetType: body.targetType } });
     res.status(201).json({ id });
   }));
 
@@ -346,25 +364,28 @@ export function moderationRouter(): Router {
   r.post('/moderation/appeals/:id/decide', requireModerator, handler(async (req: ClRequest, res) => {
     const v = req.viewer!;
     const body = z.object({ decision: z.enum(['UPHELD', 'OVERTURNED']), reason: z.string().trim().min(5).max(1000) }).parse(req.body || {});
-    const ap = await q1(sql`SELECT ap.*, a.action, a.target_type, a.target_id, a.target_owner_id, a.actor_id, a.report_id,
-      COALESCE(r.organization_id, target_owner.organization_id) AS organization_id
-      FROM cl_appeals ap
-      JOIN cl_moderation_actions a ON a.id = ap.action_id
-      LEFT JOIN cl_reports r ON r.id = a.report_id
-      LEFT JOIN cl_profiles target_owner ON target_owner.user_id = a.target_owner_id
-      WHERE ap.id = ${req.params.id}`);
-    if (!ap || ap.status !== 'PENDING') fail(404, 'Recours introuvable.', 'NOT_FOUND');
-    if (ap.actor_id === v.id || ap.user_id === v.id) fail(403, 'Un recours doit être examiné par une autre personne que l’auteur de la décision.', 'CONFLICT_OF_INTEREST');
-    const orgId = ap.organization_id || '';
-    if (!canModerateOrg(v, orgId)) fail(404, 'Recours introuvable.', 'NOT_FOUND');
-    if (body.decision === 'OVERTURNED') {
-      if (ap.action === 'REMOVE_CONTENT') await applyContentStatus(ap.target_type, ap.target_id, false);
-      if ((ap.action === 'RESTRICT_USER' || ap.action === 'SUSPEND_USER') && ap.target_owner_id) await applyUserStatus(ap.target_owner_id, 'ACTIVE');
-    }
-    await q(sql`UPDATE cl_appeals SET status = ${body.decision}, decided_by = ${v.id}, decision_reason = ${body.reason}, decided_at = NOW() WHERE id = ${ap.id}`);
-    if (ap.report_id) await q(sql`UPDATE cl_reports SET status = 'RESOLVED', updated_at = NOW() WHERE id = ${ap.report_id}`);
-    await clAudit(req, { action: `APPEAL_${body.decision}`, entityType: 'APPEAL', entityId: ap.id, reason: body.reason });
-    await notify({ userId: ap.user_id, type: 'APPEAL_DECISION', entityType: 'MODERATION', entityId: ap.action_id, data: { decision: body.decision } });
+    const outcome = await db.transaction(async (tx: any) => {
+      const ap = await q1(sql`SELECT ap.*, a.action, a.target_type, a.target_id, a.target_owner_id, a.actor_id, a.report_id,
+        COALESCE(r.organization_id, target_owner.organization_id) AS organization_id
+        FROM cl_appeals ap
+        JOIN cl_moderation_actions a ON a.id = ap.action_id
+        LEFT JOIN cl_reports r ON r.id = a.report_id
+        LEFT JOIN cl_profiles target_owner ON target_owner.user_id = a.target_owner_id
+        WHERE ap.id = ${req.params.id} FOR UPDATE OF ap, a`, tx);
+      if (!ap || ap.status !== 'PENDING') fail(404, 'Recours introuvable.', 'NOT_FOUND');
+      if (ap.actor_id === v.id || ap.user_id === v.id) fail(403, 'Un recours doit être examiné par une autre personne que l’auteur de la décision.', 'CONFLICT_OF_INTEREST');
+      const orgId = ap.organization_id || '';
+      if (!canModerateOrg(v, orgId)) fail(404, 'Recours introuvable.', 'NOT_FOUND');
+      if (body.decision === 'OVERTURNED') {
+        if (ap.action === 'REMOVE_CONTENT') await applyContentStatus(ap.target_type, ap.target_id, false, tx);
+        if ((ap.action === 'RESTRICT_USER' || ap.action === 'SUSPEND_USER') && ap.target_owner_id) await applyUserStatus(ap.target_owner_id, 'ACTIVE', undefined, tx);
+      }
+      await q(sql`UPDATE cl_appeals SET status = ${body.decision}, decided_by = ${v.id}, decision_reason = ${body.reason}, decided_at = NOW() WHERE id = ${ap.id}`, tx);
+      if (ap.report_id) await q(sql`UPDATE cl_reports SET status = 'RESOLVED', updated_at = NOW() WHERE id = ${ap.report_id}`, tx);
+      await clAudit(req, { action: `APPEAL_${body.decision}`, entityType: 'APPEAL', entityId: ap.id, reason: body.reason }, tx);
+      return { userId: ap.user_id, actionId: ap.action_id };
+    });
+    await notify({ userId: outcome.userId, type: 'APPEAL_DECISION', entityType: 'MODERATION', entityId: outcome.actionId, data: { decision: body.decision } });
     res.json({ status: body.decision });
   }));
 

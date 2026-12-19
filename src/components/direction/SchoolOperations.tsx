@@ -27,23 +27,33 @@ const modules: ModuleConfig[] = [
   { id: 'canteen', title: 'Cantine', description: 'Menus hebdomadaires et informations sur les allergènes.', endpoint: '/operations/canteen/menus', icon: Utensils, summary: ['weekDate', 'dayOfWeek', 'mealDescription', 'allergens'], fields: [
     { name: 'weekDate', label: 'Début de semaine', type: 'date' }, { name: 'dayOfWeek', label: 'Jour', type: 'select', options: [{ value: '1', label: 'Lundi' }, { value: '2', label: 'Mardi' }, { value: '3', label: 'Mercredi' }, { value: '4', label: 'Jeudi' }, { value: '5', label: 'Vendredi' }] }, { name: 'mealDescription', label: 'Menu du jour', type: 'textarea' }, { name: 'allergens', label: 'Allergènes', required: false },
   ] },
-  { id: 'inventory', title: 'Inventaire', description: 'Matériel, fournitures, quantités et seuils de réapprovisionnement.', endpoint: '/operations/inventory/items', icon: Package, summary: ['code', 'name', 'category', 'quantity'], fields: [
+  { id: 'inventory', title: 'Inventaire', description: 'Matériel, fournitures, quantités et seuils de réapprovisionnement.', endpoint: '/operations/inventory/items', icon: Package, summary: ['code', 'name', 'category', 'quantity', 'unit', 'minThreshold', 'unitValue'], fields: [
     { name: 'code', label: 'Code article' }, { name: 'name', label: 'Nom de l’article' }, { name: 'category', label: 'Catégorie' }, { name: 'quantity', label: 'Quantité initiale', type: 'number' }, { name: 'unit', label: 'Unité', required: false }, { name: 'minThreshold', label: 'Seuil minimum', type: 'number', required: false }, { name: 'unitValue', label: 'Valeur unitaire', type: 'number', required: false },
   ] },
-  { id: 'maintenance', title: 'Maintenance', description: 'Incidents, réparations et suivi des interventions.', endpoint: '/operations/maintenance', icon: Wrench, summary: ['title', 'asset', 'priority', 'status'], fields: [
-    { name: 'title', label: 'Objet de l’intervention' }, { name: 'description', label: 'Description', type: 'textarea' }, { name: 'asset', label: 'Salle ou équipement' }, { name: 'priority', label: 'Priorité', type: 'select', options: [{ value: 'LOW', label: 'Faible' }, { value: 'MEDIUM', label: 'Moyenne' }, { value: 'HIGH', label: 'Élevée' }, { value: 'URGENT', label: 'Urgente' }] }, { name: 'assignedTo', label: 'Responsable', required: false }, { name: 'cost', label: 'Coût estimé', type: 'number', required: false },
+  { id: 'maintenance', title: 'Maintenance', description: 'Incidents, réparations et suivi des interventions.', endpoint: '/operations/maintenance', icon: Wrench, summary: ['title', 'asset', 'assetType', 'priority', 'status', 'assigneeName', 'dueDate', 'cost', 'actualCost'], fields: [
+    { name: 'title', label: 'Objet de l’intervention' }, { name: 'description', label: 'Description', type: 'textarea' }, { name: 'asset', label: 'Nom de la salle ou de l’équipement' }, { name: 'assetType', label: 'Type de bien', type: 'select', options: [{ value: 'EQUIPMENT', label: 'Équipement' }, { value: 'ROOM', label: 'Salle / local' }, { value: 'BUILDING', label: 'Bâtiment' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'priority', label: 'Priorité', type: 'select', options: [{ value: 'LOW', label: 'Faible' }, { value: 'MEDIUM', label: 'Moyenne' }, { value: 'HIGH', label: 'Élevée' }, { value: 'URGENT', label: 'Urgente' }] }, { name: 'assignedToUserId', label: 'Responsable du personnel', required: false }, { name: 'dueDate', label: 'Échéance souhaitée', type: 'date', required: false }, { name: 'cost', label: 'Coût estimé', type: 'number', required: false },
   ] },
   { id: 'hr', title: 'Ressources humaines', description: 'Dossiers du personnel, contrats, congés et paie.', endpoint: '/operations/hr/employees', icon: Users, summary: ['matricule', 'department', 'position', 'status'], fields: [
     { name: 'userId', label: 'ID du compte utilisateur' }, { name: 'matricule', label: 'Matricule du personnel' }, { name: 'department', label: 'Service' }, { name: 'position', label: 'Fonction' }, { name: 'hireDate', label: 'Date d’embauche', type: 'date' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number' },
   ] },
-  { id: 'health', title: 'Santé des élèves', description: 'Dossiers médicaux confidentiels et consignes d’urgence.', endpoint: '/operations/health', icon: HeartPulse, summary: ['studentId', 'bloodGroup', 'allergies', 'updatedAt'], fields: [
-    { name: 'studentId', label: 'ID de l’élève' }, { name: 'bloodGroup', label: 'Groupe sanguin', required: false }, { name: 'allergies', label: 'Allergies', type: 'textarea', required: false }, { name: 'emergencyInstructions', label: 'Consignes d’urgence', type: 'textarea', required: false }, { name: 'medicalNotes', label: 'Notes médicales confidentielles', type: 'textarea', required: false },
+  { id: 'health', title: 'Santé des élèves', description: 'Dossiers médicaux confidentiels, historique des modifications et vérification périodique.', endpoint: '/operations/health', icon: HeartPulse, summary: ['studentName', 'matricule', 'bloodGroup', 'hasAllergies', 'updatedAt', 'reviewedAt'], fields: [
+    { name: 'studentId', label: 'Élève' },
+    { name: 'bloodGroup', label: 'Groupe sanguin', type: 'select', required: false, options: [{ value: 'A+', label: 'A+' }, { value: 'A-', label: 'A-' }, { value: 'B+', label: 'B+' }, { value: 'B-', label: 'B-' }, { value: 'AB+', label: 'AB+' }, { value: 'AB-', label: 'AB-' }, { value: 'O+', label: 'O+' }, { value: 'O-', label: 'O-' }, { value: 'UNKNOWN', label: 'Inconnu' }] },
+    { name: 'allergies', label: 'Allergies et réactions connues', type: 'textarea', required: false },
+    { name: 'emergencyInstructions', label: 'Consignes d’urgence', type: 'textarea', required: false },
+    { name: 'medicalNotes', label: 'Notes médicales confidentielles', type: 'textarea', required: false },
   ] },
-  { id: 'discipline', title: 'Vie scolaire & discipline', description: 'Signalements et suivi des incidents avec accès restreint.', endpoint: '/operations/discipline', icon: ShieldCheck, summary: ['studentId', 'incidentDate', 'severity', 'status'], fields: [
-    { name: 'studentId', label: 'ID de l’élève' }, { name: 'incidentDate', label: 'Date de l’incident', type: 'date' }, { name: 'description', label: 'Description factuelle', type: 'textarea' }, { name: 'severity', label: 'Gravité', type: 'select', options: [{ value: 'MINOR', label: 'Mineure' }, { value: 'MODERATE', label: 'Modérée' }, { value: 'MAJOR', label: 'Majeure' }, { value: 'CRITICAL', label: 'Critique' }] }, { name: 'sanction', label: 'Mesure prise', type: 'textarea', required: false },
+  { id: 'discipline', title: 'Vie scolaire & discipline', description: 'Signalements confidentiels, suivi des mesures et clôture contrôlée des incidents.', endpoint: '/operations/discipline', icon: ShieldCheck, summary: ['studentFirstName', 'studentLastName', 'incidentDate', 'incidentType', 'severity', 'status'], fields: [
+    { name: 'studentId', label: 'Élève' },
+    { name: 'incidentDate', label: 'Date de l’incident', type: 'date' },
+    { name: 'incidentType', label: 'Catégorie', type: 'select', options: [{ value: 'BEHAVIOR', label: 'Comportement' }, { value: 'ATTENDANCE', label: 'Assiduité' }, { value: 'SAFETY', label: 'Sécurité / protection' }, { value: 'PROPERTY', label: 'Dégradation matérielle' }, { value: 'ACADEMIC', label: 'Vie académique' }, { value: 'OTHER', label: 'Autre' }] },
+    { name: 'description', label: 'Description factuelle', type: 'textarea' },
+    { name: 'severity', label: 'Gravité', type: 'select', options: [{ value: 'MINOR', label: 'Mineure' }, { value: 'MODERATE', label: 'Modérée' }, { value: 'MAJOR', label: 'Majeure' }, { value: 'CRITICAL', label: 'Critique' }] },
+    { name: 'assignedToUserId', label: 'Responsable du suivi', required: false },
+    { name: 'sanction', label: 'Mesure initiale prise', type: 'textarea', required: false },
   ] },
-  { id: 'notifications', title: 'Annonces & notifications', description: 'Messages institutionnels aux comptes actifs de l’établissement.', endpoint: '/operations/notifications', icon: Bell, summary: ['title', 'type', 'isRead', 'createdAt'], fields: [
-    { name: 'title', label: 'Titre' }, { name: 'body', label: 'Message', type: 'textarea' }, { name: 'type', label: 'Type', type: 'select', options: [{ value: 'ANNOUNCEMENT', label: 'Annonce' }, { value: 'ATTENDANCE', label: 'Présence' }, { value: 'GRADE', label: 'Notes' }, { value: 'PAYMENT', label: 'Paiement' }, { value: 'ASSIGNMENT', label: 'Devoir' }] }, { name: 'userId', label: 'ID utilisateur (laisser vide pour tous)', required: false }, { name: 'link', label: 'Lien interne', required: false },
+  { id: 'notifications', title: 'Annonces & notifications', description: 'Annonces ciblées par rôle avec suivi des destinataires et respect des préférences individuelles.', endpoint: '/operations/notifications/sent', icon: Bell, summary: ['title', 'type', 'recipientName', 'recipientRole', 'isRead', 'createdAt'], fields: [
+    { name: 'title', label: 'Titre' }, { name: 'body', label: 'Message', type: 'textarea' }, { name: 'type', label: 'Type', type: 'select', options: [{ value: 'ANNOUNCEMENT', label: 'Annonce' }, { value: 'ATTENDANCE', label: 'Présence' }, { value: 'GRADE', label: 'Notes' }, { value: 'MESSAGE', label: 'Message' }, { value: 'PAYMENT', label: 'Paiement' }, { value: 'ASSIGNMENT', label: 'Devoir' }] }, { name: 'targetRole', label: 'Destinataires (laisser vide pour tout l’établissement)', type: 'select', required: false, options: [{ value: 'DIRECTION', label: 'Direction' }, { value: 'ADMINISTRATION', label: 'Administration' }, { value: 'COMPTABILITE', label: 'Comptabilité' }, { value: 'RH', label: 'Ressources humaines' }, { value: 'SERVICES_SCOLAIRES', label: 'Services scolaires' }, { value: 'PROFESSEUR', label: 'Professeurs' }, { value: 'ELEVE', label: 'Élèves' }, { value: 'PARENT', label: 'Parents' }] }, { name: 'link', label: 'Lien interne', required: false },
   ] },
 ];
 
@@ -52,16 +62,16 @@ const labels: Record<string, string> = {
   title: 'Titre', author: 'Auteur', category: 'Catégorie', availableCopies: 'Disponibles',
   plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places', occupiedBeds: 'Lits occupés', availableBeds: 'Lits disponibles', roomCode: 'Chambre', bedLabel: 'Lit', startDate: 'Date d’entrée', studentFirstName: 'Prénom élève', studentLastName: 'Nom élève', studentMatricule: 'Matricule élève', routeName: 'Itinéraire',
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
-  code: 'Code', name: 'Nom', quantity: 'Quantité', asset: 'Équipement', priority: 'Priorité',
+  code: 'Code', name: 'Nom', quantity: 'Quantité', unit: 'Unité', minThreshold: 'Seuil minimum', unitValue: 'Valeur unitaire', lowStock: 'Alerte de stock', asset: 'Équipement', priority: 'Priorité',
   matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
-  bloodGroup: 'Groupe sanguin', allergies: 'Allergies', incidentDate: 'Date', severity: 'Gravité',
+  bloodGroup: 'Groupe sanguin', allergies: 'Allergies', hasAllergies: 'Allergies déclarées', studentName: 'Élève', reviewedAt: 'Dernière vérification', incidentDate: 'Date', incidentType: 'Catégorie', severity: 'Gravité', assignedToUserId: 'Responsable du suivi',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
   stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
   itemName: 'Article', itemId: 'Article', transactionType: 'Mouvement', date: 'Date', reference: 'Référence', notes: 'Notes',
-  planType: 'Formule', validUntil: 'Valable jusqu’au', employeeId: 'Dossier employé', contractType: 'Contrat',
+  planType: 'Formule', validUntil: 'Valable jusqu’au', employeeId: 'Employé', employeeName: 'Employé', employeeMatricule: 'Matricule', contractType: 'Contrat',
   endDate: 'Fin', period: 'Période', baseSalary: 'Salaire de base', allowances: 'Indemnités',
-  deductions: 'Déductions', netSalary: 'Net à payer', leaveType: 'Type de congé', reason: 'Motif',
+  deductions: 'Déductions', netSalary: 'Net à payer', paymentDate: 'Date de paiement', leaveType: 'Type de congé', reason: 'Motif',
 };
 
 const moduleReadPermissions: Record<string, string> = {
@@ -113,13 +123,13 @@ const workflows: Record<string, WorkflowConfig[]> = {
     { name: 'itemId', label: 'Article' }, { name: 'transactionType', label: 'Type de mouvement', type: 'select', options: [{ value: 'ENTRY', label: 'Entrée' }, { value: 'EXIT', label: 'Sortie' }, { value: 'ADJUSTMENT', label: 'Ajustement du stock' }] }, { name: 'quantity', label: 'Quantité', type: 'number' }, { name: 'date', label: 'Date', type: 'date', required: false }, { name: 'reference', label: 'Référence', required: false }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] }],
   hr: [
-    { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeId', 'contractType', 'startDate', 'endDate', 'status'], fields: [
+    { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeName', 'employeeMatricule', 'contractType', 'startDate', 'endDate', 'status'], fields: [
       { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
     ] },
-    { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeId', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
+    { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeName', 'employeeMatricule', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
       { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
     ] },
-    { id: 'payroll', title: 'Paie', endpoint: '/operations/hr/payroll', summary: ['employeeId', 'period', 'baseSalary', 'allowances', 'deductions', 'netSalary', 'status'], fields: [
+    { id: 'payroll', title: 'Paie', endpoint: '/operations/hr/payroll', summary: ['employeeName', 'employeeMatricule', 'period', 'baseSalary', 'allowances', 'deductions', 'netSalary', 'status', 'paymentDate'], fields: [
       { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
     ] },
   ],
@@ -150,8 +160,17 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const [transportRoutes, setTransportRoutes] = useState<any[]>([]);
   const [canteenStudents, setCanteenStudents] = useState<any[]>([]);
   const [healthStudents, setHealthStudents] = useState<any[]>([]);
+  const [healthDetails, setHealthDetails] = useState<Record<string, any>>({});
+  const [healthEvents, setHealthEvents] = useState<Record<string, any[]>>({});
   const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
+  const [disciplineStaff, setDisciplineStaff] = useState<any[]>([]);
+  const [disciplineDetails, setDisciplineDetails] = useState<Record<string, any>>({});
+  const [disciplineEvents, setDisciplineEvents] = useState<Record<string, any[]>>({});
+  const [disciplineResolutionDrafts, setDisciplineResolutionDrafts] = useState<Record<string, string>>({});
   const [hrUsers, setHrUsers] = useState<any[]>([]);
+  const [maintenanceStaff, setMaintenanceStaff] = useState<any[]>([]);
+  const [maintenanceCostDrafts, setMaintenanceCostDrafts] = useState<Record<string, string>>({});
+  const [maintenanceEvents, setMaintenanceEvents] = useState<Record<string, any[]>>({});
   const [admissionClasses, setAdmissionClasses] = useState<any[]>([]);
 
 
@@ -238,7 +257,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
           ]);
           if (!cancelled) {
             setTransportStudents(Array.isArray(studentsData) ? studentsData : []);
-            setTransportRoutes(Array.isArray(routesData) ? routesData : []);
+            setTransportRoutes(Array.isArray(routesData) ? routesData.filter((route) => route.status === 'ACTIVE' && (!route.vehicleId || route.vehicleStatus === 'ACTIVE')) : []);
           }
         } else if (activeId === 'canteen') {
           const data = await apiFetch<any[]>('/operations/canteen/students');
@@ -247,11 +266,20 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
           const data = await apiFetch<any[]>('/operations/health/students');
           if (!cancelled) setHealthStudents(Array.isArray(data) ? data : []);
         } else if (activeId === 'discipline') {
-          const data = await apiFetch<any[]>('/operations/discipline/students');
-          if (!cancelled) setDisciplineStudents(Array.isArray(data) ? data : []);
+          const [studentData, staffData] = await Promise.all([
+            apiFetch<any[]>('/operations/discipline/students'),
+            apiFetch<any[]>('/operations/discipline/personnel'),
+          ]);
+          if (!cancelled) {
+            setDisciplineStudents(Array.isArray(studentData) ? studentData : []);
+            setDisciplineStaff(Array.isArray(staffData) ? staffData : []);
+          }
         } else if (activeId === 'hr') {
           const data = await apiFetch<any[]>('/operations/hr/users');
           if (!cancelled) setHrUsers(Array.isArray(data) ? data : []);
+        } else if (activeId === 'maintenance') {
+          const data = await apiFetch<any[]>('/operations/maintenance/personnel');
+          if (!cancelled) setMaintenanceStaff(Array.isArray(data) ? data : []);
         }
       } catch (error: any) {
         if (!cancelled) showToast(error?.message || 'Impossible de charger les listes de référence.', 'error');
@@ -298,6 +326,15 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       await load();
     } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer le retour.', 'error'); }
   };
+  const approvePayroll = async (id: string) => {
+    if (!canManageWorkflow) return;
+    try {
+      await apiFetch('/operations/hr/payroll/' + encodeURIComponent(id) + '/approve', { method: 'POST', body: JSON.stringify({}) });
+      showToast('Fiche de paie approuvée.', 'success');
+      await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Impossible d’approuver cette fiche de paie.', 'error'); }
+  };
+
   const decideLeave = async (id: string, status: 'APPROVED' | 'REJECTED') => {
     if (!canManageWorkflow) return;
     try {
@@ -305,6 +342,54 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       showToast(status === 'APPROVED' ? 'Congé approuvé.' : 'Congé refusé.', 'success');
       await loadWorkflow();
     } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer la décision.', 'error'); }
+  };
+
+  const changeEmployeeStatus = async (id: string, status: 'ACTIVE' | 'SUSPENDED' | 'ENDED') => {
+    if (!canManage) return;
+    try {
+      await apiFetch('/operations/hr/employees/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      showToast('Statut du dossier employé mis à jour.', 'success');
+      await load();
+    } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut du dossier.', 'error'); }
+  };
+
+  const closeHrContract = async (id: string, status: 'TERMINATED' | 'EXPIRED') => {
+    if (!canManageWorkflow) return;
+    try {
+      await apiFetch('/operations/hr/contracts/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      showToast(status === 'EXPIRED' ? 'Contrat marqué comme expiré.' : 'Contrat clôturé.', 'success');
+      await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Impossible de clôturer le contrat.', 'error'); }
+  };
+
+  const payPayroll = async (id: string) => {
+    if (!canManageWorkflow) return;
+    try {
+      await apiFetch('/operations/hr/payroll/' + encodeURIComponent(id) + '/pay', { method: 'POST', body: JSON.stringify({ paymentDate: new Date().toISOString().slice(0, 10) }) });
+      showToast('Paiement enregistré.', 'success');
+      await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer le paiement.', 'error'); }
+  };
+
+  const changeTransportStatus = async (kind: 'vehicles' | 'routes' | 'assignments', id: string, status: string) => {
+    if (!canManage) return;
+    try {
+      await apiFetch('/operations/transport/' + kind + '/' + encodeURIComponent(id) + '/status', {
+        method: 'PATCH', body: JSON.stringify({ status }),
+      });
+      showToast('Statut du transport mis à jour.', 'success');
+      if (kind === 'vehicles') await load();
+      else await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Impossible de modifier ce statut.', 'error'); }
+  };
+
+  const changeCanteenStatus = async (kind: 'menus' | 'subscriptions', id: string, status: string) => {
+    if (!canManage) return;
+    try {
+      await apiFetch('/operations/canteen/' + kind + '/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      showToast('Statut de la cantine mis à jour.', 'success');
+      if (kind === 'menus') await load(); else await loadWorkflow();
+    } catch (error: any) { showToast(error?.message || 'Impossible de modifier ce statut.', 'error'); }
   };
 
   const changeRecordStatus = async (endpoint: string, id: string, status: string) => {
@@ -316,6 +401,106 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut.', 'error'); }
   };
 
+  const saveMaintenanceCost = async (id: string) => {
+    if (!canManage) return;
+    try {
+      const actualCost = Number(maintenanceCostDrafts[id]);
+      await apiFetch('/operations/maintenance/' + encodeURIComponent(id) + '/costs', {
+        method: 'PATCH', body: JSON.stringify({ actualCost, note: 'Coût réel saisi depuis le module Maintenance' }),
+      });
+      showToast('Coût réel enregistré.', 'success');
+      await load();
+    } catch (error: any) { showToast(error?.message || 'Impossible d’enregistrer le coût réel.', 'error'); }
+  };
+
+  const toggleMaintenanceHistory = async (id: string) => {
+    if (maintenanceEvents[id]) {
+      setMaintenanceEvents(current => { const next = { ...current }; delete next[id]; return next; });
+      return;
+    }
+    try {
+      const events = await apiFetch<any[]>('/operations/maintenance/' + encodeURIComponent(id) + '/events');
+      setMaintenanceEvents(current => ({ ...current, [id]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de charger l’historique.', 'error'); }
+  };
+
+  const toggleHealthDetails = async (studentId: string) => {
+    if (healthDetails[studentId]) {
+      setHealthDetails(current => { const next = { ...current }; delete next[studentId]; return next; });
+      setHealthEvents(current => { const next = { ...current }; delete next[studentId]; return next; });
+      return;
+    }
+    try {
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/health/' + encodeURIComponent(studentId)),
+        apiFetch<any[]>('/operations/health/' + encodeURIComponent(studentId) + '/events'),
+      ]);
+      setHealthDetails(current => ({ ...current, [studentId]: detail }));
+      setHealthEvents(current => ({ ...current, [studentId]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de consulter ce dossier médical.', 'error'); }
+  };
+
+  const reviewHealthRecord = async (studentId: string) => {
+    if (!canManage) return;
+    try {
+      await apiFetch('/operations/health/' + encodeURIComponent(studentId) + '/review', { method: 'POST', body: JSON.stringify({}) });
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/health/' + encodeURIComponent(studentId)),
+        apiFetch<any[]>('/operations/health/' + encodeURIComponent(studentId) + '/events'),
+      ]);
+      setHealthDetails(current => ({ ...current, [studentId]: detail }));
+      setHealthEvents(current => ({ ...current, [studentId]: Array.isArray(events) ? events : [] }));
+      await load();
+      showToast('Vérification du dossier enregistrée.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Impossible de vérifier ce dossier.', 'error'); }
+  };
+
+  const editHealthRecord = (studentId: string) => {
+    const detail = healthDetails[studentId];
+    if (!detail || !canManage) return;
+    setForm({
+      studentId,
+      bloodGroup: detail.bloodGroup || '',
+      allergies: detail.allergies || '',
+      emergencyInstructions: detail.emergencyInstructions || '',
+      medicalNotes: detail.medicalNotes || '',
+    });
+    setShowForm(true);
+  };
+
+  const toggleDisciplineDetails = async (incidentId: string) => {
+    if (disciplineDetails[incidentId]) {
+      setDisciplineDetails(current => { const next = { ...current }; delete next[incidentId]; return next; });
+      setDisciplineEvents(current => { const next = { ...current }; delete next[incidentId]; return next; });
+      return;
+    }
+    try {
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/discipline/' + encodeURIComponent(incidentId)),
+        apiFetch<any[]>('/operations/discipline/' + encodeURIComponent(incidentId) + '/events'),
+      ]);
+      setDisciplineDetails(current => ({ ...current, [incidentId]: detail }));
+      setDisciplineEvents(current => ({ ...current, [incidentId]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de consulter cet incident.', 'error'); }
+  };
+
+  const changeDisciplineStatus = async (incidentId: string, status: string) => {
+    if (!canManage) return;
+    const resolutionNote = disciplineResolutionDrafts[incidentId] || '';
+    try {
+      await apiFetch('/operations/discipline/' + encodeURIComponent(incidentId) + '/status', {
+        method: 'PATCH', body: JSON.stringify({ status, ...(status === 'RESOLVED' || status === 'DISMISSED' ? { resolutionNote } : {}) }),
+      });
+      showToast('Suivi disciplinaire mis à jour.', 'success');
+      await load();
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/discipline/' + encodeURIComponent(incidentId)),
+        apiFetch<any[]>('/operations/discipline/' + encodeURIComponent(incidentId) + '/events'),
+      ]);
+      setDisciplineDetails(current => ({ ...current, [incidentId]: detail }));
+      setDisciplineEvents(current => ({ ...current, [incidentId]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de modifier le suivi de cet incident.', 'error'); }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -332,6 +517,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       showToast(language === 'ht' ? 'Enrejistreman an fèt.' : 'Enregistrement effectué.', 'success');
       setForm({});
       setShowForm(false);
+      if (activeId === 'health') { setHealthDetails({}); setHealthEvents({}); }
       await load();
     } catch (error: any) {
       showToast(error?.message || 'Échec de l’enregistrement.', 'error');
@@ -356,6 +542,15 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Oui' : 'Non';
     if (typeof value === 'object') return JSON.stringify(value);
+    if (activeId === 'discipline') {
+      const disciplineLabels: Record<string, string> = {
+        RECORDED: 'Signalé', UNDER_REVIEW: 'En cours d’examen', RESOLVED: 'Résolu', DISMISSED: 'Classé sans suite',
+        MINOR: 'Mineure', MODERATE: 'Modérée', MAJOR: 'Majeure', CRITICAL: 'Critique',
+        BEHAVIOR: 'Comportement', ATTENDANCE: 'Assiduité', SAFETY: 'Sécurité / protection',
+        PROPERTY: 'Dégradation matérielle', ACADEMIC: 'Vie académique', OTHER: 'Autre',
+      };
+      return disciplineLabels[String(value)] || String(value);
+    }
     return String(value);
   };
 
@@ -400,19 +595,20 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
         </div>
 
         {showForm && canManage && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
-          <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — nouvel enregistrement</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
+          <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — {activeId === 'health' && form.studentId && rows.some(row => row.studentId === form.studentId) ? 'modifier le dossier' : 'nouvel enregistrement'}</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
               {field.type === 'textarea' ? <textarea required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} rows={3} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" /> :
               field.name === 'targetClassId' && activeId === 'admissions' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Aucune classe sélectionnée</option>{admissionClasses.map(item => <option key={item.id} value={item.id}>{item.name}{item.level ? ' — ' + item.level : ''}</option>)}</select> :
-              field.name === 'userId' && activeId === 'hr' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un compte du personnel...</option>{hrUsers.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
-              field.name === 'studentId' && activeId === 'health' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'assignedToUserId' && activeId === 'maintenance' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Non attribué</option>{maintenanceStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> : field.name === 'userId' && activeId === 'hr' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un compte du personnel...</option>{hrUsers.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
+              field.name === 'studentId' && activeId === 'health' ? <select required disabled={Boolean(form.studentId && rows.some(row => row.studentId === form.studentId))} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'assignedToUserId' && activeId === 'discipline' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Aucun responsable</option>{disciplineStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
               field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
               field.type === 'select' ? <select required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
-              <input required={field.required !== false} type={field.type || 'text'} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" />}
+              <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && field.name === 'quantity' ? 0 : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : undefined} step={activeId === 'inventory' && field.name === 'unitValue' ? '0.01' : undefined} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" />}
             </label>)}
           </div>
           <div className="flex justify-end"><button type="submit" disabled={saving} className="px-5 py-2.5 bg-[#0B3D2E] text-white text-xs font-bold rounded-lg disabled:opacity-50">{saving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
@@ -427,28 +623,29 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
             <div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-[#0B3D2E]">{activeWorkflow.title}</h4><p className="text-[11px] text-[#69736D]">Gestion reliée aux opérations serveur de cet établissement.</p></div><button type="button" onClick={loadWorkflow} disabled={workflowLoading} className="px-3 py-2 border border-[#DCE5DF] bg-white text-xs">Actualiser</button></div>
             {canManageWorkflow && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
               {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
-                <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
-                {field.name === 'itemId' && activeId === 'inventory' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un article...</option>{rows.map(item => <option key={item.id} value={item.id}>{item.name} — {item.quantity} en stock</option>)}</select> :
+                <span className="text-[11px] font-semibold text-[#46534B]">{activeId === 'inventory' && activeWorkflow?.id === 'transactions' && field.name === 'quantity' && workflowForm.transactionType === 'ADJUSTMENT' ? 'Stock réel constaté après inventaire' : field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
+                {field.name === 'assignedToUserId' && activeId === 'maintenance' ? <select value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Non attribué</option>{maintenanceStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> : field.name === 'itemId' && activeId === 'inventory' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un article...</option>{rows.map(item => <option key={item.id} value={item.id}>{item.name} — {item.quantity} en stock</option>)}</select> :
                 field.name === 'bookId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un livre...</option>{rows.map(book => <option key={book.id} value={book.id}>{book.title} — {book.author} ({book.availableCopies} disponible(s))</option>)}</select> :
                 field.name === 'borrowerUserId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un emprunteur...</option>{libraryBorrowers.map(item => <option key={item.id} value={item.id}>{item.fullName} — {item.role}</option>)}</select> :
-                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier...</option>{rows.map(employee => <option key={employee.id} value={employee.id}>{employee.matricule} — {employee.position}</option>)}</select> :
+                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier actif...</option>{rows.filter(employee => employee.status === 'ACTIVE').map(employee => <option key={employee.id} value={employee.id}>{employee.employeeName} — {employee.matricule} — {employee.position}</option>)}</select> :
                 field.name === 'studentId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{transportStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
                 field.name === 'studentId' && activeId === 'canteen' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{canteenStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
                 field.name === 'routeId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un itinéraire...</option>{transportRoutes.map(route => <option key={route.id} value={route.id}>{route.name} — {route.scheduleTime}</option>)}</select> :
                 field.name === 'vehicleId' && activeId === 'transport' ? <select value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Aucun véhicule</option>{rows.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.plateNumber} — {vehicle.model}</option>)}</select> :
                 field.type === 'textarea' ? <textarea required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} rows={2} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" /> :
                 field.type === 'select' ? <select required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
-                <input required={field.required !== false} type={field.type || 'text'} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />}
+                <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && field.name === 'quantity' ? (workflowForm.transactionType === 'ADJUSTMENT' ? 0 : 1) : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : undefined} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />}
               </label>)}
               <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
             </form>}
-            <div className="hidden overflow-x-auto rounded-lg border border-[#E8ECEA] md:block"><table className="w-full min-w-[560px] text-left text-xs"><thead className="bg-[#F4F7F4]"><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="px-3 py-3 font-semibold">{labels[key] || key}</th>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <th className="px-3 py-3">Action</th>}</tr></thead><tbody>
-              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0] last:border-0 hover:bg-[#F8FAF8]">{activeWorkflow.summary.map(key => <td key={key} className="px-3 py-3 text-[#34423A]">{formatValue(row[key])}</td>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') && <td className="px-3 py-3">{activeWorkflow.id === 'loans' ? (row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Enregistrer le retour</button> : '—') : (row.status === 'PENDING' && canManageWorkflow ? <div className="flex gap-1"><button type="button" onClick={() => decideLeave(row.id, 'APPROVED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px] text-[#0B3D2E]">Approuver</button><button type="button" onClick={() => decideLeave(row.id, 'REJECTED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2 text-[11px] text-[#9B2C2C]">Refuser</button></div> : '—')}</td>}</tr>)}
-              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + ((activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves') ? 1 : 0)} className="px-3 py-8 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
+            <div className="hidden overflow-x-auto rounded-lg border border-[#E8ECEA] md:block"><table className="w-full min-w-[560px] text-left text-xs"><thead className="bg-[#F4F7F4]"><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="px-3 py-3 font-semibold">{labels[key] || key}</th>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves' || activeWorkflow.id === 'payroll' || activeWorkflow.id === 'contracts' || activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') && <th className="px-3 py-3">Action</th>}</tr></thead><tbody>
+              {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0] last:border-0 hover:bg-[#F8FAF8]">{activeWorkflow.summary.map(key => <td key={key} className="px-3 py-3 text-[#34423A]">{formatValue(row[key])}</td>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves' || activeWorkflow.id === 'payroll' || activeWorkflow.id === 'contracts') && <td className="px-3 py-3">{activeWorkflow.id === 'loans' ? (row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Enregistrer le retour</button> : '—') : activeWorkflow.id === 'leaves' ? (row.status === 'PENDING' && canManageWorkflow ? <div className="flex gap-1"><button type="button" onClick={() => decideLeave(row.id, 'APPROVED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px] text-[#0B3D2E]">Approuver</button><button type="button" onClick={() => decideLeave(row.id, 'REJECTED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2 text-[11px] text-[#9B2C2C]">Refuser</button></div> : '—') : activeWorkflow.id === 'contracts' ? (row.status === 'ACTIVE' && canManageWorkflow ? <div className="flex flex-wrap gap-1"><button type="button" onClick={() => closeHrContract(row.id, 'TERMINATED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Clôturer</button><button type="button" onClick={() => closeHrContract(row.id, 'EXPIRED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Expiré</button></div> : '—') : (row.status === 'DRAFT' && canManageWorkflow && row.createdByUserId && row.createdByUserId !== user?.id ? <button type="button" onClick={() => approvePayroll(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Approuver la paie</button> : row.status === 'APPROVED' && canManageWorkflow ? <button type="button" onClick={() => payPayroll(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Enregistrer le paiement</button> : row.status === 'DRAFT' && !row.createdByUserId ? 'À régulariser' : row.createdByUserId === user?.id && row.status === 'DRAFT' ? 'Créateur : approbation interdite' : '—')}</td>}{(activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') && <td className="px-3 py-3">{canManageWorkflow ? (activeWorkflow.id === 'subscriptions' ? <div className="flex flex-wrap gap-1">{row.status === 'ACTIVE' ? <><button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'SUSPENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Suspendre</button><button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Terminer</button></> : row.status === 'SUSPENDED' ? <button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Réactiver</button> : '—'}</div> : activeWorkflow.id === 'routes' ? <button type="button" onClick={() => changeTransportStatus('routes', row.id, row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">{row.status === 'ACTIVE' ? 'Désactiver' : 'Activer'}</button> : <div className="flex flex-wrap gap-1">{row.status === 'ACTIVE' ? <><button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'SUSPENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Suspendre</button><button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Terminer</button></> : row.status === 'SUSPENDED' ? <button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Réactiver</button> : '—'}</div>) : '—'}</td>}</tr>)}
+              {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + ((activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves' || activeWorkflow.id === 'payroll' || activeWorkflow.id === 'contracts' || activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') ? 1 : 0)} className="px-3 py-8 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}
             </tbody></table></div>
             <div className="space-y-2 md:hidden">
               {workflowRows.map((row,index)=><article key={row.id||index} className="rounded-lg border border-[#E3EAE5] bg-white p-3"><dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">{activeWorkflow.summary.map(key=><div key={key} className="min-w-0"><dt className="text-[10px] font-semibold uppercase tracking-wide text-[#87918A]">{labels[key]||key}</dt><dd className="mt-0.5 break-words text-xs font-medium text-[#34423A]">{formatValue(row[key])}</dd></div>)}</dl>
-                {(activeWorkflow.id==='loans'||activeWorkflow.id==='leaves')&&<div className="mt-3 border-t border-[#EDF1ED] pt-3">{activeWorkflow.id==='loans'?(row.status!=='RETURNED'&&canManageWorkflow?<button type="button" onClick={()=>returnLibraryLoan(row.id)} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] px-3 text-xs font-semibold text-[#0B3D2E]">Enregistrer le retour</button>:'—'):(row.status==='PENDING'&&canManageWorkflow?<div className="grid grid-cols-2 gap-2"><button type="button" onClick={()=>decideLeave(row.id,'APPROVED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs font-semibold text-[#0B3D2E]">Approuver</button><button type="button" onClick={()=>decideLeave(row.id,'REJECTED')} className="min-h-10 rounded-lg border border-[#E8D7D7] text-xs font-semibold text-[#9B2C2C]">Refuser</button></div>:'—')}</div>}
+                {(activeWorkflow.id==='loans'||activeWorkflow.id==='leaves'||activeWorkflow.id==='payroll'||activeWorkflow.id==='contracts')&&<div className="mt-3 border-t border-[#EDF1ED] pt-3">{activeWorkflow.id==='loans'?(row.status!=='RETURNED'&&canManageWorkflow?<button type="button" onClick={()=>returnLibraryLoan(row.id)} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] px-3 text-xs font-semibold text-[#0B3D2E]">Enregistrer le retour</button>:'—'):activeWorkflow.id==='leaves'?(row.status==='PENDING'&&canManageWorkflow?<div className="grid grid-cols-2 gap-2"><button type="button" onClick={()=>decideLeave(row.id,'APPROVED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs font-semibold text-[#0B3D2E]">Approuver</button><button type="button" onClick={()=>decideLeave(row.id,'REJECTED')} className="min-h-10 rounded-lg border border-[#E8D7D7] text-xs font-semibold text-[#9B2C2C]">Refuser</button></div>:'—'):activeWorkflow.id==='contracts'?(row.status==='ACTIVE'&&canManageWorkflow?<div className="grid grid-cols-2 gap-2"><button type="button" onClick={()=>closeHrContract(row.id,'TERMINATED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs">Clôturer</button><button type="button" onClick={()=>closeHrContract(row.id,'EXPIRED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs">Expiré</button></div>:'—'):(row.status==='DRAFT'&&canManageWorkflow&&row.createdByUserId&&row.createdByUserId!==user?.id?<button type="button" onClick={()=>approvePayroll(row.id)} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] text-xs font-semibold text-[#0B3D2E]">Approuver la paie</button>:row.status==='APPROVED'&&canManageWorkflow?<button type="button" onClick={()=>payPayroll(row.id)} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] text-xs font-semibold text-[#0B3D2E]">Enregistrer le paiement</button>:row.status==='DRAFT'&&!row.createdByUserId?'À régulariser':row.createdByUserId===user?.id&&row.status==='DRAFT'?'Créateur : approbation interdite':'—')}</div>}
+                {(activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') && canManageWorkflow && <div className="mt-3 border-t border-[#EDF1ED] pt-3">{activeWorkflow.id === 'subscriptions' ? row.status === 'ACTIVE' ? <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'SUSPENDED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs">Suspendre</button><button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'ENDED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs">Terminer</button></div> : row.status === 'SUSPENDED' ? <button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'ACTIVE')} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] text-xs">Réactiver</button> : '—' : activeWorkflow.id === 'routes' ? <button type="button" onClick={() => changeTransportStatus('routes', row.id, row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] text-xs font-semibold text-[#0B3D2E]">{row.status === 'ACTIVE' ? 'Désactiver l’itinéraire' : 'Activer l’itinéraire'}</button> : row.status === 'ACTIVE' ? <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'SUSPENDED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs">Suspendre</button><button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'ENDED')} className="min-h-10 rounded-lg border border-[#DCE5DF] text-xs">Terminer</button></div> : row.status === 'SUSPENDED' ? <button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'ACTIVE')} className="min-h-10 w-full rounded-lg border border-[#DCE5DF] text-xs">Réactiver</button> : '—'}</div>}
               </article>)}
               {!workflowRows.length&&<div className="rounded-lg border border-dashed border-[#C9D6CD] px-4 py-8 text-center text-xs text-[#69736D]">{workflowLoading?'Chargement…':'Aucun enregistrement dans ce sous-module.'}</div>}
             </div>
@@ -456,11 +653,58 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
         </section>}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {filtered.map((row, index) => <div key={row.id || index} className="border border-[#E8ECEA] rounded-xl p-3 hover:border-[#B8C9BF]">
-            <div className="flex items-start justify-between gap-2 mb-2"><div className="text-xs font-bold text-[#0B3D2E]">{formatValue(row[active.summary[0]])}</div><span className="text-[9px] font-semibold px-2 py-1 rounded-full bg-[#EAF4EE] text-[#0B3D2E]">{formatValue(row.status || 'ACTIF')}</span></div>
+            <div className="flex items-start justify-between gap-2 mb-2"><div className="text-xs font-bold text-[#0B3D2E]">{formatValue(row[active.summary[0]])}</div><span className={'text-[9px] font-semibold px-2 py-1 rounded-full ' + (activeId === 'inventory' && row.lowStock ? 'bg-[#FFF4E5] text-[#9A5B00]' : 'bg-[#EAF4EE] text-[#0B3D2E]')}>{activeId === 'inventory' ? (row.lowStock ? 'STOCK FAIBLE' : 'STOCK NORMAL') : formatValue(row.status || 'ACTIF')}</span></div>
             <div className="space-y-1">{active.summary.slice(1).map(key => <div key={key} className="flex justify-between gap-2 text-[11px]"><span className="text-[#69736D]">{labels[key] || key}</span><span className="text-[#28352D] text-right break-all">{formatValue(row[key])}</span></div>)}</div>
-            
+
+            {activeId === 'discipline' && <div className="mt-3 border-t border-[#E8ECEA] pt-3 space-y-2">
+              <button type="button" onClick={() => toggleDisciplineDetails(row.id)} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] font-semibold text-[#0B3D2E]">{disciplineDetails[row.id] ? 'Masquer les détails et l’historique' : 'Consulter le dossier confidentiel'}</button>
+              {disciplineDetails[row.id] && <section className="space-y-3 bg-[#F7F8F7] p-3 text-[11px]" aria-label="Dossier disciplinaire confidentiel">
+                <p className="font-semibold text-[#8A3D24]">Informations confidentielles — accès réservé au personnel habilité.</p>
+                <div><strong>Description factuelle</strong><p className="mt-1 whitespace-pre-wrap">{disciplineDetails[row.id].description}</p></div>
+                <div><strong>Mesure initiale</strong><p className="mt-1 whitespace-pre-wrap">{disciplineDetails[row.id].sanction || 'Aucune mesure renseignée.'}</p></div>
+                {disciplineDetails[row.id].resolutionNote && <div><strong>Note de clôture</strong><p className="mt-1 whitespace-pre-wrap">{disciplineDetails[row.id].resolutionNote}</p></div>}
+                <p>Signalé par : {disciplineDetails[row.id].reporterName || '—'}</p>
+                <p>Responsable : {disciplineStaff.find(person => person.id === disciplineDetails[row.id].assignedToUserId)?.fullName || 'Non attribué'}</p>
+                {canManage && <div className="space-y-2 border-t border-[#DCE5DF] pt-3">
+                  {row.status === 'RECORDED' && <button type="button" onClick={() => changeDisciplineStatus(row.id, 'UNDER_REVIEW')} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] font-semibold">Prendre en charge</button>}
+                  {['RECORDED', 'UNDER_REVIEW'].includes(row.status) && <>
+                    <label className="block space-y-1"><span className="font-semibold">Note obligatoire pour clôturer</span><textarea value={disciplineResolutionDrafts[row.id] || ''} onChange={e => setDisciplineResolutionDrafts(current => ({ ...current, [row.id]: e.target.value }))} maxLength={1000} rows={2} className="w-full border border-[#D5E1D9] bg-white p-2 text-xs" /></label>
+                    {row.status === 'UNDER_REVIEW' && <button type="button" onClick={() => changeDisciplineStatus(row.id, 'RESOLVED')} disabled={!(disciplineResolutionDrafts[row.id] || '').trim()} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] font-semibold disabled:opacity-40">Clôturer comme résolu</button>}
+                    <button type="button" onClick={() => changeDisciplineStatus(row.id, 'DISMISSED')} disabled={!(disciplineResolutionDrafts[row.id] || '').trim()} className="min-h-10 border border-[#D5E1D9] px-3 text-[10px] disabled:opacity-40">Classer sans suite</button>
+                  </>}
+                </div>}
+                <div className="border-t border-[#DCE5DF] pt-2"><strong>Historique des actions</strong>
+                  <ol className="mt-2 space-y-1">{(disciplineEvents[row.id] || []).map(event => <li key={event.id}>{event.eventType === 'CREATED' ? 'Incident signalé' : 'Statut : ' + event.fromStatus + ' → ' + event.toStatus} · {new Date(event.createdAt).toLocaleString()} · {event.performerName}</li>)}</ol>
+                </div>
+              </section>}
+            </div>}
+            {activeId === 'health' && <div className="mt-3 border-t border-[#E8ECEA] pt-3 space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => toggleHealthDetails(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px] font-semibold text-[#0B3D2E]">{healthDetails[row.studentId] ? 'Masquer le dossier' : 'Consulter le dossier et l’historique'}</button>
+                {canManage && healthDetails[row.studentId] && <button type="button" onClick={() => editHealthRecord(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px]">Modifier</button>}
+                {canManage && <button type="button" onClick={() => reviewHealthRecord(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px]">{row.reviewedAt ? 'Vérifier à nouveau' : 'Marquer comme vérifié'}</button>}
+              </div>
+              {healthDetails[row.studentId] && <section className="space-y-2 bg-[#F7F8F7] p-3 text-[11px]" aria-label="Dossier médical confidentiel">
+                <p className="font-semibold text-[#9B2C2C]">Données médicales confidentielles — accès réservé au personnel habilité.</p>
+                <div><strong>Allergies et réactions :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].allergies || 'Non renseigné'}</p></div>
+                <div><strong>Consignes d’urgence :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].emergencyInstructions || 'Non renseigné'}</p></div>
+                <div><strong>Notes médicales :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].medicalNotes || 'Non renseigné'}</p></div>
+                <div className="border-t border-[#DCE5DF] pt-2"><strong>Historique des modifications et vérifications :</strong>
+                  <ol className="mt-1 space-y-1">{(healthEvents[row.studentId] || []).map((event: any) => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} — {event.eventType}{event.changedFields?.length ? ' (' + event.changedFields.map((field: string) => labels[field] || field).join(', ') + ')' : ''} · {event.performerName}</li>)}</ol>
+                </div>
+              </section>}
+            </div>}
+
+            {activeId === 'canteen' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'DRAFT' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'PUBLISHED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Publier le menu</button> : row.status === 'PUBLISHED' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'ARCHIVED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Archiver le menu</button> : <span className="text-[10px] text-[#69736D]">Menu archivé</span>}</div>}
+            {activeId === 'transport' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'ACTIVE' ? <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'MAINTENANCE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Mettre en maintenance</button> : <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'ACTIVE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Remettre en service</button>}</div>}
             {activeId === 'admissions' && canManage && ['PENDING', 'UNDER_REVIEW'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'UNDER_REVIEW')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En étude</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'ACCEPTED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Accepter</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'REJECTED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div>}
-            {activeId === 'maintenance' && canManage && row.status !== 'COMPLETED' && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En cours</button><button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'COMPLETED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Terminer</button></div>}
+            {activeId === 'hr' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'ACTIVE' ? <><button type="button" onClick={() => changeEmployeeStatus(row.id, 'SUSPENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px]">Suspendre</button><button type="button" onClick={() => changeEmployeeStatus(row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2.5 text-[11px] text-[#9B2C2C]">Terminer le dossier</button></> : row.status === 'SUSPENDED' ? <><button type="button" onClick={() => changeEmployeeStatus(row.id, 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px]">Réactiver</button><button type="button" onClick={() => changeEmployeeStatus(row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2.5 text-[11px] text-[#9B2C2C]">Terminer le dossier</button></> : <span className="text-[10px] text-[#69736D]">Dossier terminé</span>}</div>}
+            {activeId === 'maintenance' && <div className="border-t border-[#E8ECEA] mt-3 pt-3 space-y-2">
+              {canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) && <div className="flex flex-wrap gap-2">{row.status === 'PENDING' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Démarrer</button>}{row.status === 'IN_PROGRESS' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'SUSPENDED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Suspendre</button>}{row.status === 'SUSPENDED' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Reprendre</button>}{['PENDING','IN_PROGRESS'].includes(row.status) && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'COMPLETED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Terminer</button>}<button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'CANCELLED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Annuler</button></div>}
+              {canManage && row.status !== 'CANCELLED' && <div className="flex gap-2"><input aria-label="Coût réel" type="number" min="0" step="0.01" value={maintenanceCostDrafts[row.id] ?? row.actualCost ?? '0'} onChange={e => setMaintenanceCostDrafts(current => ({ ...current, [row.id]: e.target.value }))} className="min-w-0 flex-1 border border-[#DCE5DF] px-2 py-1 text-xs" /><button type="button" onClick={() => saveMaintenanceCost(row.id)} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Enregistrer le coût réel</button></div>}
+              <button type="button" onClick={() => toggleMaintenanceHistory(row.id)} className="text-[10px] font-semibold text-[#0B3D2E] underline">{maintenanceEvents[row.id] ? 'Masquer l’historique' : 'Voir l’historique'}</button>
+              {maintenanceEvents[row.id] && <ol className="space-y-1 bg-[#F7F8F7] p-2 text-[10px]">{maintenanceEvents[row.id].map((event: any) => <li key={event.id}>{event.createdAt ? new Date(event.createdAt).toLocaleString() : ''} — {event.eventType}{event.nextStatus ? ' : ' + event.nextStatus : ''}{event.note ? ' — ' + event.note : ''}{event.performerName ? ' · ' + event.performerName : ''}</li>)}</ol>}
+            </div>}
             {activeId === 'boardingAssignments' && row.status === 'ACTIVE' && canManage && <div className="flex gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => closeBoardingAssignment(row.id, 'COMPLETED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E] rounded-lg">Enregistrer la sortie</button><button type="button" onClick={() => closeBoardingAssignment(row.id, 'CANCELLED')} className="px-3 py-2 text-[10px] font-semibold border border-[#E8ECEA] text-[#69736D] rounded-lg">Annuler</button></div>}
           </div>)}
           {!filtered.length && <div className="md:col-span-2 xl:col-span-3 text-center py-10 text-xs text-[#69736D]">{loading ? 'Chargement...' : 'Aucun enregistrement trouvé pour le moment.'}</div>}

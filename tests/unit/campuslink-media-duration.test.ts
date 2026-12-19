@@ -29,11 +29,10 @@ function ebmlElement(id: number[], data: Buffer): Buffer {
   return Buffer.concat([Buffer.from(id), Buffer.from([0x80 | data.length]), data]);
 }
 
-function makeWebm(durationSeconds: number): Buffer {
+function makeWebm(durationTimecodeUnits: number): Buffer {
   const scale = ebmlElement([0x2a, 0xd7, 0xb1], Buffer.from([0x0f, 0x42, 0x40]));
   const duration = Buffer.alloc(8);
-  // Matroska Duration is expressed in TimecodeScale ticks (1 ms here), not seconds.
-  duration.writeDoubleBE(durationSeconds * 1000, 0);
+  duration.writeDoubleBE(durationTimecodeUnits, 0);
   const durationElement = ebmlElement([0x44, 0x89], duration);
   const info = ebmlElement([0x15, 0x49, 0xa9, 0x66], Buffer.concat([scale, durationElement]));
   return Buffer.concat([Buffer.from([0x18, 0x53, 0x80, 0x67, 0x80 | info.length]), info]);
@@ -45,7 +44,8 @@ describe('CampusLink server-side video duration inspection', () => {
   });
 
   it('reads WebM duration from Segment Info', () => {
-    expect(extractVideoDurationMs(makeWebm(125.5), webm)).toBe(125_500);
+    // Matroska Duration uses TimecodeScale units; the default scale is 1 ms.
+    expect(extractVideoDurationMs(makeWebm(125_500), webm)).toBe(125_500);
   });
 
   it('rejects missing or malformed duration metadata', () => {

@@ -200,6 +200,7 @@ export const redisClient = {
 
     if (isUpstashConfigured) {
       try {
+        // Upstash eval generics are <argument tuple, result>; keep the Lua ARGV string typed correctly.
         const result = await redis.eval<string[], number[]>(script, [key], [String(Math.ceil(windowMs))]);
         const ttl = Number(result[1]);
         return { totalHits: Number(result[0]), resetTime: new Date(Date.now() + (ttl >= 0 ? ttl : windowMs)) };

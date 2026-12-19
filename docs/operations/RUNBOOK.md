@@ -15,9 +15,11 @@
 5. Ne pas exporter de dossiers médicaux ou de données d'élèves dans les logs de diagnostic.
 
 ## Sauvegarde et restauration
-- Programmer des sauvegardes PostgreSQL chiffrées et des sauvegardes du bucket privé.
-- Conserver les sauvegardes séparément de l'environnement de production.
-- Tester régulièrement une restauration sur un environnement isolé.
+- Procédure et scripts: `docs/operations/POSTGRES_BACKUP_RESTORE.md`, `scripts/backup-postgres.sh` et `scripts/restore-postgres.sh`.
+- Commandes: `npm run db:backup` et `npm run db:restore`, après configuration des variables documentées dans la procédure.
+- Programmer les sauvegardes PostgreSQL et du bucket privé dans l'infrastructure d'hébergement; les scripts ne créent pas eux-mêmes une planification.
+- Conserver les sauvegardes séparément de l'environnement de production et la clé de chiffrement dans un coffre distinct.
+- Tester régulièrement une restauration sur un environnement isolé et mesurer RPO/RTO.
 - Avant toute migration, confirmer qu'une sauvegarde récente a été restaurée avec succès.
 - Les fichiers de base de données locale et les uploads de test ne sont pas des sauvegardes de production.
 

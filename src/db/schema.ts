@@ -217,7 +217,11 @@ export const attendanceSessions = pgTable('attendance_sessions', {
   date: text('date').notNull(), // "YYYY-MM-DD"
   status: text('status').default('COMPLETED').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('attendance_sessions_org_class_date_subject_uq').on(
+    table.organizationId, table.classId, table.date, sql`COALESCE(${table.subjectId}, '')`
+  ),
+]);
 
 export const attendanceRecords = pgTable('attendance_records', {
   id: text('id').primaryKey(),
@@ -226,7 +230,9 @@ export const attendanceRecords = pgTable('attendance_records', {
   status: text('status').notNull(), // 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'
   note: text('note').default(''),
   recordedAt: timestamp('recorded_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('attendance_records_session_student_uq').on(table.sessionId, table.studentId),
+]);
 
 // 18. ASSESSMENTS & GRADES
 export const assessments = pgTable('assessments', {
@@ -252,7 +258,9 @@ export const grades = pgTable('grades', {
   comment: text('comment').default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('grades_assessment_student_uq').on(table.assessmentId, table.studentId),
+]);
 
 export const gradeHistory = pgTable('grade_history', {
   id: text('id').primaryKey(),
@@ -278,7 +286,9 @@ export const reportCards = pgTable('report_cards', {
   mention: text('mention').default(''),
   status: text('status').default('GENERATED').notNull(), // 'GENERATED' | 'PUBLISHED'
   generatedAt: timestamp('generated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('report_cards_org_student_term_uq').on(table.organizationId, table.studentId, table.termId),
+]);
 
 // 20. ADMISSIONS
 export const admissions = pgTable('admissions', {
@@ -495,6 +505,7 @@ export const cashRegisters = pgTable('cash_registers', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   name: text('name').notNull(), // "Caisse Principale"
+  currency: text('currency').default('HTG').notNull(),
   currentBalance: numeric('current_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
   isOpen: boolean('is_open').default(false).notNull(),
 });
@@ -510,7 +521,9 @@ export const cashSessions = pgTable('cash_sessions', {
   status: text('status').default('OPEN').notNull(), // 'OPEN' | 'CLOSED'
   openedAt: timestamp('opened_at').defaultNow().notNull(),
   closedAt: timestamp('closed_at'),
-});
+}, (table) => [
+  uniqueIndex('cash_sessions_one_open_per_register_uq').on(table.cashRegisterId).where(sql`${table.status} = 'OPEN'`),
+]);
 
 export const payments = pgTable('payments', {
   id: text('id').primaryKey(),
@@ -569,6 +582,29 @@ export const journalLines = pgTable('journal_lines', {
   credit: numeric('credit', { precision: 12, scale: 2 }).default('0.00').notNull(),
 });
 
+export const paymentRefunds = pgTable('payment_refunds', {
+  id: text('id').primaryKey(),
+  refundNumber: text('refund_number').notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  paymentId: text('payment_id').references(() => payments.id).notNull(),
+  invoiceId: text('invoice_id').references(() => invoices.id).notNull(),
+  cashSessionId: text('cash_session_id').references(() => cashSessions.id).notNull(),
+  cashierId: text('cashier_id').references(() => users.id).notNull(),
+  originalJournalEntryId: text('original_journal_entry_id').references(() => journalEntries.id).notNull(),
+  reversalJournalEntryId: text('reversal_journal_entry_id').references(() => journalEntries.id).notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  currency: text('currency').notNull(),
+  reason: text('reason').notNull(),
+  idempotencyKey: text('idempotency_key'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('payment_refunds_org_number_unique').on(table.organizationId, table.refundNumber),
+  uniqueIndex('payment_refunds_org_idempotency_unique').on(table.organizationId, table.idempotencyKey).where(sql`${table.idempotencyKey} IS NOT NULL`),
+  index('payment_refunds_payment_created_idx').on(table.organizationId, table.paymentId, table.createdAt),
+  check('payment_refunds_amount_positive_check', sql`${table.amount} > 0`),
+  check('payment_refunds_reason_nonempty_check', sql`length(trim(${table.reason})) > 0`),
+]);
+
 // 29. HUMAN RESOURCES & PAYROLL
 export const hrEmployees = pgTable('hr_employees', {
   id: text('id').primaryKey(),
@@ -605,6 +641,9 @@ export const hrLeaves = pgTable('hr_leaves', {
   reason: text('reason').notNull(),
   status: text('status').default('PENDING').notNull(), // 'PENDING' | 'APPROVED' | 'REJECTED'
   approvedByUserId: text('approved_by_user_id').references(() => users.id),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  decidedByUserId: text('decided_by_user_id').references(() => users.id),
+  decidedAt: timestamp('decided_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -618,9 +657,14 @@ export const hrPayroll = pgTable('hr_payroll', {
   allowances: numeric('allowances', { precision: 12, scale: 2 }).default('0.00').notNull(),
   netSalary: numeric('net_salary', { precision: 12, scale: 2 }).notNull(),
   status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'APPROVED' | 'PAID'
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  approvedByUserId: text('approved_by_user_id').references(() => users.id),
+  approvedAt: timestamp('approved_at'),
   paymentDate: text('payment_date'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('hr_payroll_org_employee_period_uq').on(table.organizationId, table.employeeId, table.period),
+]);
 
 // 30. LIBRARY (Bibliothèque scolaire)
 export const libraryBooks = pgTable('library_books', {
@@ -660,7 +704,10 @@ export const transportVehicles = pgTable('transport_vehicles', {
   driverPhone: text('driver_phone').notNull(),
   status: text('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  organizationPlateUnique: uniqueIndex('transport_vehicles_org_plate_uq')
+    .on(table.organizationId, sql`UPPER(TRIM(${table.plateNumber}))`),
+}));
 
 export const transportRoutes = pgTable('transport_routes', {
   id: text('id').primaryKey(),
@@ -669,6 +716,7 @@ export const transportRoutes = pgTable('transport_routes', {
   name: text('name').notNull(), // e.g. "Ligne Pétion-Ville - Centre-Ville"
   stops: text('stops').notNull(),
   scheduleTime: text('schedule_time').notNull(),
+  status: text('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -689,6 +737,7 @@ export const canteenMenus = pgTable('canteen_menus', {
   dayOfWeek: integer('day_of_week').notNull(), // 1=Lundi .. 5=Vendredi
   mealDescription: text('meal_description').notNull(),
   allergens: text('allergens').default(''),
+  status: text('status').default('DRAFT').notNull(), // 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -735,12 +784,40 @@ export const maintenanceTickets = pgTable('maintenance_tickets', {
   title: text('title').notNull(),
   description: text('description').notNull(),
   asset: text('asset').notNull(),
-  priority: text('priority').default('MEDIUM').notNull(), // 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
-  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+  assetType: text('asset_type').default('EQUIPMENT').notNull(),
+  priority: text('priority').default('MEDIUM').notNull(),
+  status: text('status').default('PENDING').notNull(),
   assignedTo: text('assigned_to').default(''),
-  cost: numeric('cost', { precision: 12, scale: 2 }).default('0.00'),
+  assignedToUserId: text('assigned_to_user_id').references(() => users.id),
+  dueDate: text('due_date'),
+  cost: numeric('cost', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  actualCost: numeric('actual_cost', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  reportedByUserId: text('reported_by_user_id').references(() => users.id),
+  completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('maintenance_tickets_org_status_idx').on(table.organizationId, table.status, table.createdAt),
+  index('maintenance_tickets_org_assignee_idx').on(table.organizationId, table.assignedToUserId, table.status),
+  check('maintenance_tickets_priority_check', sql`${table.priority} IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')`),
+  check('maintenance_tickets_asset_type_check', sql`${table.assetType} IN ('EQUIPMENT', 'ROOM', 'BUILDING', 'OTHER')`),
+  check('maintenance_tickets_status_check', sql`${table.status} IN ('PENDING', 'IN_PROGRESS', 'SUSPENDED', 'COMPLETED', 'CANCELLED')`),
+  check('maintenance_tickets_cost_check', sql`${table.cost} >= 0 AND ${table.actualCost} >= 0`),
+]);
+
+export const maintenanceTicketEvents = pgTable('maintenance_ticket_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  ticketId: text('ticket_id').references(() => maintenanceTickets.id).notNull(),
+  eventType: text('event_type').notNull(),
+  previousStatus: text('previous_status'),
+  nextStatus: text('next_status'),
+  note: text('note').default('').notNull(),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('maintenance_ticket_events_org_ticket_idx').on(table.organizationId, table.ticketId, table.createdAt),
+]);
 
 // 34. INTERNAT SCOLAIRE
 export const boardingRooms = pgTable('boarding_rooms', {
@@ -785,21 +862,65 @@ export const healthRecords = pgTable('health_records', {
   emergencyInstructions: text('emergency_instructions').default(''),
   medicalNotes: text('medical_notes').default(''),
   confidential: boolean('confidential').default(true).notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  updatedByUserId: text('updated_by_user_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  orgStudentUnique: uniqueIndex('health_records_org_student_unique').on(table.organizationId, table.studentId),
+  orgUpdatedIdx: index('health_records_org_updated_idx').on(table.organizationId, table.updatedAt),
+}));
+
+export const healthRecordEvents = pgTable('health_record_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  healthRecordId: text('health_record_id').references(() => healthRecords.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  eventType: text('event_type').notNull(),
+  changedFields: text('changed_fields').array().default(sql`ARRAY[]::text[]`).notNull(),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  orgRecordCreatedIdx: index('health_record_events_org_record_created_idx').on(table.organizationId, table.healthRecordId, table.createdAt),
+}));
 
 export const disciplineIncidents = pgTable('discipline_incidents', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   studentId: text('student_id').references(() => students.id).notNull(),
   reportedByUserId: text('reported_by_user_id').references(() => users.id).notNull(),
+  assignedToUserId: text('assigned_to_user_id').references(() => users.id),
   incidentDate: text('incident_date').notNull(),
+  incidentType: text('incident_type').default('BEHAVIOR').notNull(),
   description: text('description').notNull(),
   severity: text('severity').notNull(), // 'MINOR' | 'MODERATE' | 'MAJOR' | 'CRITICAL'
   sanction: text('sanction').default(''),
+  resolutionNote: text('resolution_note').default(''),
   status: text('status').default('RECORDED').notNull(),
+  resolvedAt: timestamp('resolved_at'),
+  resolvedByUserId: text('resolved_by_user_id').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  orgStatusDateIdx: index('discipline_incidents_org_status_date_idx').on(table.organizationId, table.status, table.incidentDate),
+  orgStudentDateIdx: index('discipline_incidents_org_student_date_idx').on(table.organizationId, table.studentId, table.incidentDate),
+  orgAssigneeIdx: index('discipline_incidents_org_assignee_idx').on(table.organizationId, table.assignedToUserId),
+}));
+
+export const disciplineIncidentEvents = pgTable('discipline_incident_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  incidentId: text('incident_id').references(() => disciplineIncidents.id).notNull(),
+  eventType: text('event_type').notNull(),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status'),
+  changedFields: text('changed_fields').array().default(sql`ARRAY[]::text[]`).notNull(),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  orgIncidentCreatedIdx: index('discipline_incident_events_org_incident_created_idx').on(table.organizationId, table.incidentId, table.createdAt),
+}));
 
 // 35. DOCUMENTS
 export const documents = pgTable('documents', {
@@ -823,8 +944,15 @@ export const notifications = pgTable('notifications', {
   body: text('body').notNull(),
   link: text('link').default(''),
   isRead: boolean('is_read').default(false).notNull(),
+  readAt: timestamp('read_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [index('notifications_org_user_read_created_idx').on(table.organizationId, table.userId, table.isRead, table.createdAt)]);
+
+export const notificationPreferences = pgTable('notification_preferences', {
+  id: text('id').primaryKey(), organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(), type: text('type').notNull(),
+  enabled: boolean('enabled').default(true).notNull(), createdAt: timestamp('created_at').defaultNow().notNull(), updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('notification_preferences_org_user_type_uq').on(table.organizationId, table.userId, table.type), index('notification_preferences_org_user_idx').on(table.organizationId, table.userId)]);
 
 // 37. AUDIT LOGS (Immutable Operations History)
 export const auditLogs = pgTable('audit_logs', {
@@ -1079,3 +1207,175 @@ export const storageObjects = pgTable('storage_objects', {
   providerBucketKeyUnique: unique().on(table.provider, table.bucket, table.objectKey),
   organizationCreatedIdx: index('idx_storage_objects_org').on(table.organizationId, table.createdAt),
 }));
+
+
+ 
+// Individual student support plans. Sensitive notes remain restricted to authorized school leadership.
+export const studentSupportPlans = pgTable('student_support_plans', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  title: text('title').notNull(),
+  context: text('context').default('').notNull(),
+  status: text('status').default('DRAFT').notNull(),
+  responsibleUserId: text('responsible_user_id').references(() => users.id).notNull(),
+  startDate: text('start_date'),
+  targetDate: text('target_date'),
+  closedAt: timestamp('closed_at'),
+  closedByUserId: text('closed_by_user_id').references(() => users.id),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_plans_org_student_idx').on(table.organizationId, table.studentId, table.createdAt),
+  index('student_support_plans_org_status_idx').on(table.organizationId, table.status),
+  check('student_support_plans_status_check', sql`${table.status} IN ('DRAFT', 'ACTIVE', 'CLOSED')`),
+]);
+
+export const studentSupportGoals = pgTable('student_support_goals', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  planId: text('plan_id').references(() => studentSupportPlans.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  successCriteria: text('success_criteria').default('').notNull(),
+  targetDate: text('target_date'),
+  status: text('status').default('OPEN').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_goals_org_plan_idx').on(table.organizationId, table.planId),
+  check('student_support_goals_status_check', sql`${table.status} IN ('OPEN', 'IN_PROGRESS', 'ACHIEVED', 'CANCELLED')`),
+]);
+
+export const studentSupportActions = pgTable('student_support_actions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  planId: text('plan_id').references(() => studentSupportPlans.id).notNull(),
+  goalId: text('goal_id').references(() => studentSupportGoals.id),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  responsibleUserId: text('responsible_user_id').references(() => users.id).notNull(),
+  dueDate: text('due_date'),
+  status: text('status').default('TODO').notNull(),
+  completedAt: timestamp('completed_at'),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_actions_org_plan_idx').on(table.organizationId, table.planId),
+  index('student_support_actions_org_assignee_idx').on(table.organizationId, table.responsibleUserId, table.status),
+  check('student_support_actions_status_check', sql`${table.status} IN ('TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED')`),
+]);
+
+export const studentSupportReviews = pgTable('student_support_reviews', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  planId: text('plan_id').references(() => studentSupportPlans.id).notNull(),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id).notNull(),
+  progressSummary: text('progress_summary').notNull(),
+  nextSteps: text('next_steps').default('').notNull(),
+  reviewedAt: timestamp('reviewed_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_support_reviews_org_plan_idx').on(table.organizationId, table.planId, table.reviewedAt),
+]);
+
+// Configurable early-warning indicators. Rules are disabled until explicitly enabled by the school.
+// N03 — configurable competency framework and mastery tracking.
+export const competencyFrameworks = pgTable('competency_frameworks', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id),
+  subjectId: text('subject_id').references(() => subjects.id),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  status: text('status').default('DRAFT').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [index('competency_frameworks_org_status_idx').on(table.organizationId, table.status), check('competency_frameworks_status_check', sql`${table.status} IN ('DRAFT', 'ACTIVE', 'ARCHIVED')`)]);
+
+export const competencyDomains = pgTable('competency_domains', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  frameworkId: text('framework_id').references(() => competencyFrameworks.id).notNull(),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  orderIndex: integer('order_index').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('competency_domains_org_framework_idx').on(table.organizationId, table.frameworkId, table.orderIndex)]);
+
+export const competencies = pgTable('competencies', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  domainId: text('domain_id').references(() => competencyDomains.id).notNull(),
+  code: text('code').notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  courseId: text('course_id').references(() => courses.id),
+  orderIndex: integer('order_index').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('competencies_org_code_uq').on(table.organizationId, table.code), index('competencies_org_domain_idx').on(table.organizationId, table.domainId, table.orderIndex)]);
+
+export const competencyMasteryLevels = pgTable('competency_mastery_levels', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  frameworkId: text('framework_id').references(() => competencyFrameworks.id).notNull(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  rank: integer('rank').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('competency_mastery_levels_framework_code_uq').on(table.frameworkId, table.code),
+  uniqueIndex('competency_mastery_levels_framework_rank_uq').on(table.frameworkId, table.rank),
+]);
+
+export const competencyEvaluations = pgTable('competency_evaluations', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  frameworkId: text('framework_id').references(() => competencyFrameworks.id).notNull(),
+  competencyId: text('competency_id').references(() => competencies.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  termId: text('term_id').references(() => terms.id).notNull(),
+  courseId: text('course_id').references(() => courses.id),
+  assessmentId: text('assessment_id').references(() => assessments.id),
+  masteryLevelId: text('mastery_level_id').references(() => competencyMasteryLevels.id).notNull(),
+  evaluatorUserId: text('evaluator_user_id').references(() => users.id).notNull(),
+  evaluatedAt: timestamp('evaluated_at').defaultNow().notNull(),
+  comment: text('comment').default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('competency_evaluations_org_student_period_idx').on(table.organizationId, table.studentId, table.termId, table.evaluatedAt), index('competency_evaluations_org_competency_idx').on(table.organizationId, table.competencyId, table.evaluatedAt)]);
+
+export const competencyEvidence = pgTable('competency_evidence', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  evaluationId: text('evaluation_id').references(() => competencyEvaluations.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  sourceType: text('source_type').notNull(),
+  sourceId: text('source_id'),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('competency_evidence_org_evaluation_idx').on(table.organizationId, table.evaluationId, table.createdAt), check('competency_evidence_source_type_check', sql`${table.sourceType} IN ('COURSE', 'ASSESSMENT', 'OBSERVATION', 'DOCUMENT')`)]);
+
+export const studentRiskRules = pgTable('student_risk_rules', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  indicator: text('indicator').notNull(),
+  threshold: doublePrecision('threshold').notNull(),
+  windowDays: integer('window_days').notNull(),
+  enabled: boolean('enabled').default(false).notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  updatedByUserId: text('updated_by_user_id').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('student_risk_rules_org_indicator_uq').on(table.organizationId, table.indicator),
+  index('student_risk_rules_org_enabled_idx').on(table.organizationId, table.enabled),
+  check('student_risk_rules_indicator_check', sql`${table.indicator} IN ('ABSENCES', 'TARDINESS', 'GRADE_DECLINE', 'MISSED_ASSIGNMENTS')`),
+  check('student_risk_rules_threshold_check', sql`${table.threshold} > 0`),
+  check('student_risk_rules_window_days_check', sql`${table.windowDays} BETWEEN 1 AND 365`),
+]);

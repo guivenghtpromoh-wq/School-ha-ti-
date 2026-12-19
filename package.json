@@ -9,11 +9,14 @@
     "test": "vitest run --no-file-parallelism",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts --name=baseline",
+    "db:backup": "bash scripts/backup-postgres.sh",
+    "db:restore": "bash scripts/restore-postgres.sh",
     "start": "tsx server.ts",
     "security:rotate-bootstrap-key": "tsx scripts/rotate-bootstrap-encryption-key.ts",
     "prebuild": "npm run typecheck"
   },
   "dependencies": {
+    "express-rate-limit": "^8.7.0",
     "@aws-sdk/client-s3": "^3.1140.0",
     "@aws-sdk/s3-request-presigner": "^3.1140.0",
     "@electric-sql/pglite": "^0.5.8",
@@ -29,7 +32,6 @@
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.45.3",
     "express": "^4.21.2",
-    "express-rate-limit": "^8.7.0",
     "firebase-admin": "^14.7.0",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",

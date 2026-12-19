@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { runMigrations } from './migrate.ts';
 import { runWithPostgresAdvisoryLock } from './migration-lock.ts';
+import { assertMigrationBaselineCompatibility } from './migration-safety.ts';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
@@ -93,12 +94,7 @@ export async function initDatabase() {
       appliedVersions = [];
     }
 
-    if (hasExistingSchema && !appliedVersions.includes('0012_initial_schema')) {
-      throw new Error(
-        'Schéma PostgreSQL existant détecté sans migration baseline 0012_initial_schema. ' +
-        'Arrêt volontaire: comparez le schéma réel à src/db/schema.ts et marquez la baseline comme appliquée uniquement après validation et sauvegarde restaurable.'
-      );
-    }
+    assertMigrationBaselineCompatibility(hasExistingSchema, appliedVersions);
 
     await runMigrations(
       async (sql: string) => {

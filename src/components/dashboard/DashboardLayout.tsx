@@ -15,6 +15,7 @@ import {
   BookOpen,
   Banknote,
   MessageSquare,
+  Bell,
   Globe,
   ShieldAlert,
   LogOut,
@@ -34,13 +35,17 @@ const DocumentsManager = React.lazy(() => import('../direction/DocumentsManager'
 const AuditLogsView = React.lazy(() => import('../direction/AuditLogsView'));
 const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager'));
 const GradesManager = React.lazy(() => import('../academic/GradesManager'));
+const CompetencyFrameworkManager = React.lazy(() => import('../academic/CompetencyFrameworkManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
+const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcademicRecords'));
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
+const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
+const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
@@ -73,6 +78,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
+          { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
                     { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: Layers },
           { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
@@ -99,6 +105,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
           { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_exams'), icon: Award },
+          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Référentiel de compétences', icon: Award },
           { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
@@ -148,6 +155,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'ATTENDANCE', label: t('take_attendance'), icon: UserCheck },
           { id: 'GRADES', label: t('grades_entry'), icon: Award },
+          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award },
           { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
           { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
           { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
@@ -195,15 +203,15 @@ export const DashboardLayout: React.FC = () => {
   };
 
   // CampusLink est un espace intégré, accessible sous son propre nom.
-  const menuItems = [...getMenuItems(), { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
+  const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'ATTENDANCE', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'COMPETENCIES', 'CAMPUSLINK'],
     ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'CAMPUSLINK'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'COMPETENCIES', 'CAMPUSLINK'],
     ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES', 'CAMPUSLINK'],
     PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE', 'CAMPUSLINK'],
   };
@@ -212,7 +220,7 @@ export const DashboardLayout: React.FC = () => {
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
-      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT'] },
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
       { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
@@ -351,10 +359,13 @@ export const DashboardLayout: React.FC = () => {
           )}
 
           <React.Suspense fallback={<div className="p-6 text-xs text-[#69736D]">Chargement du module...</div>}>
+            {activeTab === 'NOTIFICATIONS' && <NotificationCenter />}
             {activeTab === 'PROFILE' && <ProfileSettings />}
             {activeTab === 'SECURITY' && <AccountSecuritySettings />}
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
+            {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}
+            {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'OPERATIONS' && <SchoolOperations />}
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
@@ -365,11 +376,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'TIMETABLE' && <TimetableManager />}
             {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'ATTENDANCE' && <AttendanceManager />}
             {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'GRADES' && <GradesManager />}
-            {(role === 'ELEVE' || role === 'PARENT') && (activeTab === 'ATTENDANCE' || activeTab === 'GRADES') && (
-              <div role="status" className="rounded-xl border border-[#E8ECEA] bg-white p-5 text-sm text-[#69736D]">
-                Cette rubrique est réservée au personnel scolaire autorisé. Consultez vos bulletins pour voir les résultats publiés.
-              </div>
-            )}
+            {(role === 'ELEVE' || role === 'PARENT') && activeTab === 'ATTENDANCE' && <StudentAcademicRecords initialView="attendance" />}
+            {(role === 'ELEVE' || role === 'PARENT') && activeTab === 'GRADES' && <StudentAcademicRecords initialView="grades" />}
             {activeTab === 'BULLETINS' && <ReportCardsManager />}
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}

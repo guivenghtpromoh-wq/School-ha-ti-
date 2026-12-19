@@ -8,14 +8,20 @@ import {
   students,
   invoices,
   payments,
+  paymentRefunds,
   receipts,
+  cashRegisters,
+  cashSessions,
+  accounts,
+  journalEntries,
+  journalLines,
   idempotencyKeys,
   documentSequences,
   sessions,
   auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import crypto from 'crypto';
 
 describe('Payment Idempotency & Concurrency Security', () => {
@@ -29,6 +35,8 @@ describe('Payment Idempotency & Concurrency Security', () => {
   let testStudentId: string;
   let testInvoiceId: string;
   let crossInvoiceId: string;
+  let testCashSessionId: string;
+  let refundedPaymentId: string;
 
   beforeAll(async () => {
     await initDatabase();
@@ -107,6 +115,21 @@ describe('Payment Idempotency & Concurrency Security', () => {
       status: 'ENROLLED',
     });
 
+    // Cash register/session and original journal accounts used by the refund integration test.
+    const registerId = 'cash_reg_fin_' + crypto.randomUUID();
+    testCashSessionId = 'cash_session_fin_' + crypto.randomUUID();
+    await db.insert(cashRegisters).values({
+      id: registerId, organizationId: orgA, name: 'Caisse test', currentBalance: '10000.00', isOpen: true,
+    });
+    await db.insert(cashSessions).values({
+      id: testCashSessionId, cashRegisterId: registerId, cashierId: dirUser.id,
+      openingBalance: '10000.00', theoreticalBalance: '10000.00', status: 'OPEN',
+    });
+    await db.insert(accounts).values([
+      { id: 'acc_cash_fin_test', organizationId: orgA, code: '531', name: 'Caisse test', type: 'ASSET' },
+      { id: 'acc_revenue_fin_test', organizationId: orgA, code: '706', name: 'Produits test', type: 'REVENUE' },
+    ]).onConflictDoNothing();
+
     // Cross-tenant Invoice in Org B
     crossInvoiceId = 'inv_fin_cross_' + crypto.randomUUID();
     await db.insert(invoices).values({
@@ -127,6 +150,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
     const paymentPayload = {
       invoiceId: testInvoiceId,
       amountReceived: 2000.0,
+      cashSessionId: testCashSessionId,
       paymentMethod: 'CASH',
     };
 
@@ -155,6 +179,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
     expect(res1.body.paymentId).toBe(res2.body.paymentId);
     expect(res1.body.receiptNumber).toBe(res2.body.receiptNumber);
     expect(res1.body.amountReceived).toBe('2000.00');
+    refundedPaymentId = res1.body.paymentId;
 
     // Verify in database: exactly ONE payment and ONE receipt exists for this paymentId
     const storedPayments = await db
@@ -201,6 +226,41 @@ describe('Payment Idempotency & Concurrency Security', () => {
     expect(res.body.error).toContain('excède le solde');
   });
 
+  it('should record partial cash refunds as balanced reversals and replay idempotently', async () => {
+    const idempotencyKey = 'refund_idem_' + crypto.randomUUID();
+    const payload = { amount: 500, reason: 'Correction validée par la direction', cashSessionId: testCashSessionId, idempotencyKey };
+    const first = await request(app)
+      .post(`/api/finance/payments/${refundedPaymentId}/refund`)
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .send(payload);
+    expect(first.status).toBe(201);
+    expect(first.body.refundNumber).toMatch(/^REM-\d{4}-[A-F0-9]{12}$/);
+    expect(first.body.amount).toBe('500.00');
+
+    const replay = await request(app)
+      .post(`/api/finance/payments/${refundedPaymentId}/refund`)
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .send(payload);
+    expect(replay.status).toBe(200);
+    expect(replay.body.id).toBe(first.body.id);
+
+    const storedRefunds = await db.select().from(paymentRefunds).where(eq(paymentRefunds.paymentId, refundedPaymentId));
+    expect(storedRefunds).toHaveLength(1);
+    const updatedInvoice = await db.select().from(invoices).where(eq(invoices.id, testInvoiceId)).limit(1);
+    expect(Number(updatedInvoice[0].balance)).toBe(3500);
+    const updatedSession = await db.select().from(cashSessions).where(eq(cashSessions.id, testCashSessionId)).limit(1);
+    expect(Number(updatedSession[0].theoreticalBalance)).toBe(11500);
+
+    const reversalLines = await db.select().from(journalLines).where(eq(journalLines.journalEntryId, first.body.reversalJournalEntryId));
+    expect(reversalLines).toHaveLength(2);
+    const debits = reversalLines.reduce((sum, line) => sum + Number(line.debit), 0);
+    const credits = reversalLines.reduce((sum, line) => sum + Number(line.credit), 0);
+    expect(debits).toBe(500);
+    expect(credits).toBe(500);
+  });
+
   it('should reject cross-tenant payment attempts for invoices belonging to another organization', async () => {
     const res = await request(app)
       .post('/api/finance/payments')
@@ -220,9 +280,16 @@ describe('Payment Idempotency & Concurrency Security', () => {
     for (const orgId of [orgA, orgB]) {
       const orgPayments = await db.select({ id: payments.id }).from(payments).where(eq(payments.organizationId, orgId));
       for (const p of orgPayments) {
+          await db.delete(paymentRefunds).where(eq(paymentRefunds.paymentId, p.id));
         await db.delete(receipts).where(eq(receipts.paymentId, p.id));
       }
+      const orgEntries = await db.select({ id: journalEntries.id }).from(journalEntries).where(eq(journalEntries.organizationId, orgId));
+      if (orgEntries.length) await db.delete(journalLines).where(inArray(journalLines.journalEntryId, orgEntries.map((entry) => entry.id)));
+      await db.delete(journalEntries).where(eq(journalEntries.organizationId, orgId));
       await db.delete(payments).where(eq(payments.organizationId, orgId));
+      await db.delete(cashSessions).where(inArray(cashSessions.cashRegisterId, (await db.select({ id: cashRegisters.id }).from(cashRegisters).where(eq(cashRegisters.organizationId, orgId))).map((register) => register.id)));
+      await db.delete(cashRegisters).where(eq(cashRegisters.organizationId, orgId));
+      await db.delete(accounts).where(eq(accounts.organizationId, orgId));
       await db.delete(invoices).where(eq(invoices.organizationId, orgId));
       await db.delete(students).where(eq(students.organizationId, orgId));
       const orgUsers = await db.select({ id: users.id }).from(users).where(eq(users.organizationId, orgId));

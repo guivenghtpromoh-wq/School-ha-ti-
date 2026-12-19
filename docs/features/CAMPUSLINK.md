@@ -56,3 +56,17 @@ npx tsx scripts/grant_campuslink_permission.ts admin@exemple.ht campuslink.admin
 - E2EE : si la clé de l'appareil change, les anciens messages deviennent illisibles (affichés comme tels).
 - Envois jusqu'à 80 Mo : nécessite le serveur Express persistant (`server.ts`) ; les fonctions serverless Vercel ont des limites de taille de requête inférieures.
 - Le cahier des charges reçu s'interrompt à la section 28 (modèle de données) ; les sections suivantes n'ont pas pu être prises en compte.
+
+
+## Modération CampusLink — règles métier (Phase 5 N09)
+
+- La modération prolonge le système CampusLink existant; aucun second système de signalement n'est créé.
+- Les signalements sont limités aux contenus réellement visibles par la personne qui signale. Les signalements répétés actifs du même auteur sur la même cible sont idempotents, y compris en cas de requêtes simultanées.
+- Les statuts suivent un cycle contrôlé : RECEIVED → IN_REVIEW → ACTION_REQUIRED → RESOLVED ou REJECTED; un recours fait passer le signalement lié à APPEALED. Un signalement clôturé ne peut pas être rouvert par l'API de prise en charge.
+- Une personne ne peut ni consulter ni modifier un signalement qu'elle a elle-même créé, ni traiter son propre contenu. Les décisions et transitions sont verrouillées et exécutées dans une transaction SQL.
+- La mise à jour du contenu ou du compte, la création de la décision et son journal d'audit sont atomiques. En cas d'échec, aucun état partiel n'est conservé.
+- Les recours sont examinés dans une transaction avec verrouillage; seul un autre modérateur habilité dans le bon périmètre peut décider. Une décision de recours, son éventuel rétablissement et son audit sont atomiques.
+- Les notifications de décision sont envoyées après validation de la transaction afin de ne pas annoncer une décision non enregistrée.
+- Les messages privés restent chiffrés de bout en bout et ne sont jamais déchiffrés pour la modération. Seuls les extraits volontairement fournis par la personne qui signale sont examinés.
+- Les permissions de modération sont explicites (cl_moderators / permissions plateforme); aucun rôle scolaire n'accorde automatiquement ces droits. Les modérateurs d'établissement restent limités à leur établissement; les actions globales de suspension restent réservées aux modérateurs globaux.
+- La migration 0054 ajoute les contraintes de valeurs autorisées et les index de file, d'audit et de recours. Les tests couvrent l'isolation des périmètres, les conflits d'intérêts, les transitions terminales et les signalements concurrents.
