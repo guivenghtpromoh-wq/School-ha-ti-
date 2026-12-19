@@ -11,12 +11,18 @@ describe('Phase 9 dashboard analytics access control', () => {
   let directionToken: string;
   let teacherToken: string;
   let accountingToken: string;
+  let administrationToken: string;
+  let hrToken: string;
+  let schoolServicesToken: string;
   let studentToken: string;
   let parentToken: string;
   const org = 'org_phase9_dashboard';
   const directionId = 'usr_phase9_dashboard_direction';
   const teacherId = 'usr_phase9_dashboard_teacher';
   const accountingId = 'usr_phase9_dashboard_accounting';
+  const administrationId = 'usr_phase9_dashboard_administration';
+  const hrId = 'usr_phase9_dashboard_hr';
+  const schoolServicesId = 'usr_phase9_dashboard_services';
   const studentUserId = 'usr_phase9_dashboard_student';
   const parentUserId = 'usr_phase9_dashboard_parent';
   const studentId = 'std_phase9_dashboard_student';
@@ -32,6 +38,9 @@ describe('Phase 9 dashboard analytics access control', () => {
       { id: directionId, organizationId: org, institutionalId: 'DIR-P9', email: 'direction.p9.analytics@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction phase 9', isActive: true },
       { id: teacherId, organizationId: org, institutionalId: 'PROF-P9', email: 'teacher.p9.analytics@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Professeur phase 9', isActive: true },
       { id: accountingId, organizationId: org, institutionalId: 'COMP-P9', email: 'accounting.p9.analytics@test.ht', passwordHash: 'test', role: 'COMPTABILITE', fullName: 'Comptabilité phase 9', isActive: true },
+      { id: administrationId, organizationId: org, institutionalId: 'ADMIN-P9', email: 'administration.p9.analytics@test.ht', passwordHash: 'test', role: 'ADMINISTRATION', fullName: 'Administration phase 9', isActive: true },
+      { id: hrId, organizationId: org, institutionalId: 'RH-P9', email: 'hr.p9.analytics@test.ht', passwordHash: 'test', role: 'RH', fullName: 'RH phase 9', isActive: true },
+      { id: schoolServicesId, organizationId: org, institutionalId: 'SERV-P9', email: 'services.p9.analytics@test.ht', passwordHash: 'test', role: 'SERVICES_SCOLAIRES', fullName: 'Services scolaires phase 9', isActive: true },
       { id: studentUserId, organizationId: org, institutionalId: 'ELEVE-P9', email: 'student.p9.analytics@test.ht', passwordHash: 'test', role: 'ELEVE', fullName: 'Élève phase 9', isActive: true },
       { id: parentUserId, organizationId: org, institutionalId: 'PARENT-P9', email: 'parent.p9.analytics@test.ht', passwordHash: 'test', role: 'PARENT', fullName: 'Parent phase 9', isActive: true },
     ]).onConflictDoNothing();
@@ -60,6 +69,21 @@ describe('Phase 9 dashboard analytics access control', () => {
       role: 'COMPTABILITE', scope: 'SCHOOL', fullName: 'Comptabilité phase 9', phone: '', avatarUrl: '',
       isActive: true, createdAt: new Date().toISOString(),
     } as any);
+    administrationToken = await createSession({
+      id: administrationId, organizationId: org, institutionalId: 'ADMIN-P9', email: 'administration.p9.analytics@test.ht',
+      role: 'ADMINISTRATION', scope: 'SCHOOL', fullName: 'Administration phase 9', phone: '', avatarUrl: '',
+      isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+    hrToken = await createSession({
+      id: hrId, organizationId: org, institutionalId: 'RH-P9', email: 'hr.p9.analytics@test.ht',
+      role: 'RH', scope: 'SCHOOL', fullName: 'RH phase 9', phone: '', avatarUrl: '',
+      isActive: true, createdAt: new Date().toISOString(),
+    } as any);
+    schoolServicesToken = await createSession({
+      id: schoolServicesId, organizationId: org, institutionalId: 'SERV-P9', email: 'services.p9.analytics@test.ht',
+      role: 'SERVICES_SCOLAIRES', scope: 'SCHOOL', fullName: 'Services scolaires phase 9', phone: '', avatarUrl: '',
+      isActive: true, createdAt: new Date().toISOString(),
+    } as any);
     studentToken = await createSession({
       id: studentUserId, organizationId: org, institutionalId: 'ELEVE-P9', email: 'student.p9.analytics@test.ht',
       role: 'ELEVE', scope: 'SCHOOL', fullName: 'Élève phase 9', phone: '', avatarUrl: '',
@@ -82,6 +106,9 @@ describe('Phase 9 dashboard analytics access control', () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
     await db.delete(sessions).where(eq(sessions.userId, teacherId));
     await db.delete(sessions).where(eq(sessions.userId, accountingId));
+    await db.delete(sessions).where(eq(sessions.userId, administrationId));
+    await db.delete(sessions).where(eq(sessions.userId, hrId));
+    await db.delete(sessions).where(eq(sessions.userId, schoolServicesId));
     await db.delete(users).where(eq(users.organizationId, org));
     await db.delete(organizations).where(eq(organizations.id, org));
   });
@@ -124,5 +151,23 @@ describe('Phase 9 dashboard analytics access control', () => {
     expect(accounting.body).toHaveProperty('paymentsCount');
     expect(accounting.body).toHaveProperty('totalCashBalance');
     expect(accounting.headers['cache-control']).toContain('no-store');
+  });
+
+  it('returns real operational chart series only to the matching school workspaces', async () => {
+    const administration = await request(app).get('/api/dashboard/stats').set('Cookie', `sh_session=${administrationToken}`);
+    expect(administration.status).toBe(200);
+    expect(administration.body.dashboardCharts.map((chart: any) => chart.key)).toContain('admissionStatus');
+    expect(administration.body).toHaveProperty('studentsCount');
+
+    const hr = await request(app).get('/api/dashboard/stats').set('Cookie', `sh_session=${hrToken}`);
+    expect(hr.status).toBe(200);
+    expect(hr.body.dashboardCharts.map((chart: any) => chart.key)).toEqual(expect.arrayContaining(['payrollStatus', 'leaveStatus']));
+    expect(hr.body).not.toHaveProperty('totalCashBalance');
+
+    const services = await request(app).get('/api/dashboard/stats').set('Cookie', `sh_session=${schoolServicesToken}`);
+    expect(services.status).toBe(200);
+    expect(services.body.dashboardCharts.map((chart: any) => chart.key)).toEqual(expect.arrayContaining(['maintenanceStatus', 'inventoryStatus']));
+    expect(services.body).not.toHaveProperty('totalCashBalance');
+    expect(services.headers['cache-control']).toContain('no-store');
   });
 });
