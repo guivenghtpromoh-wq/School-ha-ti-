@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../../api/client';
+import AnalyticsCharts from '../academic/AnalyticsCharts';
 import { AnimatedCounter } from '../../animations';
 import { AnimatedList } from '../../animations/components/AnimatedList';
 import {
@@ -242,6 +244,26 @@ const labels = {
 export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, language }) => {
   const content = copy[language][role];
   const words = labels[language];
+  const [academicAnalytics, setAcademicAnalytics] = useState<any>(null);
+  const [academicAnalyticsLoading, setAcademicAnalyticsLoading] = useState(false);
+  const [academicAnalyticsError, setAcademicAnalyticsError] = useState(false);
+  const canViewAcademicAnalytics = ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role);
+
+  useEffect(() => {
+    let active = true;
+    if (!canViewAcademicAnalytics) {
+      setAcademicAnalytics(null);
+      setAcademicAnalyticsError(false);
+      return () => { active = false; };
+    }
+    setAcademicAnalyticsLoading(true);
+    setAcademicAnalyticsError(false);
+    apiFetch<any>('/dashboard/analytics')
+      .then((data) => { if (active) setAcademicAnalytics(data); })
+      .catch(() => { if (active) setAcademicAnalyticsError(true); })
+      .finally(() => { if (active) setAcademicAnalyticsLoading(false); });
+    return () => { active = false; };
+  }, [role, canViewAcademicAnalytics]);
 
   return (
     <section className="n10-overview mx-auto w-full max-w-[1440px]" aria-labelledby="role-overview-title">
@@ -279,6 +301,36 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
               <p className="n10-overview-metric-value">{typeof metric.value === 'number' ? <AnimatedCounter value={metric.value} /> : (typeof metric.value === 'string' && metric.value.length > 0 ? metric.value : words.noData)}</p>
             </article>
           ))}
+        </section>
+      )}
+
+      {canViewAcademicAnalytics && (
+        <section className="mt-6 space-y-3" aria-labelledby="overview-analytics-title">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="n10-overview-section-kicker">{language === 'fr' ? 'DONNÉES SCOLAIRES' : 'DONE LEKÒL'}</p>
+              <h3 id="overview-analytics-title" className="text-base font-semibold">{language === 'fr' ? 'Évolution de la scolarité' : 'Evolisyon lekòl la'}</h3>
+              <p className="text-xs text-[var(--sh-muted)]">{language === 'fr' ? 'Graphiques calculés à partir des données auxquelles votre compte a accès.' : 'Grafik yo kalkile apati done kont ou gen dwa wè yo.'}</p>
+            </div>
+            <button type="button" onClick={() => onNavigate('ANALYTICS')} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-xs font-semibold">
+              {language === 'fr' ? 'Voir les analyses' : 'Gade analiz yo'}
+            </button>
+          </div>
+          {academicAnalyticsLoading && <p className="py-5 text-sm text-[var(--sh-muted)]">{language === 'fr' ? 'Chargement des statistiques…' : 'Ap chaje estatistik yo…'}</p>}
+          {!academicAnalyticsLoading && academicAnalyticsError && <p role="status" className="rounded-lg border border-[var(--sh-border)] p-4 text-sm text-[var(--sh-muted)]">{language === 'fr' ? 'Les statistiques ne sont pas disponibles pour le moment.' : 'Estatistik yo pa disponib kounye a.'}</p>}
+          {!academicAnalyticsLoading && academicAnalytics && (
+            <AnalyticsCharts
+              attendance={academicAnalytics.trends?.attendance || []}
+              grades={academicAnalytics.trends?.grades || []}
+              totals={{
+                present: academicAnalytics.attendance?.present || 0,
+                absent: academicAnalytics.attendance?.absent || 0,
+                late: academicAnalytics.attendance?.late || 0,
+                excused: academicAnalytics.attendance?.excused || 0,
+              }}
+              language={language}
+            />
+          )}
         </section>
       )}
 
