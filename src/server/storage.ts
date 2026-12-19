@@ -503,7 +503,7 @@ export async function getPresignedUploadUrl(options: {
     });
     // 15-minute presigned upload ticket
     const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
-    const fileUrl = `${endpoint?.replace(/\/$/, '')}/${bucket}/${storageKey}`;
+    const fileUrl = `${getObjectBaseUrl()}/${storageKey}`;
     return { uploadUrl, storageKey, fileUrl, method: 'PUT', storageType: 'S3' };
   }
 
