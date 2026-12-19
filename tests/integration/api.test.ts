@@ -65,6 +65,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should confirm /api/admin/institutional-init is permanently removed (404)', async () => {
     const res = await request(app)
       .post('/api/admin/institutional-init')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', 'Bearer dummy_token_for_route_check')
       .send({
         schoolName: 'Lycée National Test',
@@ -77,6 +78,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should accept legitimate public school request through the standard workflow', async () => {
     const res = await request(app)
       .post('/api/school-requests')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         institutionName: 'Collège de la Trinité',
         institutionType: 'SECONDAIRE',
@@ -99,6 +101,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should require schoolCode when multiple establishments exist on login', async () => {
     const res = await request(app)
       .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         identifier: 'nonexistent@test.ht',
         password: 'RandomPassword123!',
@@ -112,6 +115,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should reject invalid credentials with non-existent account for given schoolCode', async () => {
     const res = await request(app)
       .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1')
       .send({
         schoolCode: 'LCT',
         identifier: 'nonexistent@test.ht',
@@ -133,10 +137,12 @@ describe('Institutional Setup & API Flow Integration', () => {
     const courseId = 'course_not_authenticated';
     const sessionId = 'session_not_authenticated';
     const list = await request(app).get(`/api/courses/${courseId}/virtual-sessions`);
-    const create = await request(app).post(`/api/courses/${courseId}/virtual-sessions`).send({
+    const create = await request(app).post(`/api/courses/${courseId}/virtual-sessions`)
+      .set('Origin', 'http://127.0.0.1').send({
       title: 'Séance test', scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     });
-    const join = await request(app).post(`/api/courses/${courseId}/virtual-sessions/${sessionId}/join`);
+    const join = await request(app).post(`/api/courses/${courseId}/virtual-sessions/${sessionId}/join`)
+      .set('Origin', 'http://127.0.0.1');
     const attendance = await request(app).get(`/api/courses/${courseId}/virtual-sessions/${sessionId}/attendance`);
     for (const response of [list, create, join, attendance]) {
       expect([401, 403]).toContain(response.status);
@@ -167,6 +173,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   it('should enforce academic report-card generation permissions for direction, teacher, student and parent', async () => {
     const direction = await request(app)
       .post('/api/report-cards/generate')
+      .set('Origin', 'http://127.0.0.1')
       .set('Authorization', `Bearer ${tenantADirectionToken}`)
       .send({});
     expect(direction.status).toBe(400); // Direction reaches business validation; missing payload is rejected.
@@ -174,6 +181,7 @@ describe('Institutional Setup & API Flow Integration', () => {
     for (const token of [teacherAcademicToken, studentAcademicToken, parentAcademicToken]) {
       const response = await request(app)
         .post('/api/report-cards/generate')
+      .set('Origin', 'http://127.0.0.1')
         .set('Authorization', `Bearer ${token}`)
         .send({});
       expect(response.status).toBe(403);
