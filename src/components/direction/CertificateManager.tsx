@@ -27,6 +27,7 @@ const CertificateManager: React.FC = () => {
   const { showToast } = useToast();
   const { language } = useLanguage();
   const ht = language === 'ht';
+  const formatDate = (value: string) => new Date(value).toLocaleDateString(ht ? 'ht-HT' : 'fr-HT');
   const [students, setStudents] = useState<Student[]>([]);
   const [documents, setDocuments] = useState<SchoolDocument[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
