@@ -274,3 +274,13 @@ Cette section actualise les mentions historiques de report de la Phase 9.1 / N.O
 - Aucun tableau statistique public n’est activé. Avant toute publication d’indicateurs d’un établissement, il faut un mécanisme explicite et révocable de consentement/publication, des agrégats minimaux anti-réidentification et des tests dédiés. Les données internes des dix espaces restent privées.
 - La CI complète du commit précédent `ad1deb04e0bfcd758054b26ddacbb3e21923b183` a réussi, y compris les tests, le build frontend et le conteneur de production. Cette réussite ne valide pas les nouveaux changements du portail public : une nouvelle CI doit passer sur le SHA qui les contient.
 - Aucun merge ni déploiement n’a été effectué.
+
+
+## État consolidé — Phase 9.1 / N.O.0
+
+- La page d'accueil publique bilingue est en place. Le Portail public est une surface de consultation et d'adhésion, pas un tableau de bord scolaire authentifié. Il ne reçoit donc aucun chiffre interne par défaut. Les statistiques publiques ne seront ajoutées qu'après consentement explicite, publication révocable et protection contre la réidentification.
+- Le tableau de bord du Super Administrateur comporte des indicateurs de plateforme et trois répartitions réelles : établissements par statut, utilisateurs par rôle et demandes par département. Ces données sont produites par les routes réservées à la permission `platform.reports.read`.
+- Les réponses des routes de statistiques globales du Super Administrateur sont désormais marquées `private, no-store`. Un test d'intégration vérifie la présence des trois séries, la date de génération et les en-têtes anti-cache.
+- La CI complète du commit `4d52364a7802a2348a1f53d6e1f426aa90a0abbd` a réussi : TypeScript, tests automatisés, migrations PostgreSQL, audits de dépendances/licences, build frontend et conteneur de production.
+- Les nouveaux tests et en-têtes de cache de cette mise à jour doivent encore passer une nouvelle CI avant validation finale.
+- L'acceptation tactile et responsive sur un appareil Android réel reste à faire. Aucun merge ni déploiement n'est effectué.
