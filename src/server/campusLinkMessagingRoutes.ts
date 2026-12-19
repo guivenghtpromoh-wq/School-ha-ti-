@@ -160,11 +160,36 @@ campusLinkMessagingRouter.patch('/social/friend-requests/:requestId', requireAut
     if ((action === 'CANCEL' && !isRequester) || (action !== 'CANCEL' && !isRecipient)) return res.status(403).json({ error: 'Vous ne pouvez pas traiter cette demande.' });
     if (action === 'ACCEPT' && await isBlocked(request.requesterId, request.recipientId)) return res.status(403).json({ error: 'La demande ne peut pas être acceptée.' });
     const status = action === 'ACCEPT' ? 'ACCEPTED' : action === 'DECLINE' ? 'DECLINED' : 'CANCELLED';
-    const updated = await db.execute(sql`
-      UPDATE campuslink_friend_requests SET status = ${status}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${request.id} AND organization_id = ${actor.organizationId} AND status = 'PENDING'
-      RETURNING id
-    `);
+    const updated = status === 'ACCEPTED'
+      ? await db.execute(sql`
+          UPDATE campuslink_friend_requests fr SET status = ${status}, updated_at = CURRENT_TIMESTAMP
+          WHERE fr.id = ${request.id} AND fr.organization_id = ${actor.organizationId} AND fr.status = 'PENDING'
+            AND EXISTS (
+              SELECT 1 FROM users requester
+              JOIN organizations requester_org ON requester_org.id = requester.organization_id
+              WHERE requester.id = fr.requester_id
+                AND requester.organization_id = fr.organization_id
+                AND requester.is_active = TRUE AND requester_org.status = 'ACTIVE'
+            )
+            AND EXISTS (
+              SELECT 1 FROM users recipient
+              JOIN organizations recipient_org ON recipient_org.id = recipient.organization_id
+              WHERE recipient.id = fr.recipient_id
+                AND recipient.organization_id = fr.organization_id
+                AND recipient.is_active = TRUE AND recipient_org.status = 'ACTIVE'
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM social_blocks b
+              WHERE (b.blocker_id = fr.requester_id AND b.blocked_id = fr.recipient_id)
+                 OR (b.blocker_id = fr.recipient_id AND b.blocked_id = fr.requester_id)
+            )
+          RETURNING fr.id
+        `)
+      : await db.execute(sql`
+          UPDATE campuslink_friend_requests SET status = ${status}, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${request.id} AND organization_id = ${actor.organizationId} AND status = 'PENDING'
+          RETURNING id
+        `);
     if (!rowsOf(updated).length) return res.status(409).json({ error: 'Cette demande vient d’être traitée. Actualisez la liste.' });
     await logAudit({ organizationId: actor.organizationId, userId: actor.id, action: 'CAMPUSLINK_FRIEND_REQUEST_' + status, entity: 'CAMPUSLINK_FRIEND_REQUEST', entityId: request.id, details: 'Demande de contact traitée.' });
     return res.json({ id: request.id, status });

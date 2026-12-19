@@ -24,6 +24,7 @@ describe('CampusLink communication, relationships, communities and events', () =
   let adminToken = '';
   let memberToken = '';
   let thirdToken = '';
+  let fourthToken = '';
   let outsiderToken = '';
   let directConversationId = '';
   let groupConversationId = '';
@@ -74,6 +75,11 @@ describe('CampusLink communication, relationships, communities and events', () =
       email: 'campuslink.phase56.third@test.invalid', role: 'ELEVE',
       fullName: 'CampusLink THIRD', phone: '', isActive: true,
     } as any);
+    fourthToken = await createSession({
+      id: fourthId, organizationId, institutionalId: 'CL-P56-FOURTH',
+      email: 'campuslink.phase56.fourth@test.invalid', role: 'PARENT',
+      fullName: 'CampusLink FOURTH', phone: '', isActive: true,
+    } as any);
     outsiderToken = await createSession({
       id: outsiderId, organizationId: otherOrganizationId, institutionalId: 'CL-P56-OUTSIDER',
       email: 'campuslink.phase56.outsider@test.invalid', role: 'ELEVE',
@@ -121,6 +127,14 @@ describe('CampusLink communication, relationships, communities and events', () =
     const outsiderHistory = await request(app).get(`/api/social/messages/conversations/${directConversationId}`)
       .set('Cookie', cookie(outsiderToken));
     expect(outsiderHistory.status).toBe(404);
+
+    const staleRequest = await mutate(thirdToken, 'post', `/api/social/friend-requests/${fourthId}`).send({});
+    expect(staleRequest.status).toBe(201);
+    await db.update(users).set({ isActive: false }).where(eq(users.id, thirdId));
+    const staleAcceptance = await mutate(fourthToken, 'patch', `/api/social/friend-requests/${staleRequest.body.id}`)
+      .send({ action: 'ACCEPT' });
+    expect(staleAcceptance.status).toBe(409);
+    await db.update(users).set({ isActive: true }).where(eq(users.id, thirdId));
   });
 
   it('keeps group conversations within active members and enforces owner permissions', async () => {
@@ -221,10 +235,10 @@ describe('CampusLink communication, relationships, communities and events', () =
     if (directConversationId) await db.delete(socialConversationMembers).where(eq(socialConversationMembers.conversationId, directConversationId));
     if (groupConversationId) await db.delete(socialConversations).where(eq(socialConversations.id, groupConversationId));
     if (directConversationId) await db.delete(socialConversations).where(eq(socialConversations.id, directConversationId));
-    await db.execute(sql`DELETE FROM campuslink_friend_requests WHERE organization_id = ${organizationId} AND (requester_id IN (${adminId}, ${memberId}) OR recipient_id IN (${adminId}, ${memberId}))`);
+    await db.execute(sql`DELETE FROM campuslink_friend_requests WHERE organization_id = ${organizationId} AND (requester_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}) OR recipient_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}))`);
     await db.delete(socialBlocks).where(sql`blocker_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}, ${outsiderId}) OR blocked_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}, ${outsiderId})`);
     await db.delete(notifications).where(sql`user_id IN (${adminId}, ${memberId}, ${thirdId}, ${fourthId}, ${outsiderId})`);
-    for (const userId of [adminId, memberId, thirdId, outsiderId]) {
+    for (const userId of [adminId, memberId, thirdId, fourthId, outsiderId]) {
       await db.delete(sessions).where(eq(sessions.userId, userId));
       await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
     }
