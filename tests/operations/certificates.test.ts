@@ -11,8 +11,10 @@ import { createSession, createReauthToken } from '../../src/server/auth.ts';
 describe('School certificate register (Phase 9)', () => {
   let app: any;
   let directionToken = '';
+  let unrelatedStudentToken = '';
   const org = 'org_certificates_p9';
   const directionId = 'usr_certificates_direction';
+  const unrelatedStudentUserId = 'usr_certificates_unrelated_student';
   const studentId = 'stu_certificates_p9';
   const transferStudentId = 'stu_certificates_transfer_p9';
   const documentId = 'doc_certificates_p9';
@@ -37,11 +39,18 @@ describe('School certificate register (Phase 9)', () => {
     await db.insert(organizations).values({
       id: org, name: 'Établissement Certificats Test', code: 'CERTP9', status: 'ACTIVE',
     }).onConflictDoNothing();
-    await db.insert(users).values({
-      id: directionId, organizationId: org, institutionalId: 'DIR-CERT-P9',
-      email: 'direction.cert.p9@test.ht', passwordHash: 'test', role: 'DIRECTION',
-      fullName: 'Direction Certificats', isActive: true,
-    }).onConflictDoNothing();
+    await db.insert(users).values([
+      {
+        id: directionId, organizationId: org, institutionalId: 'DIR-CERT-P9',
+        email: 'direction.cert.p9@test.ht', passwordHash: 'test', role: 'DIRECTION',
+        fullName: 'Direction Certificats', isActive: true,
+      },
+      {
+        id: unrelatedStudentUserId, organizationId: org, institutionalId: 'ELEVE-CERT-P9',
+        email: 'unrelated.student.cert.p9@test.ht', passwordHash: 'test', role: 'ELEVE',
+        fullName: 'Élève non lié', isActive: true,
+      },
+    ]).onConflictDoNothing();
     await db.insert(students).values({
       id: studentId, organizationId: org, userId: null, matricule: 'CERT-P9-001',
       firstName: 'Élève', lastName: 'Confidentiel', gender: 'M',
@@ -63,10 +72,17 @@ describe('School certificate register (Phase 9)', () => {
       fullName: 'Direction Certificats', phone: '', avatarUrl: '',
       isActive: true, createdAt: new Date().toISOString(),
     } as any);
+    unrelatedStudentToken = await createSession({
+      id: unrelatedStudentUserId, organizationId: org, institutionalId: 'ELEVE-CERT-P9',
+      email: 'unrelated.student.cert.p9@test.ht', role: 'ELEVE',
+      fullName: 'Élève non lié', phone: '', avatarUrl: '',
+      isActive: true, createdAt: new Date().toISOString(),
+    } as any);
   });
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
+    await db.delete(sessions).where(eq(sessions.userId, unrelatedStudentUserId));
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, org));
     await db.delete(certificateRecords).where(eq(certificateRecords.organizationId, org));
     await db.delete(certificateSequences).where(eq(certificateSequences.organizationId, org));
@@ -90,6 +106,8 @@ describe('School certificate register (Phase 9)', () => {
     expect(anonymousPdf.status).toBe(401);
     const archivedPdf = await auth(directionToken).get(issued.body.pdfPath);
     expect(archivedPdf.status).toBe(200);
+    const unrelatedStudentPdf = await auth(unrelatedStudentToken).get(issued.body.pdfPath);
+    expect(unrelatedStudentPdf.status).toBe(403);
     expect(archivedPdf.headers['content-type']).toContain('application/pdf');
     expect(Buffer.isBuffer(archivedPdf.body)).toBe(true);
     expect(archivedPdf.body.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
