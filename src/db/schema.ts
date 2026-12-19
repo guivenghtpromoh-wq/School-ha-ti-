@@ -1627,6 +1627,7 @@ export const purchaseFinanceEntries = pgTable('purchase_finance_entries', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('purchase_finance_entries_org_invoice_uq').on(table.organizationId, table.supplierId, table.invoiceNumber),
+  uniqueIndex('purchase_finance_entries_journal_entry_uq').on(table.journalEntryId).where(sql`${table.journalEntryId} IS NOT NULL`),
   index('purchase_finance_entries_org_status_idx').on(table.organizationId, table.status, table.invoiceDate),
 ]);
 
