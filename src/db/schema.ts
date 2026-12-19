@@ -1621,6 +1621,7 @@ export const purchaseFinanceEntries = pgTable('purchase_finance_entries', {
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   amountPaid: numeric('amount_paid', { precision: 12, scale: 2 }).default('0.00').notNull(),
   status: text('status').default('UNPAID').notNull(),
+  journalEntryId: text('journal_entry_id').references(() => journalEntries.id),
   recordedByUserId: text('recorded_by_user_id').references(() => users.id).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1635,6 +1636,12 @@ export const purchasePaymentEvents = pgTable('purchase_payment_events', {
   financeEntryId: text('finance_entry_id').references(() => purchaseFinanceEntries.id).notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   paymentReference: text('payment_reference').notNull(),
+  cashSessionId: text('cash_session_id').references(() => cashSessions.id),
+  journalEntryId: text('journal_entry_id').references(() => journalEntries.id),
   paidByUserId: text('paid_by_user_id').references(() => users.id).notNull(),
   paidAt: timestamp('paid_at', { withTimezone: true }).defaultNow().notNull(),
-}, (table) => [index('purchase_payment_events_org_entry_idx').on(table.organizationId, table.financeEntryId, table.paidAt)]);
+}, (table) => [
+  index('purchase_payment_events_org_entry_idx').on(table.organizationId, table.financeEntryId, table.paidAt),
+  uniqueIndex('purchase_payment_events_journal_entry_uq').on(table.journalEntryId).where(sql`${table.journalEntryId} IS NOT NULL`),
+  uniqueIndex('purchase_payment_events_org_reference_uq').on(table.organizationId, table.paymentReference),
+]);
