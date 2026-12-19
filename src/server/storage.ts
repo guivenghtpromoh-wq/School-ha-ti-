@@ -13,7 +13,7 @@ const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
 const forcePathStyle = process.env.S3_FORCE_PATH_STYLE !== 'false';
 const getObjectBaseUrl = () => {
   if (!endpoint) return '';
-  const base = endpoint.replace(/\\/$/, '');
+  const base = endpoint.replace(/\/$/, '');
   if (forcePathStyle) return `${base}/${bucket}`;
   const parsed = new URL(base);
   return `${parsed.protocol}//${bucket}.${parsed.host}`;
