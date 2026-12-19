@@ -36,8 +36,12 @@ const modules: ModuleConfig[] = [
   { id: 'hr', title: 'Ressources humaines', description: 'Dossiers du personnel, contrats, congés et paie.', endpoint: '/operations/hr/employees', icon: Users, summary: ['matricule', 'department', 'position', 'status'], fields: [
     { name: 'userId', label: 'ID du compte utilisateur' }, { name: 'matricule', label: 'Matricule du personnel' }, { name: 'department', label: 'Service' }, { name: 'position', label: 'Fonction' }, { name: 'hireDate', label: 'Date d’embauche', type: 'date' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number' },
   ] },
-  { id: 'health', title: 'Santé des élèves', description: 'Dossiers médicaux confidentiels et consignes d’urgence.', endpoint: '/operations/health', icon: HeartPulse, summary: ['studentId', 'bloodGroup', 'allergies', 'updatedAt'], fields: [
-    { name: 'studentId', label: 'ID de l’élève' }, { name: 'bloodGroup', label: 'Groupe sanguin', required: false }, { name: 'allergies', label: 'Allergies', type: 'textarea', required: false }, { name: 'emergencyInstructions', label: 'Consignes d’urgence', type: 'textarea', required: false }, { name: 'medicalNotes', label: 'Notes médicales confidentielles', type: 'textarea', required: false },
+  { id: 'health', title: 'Santé des élèves', description: 'Dossiers médicaux confidentiels, historique des modifications et vérification périodique.', endpoint: '/operations/health', icon: HeartPulse, summary: ['studentName', 'matricule', 'bloodGroup', 'hasAllergies', 'updatedAt', 'reviewedAt'], fields: [
+    { name: 'studentId', label: 'Élève' },
+    { name: 'bloodGroup', label: 'Groupe sanguin', type: 'select', required: false, options: [{ value: 'A+', label: 'A+' }, { value: 'A-', label: 'A-' }, { value: 'B+', label: 'B+' }, { value: 'B-', label: 'B-' }, { value: 'AB+', label: 'AB+' }, { value: 'AB-', label: 'AB-' }, { value: 'O+', label: 'O+' }, { value: 'O-', label: 'O-' }, { value: 'UNKNOWN', label: 'Inconnu' }] },
+    { name: 'allergies', label: 'Allergies et réactions connues', type: 'textarea', required: false },
+    { name: 'emergencyInstructions', label: 'Consignes d’urgence', type: 'textarea', required: false },
+    { name: 'medicalNotes', label: 'Notes médicales confidentielles', type: 'textarea', required: false },
   ] },
   { id: 'discipline', title: 'Vie scolaire & discipline', description: 'Signalements et suivi des incidents avec accès restreint.', endpoint: '/operations/discipline', icon: ShieldCheck, summary: ['studentId', 'incidentDate', 'severity', 'status'], fields: [
     { name: 'studentId', label: 'ID de l’élève' }, { name: 'incidentDate', label: 'Date de l’incident', type: 'date' }, { name: 'description', label: 'Description factuelle', type: 'textarea' }, { name: 'severity', label: 'Gravité', type: 'select', options: [{ value: 'MINOR', label: 'Mineure' }, { value: 'MODERATE', label: 'Modérée' }, { value: 'MAJOR', label: 'Majeure' }, { value: 'CRITICAL', label: 'Critique' }] }, { name: 'sanction', label: 'Mesure prise', type: 'textarea', required: false },
@@ -54,7 +58,7 @@ const labels: Record<string, string> = {
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
   code: 'Code', name: 'Nom', quantity: 'Quantité', unit: 'Unité', minThreshold: 'Seuil minimum', unitValue: 'Valeur unitaire', lowStock: 'Alerte de stock', asset: 'Équipement', priority: 'Priorité',
   matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
-  bloodGroup: 'Groupe sanguin', allergies: 'Allergies', incidentDate: 'Date', severity: 'Gravité',
+  bloodGroup: 'Groupe sanguin', allergies: 'Allergies', hasAllergies: 'Allergies déclarées', studentName: 'Élève', reviewedAt: 'Dernière vérification', incidentDate: 'Date', severity: 'Gravité',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
   stops: 'Arrêts', scheduleTime: 'Horaire', vehicleId: 'Véhicule', routeId: 'Itinéraire',
@@ -150,6 +154,8 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const [transportRoutes, setTransportRoutes] = useState<any[]>([]);
   const [canteenStudents, setCanteenStudents] = useState<any[]>([]);
   const [healthStudents, setHealthStudents] = useState<any[]>([]);
+  const [healthDetails, setHealthDetails] = useState<Record<string, any>>({});
+  const [healthEvents, setHealthEvents] = useState<Record<string, any[]>>({});
   const [disciplineStudents, setDisciplineStudents] = useState<any[]>([]);
   const [hrUsers, setHrUsers] = useState<any[]>([]);
   const [maintenanceStaff, setMaintenanceStaff] = useState<any[]>([]);
@@ -402,6 +408,49 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     } catch (error: any) { showToast(error?.message || 'Impossible de charger l’historique.', 'error'); }
   };
 
+  const toggleHealthDetails = async (studentId: string) => {
+    if (healthDetails[studentId]) {
+      setHealthDetails(current => { const next = { ...current }; delete next[studentId]; return next; });
+      setHealthEvents(current => { const next = { ...current }; delete next[studentId]; return next; });
+      return;
+    }
+    try {
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/health/' + encodeURIComponent(studentId)),
+        apiFetch<any[]>('/operations/health/' + encodeURIComponent(studentId) + '/events'),
+      ]);
+      setHealthDetails(current => ({ ...current, [studentId]: detail }));
+      setHealthEvents(current => ({ ...current, [studentId]: Array.isArray(events) ? events : [] }));
+    } catch (error: any) { showToast(error?.message || 'Impossible de consulter ce dossier médical.', 'error'); }
+  };
+
+  const reviewHealthRecord = async (studentId: string) => {
+    if (!canManage) return;
+    try {
+      await apiFetch('/operations/health/' + encodeURIComponent(studentId) + '/review', { method: 'POST', body: JSON.stringify({}) });
+      const [detail, events] = await Promise.all([
+        apiFetch<any>('/operations/health/' + encodeURIComponent(studentId)),
+        apiFetch<any[]>('/operations/health/' + encodeURIComponent(studentId) + '/events'),
+      ]);
+      setHealthDetails(current => ({ ...current, [studentId]: detail }));
+      setHealthEvents(current => ({ ...current, [studentId]: Array.isArray(events) ? events : [] }));
+      await load();
+      showToast('Vérification du dossier enregistrée.', 'success');
+    } catch (error: any) { showToast(error?.message || 'Impossible de vérifier ce dossier.', 'error'); }
+  };
+
+  const editHealthRecord = (studentId: string) => {
+    const detail = healthDetails[studentId];
+    if (!detail || !canManage) return;
+    setForm({
+      studentId,
+      bloodGroup: detail.bloodGroup || '',
+      allergies: detail.allergies || '',
+      emergencyInstructions: detail.emergencyInstructions || '',
+      medicalNotes: detail.medicalNotes || '',
+    });
+    setShowForm(true);
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -418,6 +467,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       showToast(language === 'ht' ? 'Enrejistreman an fèt.' : 'Enregistrement effectué.', 'success');
       setForm({});
       setShowForm(false);
+      if (activeId === 'health') { setHealthDetails({}); setHealthEvents({}); }
       await load();
     } catch (error: any) {
       showToast(error?.message || 'Échec de l’enregistrement.', 'error');
@@ -486,14 +536,14 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
         </div>
 
         {showForm && canManage && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
-          <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — nouvel enregistrement</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
+          <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — {activeId === 'health' && form.studentId && rows.some(row => row.studentId === form.studentId) ? 'modifier le dossier' : 'nouvel enregistrement'}</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
               {field.type === 'textarea' ? <textarea required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} rows={3} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" /> :
               field.name === 'targetClassId' && activeId === 'admissions' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Aucune classe sélectionnée</option>{admissionClasses.map(item => <option key={item.id} value={item.id}>{item.name}{item.level ? ' — ' + item.level : ''}</option>)}</select> :
               field.name === 'assignedToUserId' && activeId === 'maintenance' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Non attribué</option>{maintenanceStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> : field.name === 'userId' && activeId === 'hr' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un compte du personnel...</option>{hrUsers.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
-              field.name === 'studentId' && activeId === 'health' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'studentId' && activeId === 'health' ? <select required disabled={Boolean(form.studentId && rows.some(row => row.studentId === form.studentId))} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
@@ -545,7 +595,24 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
           {filtered.map((row, index) => <div key={row.id || index} className="border border-[#E8ECEA] rounded-xl p-3 hover:border-[#B8C9BF]">
             <div className="flex items-start justify-between gap-2 mb-2"><div className="text-xs font-bold text-[#0B3D2E]">{formatValue(row[active.summary[0]])}</div><span className={'text-[9px] font-semibold px-2 py-1 rounded-full ' + (activeId === 'inventory' && row.lowStock ? 'bg-[#FFF4E5] text-[#9A5B00]' : 'bg-[#EAF4EE] text-[#0B3D2E]')}>{activeId === 'inventory' ? (row.lowStock ? 'STOCK FAIBLE' : 'STOCK NORMAL') : formatValue(row.status || 'ACTIF')}</span></div>
             <div className="space-y-1">{active.summary.slice(1).map(key => <div key={key} className="flex justify-between gap-2 text-[11px]"><span className="text-[#69736D]">{labels[key] || key}</span><span className="text-[#28352D] text-right break-all">{formatValue(row[key])}</span></div>)}</div>
-            
+
+            {activeId === 'health' && <div className="mt-3 border-t border-[#E8ECEA] pt-3 space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => toggleHealthDetails(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px] font-semibold text-[#0B3D2E]">{healthDetails[row.studentId] ? 'Masquer le dossier' : 'Consulter le dossier et l’historique'}</button>
+                {canManage && healthDetails[row.studentId] && <button type="button" onClick={() => editHealthRecord(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px]">Modifier</button>}
+                {canManage && <button type="button" onClick={() => reviewHealthRecord(row.studentId)} className="min-h-9 border border-[#D5E1D9] px-3 text-[10px]">{row.reviewedAt ? 'Vérifier à nouveau' : 'Marquer comme vérifié'}</button>}
+              </div>
+              {healthDetails[row.studentId] && <section className="space-y-2 bg-[#F7F8F7] p-3 text-[11px]" aria-label="Dossier médical confidentiel">
+                <p className="font-semibold text-[#9B2C2C]">Données médicales confidentielles — accès réservé au personnel habilité.</p>
+                <div><strong>Allergies et réactions :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].allergies || 'Non renseigné'}</p></div>
+                <div><strong>Consignes d’urgence :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].emergencyInstructions || 'Non renseigné'}</p></div>
+                <div><strong>Notes médicales :</strong><p className="mt-1 whitespace-pre-wrap">{healthDetails[row.studentId].medicalNotes || 'Non renseigné'}</p></div>
+                <div className="border-t border-[#DCE5DF] pt-2"><strong>Historique des modifications et vérifications :</strong>
+                  <ol className="mt-1 space-y-1">{(healthEvents[row.studentId] || []).map((event: any) => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} — {event.eventType}{event.changedFields?.length ? ' (' + event.changedFields.map((field: string) => labels[field] || field).join(', ') + ')' : ''} · {event.performerName}</li>)}</ol>
+                </div>
+              </section>}
+            </div>}
+
             {activeId === 'canteen' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'DRAFT' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'PUBLISHED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Publier le menu</button> : row.status === 'PUBLISHED' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'ARCHIVED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Archiver le menu</button> : <span className="text-[10px] text-[#69736D]">Menu archivé</span>}</div>}
             {activeId === 'transport' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'ACTIVE' ? <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'MAINTENANCE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Mettre en maintenance</button> : <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'ACTIVE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Remettre en service</button>}</div>}
             {activeId === 'admissions' && canManage && ['PENDING', 'UNDER_REVIEW'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'UNDER_REVIEW')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En étude</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'ACCEPTED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Accepter</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'REJECTED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div>}

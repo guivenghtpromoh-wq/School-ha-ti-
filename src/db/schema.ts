@@ -862,8 +862,28 @@ export const healthRecords = pgTable('health_records', {
   emergencyInstructions: text('emergency_instructions').default(''),
   medicalNotes: text('medical_notes').default(''),
   confidential: boolean('confidential').default(true).notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  updatedByUserId: text('updated_by_user_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  orgStudentUnique: uniqueIndex('health_records_org_student_unique').on(table.organizationId, table.studentId),
+  orgUpdatedIdx: index('health_records_org_updated_idx').on(table.organizationId, table.updatedAt),
+}));
+
+export const healthRecordEvents = pgTable('health_record_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  healthRecordId: text('health_record_id').references(() => healthRecords.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  eventType: text('event_type').notNull(),
+  changedFields: text('changed_fields').array().default(sql`ARRAY[]::text[]`).notNull(),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  orgRecordCreatedIdx: index('health_record_events_org_record_created_idx').on(table.organizationId, table.healthRecordId, table.createdAt),
+}));
 
 export const disciplineIncidents = pgTable('discipline_incidents', {
   id: text('id').primaryKey(),
