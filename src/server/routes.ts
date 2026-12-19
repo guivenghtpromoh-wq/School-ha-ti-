@@ -7195,11 +7195,14 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
     ]);
 
     const role = req.user!.role;
-    const response: Record<string, any> = {
-      studentsCount: Number(studentsResult[0]?.count || 0),
-      teachersCount: Number(teachersResult[0]?.count || 0),
-      classesCount: Number(classesResult[0]?.count || 0),
-    };
+    const response: Record<string, any> = {};
+    if (role === 'DIRECTION' || role === 'ADMINISTRATION') {
+      Object.assign(response, {
+        studentsCount: Number(studentsResult[0]?.count || 0),
+        teachersCount: Number(teachersResult[0]?.count || 0),
+        classesCount: Number(classesResult[0]?.count || 0),
+      });
+    }
     const chartPoints = (result: any) => {
       const rows = result?.rows || result || [];
       return rows.map((row: any) => ({ label: String(row.label), value: Number(row.count || 0) }));
