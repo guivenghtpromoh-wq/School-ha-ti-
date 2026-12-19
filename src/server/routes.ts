@@ -7188,15 +7188,14 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
 
     // Aggregate figures are tenant-scoped. Financial figures are returned only to
     // Direction and Accounting; other school roles must never receive cash balances.
-    const [studentsResult, teachersResult, classesResult] = await Promise.all([
-      db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
-      db.select({ count: count() }).from(teachers).where(eq(teachers.organizationId, orgId)),
-      db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
-    ]);
-
     const role = req.user!.role;
     const response: Record<string, any> = {};
     if (role === 'DIRECTION' || role === 'ADMINISTRATION') {
+      const [studentsResult, teachersResult, classesResult] = await Promise.all([
+        db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
+        db.select({ count: count() }).from(teachers).where(eq(teachers.organizationId, orgId)),
+        db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
+      ]);
       Object.assign(response, {
         studentsCount: Number(studentsResult[0]?.count || 0),
         teachersCount: Number(teachersResult[0]?.count || 0),
