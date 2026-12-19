@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import {
-  organizations, users, students, sessions, personnel, personnelPermissions,
+  organizations, users, students, sessions, personnel, personnelPermissions, documents, auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import type { User } from '../../src/types/index.ts';
@@ -18,6 +18,9 @@ describe('School Administration permissions — tenant-scoped read and write con
   const studentAId = 'std_admin_a_' + suffix;
   const studentBId = 'std_admin_b_' + suffix;
   const staffId = 'per_admin_' + suffix;
+  const medicalDocumentId = 'doc_medical_' + suffix;
+  const disciplineDocumentId = 'doc_discipline_' + suffix;
+  const ordinaryDocumentId = 'doc_admin_' + suffix;
   let app: any;
   let token = '';
 
@@ -53,6 +56,11 @@ describe('School Administration permissions — tenant-scoped read and write con
       { id: studentAId, organizationId: orgA, matricule: 'ADM-A-' + suffix, firstName: 'Élève', lastName: 'Local', gender: 'F', birthDate: '2011-01-10', status: 'ENROLLED' },
       { id: studentBId, organizationId: orgB, matricule: 'ADM-B-' + suffix, firstName: 'Élève', lastName: 'Externe', gender: 'M', birthDate: '2011-02-10', status: 'ENROLLED' },
     ]);
+    await db.insert(documents).values([
+      { id: medicalDocumentId, organizationId: orgA, title: 'Dossier santé test', category: 'SANTÉ', fileUrl: 'storage://test/medical', studentId: null, uploadedByUserId: adminId },
+      { id: disciplineDocumentId, organizationId: orgA, title: 'Dossier disciplinaire test', category: 'DISCIPLINAIRE', fileUrl: 'storage://test/discipline', studentId: null, uploadedByUserId: adminId },
+      { id: ordinaryDocumentId, organizationId: orgA, title: 'Document administratif test', category: 'ADMINISTRATIF', fileUrl: 'storage://test/ordinary', studentId: null, uploadedByUserId: adminId },
+    ]);
     token = await createSession(adminUser);
   });
 
@@ -80,6 +88,28 @@ describe('School Administration permissions — tenant-scoped read and write con
     expect(Array.isArray(documentsRes.body)).toBe(true);
   });
 
+  it('blocks sensitive medical and disciplinary document downloads and records each denial', async () => {
+    for (const documentId of [medicalDocumentId, disciplineDocumentId]) {
+      const response = await request(app)
+        .get(`/api/documents/${documentId}/download`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(response.status).toBe(403);
+
+      const events = await db.select().from(auditLogs).where(eq(auditLogs.entityId, documentId));
+      expect(events.some((event) => event.action === 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD')).toBe(true);
+    }
+  });
+
+  it('does not apply the sensitive-category denial to ordinary administrative documents', async () => {
+    const response = await request(app)
+      .get(`/api/documents/${ordinaryDocumentId}/download`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(response.status).not.toBe(403);
+
+    const events = await db.select().from(auditLogs).where(eq(auditLogs.entityId, ordinaryDocumentId));
+    expect(events.some((event) => event.action === 'DOWNLOAD_DOCUMENT')).toBe(true);
+  });
+
   it('denies write operations and unrelated parent records without their explicit permissions', async () => {
     const studentWrite = await request(app)
       .post('/api/students')
@@ -100,6 +130,8 @@ describe('School Administration permissions — tenant-scoped read and write con
   });
 
   afterAll(async () => {
+    await db.delete(auditLogs).where(eq(auditLogs.organizationId, orgA));
+    await db.delete(documents).where(eq(documents.organizationId, orgA));
     await db.delete(sessions).where(eq(sessions.organizationId, orgA));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
     await db.delete(personnel).where(eq(personnel.organizationId, orgA));
