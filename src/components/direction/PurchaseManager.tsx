@@ -39,9 +39,9 @@ const PurchaseManager: React.FC = () => {
   const [supplierContact, setSupplierContact] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [purpose, setPurpose] = useState('');
-  const [itemId, setItemId] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [unitCost, setUnitCost] = useState('');
+  const [purchaseLines, setPurchaseLines] = useState<Array<{ itemId: string; quantity: string; unitCost: string }>>([
+    { itemId: '', quantity: '1', unitCost: '' },
+  ]);
   const [detail, setDetail] = useState<PurchaseDetail | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [receiveQuantities, setReceiveQuantities] = useState<Record<string, string>>({});
@@ -87,11 +87,13 @@ const PurchaseManager: React.FC = () => {
   }, [supplierId, suppliers]);
 
   useEffect(() => {
-    if (!itemId && items.length) {
-      setItemId(items[0].id);
-      setUnitCost(String(items[0].unitValue || '0.00'));
+    if (items.length) {
+      setPurchaseLines((current) => current.map((line) => {
+        if (line.itemId || !items.length) return line;
+        return { ...line, itemId: items[0].id, unitCost: String(items[0].unitValue || '0.00') };
+      }));
     }
-  }, [itemId, items]);
+  }, [items]);
 
   const activeSuppliers = useMemo(() => suppliers.filter((supplier) => supplier.status === 'ACTIVE'), [suppliers]);
 
@@ -114,8 +116,12 @@ const PurchaseManager: React.FC = () => {
 
   const createRequest = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!supplierId || !itemId || !purpose.trim()) {
-      showToast(ht ? 'Chwazi founisè, atik ak rezon an.' : 'Choisissez un fournisseur, un article et un motif.', 'error');
+    if (!supplierId || !purchaseLines.length || purchaseLines.some((line) => !line.itemId || !line.quantity || !line.unitCost || Number(line.quantity) < 1 || Number(line.unitCost) <= 0) || !purpose.trim()) {
+      showToast(ht ? 'Chwazi founisè, atik, kantite, pri ak rezon an.' : 'Renseignez le fournisseur, chaque article, quantité, coût et motif.', 'error');
+      return;
+    }
+    if (new Set(purchaseLines.map((line) => line.itemId)).size !== purchaseLines.length) {
+      showToast(ht ? 'Chak atik dwe parèt yon sèl fwa.' : 'Chaque article doit apparaître une seule fois.', 'error');
       return;
     }
     setSaving(true);
@@ -124,7 +130,9 @@ const PurchaseManager: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           supplierId, purpose: purpose.trim(),
-          lines: [{ itemId, quantityRequested: Number(quantity), unitCost }],
+          lines: purchaseLines.map((line) => ({
+            itemId: line.itemId, quantityRequested: Number(line.quantity), unitCost: line.unitCost,
+          })),
         }),
       });
       await apiFetch('/operations/purchases/' + created.id + '/submit', { method: 'POST', body: JSON.stringify({}) });
@@ -259,22 +267,33 @@ const PurchaseManager: React.FC = () => {
               {activeSuppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
           </label>
-          <label className="text-sm">{ht ? 'Atik envantè' : 'Article d’inventaire'}
-            <select value={itemId} onChange={(e) => {
-              setItemId(e.target.value);
-              const item = items.find((entry) => entry.id === e.target.value);
-              if (item) setUnitCost(String(item.unitValue || '0.00'));
-            }} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3">
-              <option value="">{ht ? 'Chwazi atik' : 'Choisir un article'}</option>
-              {items.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name} ({item.quantity} {item.unit})</option>)}
-            </select>
-          </label>
-          <label className="text-sm">{ht ? 'Kantite' : 'Quantité'}
-            <input type="number" min="1" max="1000000" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
-          </label>
-          <label className="text-sm">{ht ? 'Pri inite' : 'Coût unitaire'}
-            <input type="number" min="0.01" step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
-          </label>
+          <div className="space-y-3 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-semibold">{ht ? 'Atik ki nan demann lan' : 'Articles de la demande'}</h4>
+              <button type="button" disabled={purchaseLines.length >= 30 || !items.length} onClick={() => setPurchaseLines((current) => [...current, { itemId: items.find((item) => !current.some((line) => line.itemId === item.id))?.id || '', quantity: '1', unitCost: String(items.find((item) => !current.some((line) => line.itemId === item.id))?.unitValue || '0.00') }])} className="min-h-10 rounded-lg border border-[var(--sh-border)] px-3 text-sm disabled:opacity-50">{ht ? 'Ajoute yon atik' : 'Ajouter un article'}</button>
+            </div>
+            {purchaseLines.map((line, index) => (
+              <div key={index} className="grid gap-2 rounded-lg border border-[var(--sh-border)] p-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto]">
+                <label className="text-sm">{ht ? 'Atik envantè' : 'Article d’inventaire'}
+                  <select value={line.itemId} onChange={(e) => {
+                    const selected = items.find((item) => item.id === e.target.value);
+                    setPurchaseLines((current) => current.map((entry, i) => i === index ? { ...entry, itemId: e.target.value, unitCost: String(selected?.unitValue || '0.00') } : entry));
+                  }} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3">
+                    <option value="">{ht ? 'Chwazi atik' : 'Choisir un article'}</option>
+                    {items.filter((item) => item.id === line.itemId || !purchaseLines.some((entry, i) => i !== index && entry.itemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name} ({item.quantity} {item.unit})</option>)}
+                  </select>
+                </label>
+                <label className="text-sm">{ht ? 'Kantite' : 'Quantité'}
+                  <input type="number" min="1" max="1000000" step="1" value={line.quantity} onChange={(e) => setPurchaseLines((current) => current.map((entry, i) => i === index ? { ...entry, quantity: e.target.value } : entry))} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
+                </label>
+                <label className="text-sm">{ht ? 'Pri inite' : 'Coût unitaire'}
+                  <input type="number" min="0.01" step="0.01" value={line.unitCost} onChange={(e) => setPurchaseLines((current) => current.map((entry, i) => i === index ? { ...entry, unitCost: e.target.value } : entry))} required className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3" />
+                </label>
+                <button type="button" disabled={purchaseLines.length === 1} onClick={() => setPurchaseLines((current) => current.filter((_, i) => i !== index))} aria-label={ht ? 'Retire atik' : 'Retirer cet article'} className="min-h-11 self-end rounded-lg border border-[var(--sh-border)] px-3 text-sm disabled:opacity-40">{ht ? 'Retire' : 'Retirer'}</button>
+              </div>
+            ))}
+            <p className="text-xs text-[var(--sh-muted)]">{ht ? 'Jiska 30 atik diferan pa demann.' : 'Jusqu’à 30 articles différents par demande.'}</p>
+          </div>
           <label className="text-sm sm:col-span-2">{ht ? 'Rezon demann lan' : 'Motif de la demande'}
             <textarea value={purpose} onChange={(e) => setPurpose(e.target.value)} required maxLength={500} rows={2} className="mt-1 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] p-3" />
           </label>
