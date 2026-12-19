@@ -6131,7 +6131,7 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, requireFinanceSta
         return res.status(403).json({ error: 'Accès non autorisé à cette quittance.' });
       }
     } else if (userRole === 'PARENT') {
-      const hasAccess = await requireParentChildAccess(req.user!, receipt.studentId);
+      const hasAccess = await requireFinanceAccess(req.user!, receipt.studentId);
       if (!hasAccess) {
         return res.status(403).json({ error: 'Accès non autorisé à cette quittance.' });
       }
