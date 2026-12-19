@@ -243,3 +243,6 @@ Cette section remplace les réserves historiques lorsque le code ci-dessous les 
 - Ne pas commencer la Phase 9.1 / N.O.0 avant la réussite de ces validations et la clôture explicite de la Phase 9.
 
 - L'archive PDF conserve désormais un instantané des données d'émission; un test vérifie que la modification ultérieure du nom de l'élève ne change pas le certificat régénéré. Un test supplémentaire refuse le téléchargement à un compte élève non lié.
+
+- La migration `0067_appointment_notification_preferences.sql` ajoute `APPOINTMENT` aux types autorisés dans `notification_preferences`; sans cette évolution, la préférence de notification de rendez-vous était rejetée par la contrainte SQL.
+- Les tests PDF de certificats configurent explicitement `PUBLIC_APP_URL`, requis pour générer un QR de vérification sur une origine publique de confiance.
