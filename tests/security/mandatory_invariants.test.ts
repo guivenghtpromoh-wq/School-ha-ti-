@@ -347,6 +347,14 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     }
   });
 
+  it('2a. Finance IDOR: a student cannot request an invoice using another tenant student record ID', async () => {
+    const res = await request(app)
+      .get(`/api/finance/invoices?studentId=${studentAId}`)
+      .set('Authorization', `Bearer ${studentTokenB}`);
+
+    expect(res.status).toBe(403);
+  });
+
   // 3. ACCÈS INTERDIT À /PLATFORM-ADMIN
   it('3. Accès interdit à /platform-admin: School user cannot access platform admin endpoints', async () => {
     const resDir = await request(app)
