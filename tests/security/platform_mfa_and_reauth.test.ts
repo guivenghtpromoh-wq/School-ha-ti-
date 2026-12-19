@@ -113,6 +113,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           identifier: platformAdminEmail,
           password: platformPassword,
@@ -134,6 +136,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/mfa-verify')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           mfaChallengeToken: challengeToken,
           mfaCode: '000000', // Invalid TOTP
@@ -151,6 +155,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/mfa-verify')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           mfaChallengeToken: challengeToken,
           mfaCode: validTotp,
@@ -175,6 +181,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const loginRes = await request(app)
         .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           identifier: platformAdminEmail,
           password: platformPassword,
@@ -186,6 +194,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const verifyRes = await request(app)
         .post('/api/auth/mfa-verify')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           mfaChallengeToken: newChallenge,
           recoveryCode,
@@ -201,6 +211,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .set('Authorization', `Bearer ${directionSessionToken}`)
         .send({ reason: 'Should be rejected' });
 
@@ -241,6 +253,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .send({ reason: 'Non-paiement des droits de plateforme' });
 
@@ -252,6 +266,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/reauthenticate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .send({ password: 'WrongPassword123' });
 
@@ -263,6 +279,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/reauthenticate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .send({ password: platformPassword });
 
@@ -277,6 +295,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const suspendRes = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .set('X-Reauth-Token', reauthToken)
         .send({ reason: 'Audit de sécurité validé' });
@@ -292,6 +312,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post(`/api/platform-admin/schools/${testSchoolId}/suspend`)
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .set('Authorization', `Bearer ${platformSessionToken}`)
         .set('X-Reauth-Password', platformPassword)
         .send({ reason: 'Test inline reauth' });
@@ -310,6 +332,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           schoolCode: testSchoolCode,
           identifier: 'DIR-SEC-01',
@@ -325,6 +349,8 @@ describe('Security Measures: Platform Admin MFA & Critical Actions Reauthenticat
       const res = await request(app)
         .post('/api/auth/login')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
         .send({
           schoolCode: testSchoolCode,
           identifier: 'DIR-SEC-01',
