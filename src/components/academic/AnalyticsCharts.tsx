@@ -126,6 +126,20 @@ const AttendanceTrendChart: React.FC<{ data: AttendanceTrendPoint[]; language: '
               })}
             </svg>
           </div>
+          <table className="sr-only">
+            <caption>{language === 'ht' ? 'Done detaye prezans pa semèn' : 'Données détaillées des présences par semaine'}</caption>
+            <thead><tr>
+              <th>{language === 'ht' ? 'Semèn' : 'Semaine'}</th>
+              <th>{language === 'ht' ? 'Prezans' : 'Présents'}</th>
+              <th>{language === 'ht' ? 'Absans' : 'Absents'}</th>
+              <th>{language === 'ht' ? 'Reta' : 'Retards'}</th>
+              <th>{language === 'ht' ? 'Eskize' : 'Excusés'}</th>
+            </tr></thead>
+            <tbody>{data.map((point) => <tr key={point.period}>
+              <th>{formatPeriod(point.period, language)}</th>
+              <td>{point.present}</td><td>{point.absent}</td><td>{point.late}</td><td>{point.excused}</td>
+            </tr>)}</tbody>
+          </table>
           <Legend items={[
             { label: language === 'ht' ? 'Prezans' : 'Présents', color: COLORS.present },
             { label: language === 'ht' ? 'Absans' : 'Absents', color: COLORS.absent },
@@ -168,6 +182,19 @@ const GradeTrendChart: React.FC<{ data: GradeTrendPoint[]; language: 'fr' | 'ht'
               {labels.map((index) => <text key={index} x={points[index].x} y="211" textAnchor="middle" fill={COLORS.text} fontSize="10">{formatPeriod(data[index].period, language)}</text>)}
             </svg>
           </div>
+          <table className="sr-only">
+            <caption>{language === 'ht' ? 'Mwayèn nòt pa semèn' : 'Moyenne des notes par semaine'}</caption>
+            <thead><tr>
+              <th>{language === 'ht' ? 'Semèn' : 'Semaine'}</th>
+              <th>{language === 'ht' ? 'Evalyasyon' : 'Évaluations'}</th>
+              <th>{language === 'ht' ? 'Nòt' : 'Notes'}</th>
+              <th>{language === 'ht' ? 'Mwayèn (%)' : 'Moyenne (%)'}</th>
+            </tr></thead>
+            <tbody>{data.map((point) => <tr key={point.period}>
+              <th>{formatPeriod(point.period, language)}</th>
+              <td>{point.assessmentsCount}</td><td>{point.gradedCount}</td><td>{point.averagePercentage.toFixed(1)}</td>
+            </tr>)}</tbody>
+          </table>
           <Legend items={[{ label: language === 'ht' ? 'Mwayèn nòt (%)' : 'Moyenne des notes (%)', color: COLORS.grades }]} />
         </>
       )}
