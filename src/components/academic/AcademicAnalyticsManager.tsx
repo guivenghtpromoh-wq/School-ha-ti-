@@ -2,12 +2,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import AnalyticsCharts from './AnalyticsCharts';
 
 type AnalyticsData = {
   period: { from: string; to: string };
   filters: { classId: string | null; subjectId: string | null };
   attendance: { total: number; present: number; absent: number; late: number; excused: number; attendanceRate: number };
   grades: { assessmentsCount: number; gradedCount: number; averageScore: number; averagePercentage: number };
+  trends: {
+    attendance: Array<{ period: string; present: number; absent: number; late: number; excused: number }>;
+    grades: Array<{ period: string; assessmentsCount: number; gradedCount: number; averagePercentage: number }>;
+  };
   options: { classes: Array<{ id: string; name: string }>; subjects: Array<{ id: string; name: string }> };
 };
 
@@ -137,6 +142,17 @@ const AcademicAnalyticsManager: React.FC = () => {
               </dl>
             </section>
           </div>
+          <AnalyticsCharts
+            attendance={data.trends?.attendance || []}
+            grades={data.trends?.grades || []}
+            totals={{
+              present: data.attendance.present,
+              absent: data.attendance.absent,
+              late: data.attendance.late,
+              excused: data.attendance.excused,
+            }}
+            language={ht ? 'ht' : 'fr'}
+          />
           <p className="text-xs text-[var(--sh-muted)]">{ht ? 'Done yo soti dirèkteman nan baz done lekòl la. Grafik anime yo ap vini nan Faz 9.1.' : 'Les données proviennent directement de la base scolaire. Les graphiques animés sont réservés à la Phase 9.1.'}</p>
         </>
       )}
