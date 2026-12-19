@@ -8,7 +8,7 @@ import LoadingSkeleton from '../../animations/components/LoadingSkeleton';
 import { apiFetch } from '../../api/client';
 import RoleOverview from './RoleOverview';
 import {
-  LayoutDashboard, Users, GraduationCap, Layers, Calendar, UserCheck, Award, FileText,
+  LayoutDashboard, Users, GraduationCap, Layers, Calendar, UserCheck, Award, FileText, Activity,
   BookOpen, Banknote, MessageSquare, Bell, Globe, ShieldAlert, LogOut, Building2, Menu, X,
   Search, UserRound, LockKeyhole, Sun, Moon,
 } from '../icons/SchoolIcons';
@@ -21,6 +21,7 @@ const DocumentsManager = React.lazy(() => import('../direction/DocumentsManager'
 const AuditLogsView = React.lazy(() => import('../direction/AuditLogsView'));
 const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager'));
 const GradesManager = React.lazy(() => import('../academic/GradesManager'));
+const AcademicAnalyticsManager = React.lazy(() => import('../academic/AcademicAnalyticsManager'));
 const CompetencyFrameworkManager = React.lazy(() => import('../academic/CompetencyFrameworkManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
@@ -69,6 +70,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
+          { id: 'ANALYTICS', label: language === 'ht' ? 'Analiz akademik' : 'Analytique scolaire', icon: Activity },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'CERTIFICATES', label: language === 'ht' ? 'Sètifika ofisyèl' : 'Certificats officiels', icon: Award },
           { id: 'CERTIFICATES', label: language === 'ht' ? 'Sètifika ofisyèl' : 'Certificats officiels', icon: Award },
@@ -362,6 +364,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'PERSONNEL' && <PersonnelManager />}
             {activeTab === 'STUDENTS' && <StudentsManager />}
             {activeTab === 'EARLY_WARNING' && role === 'DIRECTION' && <EarlyWarningManager />}
+            {activeTab === 'ANALYTICS' && role === 'DIRECTION' && <AcademicAnalyticsManager />}
             {activeTab === 'COMPETENCIES' && (role === 'DIRECTION' || role === 'PROFESSEUR') && <CompetencyFrameworkManager />}
             {activeTab === 'DOCUMENTS' && <DocumentsManager />}
             {activeTab === 'CERTIFICATES' && (role === 'DIRECTION' || role === 'ADMINISTRATION') && <CertificateManager />}
