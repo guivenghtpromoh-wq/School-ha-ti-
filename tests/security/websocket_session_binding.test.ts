@@ -3,7 +3,10 @@ import { isWebSocketSessionConsistent } from '../../server.ts';
 
 const now = Date.parse('2026-12-18T12:00:00.000Z');
 
-function schoolSession(overrides: Record<string, unknown> = {}) {
+type TokenSession = { id: string; scope: 'SCHOOL' | 'PLATFORM'; organizationId: string | null; platformIdentityId: string | null };
+type DatabaseSession = { userId: string; scope: 'SCHOOL' | 'PLATFORM'; organizationId: string | null; platformIdentityId: string | null; isRevoked: boolean; expiresAt: Date | string };
+
+function schoolSession(overrides: Partial<TokenSession> = {}): TokenSession {
   return {
     id: 'user-school-a',
     scope: 'SCHOOL' as const,
@@ -13,7 +16,7 @@ function schoolSession(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function schoolRow(overrides: Record<string, unknown> = {}) {
+function schoolRow(overrides: Partial<DatabaseSession> = {}): DatabaseSession {
   return {
     userId: 'user-school-a',
     scope: 'SCHOOL' as const,
