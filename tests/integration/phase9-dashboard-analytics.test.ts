@@ -110,7 +110,9 @@ describe('Phase 9 dashboard analytics access control', () => {
 
     const teacher = await request(app).get('/api/dashboard/stats').set('Cookie', `sh_session=${teacherToken}`);
     expect(teacher.status).toBe(200);
-    expect(teacher.body).toHaveProperty('studentsCount');
+    expect(teacher.body).not.toHaveProperty('studentsCount');
+    expect(teacher.body).not.toHaveProperty('teachersCount');
+    expect(teacher.body).not.toHaveProperty('classesCount');
     expect(teacher.body).not.toHaveProperty('invoicesCount');
     expect(teacher.body).not.toHaveProperty('paymentsCount');
     expect(teacher.body).not.toHaveProperty('totalCashBalance');
