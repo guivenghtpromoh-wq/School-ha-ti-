@@ -106,6 +106,7 @@ import { verifyTotpCode } from '../utils/totp.ts';
 import { decryptBootstrapMfaSecret } from './crypto.ts';
 import { verifyAndConsumeRecoveryCode } from '../utils/recoveryCodes.ts';
 import { logAudit } from './audit.ts';
+import { isSensitiveDocumentCategory } from './document-security.ts';
 import {
   uploadFile,
   deleteFile,
@@ -6110,7 +6111,7 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
 
     // 3. Administration has school-document access, never blanket access to sensitive records.
     // Medical and disciplinary records require a separate, explicitly authorized workflow.
-    const restrictedCategory = /MEDICAL|HEALTH|SANTE|DISCIPLIN/i.test(String(doc.category || ''));
+    const restrictedCategory = isSensitiveDocumentCategory(doc.category);
     if (user.role === 'ADMINISTRATION' && restrictedCategory) {
       await logAudit({
         organizationId: orgId,
