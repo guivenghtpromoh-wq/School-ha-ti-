@@ -21,6 +21,7 @@ describe('School procurement workflow (Phase 9)', () => {
   const approverId = 'usr_procurement_approver';
   const receiverId = 'usr_procurement_receiver';
   const itemId = 'item_procurement_p9';
+  const secondItemId = 'item_procurement_p9_second';
   const csrf = 'csrf_procurement_p9';
 
   const auth = (token: string) => {
@@ -47,10 +48,10 @@ describe('School procurement workflow (Phase 9)', () => {
       { id: approverId, organizationId: org, institutionalId: 'DIR-PUR-APR', email: 'approver.pur@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Approver Direction', isActive: true },
       { id: receiverId, organizationId: org, institutionalId: 'ADM-PUR-REC', email: 'receiver.pur@test.ht', passwordHash: 'test', role: 'ADMINISTRATION', fullName: 'Receiver Administration', isActive: true },
     ]).onConflictDoNothing();
-    await db.insert(inventoryItems).values({
-      id: itemId, organizationId: org, code: 'PUR-P9-001', name: 'Papier A4',
-      category: 'FOURNITURES', quantity: 10, unit: 'paquet', minThreshold: 2, unitValue: '25.50',
-    }).onConflictDoNothing();
+    await db.insert(inventoryItems).values([
+      { id: itemId, organizationId: org, code: 'PUR-P9-001', name: 'Papier A4', category: 'FOURNITURES', quantity: 10, unit: 'paquet', minThreshold: 2, unitValue: '25.50' },
+      { id: secondItemId, organizationId: org, code: 'PUR-P9-002', name: 'Stylos bleus', category: 'FOURNITURES', quantity: 5, unit: 'boîte', minThreshold: 1, unitValue: '8.00' },
+    ]).onConflictDoNothing();
 
     requesterToken = await createSession({
       id: requesterId, organizationId: org, institutionalId: 'DIR-PUR-REQ',
@@ -98,7 +99,10 @@ describe('School procurement workflow (Phase 9)', () => {
     const created = await auth(requesterToken).post('/api/operations/purchases', {
       supplierId: supplier.body.id,
       purpose: 'Approvisionnement en papier pour les salles de classe.',
-      lines: [{ itemId, quantityRequested: 5, unitCost: '30.00' }],
+      lines: [
+        { itemId, quantityRequested: 5, unitCost: '30.00' },
+        { itemId: secondItemId, quantityRequested: 2, unitCost: '10.00' },
+      ],
     });
     expect(created.status).toBe(201);
     expect(created.body.requestNumber).toMatch(/^ACH-\d{4}-000001$/);
@@ -120,27 +124,33 @@ describe('School procurement workflow (Phase 9)', () => {
 
     const detail = await auth(requesterToken).get('/api/operations/purchases/' + created.body.id);
     expect(detail.status).toBe(200);
-    const lineId = detail.body.lines[0].id;
+    expect(detail.body.lines).toHaveLength(2);
+    const lineId = detail.body.lines.find((line: any) => line.item_id === itemId).id;
+    const secondLineId = detail.body.lines.find((line: any) => line.item_id === secondItemId).id;
 
     const firstReceipt = await auth(receiverToken).post('/api/operations/purchases/' + created.body.id + '/receive', {
-      deliveryReference: 'BL-PUR-001', lines: [{ lineId, quantityReceived: 3 }],
+      deliveryReference: 'BL-PUR-001', lines: [{ lineId, quantityReceived: 3 }, { lineId: secondLineId, quantityReceived: 1 }],
     });
     expect(firstReceipt.status, JSON.stringify(firstReceipt.body)).toBe(201);
     expect(firstReceipt.body.status).toBe('PARTIALLY_RECEIVED');
     const stockAfterFirst = await db.select().from(inventoryItems).where(eq(inventoryItems.id, itemId)).limit(1);
+    const secondStockAfterFirst = await db.select().from(inventoryItems).where(eq(inventoryItems.id, secondItemId)).limit(1);
     expect(stockAfterFirst[0].quantity).toBe(13);
+    expect(secondStockAfterFirst[0].quantity).toBe(6);
 
     const secondReceipt = await auth(receiverToken).post('/api/operations/purchases/' + created.body.id + '/receive', {
-      deliveryReference: 'BL-PUR-002', lines: [{ lineId, quantityReceived: 2 }],
+      deliveryReference: 'BL-PUR-002', lines: [{ lineId, quantityReceived: 2 }, { lineId: secondLineId, quantityReceived: 1 }],
     });
     expect(secondReceipt.status).toBe(201);
     expect(secondReceipt.body.status).toBe('RECEIVED');
     const stockAfterSecond = await db.select().from(inventoryItems).where(eq(inventoryItems.id, itemId)).limit(1);
+    const secondStockAfterSecond = await db.select().from(inventoryItems).where(eq(inventoryItems.id, secondItemId)).limit(1);
     expect(stockAfterSecond[0].quantity).toBe(15);
     expect(Number(stockAfterSecond[0].unitValue)).toBeCloseTo(27, 2);
+    expect(secondStockAfterSecond[0].quantity).toBe(7);
 
     const invoice = await auth(approverToken).post('/api/operations/purchases/' + created.body.id + '/invoices', {
-      invoiceNumber: 'FACT-PUR-001', invoiceDate: '2026-12-18', amount: '150.00',
+      invoiceNumber: 'FACT-PUR-001', invoiceDate: '2026-12-18', amount: '170.00',
     });
     expect(invoice.status).toBe(201);
     expect(invoice.body.status).toBe('UNPAID');
@@ -157,7 +167,7 @@ describe('School procurement workflow (Phase 9)', () => {
     expect(partialPayment.body.status).toBe('PARTIALLY_PAID');
 
     const finalPayment = await auth(approverToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
-      amount: '100.00', paymentReference: 'VIR-PUR-002',
+      amount: '120.00', paymentReference: 'VIR-PUR-002',
     }, createReauthToken(approverId));
     expect(finalPayment.status).toBe(200);
     expect(finalPayment.body.status).toBe('PAID');
@@ -167,6 +177,6 @@ describe('School procurement workflow (Phase 9)', () => {
     expect(financeRows.body.some((row: any) => row.id === invoice.body.id)).toBe(true);
 
     const movementRows = await db.select().from(inventoryTransactions).where(eq(inventoryTransactions.organizationId, org));
-    expect(movementRows).toHaveLength(2);
+    expect(movementRows).toHaveLength(4);
   });
 });
