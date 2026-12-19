@@ -1504,6 +1504,8 @@ export const certificateRecords = pgTable('certificate_records', {
   title: text('title').notNull(),
   academicYear: text('academic_year'),
   verificationTokenHash: text('verification_token_hash').notNull().unique(),
+  verificationTokenCiphertext: text('verification_token_ciphertext'),
+  archiveDocumentId: text('archive_document_id').references(() => documents.id),
   status: text('status').default('ISSUED').notNull(),
   issuedByUserId: text('issued_by_user_id').references(() => users.id).notNull(),
   issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1513,6 +1515,7 @@ export const certificateRecords = pgTable('certificate_records', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('certificate_records_org_number_uq').on(table.organizationId, table.certificateNumber),
+  uniqueIndex('certificate_records_archive_document_uq').on(table.archiveDocumentId).where(sql`${table.archiveDocumentId} IS NOT NULL`),
   index('certificate_records_org_status_issued_idx').on(table.organizationId, table.status, table.issuedAt),
   index('certificate_records_org_student_idx').on(table.organizationId, table.studentId, table.issuedAt),
   check('certificate_records_status_check', sql`${table.status} IN ('ISSUED', 'REVOKED')`),
