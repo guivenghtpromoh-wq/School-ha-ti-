@@ -226,7 +226,7 @@ Cette section remplace les réserves historiques lorsque le code ci-dessous les 
 - Chaque nouveau certificat conserve son jeton de vérification sous forme chiffrée AES-256-GCM, en plus du hash utilisé par la vérification publique.
 - L'émission crée aussi une entrée documentaire `CERTIFICAT` liée au certificat. Le PDF A4 est généré à la demande depuis les données vérifiées, avec QR de vérification et filigrane si le certificat est révoqué.
 - Le téléchargement PDF exige une session authentifiée et une autorisation Direction/Administration, élève propriétaire ou parent lié. Le registre Direction/Administration expose le PDF archivé.
-- Le binaire PDF est régénéré à la demande à partir de l'enregistrement documentaire et du jeton chiffré; il n'est pas conservé comme fichier binaire séparé dans le stockage objet. Les certificats historiques émis avant l'ajout du jeton chiffré ne disposent pas automatiquement de cette nouvelle archive PDF et doivent être réémis pour en bénéficier.
+- Le PDF est régénéré à la demande, mais son contenu repose sur un instantané immuable des données de l'élève, de l'établissement et du certificat au moment de l'émission; le jeton de vérification est chiffré. Le binaire n'est pas stocké séparément dans un stockage objet. Les certificats historiques sans instantané ni jeton chiffré ne sont pas rétroconvertis automatiquement.
 
 ### Achats — demandes multi-lignes et comptabilisation ajoutées
 - Le formulaire permet plusieurs articles par demande, jusqu'à 30 lignes, avec contrôles de quantité/coût et prévention des doublons.
@@ -237,7 +237,9 @@ Cette section remplace les réserves historiques lorsque le code ci-dessous les 
 - Les références de paiement sont uniques par établissement et les événements gardent les identifiants de session et d'écriture.
 
 ### Validation à terminer
-- Le workflow CI du commit antérieur `fca5a95` a détecté une erreur TypeScript dans les identifiants d'affectation analytique; la conversion explicite en chaînes a été corrigée dans un commit ultérieur.
+- Le workflow CI du commit antérieur `fca5a95` a détecté des erreurs TypeScript sur les filtres analytiques et l'import de documents; elles ont été corrigées dans les commits suivants. Le QR du PDF utilise désormais une origine publique configurée (`PUBLIC_APP_URL` ou `APP_URL`), jamais l'en-tête Host fourni par le client.
 - Les notifications de rendez-vous, l'archive PDF et les nouveaux tests analytiques/comptables ont été ajoutés après cette exécution; ils doivent tous passer la CI complète sur le SHA final.
 - Vérifier les tests de concurrence et d'isolation inter-établissements des six axes, puis faire l'acceptation tactile/réactive sur un appareil Android réel.
 - Ne pas commencer la Phase 9.1 / N.O.0 avant la réussite de ces validations et la clôture explicite de la Phase 9.
+
+- L'archive PDF conserve désormais un instantané des données d'émission; un test vérifie que la modification ultérieure du nom de l'élève ne change pas le certificat régénéré. Un test supplémentaire refuse le téléchargement à un compte élève non lié.
