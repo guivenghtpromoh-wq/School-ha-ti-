@@ -128,7 +128,7 @@ describe('Phase 9 dashboard analytics access control', () => {
     expect(accounting.status).toBe(403);
   });
 
-  it('returns finance aggregates to Direction only', async () => {
+  it('returns finance aggregates only to Direction and Accounting', async () => {
     const direction = await request(app).get('/api/dashboard/stats').set('Cookie', `sh_session=${directionToken}`);
     expect(direction.status).toBe(200);
     expect(direction.body).toHaveProperty('invoicesCount');
