@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   admissions, classes, students, users, sessions, activationCodes, guardians, studentGuardians, appointmentSlots, appointments, appointmentEvents, organizations,
+  accounts, cashRegisters, cashSessions, journalEntries, journalLines,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -2691,18 +2692,40 @@ schoolOperationsRouter.post('/operations/purchases/:id/invoices', ...purchaseApp
       if (!['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(rows[0].status)) {
         throw new Error('La facture ne peut être enregistrée qu’après approbation.');
       }
+
+      const [expenseAccount] = await tx.select().from(accounts)
+        .where(and(eq(accounts.organizationId, org), eq(accounts.code, '601'))).limit(1);
+      const [supplierAccount] = await tx.select().from(accounts)
+        .where(and(eq(accounts.organizationId, org), eq(accounts.code, '401'))).limit(1);
+      if (!expenseAccount || expenseAccount.type !== 'EXPENSE' || !supplierAccount || supplierAccount.type !== 'LIABILITY') {
+        throw new Error('Plan comptable incomplet : les comptes 601 (achats) et 401 (fournisseurs) doivent être configurés avant de comptabiliser une facture.');
+      }
+
       const financeId = 'purchase_invoice_' + crypto.randomUUID();
+      const journalId = 'je_purchase_invoice_' + crypto.randomUUID();
+      const year = Number(invoiceDate.slice(0, 4));
+      const entryNumber = `ECR-${year}-ACH-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      await tx.insert(journalEntries).values({
+        id: journalId, organizationId: org, entryNumber, date: invoiceDate,
+        description: `Facture fournisseur ${invoiceNumber} — demande ${rows[0].request_number}`,
+        reference: `PURCHASE_INVOICE:${financeId}`,
+      });
+      await tx.insert(journalLines).values([
+        { id: 'jl_' + crypto.randomUUID(), journalEntryId: journalId, accountId: expenseAccount.id, debit: centsToMoney(amountCents), credit: '0.00' },
+        { id: 'jl_' + crypto.randomUUID(), journalEntryId: journalId, accountId: supplierAccount.id, debit: '0.00', credit: centsToMoney(amountCents) },
+      ]);
+
       const inserted = await tx.execute(sql`
         INSERT INTO purchase_finance_entries
-          (id, organization_id, request_id, supplier_id, invoice_number, invoice_date, amount, recorded_by_user_id)
+          (id, organization_id, request_id, supplier_id, invoice_number, invoice_date, amount, journal_entry_id, recorded_by_user_id)
         VALUES
-          (${financeId}, ${org}, ${id}, ${rows[0].supplier_id}, ${invoiceNumber}, ${invoiceDate}, ${centsToMoney(amountCents)}, ${req.user!.id})
-        RETURNING id, invoice_number, amount, amount_paid, status
+          (${financeId}, ${org}, ${id}, ${rows[0].supplier_id}, ${invoiceNumber}, ${invoiceDate}, ${centsToMoney(amountCents)}, ${journalId}, ${req.user!.id})
+        RETURNING id, invoice_number, amount, amount_paid, status, journal_entry_id
       `);
       return ((inserted as any).rows || inserted)[0];
     });
     await audit(req, org, 'PURCHASE_SUPPLIER_INVOICE_RECORDED', 'PURCHASE_FINANCE_ENTRY', entry.id,
-      'Facture ' + invoiceNumber + ' — ' + entry.amount);
+      'Facture ' + invoiceNumber + ' — ' + entry.amount + ' ; écriture comptable ' + entry.journal_entry_id);
     return res.status(201).json(entry);
   } catch (e) { return fail(res, e); }
 });
@@ -2712,12 +2735,13 @@ schoolOperationsRouter.post('/operations/purchases/finance/:id/payments', ...pur
   const org = orgId(req, res); if (!org) return;
   try {
     const id = requiredText(req.params.id, 'Facture fournisseur', 128);
+    const cashSessionId = requiredText(req.body?.cashSessionId, 'Session de caisse', 128);
     const amountCents = moneyToCents(req.body?.amount, 'Montant payé');
     if (amountCents <= 0) throw new Error('Le montant payé doit être supérieur à zéro.');
-    const reference = requiredText(req.body?.paymentReference, 'Référence de paiement', 120);
+    const reference = requiredText(req.body?.paymentReference, 'Référence interne du paiement', 120);
     const payment = await db.transaction(async (tx) => {
       const locked = await tx.execute(sql`
-        SELECT id, amount, amount_paid, status FROM purchase_finance_entries
+        SELECT id, amount, amount_paid, status, invoice_number FROM purchase_finance_entries
         WHERE id = ${id} AND organization_id = ${org} FOR UPDATE
       `);
       const rows = (locked as any).rows || locked;
@@ -2726,24 +2750,80 @@ schoolOperationsRouter.post('/operations/purchases/finance/:id/payments', ...pur
       const totalCents = moneyToCents(String(rows[0].amount), 'Montant de facture');
       const paidCents = moneyToCents(String(rows[0].amount_paid), 'Montant déjà payé');
       if (paidCents + amountCents > totalCents) throw new Error('Le paiement dépasse le solde restant.');
-      const newPaid = paidCents + amountCents;
-      const status = newPaid === totalCents ? 'PAID' : 'PARTIALLY_PAID';
+
+      const sessionResult = await tx.execute(sql`
+        SELECT s.id, s.cashier_id, s.status, s.theoretical_balance, s.cash_register_id,
+               r.current_balance, r.currency AS register_currency, o.currency AS organization_currency
+        FROM cash_sessions s
+        INNER JOIN cash_registers r ON r.id = s.cash_register_id
+        INNER JOIN organizations o ON o.id = r.organization_id
+        WHERE s.id = ${cashSessionId} AND r.organization_id = ${org}
+        FOR UPDATE OF s, r
+      `);
+      const sessionRows = (sessionResult as any).rows || sessionResult;
+      if (!sessionRows.length) throw new Error('Session de caisse introuvable dans cet établissement.');
+      const session = sessionRows[0];
+      if (session.status !== 'OPEN') throw new Error('La session de caisse est clôturée.');
+      if (session.cashier_id !== req.user!.id) throw new Error('Seul le caissier propriétaire de la session peut effectuer ce décaissement.');
+      if ((session.register_currency || 'HTG') !== (session.organization_currency || 'HTG')) {
+        throw new Error('La devise de la caisse ne correspond pas à celle de l’établissement.');
+      }
+      const sessionBalanceCents = moneyToCents(String(session.theoretical_balance), 'Solde théorique de caisse');
+      const registerBalanceCents = moneyToCents(String(session.current_balance), 'Solde de caisse');
+      if (sessionBalanceCents < amountCents || registerBalanceCents < amountCents) {
+        throw new Error('Solde de caisse insuffisant pour ce paiement fournisseur.');
+      }
+
+      const [supplierAccount] = await tx.select().from(accounts)
+        .where(and(eq(accounts.organizationId, org), eq(accounts.code, '401'))).limit(1);
+      const [cashAccount] = await tx.select().from(accounts)
+        .where(and(eq(accounts.organizationId, org), eq(accounts.code, '531'))).limit(1);
+      if (!supplierAccount || supplierAccount.type !== 'LIABILITY' || !cashAccount || cashAccount.type !== 'ASSET') {
+        throw new Error('Plan comptable incomplet : les comptes 401 (fournisseurs) et 531 (caisse) doivent être configurés avant le paiement.');
+      }
+
+      const paymentId = 'purchase_payment_' + crypto.randomUUID();
+      const journalId = 'je_purchase_payment_' + crypto.randomUUID();
+      const year = new Date().getFullYear();
+      const entryNumber = `ECR-${year}-ACH-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      await tx.insert(journalEntries).values({
+        id: journalId, organizationId: org, entryNumber, date: new Date().toISOString().slice(0, 10),
+        description: `Paiement fournisseur facture ${rows[0].invoice_number}`,
+        reference: `PURCHASE_PAYMENT:${paymentId}`,
+      });
+      await tx.insert(journalLines).values([
+        { id: 'jl_' + crypto.randomUUID(), journalEntryId: journalId, accountId: supplierAccount.id, debit: centsToMoney(amountCents), credit: '0.00' },
+        { id: 'jl_' + crypto.randomUUID(), journalEntryId: journalId, accountId: cashAccount.id, debit: '0.00', credit: centsToMoney(amountCents) },
+      ]);
+
       await tx.execute(sql`
         INSERT INTO purchase_payment_events
-          (id, organization_id, finance_entry_id, amount, payment_reference, paid_by_user_id)
+          (id, organization_id, finance_entry_id, amount, payment_reference, cash_session_id, journal_entry_id, paid_by_user_id)
         VALUES
-          (${'purchase_payment_' + crypto.randomUUID()}, ${org}, ${id}, ${centsToMoney(amountCents)}, ${reference}, ${req.user!.id})
+          (${paymentId}, ${org}, ${id}, ${centsToMoney(amountCents)}, ${reference}, ${cashSessionId}, ${journalId}, ${req.user!.id})
       `);
+      const newPaid = paidCents + amountCents;
+      const status = newPaid === totalCents ? 'PAID' : 'PARTIALLY_PAID';
       const updated = await tx.execute(sql`
         UPDATE purchase_finance_entries
         SET amount_paid = ${centsToMoney(newPaid)}, status = ${status}, updated_at = NOW()
         WHERE id = ${id} AND organization_id = ${org}
-        RETURNING id, invoice_number, amount, amount_paid, status
+        RETURNING id, invoice_number, amount, amount_paid, status, journal_entry_id
       `);
-      return ((updated as any).rows || updated)[0];
+      await tx.execute(sql`
+        UPDATE cash_sessions
+        SET theoretical_balance = ${centsToMoney(sessionBalanceCents - amountCents)}
+        WHERE id = ${cashSessionId} AND status = 'OPEN'
+      `);
+      await tx.execute(sql`
+        UPDATE cash_registers
+        SET current_balance = ${centsToMoney(registerBalanceCents - amountCents)}
+        WHERE id = ${session.cash_register_id} AND organization_id = ${org}
+      `);
+      return { ...((updated as any).rows || updated)[0], paymentEventId: paymentId, paymentJournalEntryId: journalId, cashSessionId };
     });
     await audit(req, org, 'PURCHASE_SUPPLIER_PAYMENT_RECORDED', 'PURCHASE_FINANCE_ENTRY', id,
-      'Paiement fournisseur enregistré — ' + payment.amount_paid + ' / ' + payment.amount);
+      'Paiement fournisseur enregistré — ' + payment.amount_paid + ' / ' + payment.amount + ' ; écriture comptable ' + payment.paymentJournalEntryId);
     return res.json(payment);
   } catch (e) { return fail(res, e); }
 });
