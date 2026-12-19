@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, classes, students, users, sessions, activationCodes, guardians, studentGuardians, appointmentSlots, appointments, appointmentEvents, organizations,
+  admissions, classes, students, users, sessions, activationCodes, guardians, studentGuardians, appointmentSlots, appointments, appointmentEvents, organizations, documents,
   accounts, cashRegisters, cashSessions, journalEntries, journalLines,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
