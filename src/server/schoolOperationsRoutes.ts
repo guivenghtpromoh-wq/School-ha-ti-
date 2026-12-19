@@ -2255,10 +2255,12 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
 
     const issued = await db.transaction(async (tx) => {
       const studentResult = await tx.execute(sql`
-        SELECT id FROM students
-        WHERE id = ${studentId} AND organization_id = ${org}
-          AND (status = 'ENROLLED' OR (${certificateType} = 'TRANSFER' AND status = 'TRANSFERRED'))
-        FOR SHARE
+        SELECT s.id, s.first_name, s.last_name, s.matricule, o.name AS organization_name
+        FROM students s
+        INNER JOIN organizations o ON o.id = s.organization_id
+        WHERE s.id = ${studentId} AND s.organization_id = ${org}
+          AND (s.status = 'ENROLLED' OR (${certificateType} = 'TRANSFER' AND s.status = 'TRANSFERRED'))
+        FOR SHARE OF s
       `);
       const studentRows = (studentResult as any).rows || studentResult;
       if (!studentRows.length) throw new Error('Élève actif introuvable dans cet établissement.');
@@ -2312,9 +2314,20 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
         fileUrl: '/api/certificates/' + id + '/pdf',
         studentId, uploadedByUserId: req.user!.id,
       });
+      const archiveSnapshot = JSON.stringify({
+        organizationName: studentRows[0].organization_name,
+        studentName: studentRows[0].first_name + ' ' + studentRows[0].last_name,
+        studentNumber: studentRows[0].matricule,
+        certificateNumber,
+        certificateTitle: title,
+        certificateType,
+        academicYear: academicYear || '',
+        issuedAt: new Date(insertedRows[0].issued_at).toISOString().slice(0, 10),
+      });
       await tx.execute(sql`
         UPDATE certificate_records
-        SET archive_document_id = ${archiveDocumentId}
+        SET archive_document_id = ${archiveDocumentId},
+            archive_snapshot = ${archiveSnapshot}
         WHERE id = ${id} AND organization_id = ${org}
       `);
       return { ...insertedRows[0], verificationToken, archiveDocumentId };
@@ -2342,12 +2355,8 @@ schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: Aut
   try {
     const id = requiredText(req.params.id, 'Certificat', 128);
     const result = await db.execute(sql`
-      SELECT c.id, c.student_id, c.certificate_number, c.certificate_type, c.title,
-             c.academic_year, c.status, c.issued_at, c.verification_token_ciphertext,
-             s.first_name, s.last_name, s.matricule, o.name AS organization_name
+      SELECT c.id, c.status, c.verification_token_ciphertext, c.archive_snapshot
       FROM certificate_records c
-      INNER JOIN students s ON s.id = c.student_id AND s.organization_id = c.organization_id
-      INNER JOIN organizations o ON o.id = c.organization_id
       WHERE c.id = ${id} AND c.organization_id = ${org}
       LIMIT 1
     `);
@@ -2377,6 +2386,14 @@ schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: Aut
       return res.status(409).json({ error: 'Ce certificat ancien ne possède pas encore d’archive PDF vérifiable.' });
     }
 
+    if (!certificate.archive_snapshot) {
+      return res.status(409).json({ error: 'L’archive de ce certificat doit être régénérée par la Direction.' });
+    }
+    const snapshot = JSON.parse(certificate.archive_snapshot);
+    const snapshotFields = ['organizationName', 'studentName', 'studentNumber', 'certificateNumber', 'certificateTitle', 'certificateType', 'academicYear', 'issuedAt'];
+    if (!snapshot || snapshotFields.some((field) => typeof snapshot[field] !== 'string')) {
+      return res.status(409).json({ error: 'Les données immuables de cette archive sont invalides.' });
+    }
     const verificationToken = decryptCertificateVerificationToken(certificate.verification_token_ciphertext);
     const configuredPublicUrl = process.env.PUBLIC_APP_URL || process.env.APP_URL;
     if (!configuredPublicUrl) return res.status(503).json({ error: 'URL publique de la plateforme non configurée.' });
@@ -2386,14 +2403,7 @@ schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: Aut
     }
     const verificationUrl = publicUrl.origin + '/verify/certificate/' + verificationToken;
     const pdf = createCertificatePdf({
-      organizationName: certificate.organization_name,
-      studentName: certificate.first_name + ' ' + certificate.last_name,
-      studentNumber: certificate.matricule,
-      certificateNumber: certificate.certificate_number,
-      certificateTitle: certificate.title,
-      certificateType: certificate.certificate_type,
-      academicYear: certificate.academic_year || '',
-      issuedAt: new Date(certificate.issued_at).toISOString().slice(0, 10),
+      ...snapshot,
       verificationUrl,
       revoked: certificate.status === 'REVOKED',
     });
