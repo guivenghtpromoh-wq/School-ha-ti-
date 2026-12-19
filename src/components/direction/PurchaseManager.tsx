@@ -20,6 +20,7 @@ type FinanceEntry = {
   id: string; request_id: string; request_number: string; supplier_name: string;
   invoice_number: string; invoice_date: string; amount: string; amount_paid: string; status: string;
 };
+type CashSession = { id: string; cashierId: string; registerName: string; registerCurrency: string; theoreticalBalance: string; status: string };
 
 const PurchaseManager: React.FC = () => {
   const { user, organization } = useAuth();
@@ -32,6 +33,7 @@ const PurchaseManager: React.FC = () => {
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<Purchase[]>([]);
   const [financeEntries, setFinanceEntries] = useState<FinanceEntry[]>([]);
+  const [cashSessions, setCashSessions] = useState<CashSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [supplierName, setSupplierName] = useState('');
@@ -50,7 +52,7 @@ const PurchaseManager: React.FC = () => {
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
   const [invoiceAmount, setInvoiceAmount] = useState('');
-  const [paymentValues, setPaymentValues] = useState<Record<string, { amount: string; reference: string; password: string }>>({});
+  const [paymentValues, setPaymentValues] = useState<Record<string, { amount: string; reference: string; password: string; cashSessionId: string }>>({});
 
   const currency = (organization as any)?.currency || 'HTG';
   const money = (value: string | number) => {
@@ -72,13 +74,17 @@ const PurchaseManager: React.FC = () => {
       setItems(Array.isArray(itemRows) ? itemRows : []);
       setRequests(Array.isArray(requestRows) ? requestRows : []);
       if (isFinance) {
-        const rows = await apiFetch<FinanceEntry[]>('/operations/purchases-finance');
+        const [rows, sessions] = await Promise.all([
+          apiFetch<FinanceEntry[]>('/operations/purchases-finance'),
+          apiFetch<CashSession[]>('/finance/sessions'),
+        ]);
         setFinanceEntries(Array.isArray(rows) ? rows : []);
-      } else setFinanceEntries([]);
+        setCashSessions(Array.isArray(sessions) ? sessions.filter((session) => session.status === 'OPEN' && session.cashierId === user?.id && session.registerCurrency === currency) : []);
+      } else { setFinanceEntries([]); setCashSessions([]); }
     } catch (error: any) {
       showToast(error?.message || (ht ? 'Pa kapab chaje acha yo.' : 'Impossible de charger les achats.'), 'error');
     } finally { setLoading(false); }
-  }, [isFinance, canRequest, showToast, ht]);
+  }, [isFinance, canRequest, showToast, ht, user?.id, currency]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -208,8 +214,8 @@ const PurchaseManager: React.FC = () => {
   };
 
   const pay = async (entry: FinanceEntry) => {
-    const values = paymentValues[entry.id] || { amount: '', reference: '', password: '' };
-    if (!values.amount || !values.reference.trim() || !values.password) {
+    const values = paymentValues[entry.id] || { amount: '', reference: '', password: '', cashSessionId: '' };
+    if (!values.amount || !values.reference.trim() || !values.password || !values.cashSessionId) {
       showToast(ht ? 'Ranpli peman an ak modpas ou.' : 'Renseignez le paiement et votre mot de passe.', 'error');
       return;
     }
@@ -217,7 +223,7 @@ const PurchaseManager: React.FC = () => {
     try {
       await apiFetch('/operations/purchases/finance/' + entry.id + '/payments', {
         method: 'POST',
-        body: JSON.stringify({ amount: values.amount, paymentReference: values.reference.trim(), reauthPassword: values.password }),
+        body: JSON.stringify({ amount: values.amount, paymentReference: values.reference.trim(), cashSessionId: values.cashSessionId, reauthPassword: values.password }),
       });
       setPaymentValues((current) => ({ ...current, [entry.id]: { amount: '', reference: '', password: '' } }));
       showToast(ht ? 'Peman an anrejistre.' : 'Paiement enregistré.', 'success');
@@ -380,7 +386,7 @@ const PurchaseManager: React.FC = () => {
           <div className="overflow-hidden rounded-xl border border-[var(--sh-border)] bg-[var(--sh-surface)]">
             <div className="border-b border-[var(--sh-border)] p-4"><h3 className="font-semibold">{ht ? 'Angajman founisè' : 'Engagements fournisseurs'}</h3></div>
             {financeEntries.map((entry) => {
-              const values = paymentValues[entry.id] || { amount: '', reference: '', password: '' };
+              const values = paymentValues[entry.id] || { amount: '', reference: '', password: '', cashSessionId: '' };
               return (
                 <article key={entry.id} className="space-y-3 border-b border-[var(--sh-border)] p-4">
                   <div className="flex flex-wrap justify-between gap-2">
@@ -388,12 +394,25 @@ const PurchaseManager: React.FC = () => {
                     <div className="text-right"><p className="font-semibold">{money(entry.amount)}</p><p className="text-xs text-[var(--sh-muted)]">{money(entry.amount_paid)} · {statusLabel(entry.status)}</p></div>
                   </div>
                   {entry.status !== 'PAID' && (
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <input type="number" min="0.01" step="0.01" placeholder={ht ? 'Montan peye' : 'Montant payé'} value={values.amount} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, amount: e.target.value } }))} className="min-h-10 rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm" />
-                      <input placeholder={ht ? 'Referans peman' : 'Référence de paiement'} value={values.reference} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, reference: e.target.value } }))} className="min-h-10 rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm" />
-                      <input type="password" autoComplete="current-password" placeholder={ht ? 'Modpas pou konfime' : 'Mot de passe de confirmation'} value={values.password} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, password: e.target.value } }))} className="min-h-10 rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm" />
-                      <button type="button" onClick={() => void pay(entry)} disabled={saving} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-sm font-semibold text-white sm:col-span-3">{ht ? 'Anrejistre peman' : 'Enregistrer le paiement'}</button>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="text-xs text-[var(--sh-muted)]">{ht ? 'Sesyon kès ouvè' : 'Session de caisse ouverte'}
+                        <select value={values.cashSessionId} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, cashSessionId: e.target.value } }))} required className="mt-1 min-h-10 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm">
+                          <option value="">{ht ? 'Chwazi sesyon pa ou' : 'Choisir votre session'}</option>
+                          {cashSessions.map((session) => <option key={session.id} value={session.id}>{session.registerName} · {money(session.theoreticalBalance)}</option>)}
+                        </select>
+                      </label>
+                      <label className="text-xs text-[var(--sh-muted)]">{ht ? 'Montan peye' : 'Montant payé'}
+                        <input type="number" min="0.01" step="0.01" placeholder={ht ? 'Montan peye' : 'Montant payé'} value={values.amount} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, amount: e.target.value } }))} className="mt-1 min-h-10 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm" />
+                      </label>
+                      <label className="text-xs text-[var(--sh-muted)]">{ht ? 'Referans resi kès la' : 'Référence du reçu de caisse'}
+                        <input placeholder={ht ? 'Referans resi kès la' : 'Référence du reçu de caisse'} value={values.reference} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, reference: e.target.value } }))} className="mt-1 min-h-10 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm" />
+                      </label>
+                      <label className="text-xs text-[var(--sh-muted)]">{ht ? 'Modpas pou konfime' : 'Mot de passe de confirmation'}
+                        <input type="password" autoComplete="current-password" placeholder={ht ? 'Modpas pou konfime' : 'Mot de passe de confirmation'} value={values.password} onChange={(e) => setPaymentValues((current) => ({ ...current, [entry.id]: { ...values, password: e.target.value } }))} className="mt-1 min-h-10 w-full rounded-lg border border-[var(--sh-border)] bg-[var(--sh-bg)] px-3 text-sm" />
+                      </label>
+                      <button type="button" onClick={() => void pay(entry)} disabled={saving || !values.cashSessionId} className="min-h-10 rounded-lg bg-[#176B4A] px-3 text-sm font-semibold text-white sm:col-span-2">{ht ? 'Anrejistre peman' : 'Enregistrer le paiement'}</button>
                     </div>
+                    {!cashSessions.length && <p className="text-xs text-amber-700">{ht ? 'Ou dwe louvri pwòp sesyon kès ou anvan peman an.' : 'Ouvrez votre propre session de caisse avant d’effectuer ce paiement.'}</p>}
                   )}
                 </article>
               );
