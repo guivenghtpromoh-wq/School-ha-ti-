@@ -152,6 +152,25 @@ export async function createExpressApp() {
   return app;
 }
 
+export function isWebSocketSessionConsistent(
+  tokenSession: { id: string; scope: 'SCHOOL' | 'PLATFORM'; organizationId: string | null; platformIdentityId: string | null },
+  dbSession: { userId: string; scope: 'SCHOOL' | 'PLATFORM'; organizationId: string | null; platformIdentityId: string | null; isRevoked: boolean; expiresAt: Date | string },
+  now = Date.now()
+): boolean {
+  if (dbSession.isRevoked || new Date(dbSession.expiresAt).getTime() <= now) return false;
+  if (dbSession.userId !== tokenSession.id || dbSession.scope !== tokenSession.scope) return false;
+  if (dbSession.scope === 'SCHOOL') {
+    return Boolean(tokenSession.organizationId) &&
+      dbSession.organizationId === tokenSession.organizationId &&
+      dbSession.platformIdentityId === null &&
+      tokenSession.platformIdentityId === null;
+  }
+  return dbSession.organizationId === null &&
+    tokenSession.organizationId === null &&
+    Boolean(tokenSession.platformIdentityId) &&
+    dbSession.platformIdentityId === tokenSession.platformIdentityId;
+}
+
 export function verifyWebSocketOrigin(
   origin: string | undefined,
   host: string,
@@ -379,7 +398,7 @@ async function startServer() {
         .limit(1);
 
       const dbSession = sessionList[0];
-      if (!dbSession || dbSession.isRevoked || new Date(dbSession.expiresAt).getTime() <= Date.now()) {
+      if (!dbSession || !isWebSocketSessionConsistent(session, dbSession)) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
         return;
