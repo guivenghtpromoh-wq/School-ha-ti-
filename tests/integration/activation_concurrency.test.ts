@@ -61,6 +61,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const req1 = request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: rawCode,
@@ -72,6 +74,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const req2 = request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: rawCode,
@@ -114,6 +118,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const res = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: validRaw,
@@ -151,6 +157,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const res = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: usedRaw,
@@ -183,6 +191,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const res = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: expRaw,
@@ -215,6 +225,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const res = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: revRaw,
@@ -231,6 +243,8 @@ describe('Concurrent Activation & Row Locking Security', () => {
     const res = await request(app)
       .post('/api/auth/activate')
       .set('Origin', 'http://127.0.0.1')
+        .set('Cookie', 'sh_csrf=lot10-test-csrf-token')
+        .set('x-csrf-token', 'lot10-test-csrf-token')
       .set('Host', '127.0.0.1')
       .send({
         code: 'SCH-NON-EXISTENT-CODE-999',
