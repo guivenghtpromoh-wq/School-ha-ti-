@@ -231,6 +231,18 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(statsRes.body).toHaveProperty('pendingRequests');
     expect(statsRes.body.pendingRequests).toBeGreaterThanOrEqual(1);
 
+    const reportsRes = await request(app)
+      .get('/api/platform-admin/reports')
+      .set('Authorization', `Bearer ${platformAdminSessionToken}`);
+
+    expect(reportsRes.status).toBe(200);
+    expect(Array.isArray(reportsRes.body.schoolsByStatus)).toBe(true);
+    expect(Array.isArray(reportsRes.body.usersByRole)).toBe(true);
+    expect(Array.isArray(reportsRes.body.schoolsByDepartment)).toBe(true);
+    expect(reportsRes.body.generatedAt).toBeDefined();
+    expect(reportsRes.headers['cache-control']).toContain('no-store');
+    expect(statsRes.headers['cache-control']).toContain('no-store');
+
     const listRes = await request(app)
       .get('/api/platform-admin/school-requests')
       .set('Authorization', `Bearer ${platformAdminSessionToken}`);
