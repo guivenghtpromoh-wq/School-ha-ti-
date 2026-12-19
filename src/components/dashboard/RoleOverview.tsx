@@ -27,6 +27,16 @@ type DashboardStats = {
   paymentsCount?: number;
   hasOpenRegister?: boolean;
   totalCashBalance?: string;
+  pendingAdmissionsCount?: number;
+  documentsCount?: number;
+  employeesCount?: number;
+  activeEmployeesCount?: number;
+  pendingLeavesCount?: number;
+  lowStockItemsCount?: number;
+  openMaintenanceCount?: number;
+  activeTransportAssignmentsCount?: number;
+  overdueLibraryLoansCount?: number;
+  dashboardCharts?: Array<{ key: string; points: Array<{ label: string; value: number }> }>;
 };
 
 type Props = {
@@ -282,18 +292,35 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
         </div>
       </header>
 
-      {(role === 'DIRECTION' || role === 'COMPTABILITE') && (
-        <section className="n10-overview-metrics" aria-label={language === 'fr' ? 'Indicateurs de l’établissement' : 'Endikatè etablisman an'}>
+      {stats && (
+        <section className="n10-overview-metrics" aria-label={language === 'fr' ? 'Indicateurs de votre espace' : 'Endikatè espas ou'}>
           {[
             ...(role === 'DIRECTION' ? [
               { label: words.students, value: stats?.studentsCount, index: '01' },
               { label: words.teachers, value: stats?.teachersCount, index: '02' },
               { label: words.classes, value: stats?.classesCount, index: '03' },
             ] : []),
-            { label: words.invoices, value: stats?.invoicesCount, index: '04' },
-            { label: words.payments, value: stats?.paymentsCount, index: '05' },
-            { label: words.cashBalance, value: stats?.totalCashBalance, index: '06' },
-            { label: language === 'fr' ? 'État de la caisse' : 'Eta kès la', value: stats?.hasOpenRegister === undefined ? undefined : (stats.hasOpenRegister ? words.registerOpen : words.registerClosed), index: '07' },
+            ...(role === 'ADMINISTRATION' ? [
+              { label: language === 'fr' ? 'Admissions en attente' : 'Admisyon an atant', value: stats?.pendingAdmissionsCount, index: '04' },
+              { label: language === 'fr' ? 'Documents enregistrés' : 'Dokiman anrejistre', value: stats?.documentsCount, index: '05' },
+            ] : []),
+            ...(role === 'RH' ? [
+              { label: language === 'fr' ? 'Personnel enregistré' : 'Pèsonèl anrejistre', value: stats?.employeesCount, index: '04' },
+              { label: language === 'fr' ? 'Personnel actif' : 'Pèsonèl aktif', value: stats?.activeEmployeesCount, index: '05' },
+              { label: language === 'fr' ? 'Congés en attente' : 'Konje an atant', value: stats?.pendingLeavesCount, index: '06' },
+            ] : []),
+            ...(role === 'SERVICES_SCOLAIRES' ? [
+              { label: language === 'fr' ? 'Stocks sous seuil' : 'Estòk anba limit', value: stats?.lowStockItemsCount, index: '04' },
+              { label: language === 'fr' ? 'Maintenances ouvertes' : 'Antretyen ouvè', value: stats?.openMaintenanceCount, index: '05' },
+              { label: language === 'fr' ? 'Affectations transport actives' : 'Atribisyon transpò aktif', value: stats?.activeTransportAssignmentsCount, index: '06' },
+              { label: language === 'fr' ? 'Prêts bibliothèque en retard' : 'Liv bibliyotèk an reta', value: stats?.overdueLibraryLoansCount, index: '07' },
+            ] : []),
+            ...(role === 'COMPTABILITE' || role === 'DIRECTION' ? [
+              { label: words.invoices, value: stats?.invoicesCount, index: '08' },
+              { label: words.payments, value: stats?.paymentsCount, index: '09' },
+              { label: words.cashBalance, value: stats?.totalCashBalance, index: '10' },
+              { label: language === 'fr' ? 'État de la caisse' : 'Eta kès la', value: stats?.hasOpenRegister === undefined ? undefined : (stats.hasOpenRegister ? words.registerOpen : words.registerClosed), index: '11' },
+            ] : []),
           ].map((metric) => (
             <article key={metric.label} className="n10-overview-metric">
               <span className="n10-overview-metric-index">{metric.index}</span>
@@ -303,6 +330,37 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
           ))}
         </section>
       )}
+
+      {stats?.dashboardCharts?.length ? (
+        <section className="mt-6 space-y-3" aria-labelledby="overview-operational-charts-title">
+          <div>
+            <p className="n10-overview-section-kicker">{language === 'fr' ? 'INDICATEURS OPÉRATIONNELS' : 'ENDIKATÈ OPERASYONÈL'}</p>
+            <h3 id="overview-operational-charts-title" className="text-base font-semibold">{language === 'fr' ? 'Répartition des activités' : 'Reypartisyon aktivite yo'}</h3>
+            <p className="text-xs text-[var(--sh-muted)]">{language === 'fr' ? 'Agrégats issus des enregistrements de votre établissement.' : 'Done total yo soti nan anrejistreman etablisman ou.'}</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {stats.dashboardCharts.map((chart) => {
+              const max = Math.max(1, ...chart.points.map((point) => point.value));
+              const total = chart.points.reduce((sum, point) => sum + point.value, 0);
+              const title = ({
+                invoiceStatus: language === 'fr' ? 'Factures par statut' : 'Fakti selon estati',
+                admissionStatus: language === 'fr' ? 'Admissions par statut' : 'Admisyon selon estati',
+                payrollStatus: language === 'fr' ? 'Paie par statut' : 'Peman salè selon estati',
+                leaveStatus: language === 'fr' ? 'Congés par statut' : 'Konje selon estati',
+                maintenanceStatus: language === 'fr' ? 'Maintenance par statut' : 'Antretyen selon estati',
+                inventoryStatus: language === 'fr' ? 'État des stocks' : 'Eta estòk yo',
+              } as Record<string, string>)[chart.key] || chart.key;
+              return <article key={chart.key} className="rounded-xl border border-[var(--sh-border)] bg-[var(--sh-surface)] p-4">
+                <div className="mb-4 flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">{title}</h4><span className="text-xs font-bold tabular-nums text-[var(--sh-muted)]">{total.toLocaleString(language === 'ht' ? 'ht-HT' : 'fr-FR')}</span></div>
+                {chart.points.length ? <div className="space-y-3">{chart.points.map((point) => <div key={point.label}>
+                  <div className="mb-1 flex justify-between gap-3 text-xs"><span className="break-words text-[var(--sh-muted)]">{point.label}</span><strong className="tabular-nums">{point.value.toLocaleString(language === 'ht' ? 'ht-HT' : 'fr-FR')}</strong></div>
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--sh-border)]"><div className="h-full rounded-full bg-[#27B765] transition-[width] duration-700 ease-out" style={{ width: Math.max(0, Math.min(100, point.value / max * 100)) + '%' }} /></div>
+                </div>)}</div> : <p className="py-5 text-center text-xs text-[var(--sh-muted)]">{language === 'fr' ? 'Aucune donnée disponible.' : 'Pa gen done ki disponib.'}</p>}
+              </article>;
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {canViewAcademicAnalytics && (
         <section className="mt-6 space-y-3" aria-labelledby="overview-analytics-title">
