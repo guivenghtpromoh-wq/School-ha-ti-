@@ -7227,6 +7227,187 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
   }
 });
 
+// Phase 9 academic analytics: tenant-scoped aggregates, period/class/subject filters and CSV export.
+const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response, exportCsv = false) => {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  try {
+    const orgId = req.user?.organizationId;
+    const role = req.user?.role;
+    if (!orgId || req.user?.scope !== 'SCHOOL' || !['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR'].includes(role || '')) {
+      return res.status(403).json({ error: 'Accès non autorisé aux analyses scolaires.' });
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const defaultFrom = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+    const from = typeof req.query.from === 'string' ? req.query.from : defaultFrom;
+    const to = typeof req.query.to === 'string' ? req.query.to : today;
+    const validIsoDate = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const [year, month, day] = value.split('-').map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+    };
+    if (!validIsoDate(from) || !validIsoDate(to) || from > to || Date.parse(to) - Date.parse(from) > 366 * 86400000) {
+      return res.status(400).json({ error: 'Période invalide : choisissez des dates réelles sur un intervalle maximal de 367 jours.' });
+    }
+
+    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : '';
+    const subjectId = typeof req.query.subjectId === 'string' && req.query.subjectId.trim() ? req.query.subjectId.trim() : '';
+    if (classId) {
+      const [row] = await db.select({ id: classes.id }).from(classes)
+        .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+      if (!row) return res.status(404).json({ error: 'Classe introuvable dans cet établissement.' });
+    }
+    if (subjectId) {
+      const [row] = await db.select({ id: subjects.id }).from(subjects)
+        .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
+      if (!row) return res.status(404).json({ error: 'Matière introuvable dans cet établissement.' });
+    }
+
+    let teacherScope = sql``;
+    let allowedClassIds: string[] = [];
+    let allowedSubjectIds: string[] = [];
+    if (role === 'PROFESSEUR') {
+      const assigned = await db.select({
+        classId: teacherAssignments.classId,
+        subjectId: teacherAssignments.subjectId,
+      }).from(teacherAssignments)
+        .innerJoin(teachers, eq(teachers.id, teacherAssignments.teacherId))
+        .where(and(
+          eq(teacherAssignments.organizationId, orgId),
+          eq(teachers.organizationId, orgId),
+          eq(teachers.userId, req.user!.id),
+        ));
+      allowedClassIds = [...new Set(assigned.map((item) => item.classId))];
+      allowedSubjectIds = [...new Set(assigned.map((item) => item.subjectId))];
+      if ((classId && !allowedClassIds.includes(classId)) || (subjectId && !allowedSubjectIds.includes(subjectId)) ||
+          (classId && subjectId && !assigned.some((item) => item.classId === classId && item.subjectId === subjectId))) {
+        return res.status(403).json({ error: 'Les filtres demandés dépassent vos classes ou matières attribuées.' });
+      }
+      teacherScope = sql`AND EXISTS (
+        SELECT 1 FROM teacher_assignments ta
+        INNER JOIN teachers t ON t.id = ta.teacher_id
+        WHERE ta.organization_id = ${orgId}
+          AND t.organization_id = ${orgId}
+          AND t.user_id = ${req.user!.id}
+          AND ta.class_id = a.class_id
+          AND ta.subject_id = a.subject_id
+      )`;
+    }
+
+    const attendanceClassFilter = classId ? sql`AND ats.class_id = ${classId}` : sql``;
+    const attendanceSubjectFilter = subjectId ? sql`AND ats.subject_id = ${subjectId}` : sql``;
+    const gradeClassFilter = classId ? sql`AND a.class_id = ${classId}` : sql``;
+    const gradeSubjectFilter = subjectId ? sql`AND a.subject_id = ${subjectId}` : sql`;
+    const attendanceTeacherScope = role === 'PROFESSEUR' ? sql`AND EXISTS (
+      SELECT 1 FROM teacher_assignments ta
+      INNER JOIN teachers t ON t.id = ta.teacher_id
+      WHERE ta.organization_id = ${orgId}
+        AND t.organization_id = ${orgId}
+        AND t.user_id = ${req.user!.id}
+        AND ta.class_id = ats.class_id
+        AND (ats.subject_id IS NULL OR ta.subject_id = ats.subject_id)
+    )` : sql``;
+
+    const [attendanceResult, gradeResult, classRows, subjectRows] = await Promise.all([
+      db.execute(sql`
+        SELECT ar.status, COUNT(*)::int AS count
+        FROM attendance_records ar
+        INNER JOIN attendance_sessions ats ON ats.id = ar.session_id AND ats.organization_id = ${orgId}
+        INNER JOIN students st ON st.id = ar.student_id AND st.organization_id = ${orgId}
+        WHERE ats.organization_id = ${orgId}
+          AND ats.status = 'COMPLETED'
+          AND ats.date >= ${from} AND ats.date <= ${to}
+          ${attendanceClassFilter} ${attendanceSubjectFilter} ${attendanceTeacherScope}
+        GROUP BY ar.status
+      `),
+      db.execute(sql`
+        SELECT COUNT(DISTINCT a.id)::int AS assessments_count,
+               COUNT(g.id)::int AS graded_count,
+               COALESCE(AVG(g.score), 0)::numeric(12,2) AS average_score,
+               COALESCE(AVG(g.score * 100.0 / NULLIF(a.max_score, 0)), 0)::numeric(12,2) AS average_percentage
+        FROM assessments a
+        LEFT JOIN grades g ON g.assessment_id = a.id
+          AND EXISTS (
+            SELECT 1 FROM students st
+            WHERE st.id = g.student_id AND st.organization_id = a.organization_id
+          )
+        WHERE a.organization_id = ${orgId}
+          AND a.status IN ('PUBLISHED', 'LOCKED')
+          AND a.date >= ${from} AND a.date <= ${to}
+          ${gradeClassFilter} ${gradeSubjectFilter} ${teacherScope}
+      `),
+      db.select({ id: classes.id, name: classes.name }).from(classes)
+        .where(and(eq(classes.organizationId, orgId), ...(role === 'PROFESSEUR' && allowedClassIds.length ? [inArray(classes.id, allowedClassIds)] : [])))
+        .orderBy(asc(classes.name)),
+      db.select({ id: subjects.id, name: subjects.name }).from(subjects)
+        .where(and(eq(subjects.organizationId, orgId), ...(role === 'PROFESSEUR' && allowedSubjectIds.length ? [inArray(subjects.id, allowedSubjectIds)] : [])))
+        .orderBy(asc(subjects.name)),
+    ]);
+
+    const attendanceRows = (attendanceResult as any).rows || attendanceResult;
+    const gradeRows = (gradeResult as any).rows || gradeResult;
+    const counts: Record<string, number> = { PRESENT: 0, ABSENT: 0, RETARD: 0, EXCUSE: 0 };
+    for (const row of attendanceRows as any[]) {
+      if (Object.prototype.hasOwnProperty.call(counts, row.status)) counts[row.status] = Number(row.count || 0);
+    }
+    const attendanceTotal = Object.values(counts).reduce((sum, value) => sum + value, 0);
+    const attendanceDenominator = counts.PRESENT + counts.ABSENT + counts.RETARD;
+    const gradesSummary = (gradeRows as any[])[0] || {};
+    const result = {
+      period: { from, to },
+      filters: { classId: classId || null, subjectId: subjectId || null },
+      attendance: {
+        total: attendanceTotal, present: counts.PRESENT, absent: counts.ABSENT,
+        late: counts.RETARD, excused: counts.EXCUSE,
+        attendanceRate: attendanceDenominator ? Number((counts.PRESENT * 100 / attendanceDenominator).toFixed(2)) : 0,
+      },
+      grades: {
+        assessmentsCount: Number(gradesSummary.assessments_count || 0),
+        gradedCount: Number(gradesSummary.graded_count || 0),
+        averageScore: Number(gradesSummary.average_score || 0),
+        averagePercentage: Number(gradesSummary.average_percentage || 0),
+      },
+      options: { classes: classRows, subjects: subjectRows },
+    };
+
+    await logAudit({
+      organizationId: orgId, userId: req.user!.id,
+      action: exportCsv ? 'ACADEMIC_ANALYTICS_EXPORTED' : 'ACADEMIC_ANALYTICS_VIEWED',
+      entity: 'ACADEMIC_ANALYTICS', entityId: orgId,
+      details: `Période ${from} à ${to}; classe ${classId || 'toutes'}; matière ${subjectId || 'toutes'}.`,
+    });
+
+    if (exportCsv) {
+      const csvRows = [
+        ['indicateur', 'valeur'],
+        ['periode_debut', from], ['periode_fin', to],
+        ['presences_total', String(result.attendance.total)],
+        ['presences', String(result.attendance.present)],
+        ['absences', String(result.attendance.absent)],
+        ['retards', String(result.attendance.late)],
+        ['absences_justifiees', String(result.attendance.excused)],
+        ['taux_presence_pourcent', String(result.attendance.attendanceRate)],
+        ['evaluations_publiees', String(result.grades.assessmentsCount)],
+        ['notes_enregistrees', String(result.grades.gradedCount)],
+        ['moyenne_brute', String(result.grades.averageScore)],
+        ['moyenne_pourcent', String(result.grades.averagePercentage)],
+      ];
+      const csv = '\uFEFF' + csvRows.map((row) => row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(';')).join('\r\n');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="school-haiti-analytics-${from}-${to}.csv"`);
+      return res.send(csv);
+    }
+    return res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, exportCsv ? 'EXPORT_ACADEMIC_ANALYTICS' : 'GET_ACADEMIC_ANALYTICS');
+  }
+};
+
+apiRouter.get('/dashboard/analytics', requireAuth, (req: AuthenticatedRequest, res: Response) => handleAcademicAnalytics(req, res));
+apiRouter.get('/dashboard/analytics/export.csv', requireAuth, (req: AuthenticatedRequest, res: Response) => handleAcademicAnalytics(req, res, true));
+
 // ============================================================
 // 8. AUDIT LOGS VIEW (Direction Only)
 // ============================================================
