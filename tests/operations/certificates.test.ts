@@ -122,7 +122,7 @@ describe('School certificate register (Phase 9)', () => {
     expect(anonymousPdf.status).toBe(401);
     const archivedPdf = await auth(directionToken).get(issued.body.pdfPath);
     expect(archivedPdf.status).toBe(200);
-    expect(archivedPdf.headers['content-disposition']).toContain('CERT-2026-000001.pdf');
+    expect(archivedPdf.headers['content-disposition']).toContain(issued.body.certificateNumber + '.pdf');
     const studentOwnerPdf = await auth(studentOwnerToken).get(issued.body.pdfPath);
     expect(studentOwnerPdf.status).toBe(200);
     expect(studentOwnerPdf.headers['content-type']).toContain('application/pdf');
