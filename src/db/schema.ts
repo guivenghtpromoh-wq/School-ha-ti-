@@ -890,13 +890,37 @@ export const disciplineIncidents = pgTable('discipline_incidents', {
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   studentId: text('student_id').references(() => students.id).notNull(),
   reportedByUserId: text('reported_by_user_id').references(() => users.id).notNull(),
+  assignedToUserId: text('assigned_to_user_id').references(() => users.id),
   incidentDate: text('incident_date').notNull(),
+  incidentType: text('incident_type').default('BEHAVIOR').notNull(),
   description: text('description').notNull(),
   severity: text('severity').notNull(), // 'MINOR' | 'MODERATE' | 'MAJOR' | 'CRITICAL'
   sanction: text('sanction').default(''),
+  resolutionNote: text('resolution_note').default(''),
   status: text('status').default('RECORDED').notNull(),
+  resolvedAt: timestamp('resolved_at'),
+  resolvedByUserId: text('resolved_by_user_id').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  orgStatusDateIdx: index('discipline_incidents_org_status_date_idx').on(table.organizationId, table.status, table.incidentDate),
+  orgStudentDateIdx: index('discipline_incidents_org_student_date_idx').on(table.organizationId, table.studentId, table.incidentDate),
+  orgAssigneeIdx: index('discipline_incidents_org_assignee_idx').on(table.organizationId, table.assignedToUserId),
+}));
+
+export const disciplineIncidentEvents = pgTable('discipline_incident_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  incidentId: text('incident_id').references(() => disciplineIncidents.id).notNull(),
+  eventType: text('event_type').notNull(),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status'),
+  changedFields: text('changed_fields').array().default(sql`ARRAY[]::text[]`).notNull(),
+  performedByUserId: text('performed_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  orgIncidentCreatedIdx: index('discipline_incident_events_org_incident_created_idx').on(table.organizationId, table.incidentId, table.createdAt),
+}));
 
 // 35. DOCUMENTS
 export const documents = pgTable('documents', {
