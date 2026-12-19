@@ -16,6 +16,7 @@ import {
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
 import { logAudit } from './audit.ts';
+import { createCertificatePdf, decryptCertificateVerificationToken, encryptCertificateVerificationToken } from './certificatePdf.ts';
 
 export const schoolOperationsRouter = Router();
 const directionOnly = [requireAuth, requireRole(['DIRECTION'])] as const;
@@ -2220,7 +2221,7 @@ schoolOperationsRouter.get('/certificates', requireAuth, requireRole(['DIRECTION
     const studentId = typeof req.query.studentId === 'string' ? req.query.studentId : '';
     if (status && !['ISSUED', 'REVOKED'].includes(status)) return res.status(400).json({ error: 'Filtre de statut invalide.' });
     const result = await db.execute(sql`
-      SELECT c.id, c.student_id, c.document_id, c.certificate_number, c.certificate_type,
+      SELECT c.id, c.student_id, c.document_id, c.archive_document_id, c.certificate_number, c.certificate_type,
              c.title, c.academic_year, c.status, c.issued_at, c.revoked_at,
              c.revocation_reason, s.first_name, s.last_name
       FROM certificate_records c
@@ -2288,21 +2289,35 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
       const certificateNumber = 'CERT-' + year + '-' + String(sequence).padStart(6, '0');
       const verificationToken = crypto.randomBytes(32).toString('base64url');
       const tokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
+      const tokenCiphertext = encryptCertificateVerificationToken(verificationToken);
       const id = 'cert_' + crypto.randomUUID();
+      const archiveDocumentId = 'doc_certificate_archive_' + crypto.randomUUID();
       const insertResult = await tx.execute(sql`
         INSERT INTO certificate_records (
           id, organization_id, student_id, document_id, certificate_number,
           certificate_type, title, academic_year, verification_token_hash,
-          status, issued_by_user_id
+          verification_token_ciphertext, status, issued_by_user_id
         ) VALUES (
           ${id}, ${org}, ${studentId}, ${documentId}, ${certificateNumber},
           ${certificateType}, ${title}, ${academicYear}, ${tokenHash},
-          'ISSUED', ${req.user!.id}
+          ${tokenCiphertext}, 'ISSUED', ${req.user!.id}
         )
         RETURNING id, certificate_number, status, issued_at
       `);
       const insertedRows = (insertResult as any).rows || insertResult;
-      return { ...insertedRows[0], verificationToken };
+      await tx.insert(documents).values({
+        id: archiveDocumentId, organizationId: org,
+        title: 'Certificat officiel ' + certificateNumber,
+        category: 'CERTIFICAT',
+        fileUrl: '/api/certificates/' + id + '/pdf',
+        studentId, uploadedByUserId: req.user!.id,
+      });
+      await tx.execute(sql`
+        UPDATE certificate_records
+        SET archive_document_id = ${archiveDocumentId}
+        WHERE id = ${id} AND organization_id = ${org}
+      `);
+      return { ...insertedRows[0], verificationToken, archiveDocumentId };
     });
 
     await audit(req, org, 'CERTIFICATE_ISSUED', 'CERTIFICATE', issued.id,
@@ -2315,7 +2330,73 @@ schoolOperationsRouter.post('/certificates', requireAuth, requireRole(['DIRECTIO
       verificationToken: issued.verificationToken,
       verificationPath: '/api/certificates/verify/' + issued.verificationToken,
       publicPagePath: '/verify/certificate/' + issued.verificationToken,
+      archiveDocumentId: issued.archiveDocumentId,
+      pdfPath: '/api/certificates/' + issued.id + '/pdf',
     });
+  } catch (e) { return fail(res, e); }
+});
+
+schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res) => {
+  res.set('Cache-Control', 'private, no-store').set('Referrer-Policy', 'no-referrer').set('X-Content-Type-Options', 'nosniff');
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const id = requiredText(req.params.id, 'Certificat', 128);
+    const result = await db.execute(sql`
+      SELECT c.id, c.student_id, c.certificate_number, c.certificate_type, c.title,
+             c.academic_year, c.status, c.issued_at, c.verification_token_ciphertext,
+             s.first_name, s.last_name, s.matricule, o.name AS organization_name
+      FROM certificate_records c
+      INNER JOIN students s ON s.id = c.student_id AND s.organization_id = c.organization_id
+      INNER JOIN organizations o ON o.id = c.organization_id
+      WHERE c.id = ${id} AND c.organization_id = ${org}
+      LIMIT 1
+    `);
+    const rows = (result as any).rows || result;
+    const certificate = rows[0];
+    if (!certificate) return res.status(404).json({ error: 'Certificat introuvable.' });
+
+    let allowed = ['DIRECTION', 'ADMINISTRATION'].includes(req.user!.role || '');
+    if (req.user!.role === 'ELEVE') {
+      const own = await db.execute(sql`
+        SELECT id FROM students
+        WHERE id = ${certificate.student_id} AND organization_id = ${org} AND user_id = ${req.user!.id}
+        LIMIT 1
+      `);
+      allowed = (((own as any).rows || own).length > 0);
+    } else if (req.user!.role === 'PARENT') {
+      const linked = await db.execute(sql`
+        SELECT sg.student_id FROM student_guardians sg
+        INNER JOIN guardians g ON g.id = sg.guardian_id AND g.organization_id = ${org}
+        WHERE sg.organization_id = ${org} AND sg.student_id = ${certificate.student_id} AND g.user_id = ${req.user!.id}
+        LIMIT 1
+      `);
+      allowed = (((linked as any).rows || linked).length > 0);
+    }
+    if (!allowed) return res.status(403).json({ error: 'Accès non autorisé à ce certificat.' });
+    if (!certificate.verification_token_ciphertext) {
+      return res.status(409).json({ error: 'Ce certificat ancien ne possède pas encore d’archive PDF vérifiable.' });
+    }
+
+    const verificationToken = decryptCertificateVerificationToken(certificate.verification_token_ciphertext);
+    const publicBaseUrl = process.env.PUBLIC_APP_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
+    const verificationUrl = publicBaseUrl + '/api/certificates/verify/' + verificationToken;
+    const pdf = createCertificatePdf({
+      organizationName: certificate.organization_name,
+      studentName: certificate.first_name + ' ' + certificate.last_name,
+      studentNumber: certificate.matricule,
+      certificateNumber: certificate.certificate_number,
+      certificateTitle: certificate.title,
+      certificateType: certificate.certificate_type,
+      academicYear: certificate.academic_year || '',
+      issuedAt: new Date(certificate.issued_at).toISOString().slice(0, 10),
+      verificationUrl,
+      revoked: certificate.status === 'REVOKED',
+    });
+    return res.status(200)
+      .set('Content-Type', 'application/pdf')
+      .set('Content-Disposition', `inline; filename="${certificate.certificate_number}.pdf"`)
+      .set('Content-Length', String(pdf.length))
+      .send(pdf);
   } catch (e) { return fail(res, e); }
 });
 
