@@ -2378,8 +2378,13 @@ schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: Aut
     }
 
     const verificationToken = decryptCertificateVerificationToken(certificate.verification_token_ciphertext);
-    const publicBaseUrl = process.env.PUBLIC_APP_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
-    const verificationUrl = publicBaseUrl + '/verify/certificate/' + verificationToken;
+    const configuredPublicUrl = process.env.PUBLIC_APP_URL || process.env.APP_URL;
+    if (!configuredPublicUrl) return res.status(503).json({ error: 'URL publique de la plateforme non configurée.' });
+    const publicUrl = new URL(configuredPublicUrl);
+    if (!['http:', 'https:'].includes(publicUrl.protocol) || publicUrl.username || publicUrl.password) {
+      return res.status(503).json({ error: 'URL publique de la plateforme invalide.' });
+    }
+    const verificationUrl = publicUrl.origin + '/verify/certificate/' + verificationToken;
     const pdf = createCertificatePdf({
       organizationName: certificate.organization_name,
       studentName: certificate.first_name + ' ' + certificate.last_name,
