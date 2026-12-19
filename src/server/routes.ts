@@ -7279,10 +7279,13 @@ const handleAcademicAnalytics = async (req: AuthenticatedRequest, res: Response,
           eq(teachers.organizationId, orgId),
           eq(teachers.userId, req.user!.id),
         ));
-      allowedClassIds = [...new Set(assigned.map((item) => String(item.classId)))];
-      allowedSubjectIds = [...new Set(assigned.map((item) => String(item.subjectId)))];
+      const assignedPairs: Array<{ classId: string; subjectId: string }> = (assigned as any[]).map((item: any) => ({
+        classId: String(item.classId), subjectId: String(item.subjectId),
+      }));
+      allowedClassIds = Array.from(new Set<string>(assignedPairs.map((item) => item.classId)));
+      allowedSubjectIds = Array.from(new Set<string>(assignedPairs.map((item) => item.subjectId)));
       if ((classId && !allowedClassIds.includes(classId)) || (subjectId && !allowedSubjectIds.includes(subjectId)) ||
-          (classId && subjectId && !assigned.some((item) => item.classId === classId && item.subjectId === subjectId))) {
+          (classId && subjectId && !assignedPairs.some((item) => item.classId === classId && item.subjectId === subjectId))) {
         return res.status(403).json({ error: 'Les filtres demandés dépassent vos classes ou matières attribuées.' });
       }
       teacherScope = sql`AND EXISTS (
