@@ -188,11 +188,8 @@ export const PublicPortal: React.FC = () => {
         </section>
 
         <section id="fondateur" className="bg-white py-16 sm:py-20">
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-[0.8fr_1.2fr] lg:px-8">
-            <div className="mx-auto w-full max-w-sm overflow-hidden rounded-[1.75rem] border border-[#E3EAE5] bg-[#F1F6F2] shadow-xl shadow-[#0B3D2E]/10">
-              <img src="/founder.jpg" alt="Portrait du fondateur de School Haïti" className="aspect-[4/5] w-full object-cover object-center" loading="lazy" />
-            </div>
-            <div>
+          <div className="mx-auto max-w-4xl px-5 lg:px-8">
+            <div className="max-w-3xl">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">À L’ORIGINE DU PROJET</p>
               <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Le fondateur de School Haïti</h2>
               <p className="mt-5 text-base leading-8 text-[#536159]">Guivendjy Michel est à l’origine de School Haïti, une initiative conçue pour accompagner la transformation numérique du secteur éducatif haïtien.</p>
