@@ -22,6 +22,7 @@ describe('CampusLink groups and polls integration', () => {
   let memberToken: string;
   let outsiderToken: string;
   let groupId = '';
+  let teacherGroupId = '';
   let groupFileId = '';
   let privateVideoPostId = '';
   let postId = '';
@@ -82,6 +83,23 @@ describe('CampusLink groups and polls integration', () => {
       email: 'campuslink.collab.outsider@test.invalid', role: 'ELEVE',
       fullName: 'CampusLink Outsider Test', phone: '', isActive: true,
     } as any);
+  });
+
+  it('allows a professor to create and administer a school group', async () => {
+    const created = await mutation(memberToken)
+      .post('/api/social/groups')
+      .send({ name: 'Groupe pédagogique du professeur', description: 'Espace de travail de classe.', visibility: 'PRIVATE' });
+
+    expect(created.status).toBe(201);
+    teacherGroupId = created.body.id;
+    expect(created.body.creatorId).toBe(memberId);
+    expect(created.body.isMember).toBe(true);
+
+    const details = await request(app)
+      .get(`/api/social/groups/${teacherGroupId}/details`)
+      .set('Cookie', cookie(memberToken));
+    expect(details.status).toBe(200);
+    expect(details.body.myRole).toBe('ADMIN');
   });
 
   it('creates a private community and approves a membership request', async () => {
@@ -247,8 +265,11 @@ describe('CampusLink groups and polls integration', () => {
       await db.delete(groupFiles).where(eq(groupFiles.id, groupFileId));
     }
     if (groupId) await db.delete(groupJoinRequests).where(eq(groupJoinRequests.groupId, groupId));
+    if (teacherGroupId) await db.delete(groupJoinRequests).where(eq(groupJoinRequests.groupId, teacherGroupId));
     if (groupId) await db.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
+    if (teacherGroupId) await db.delete(groupMembers).where(eq(groupMembers.groupId, teacherGroupId));
     if (groupId) await db.delete(groups).where(eq(groups.id, groupId));
+    if (teacherGroupId) await db.delete(groups).where(eq(groups.id, teacherGroupId));
     await db.delete(sessions).where(eq(sessions.userId, adminId));
     await db.delete(sessions).where(eq(sessions.userId, memberId));
     await db.delete(sessions).where(eq(sessions.userId, outsiderId));
