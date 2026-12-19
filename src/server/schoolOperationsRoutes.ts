@@ -2355,7 +2355,8 @@ schoolOperationsRouter.get('/certificates/:id/pdf', requireAuth, async (req: Aut
   try {
     const id = requiredText(req.params.id, 'Certificat', 128);
     const result = await db.execute(sql`
-      SELECT c.id, c.status, c.verification_token_ciphertext, c.archive_snapshot
+      SELECT c.id, c.student_id, c.certificate_number, c.status,
+             c.verification_token_ciphertext, c.archive_snapshot
       FROM certificate_records c
       WHERE c.id = ${id} AND c.organization_id = ${org}
       LIMIT 1
