@@ -226,6 +226,11 @@ describe('CampusLink', () => {
     const queueA = await api('cl_mod_a_review').get('/moderation/appeals');
     expect(queueA.status).toBe(200);
     expect(queueA.body.items.some((item: any) => item.id === appeal.body.id)).toBe(true);
+    const validDecision = await api('cl_mod_a_review').post(`/moderation/appeals/${appeal.body.id}/decide`, {
+      decision: 'UPHELD',
+      reason: 'Examen indépendant par le modérateur de A',
+    });
+    expect(validDecision.status).toBe(200);
 
     const foreignDecision = await api('cl_mod_b').post(`/moderation/appeals/${appeal.body.id}/decide`, {
       decision: 'UPHELD',
