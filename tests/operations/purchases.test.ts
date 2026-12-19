@@ -181,6 +181,11 @@ describe('School procurement workflow (Phase 9)', () => {
     expect(invoiceLines.reduce((sum, line) => sum + Math.round(Number(line.debit) * 100), 0)).toBe(17000);
     expect(invoiceLines.reduce((sum, line) => sum + Math.round(Number(line.credit) * 100), 0)).toBe(17000);
 
+    const wrongCashier = await auth(requesterToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
+      amount: '10.00', paymentReference: 'CAISSE-PUR-WRONG-OWNER', cashSessionId,
+    }, createReauthToken(requesterId));
+    expect(wrongCashier.status).toBe(400);
+
     const missingReauth = await auth(approverToken).post('/api/operations/purchases/finance/' + invoice.body.id + '/payments', {
       amount: '50.00', paymentReference: 'VIR-PUR-001',
     });
