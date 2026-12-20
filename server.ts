@@ -563,7 +563,7 @@ async function startServer() {
                 const invited = groupMembers.filter(member => member.userId !== currentUserId);
                 if (invited.length) await db.insert(notifications).values(invited.map(({ userId }) => ({
                   id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
-                  title: 'Appel de groupe entrant', body: user.fullName + ' a démarré un appel de groupe.',
+                  title: 'Appel de groupe entrant', body: (participants.find(item => item.id === currentUserId)?.name || 'Un membre') + ' a démarré un appel de groupe.',
                   link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase(),
                   isRead: false,
                 })));
