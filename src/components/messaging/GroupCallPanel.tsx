@@ -161,7 +161,7 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
               localStreamRef.current?.getTracks().forEach(track => track.stop());
               localStreamRef.current = null;
               setLocalStream(null);
-              socket?.close();
+              if (socket) { socket.onclose = null; socket.onerror = null; socket.close(); }
               return;
             }
             if (message.type === 'MSG_CALL_JOINED') {
