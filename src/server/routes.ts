@@ -6571,7 +6571,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
     if (!allowedMimeByExtension[ext] || allowedMimeByExtension[ext] !== declaredMime) return res.status(415).json({ error: 'Type de fichier non autorisé.' });
     let envelope: any;
     try { envelope = JSON.parse(req.body.toString('utf8')); } catch { return res.status(400).json({ error: 'Conteneur chiffré invalide.' }); }
-    if (envelope?.v !== 1 || envelope?.mimeType !== declaredMime || typeof envelope?.fileName !== 'string' || !envelope.envelopes || typeof envelope.envelopes !== 'object' || Array.isArray(envelope.envelopes)) {
+    if (envelope?.v !== 2 || envelope?.mimeType !== declaredMime || typeof envelope?.fileName !== 'string' || !envelope.envelopes || typeof envelope.envelopes !== 'object' || Array.isArray(envelope.envelopes) || typeof envelope?.payload?.ciphertext !== 'string' || envelope.payload.ciphertext.length > 19000000 || typeof envelope?.payload?.iv !== 'string' || envelope.payload.iv.length > 128) {
       return res.status(400).json({ error: 'Enveloppe de chiffrement invalide.' });
     }
     const envelopeEntries = Object.entries(envelope.envelopes);
