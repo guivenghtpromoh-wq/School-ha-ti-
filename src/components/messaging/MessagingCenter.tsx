@@ -1130,7 +1130,6 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     if ((!inputText.trim() && !pendingAttachment) || !activeConvId || !user || !activeConv) return;
     if (checkingPeerKeys || !isKeyTrustVerified || unverifiedPeerKeys.length) { showToast('Comparez et confirmez les empreintes des clés des membres avant de poursuivre.', 'error'); return; }
     if (pendingAttachment && pendingAttachment.conversationId !== activeConvId) { showToast('Cette pièce jointe appartient à une autre conversation. Revenez-y pour l’envoyer ou supprimez-la.', 'error'); return; }
-    if (pendingAttachment && pendingAttachment.conversationId !== activeConvId) { showToast('Cette pièce jointe appartient à une autre conversation. Retirez-la avant de continuer.', 'error'); return; }
     setSending(true);
     try {
       const privateKey = await getPrivateKey(user.id);
