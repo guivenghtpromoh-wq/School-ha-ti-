@@ -6419,11 +6419,11 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
       }
       const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
         .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId))).limit(1);
-      if (!target) { rejection = { status: 404, message: 'Ce membre ne fait pas partie du groupe.' }; return; }
+      if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN' && role === 'MEMBER') {
         const admins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
           .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
-        if (admins.length <= 1) { rejection = { status: 409, message: 'Le groupe doit conserver au moins un administrateur.' }; return; }
+        if (admins.length <= 1) return { status: 409, message: 'Le groupe doit conserver au moins un administrateur.' };
       }
       await tx.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
     });
