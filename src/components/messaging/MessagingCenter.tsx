@@ -441,13 +441,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     includeDeletedModeRef.current = includeDeleted;
     includeDeletedIdRef.current = requestedHiddenId || null;
     const previouslyLoadedPage = conversationPageRef.current;
-    if (!silent) conversationPageRef.current = 1;
+    const preserveLoadedPages = keepSelection && previouslyLoadedPage > 1;
+    if (!silent && !preserveLoadedPages) conversationPageRef.current = 1;
     if (!silent) setLoading(true);
     try {
       const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean; totalPages: number } }>(buildConversationPageQuery(1));
       const normalized = normalizeConversationRows(Array.isArray(result.data) ? result.data : []);
       const visibleConversations = normalized.filter((conversation) => !conversation.deletedAt || includeDeleted || conversation.id === requestedHiddenId);
-      if (silent && previouslyLoadedPage > 1) {
+      if (previouslyLoadedPage > 1 && (silent || preserveLoadedPages)) {
         setConversations((current) => {
           const byId = new Map(current.map((conversation) => [conversation.id, conversation]));
           visibleConversations.forEach((conversation) => byId.set(conversation.id, conversation));
@@ -456,8 +457,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       } else {
         setConversations(visibleConversations);
       }
-      setHasMoreConversations(silent && previouslyLoadedPage > 1 ? previouslyLoadedPage < (result.pagination?.totalPages || 0) : result.pagination?.hasMore === true);
-      if (!silent && (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId))) {
+      setHasMoreConversations(previouslyLoadedPage > 1 && (silent || preserveLoadedPages)
+        ? previouslyLoadedPage < (result.pagination?.totalPages || 0)
+        : result.pagination?.hasMore === true);
+      if (!keepSelection || (!visibleConversations.some((item) => item.id === activeConvId) && !conversations.some((item) => item.id === activeConvId))) {
         setActiveConvId(visibleConversations[0]?.id || null);
       }
     } catch (err: any) {
