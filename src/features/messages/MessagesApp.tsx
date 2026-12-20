@@ -183,6 +183,7 @@ const Shell: React.FC<Props> = ({ onExit }) => {
       if (conv) { info = detail; detail = conv; }
     }
     const currentId = detail && 'id' in detail ? detail.id : undefined;
+    const immersive = detail?.name === 'conversation' || detail?.name === 'statusViewer';
     body = (
       <>
         {layout !== 'split' && <SideRail badges={badges} onExit={onExit} schoolName={organization?.name} />}
@@ -212,7 +213,7 @@ const Shell: React.FC<Props> = ({ onExit }) => {
             </aside>
           )}
         </div>
-        {layout === 'split' && <GlassTabBar badges={badges} hidden={false} />}
+        {layout === 'split' && <GlassTabBar badges={badges} hidden={immersive} />}
       </>
     );
   }
