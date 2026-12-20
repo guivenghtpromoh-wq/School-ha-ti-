@@ -56,7 +56,7 @@ describe('School messaging tenant and membership security', () => {
   it('isolates push subscriptions by account and establishment and supports revocation', async () => {
     const subscriber = createECDH('prime256v1');
     subscriber.generateKeys();
-    const endpoint = 'https://fcm.googleapis.com/fcm/send/' + crypto.randomUUID();
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/' + randomBytes(16).toString('hex');
     const subscription = {
       endpoint,
       keys: {
