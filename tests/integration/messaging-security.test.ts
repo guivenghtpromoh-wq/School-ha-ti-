@@ -15,6 +15,7 @@ describe('School messaging tenant and membership security', () => {
     userA: 'usr_msg_security_a',
     userB: 'usr_msg_security_b',
     outsiderA: 'usr_msg_security_outsider',
+    memberA: 'usr_msg_security_member',
     groupA: 'conv_msg_security_a',
     groupB: 'conv_msg_security_b',
   };
@@ -29,6 +30,7 @@ describe('School messaging tenant and membership security', () => {
     await db.insert(users).values([
       { id: ids.userA, organizationId: ids.orgA, institutionalId: 'MSG-A-1', email: 'msg.a@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction A', isActive: true },
       { id: ids.outsiderA, organizationId: ids.orgA, institutionalId: 'MSG-A-2', email: 'msg.outsider@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Outsider A', isActive: true },
+      { id: ids.memberA, organizationId: ids.orgA, institutionalId: 'MSG-A-3', email: 'msg.member@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Member A', isActive: true },
       { id: ids.userB, organizationId: ids.orgB, institutionalId: 'MSG-B-1', email: 'msg.b@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction B', isActive: true },
     ]).onConflictDoNothing();
     const [user] = await db.select().from(users).where(eq(users.id, ids.userA)).limit(1);
@@ -39,6 +41,7 @@ describe('School messaging tenant and membership security', () => {
     ]).onConflictDoNothing();
     await db.insert(conversationMembers).values([
       { id: 'cm_msg_sec_a', conversationId: ids.groupA, userId: ids.userA, memberRole: 'ADMIN' },
+      { id: 'cm_msg_sec_member', conversationId: ids.groupA, userId: ids.memberA, memberRole: 'MEMBER' },
       { id: 'cm_msg_sec_b', conversationId: ids.groupB, userId: ids.userB, memberRole: 'ADMIN' },
     ]).onConflictDoNothing();
   });
@@ -105,6 +108,25 @@ describe('School messaging tenant and membership security', () => {
     expect([403, 404]).toContain(upload.status);
   });
 
+  it('updates per-conversation unread counts and individual read receipts', async () => {
+    await db.insert(messages).values({
+      id: 'msg_security_unread',
+      conversationId: ids.groupA,
+      senderId: ids.memberA,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MDEyMzQ1Njc4OWFi',
+      senderPublicKey: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}',
+      createdAt: new Date(),
+    });
+    const before = await request(app).get('/api/conversations').set('Authorization', 'Bearer ' + tenantAToken);
+    expect(before.body.find((item: any) => item.id === ids.groupA).unreadCount).toBe(1);
+    const read = await request(app).post('/api/conversations/' + ids.groupA + '/read')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(read.status).toBe(200);
+    const after = await request(app).get('/api/conversations').set('Authorization', 'Bearer ' + tenantAToken);
+    expect(after.body.find((item: any) => item.id === ids.groupA).unreadCount).toBe(0);
+  });
+
   it('creates the messaging tables and uniqueness constraints through migrations', async () => {
     const [invites, attachments] = await Promise.all([
       db.select().from(conversationInvitations).limit(1),
@@ -115,14 +137,14 @@ describe('School messaging tenant and membership security', () => {
   });
 
   afterAll(async () => {
-    await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA]));
+    await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA]));
     await db.delete(conversationInvitations).where(inArray(conversationInvitations.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(conversationMembers).where(inArray(conversationMembers.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(conversations).where(inArray(conversations.id, [ids.groupA, ids.groupB]));
-    await db.delete(users).where(inArray(users.id, [ids.userA, ids.userB, ids.outsiderA]));
+    await db.delete(users).where(inArray(users.id, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(organizations).where(inArray(organizations.id, [ids.orgA, ids.orgB]));
   });
 });
