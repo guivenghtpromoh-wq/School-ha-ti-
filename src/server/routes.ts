@@ -6119,7 +6119,7 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
     const rawIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
-    const memberIds = Array.from(new Set(rawIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 160)));
+    const memberIds: string[] = Array.from(new Set<string>(rawIds.map((id: unknown) => typeof id === 'string' ? id : '').filter((id: string) => id.length > 0 && id.length <= 160)));
     if (name.length < 2 || name.length > 80 || description.length > 240 || memberIds.length < 2 || memberIds.length > 99) return res.status(400).json({ error: 'Un groupe doit avoir un nom valide et au moins deux autres membres.' });
     if (memberIds.includes(req.user!.id)) return res.status(400).json({ error: 'Ne sélectionnez pas votre propre compte parmi les membres.' });
     const memberRows = await db.select({ id: users.id, fullName: users.fullName, role: users.role, avatarUrl: users.avatarUrl, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true)));
