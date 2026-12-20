@@ -6339,12 +6339,16 @@ const loadMessagingGroupAccess = async (conversationId: string, organizationId: 
 };
 
 const broadcastMessagingGroupUpdate = async (conversationId: string, organizationId: string) => {
-  const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
-    .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-    .where(eq(conversationMembers.conversationId, conversationId));
-  await Promise.allSettled(members.map(({ userId }) => redisClient.sendSignaling(userId, {
-    type: 'GROUP_MEMBERS_UPDATED', conversationId,
-  })));
+  try {
+    const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+      .where(eq(conversationMembers.conversationId, conversationId));
+    await Promise.allSettled(members.map(({ userId }) => redisClient.sendSignaling(userId, {
+      type: 'GROUP_MEMBERS_UPDATED', conversationId,
+    })));
+  } catch (error: any) {
+    console.warn('[MESSAGING_GROUP] Realtime roster broadcast failed:', error?.name || 'UnknownError');
+  }
 };
 
 // Update a group profile. Only group administrators may change its name or description.
