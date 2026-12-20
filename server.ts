@@ -630,7 +630,7 @@ async function startServer() {
           if (data.type === 'MSG_CALL_LEAVE') { await leaveMessagingCall(callId, true); return; }
           if (data.type === 'MSG_CALL_KICK') {
             const targetUserId = data.targetUserId;
-            if (typeof targetUserId !== 'string' || targetUserId === currentUserId) return;
+            if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
             const [admin] = await db.select({ role: conversationMembers.memberRole, creator: conversations.createdBy }).from(conversationMembers)
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
               .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId))).limit(1);
