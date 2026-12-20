@@ -304,7 +304,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
-          if (message.type !== 'NEW_MESSAGE' || typeof message.conversationId !== 'string') return;
+          if (typeof message.conversationId !== 'string') return;
+          if (message.type === 'MESSAGE_READ') {
+            setRealtimeMessageVersion((value) => value + 1);
+            return;
+          }
+          if (message.type !== 'NEW_MESSAGE') return;
           setRealtimeMessageVersion((value) => value + 1);
           if (message.senderId !== user.id) setUnreadNotificationCount((value) => value + 1);
           void loadConversationsRef.current(true, true);
