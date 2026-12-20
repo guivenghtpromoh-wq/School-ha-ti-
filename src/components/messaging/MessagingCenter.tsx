@@ -350,6 +350,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         try {
           const message = JSON.parse(event.data);
           if (message.type === 'CONVERSATION_PREFERENCE_UPDATED' && typeof message.conversationId === 'string') {
+            if (typeof message.unreadCount === 'number') setUnreadNotificationCount(message.unreadCount);
             if (message.key === 'deleted' && message.value === true && activeConvIdRef.current === message.conversationId) {
               setActiveConvId(null);
               setMessages([]);
