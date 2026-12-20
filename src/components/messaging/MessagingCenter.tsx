@@ -329,6 +329,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => {
     if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
     let cancelled = false;
+    let initialReadSync = false;
+    let readSyncPending = false;
+    let lastReadTimestamp = Date.parse(activeConv?.lastReadAt || '') || 0;
     async function loadMessages(silent = false) {
       if (!silent) setLoadingMessages(true);
       try {
@@ -336,7 +339,23 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (cancelled) return;
         const rows = Array.isArray(data) ? data : [];
         setMessages(rows);
-        if (!silent) void apiFetch(`/conversations/${activeConvId}/read`, { method: 'POST' }).catch(() => {});
+        const latestIncomingTimestamp = rows.reduce((latest, message) => {
+          if (message.senderId === user?.id) return latest;
+          const createdAt = Date.parse(message.createdAt || '');
+          return Number.isFinite(createdAt) ? Math.max(latest, createdAt) : latest;
+        }, 0);
+        if (!readSyncPending && (!initialReadSync || latestIncomingTimestamp > lastReadTimestamp)) {
+          initialReadSync = true;
+          readSyncPending = true;
+          try {
+            const receipt = await apiFetch<{ at?: string }>(`/conversations/${activeConvId}/read`, { method: 'POST' });
+            lastReadTimestamp = Date.parse(receipt?.at || '') || Date.now();
+          } catch {
+            initialReadSync = false;
+          } finally {
+            readSyncPending = false;
+          }
+        }
         const privateKey = user ? await getPrivateKey(user.id) : null;
         if (!cancelled && privateKey && activeConv) {
           const decoded: Record<string, string> = {};
@@ -367,7 +386,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (document.visibilityState === 'visible' && !messageSearchRef.current.trim()) void loadMessages(true);
     }, 5000);
     return () => { cancelled = true; window.clearInterval(refresh); };
-  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, user?.id]);
+  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, activeConv?.lastReadAt, user?.id]);
 
   const searchMessageHistory = async (query = messageSearch) => {
     if (!activeConvId || !activeConv || !user) return;
