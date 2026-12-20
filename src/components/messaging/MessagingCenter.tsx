@@ -71,6 +71,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [showConversationInfo, setShowConversationInfo] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const stickToLatestRef = useRef(true);
 
   const loadConversations = async (keepSelection = true) => {
     setLoading(true);
@@ -106,16 +107,17 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => {
     if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
     let cancelled = false;
-    async function loadMessages() {
-      setLoadingMessages(true);
+    async function loadMessages(silent = false) {
+      if (!silent) setLoadingMessages(true);
       try {
-        const data = await apiFetch<any[]>(`/conversations/${activeConvId}/messages`);
+        const data = await apiFetch<any[]>(`/conversations/${activeConvId}/messages?latest=true&limit=100`);
         if (cancelled) return;
-        setMessages(Array.isArray(data) ? data : []);
+        const rows = Array.isArray(data) ? data : [];
+        setMessages(rows);
         const privateKey = user ? await getPrivateKey(user.id) : null;
         if (!cancelled && privateKey && activeConv) {
           const decoded: Record<string, string> = {};
-          for (const message of data || []) {
+          for (const message of rows) {
             if (message.ciphertext && message.iv === 'group-envelope-v1' && activeConv.isGroup) {
               try {
                 const envelopes = JSON.parse(message.ciphertext) as Record<string, { ciphertext: string; iv: string }>;
@@ -134,14 +136,19 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           if (!cancelled) setDecryptedTextMap(decoded);
         }
       } catch (err: any) {
-        if (!cancelled) showToast(err.message || 'Erreur de chargement des messages.', 'error');
-      } finally { if (!cancelled) setLoadingMessages(false); }
+        if (!cancelled && !silent) showToast(err.message || 'Erreur de chargement des messages.', 'error');
+      } finally { if (!cancelled && !silent) setLoadingMessages(false); }
     }
     void loadMessages();
-    return () => { cancelled = true; };
-  }, [activeConvId, activeConv?.peerPublicKey, user?.id]);
+    const refresh = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadMessages(true);
+    }, 5000);
+    return () => { cancelled = true; window.clearInterval(refresh); };
+  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, user?.id]);
 
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, decryptedTextMap]);
+  useEffect(() => {
+    if (stickToLatestRef.current) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, decryptedTextMap]);
 
   const filteredConversations = useMemo(() => conversations.filter((conversation) => {
     const name = conversation.peerName || conversation.name || '';
@@ -359,7 +366,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
               </div>
             </header>
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8">
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8" onScroll={(event) => { const node = event.currentTarget; stickToLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; }}>
               <div className="mx-auto mb-5 flex items-center gap-2 rounded-full border border-[#E6ECE7] bg-white px-3 py-1.5 text-[9px] font-medium text-[#849087]"><LockKeyhole className="h-3 w-3 text-[#16865B]"/> Les messages sont protégés par chiffrement</div>
               {loadingMessages && <div className="py-5 text-center text-xs text-[#89958D]">Chargement des messages…</div>}
               {!loadingMessages && messages.length === 0 && <div className="m-auto flex max-w-xs flex-col items-center text-center">
