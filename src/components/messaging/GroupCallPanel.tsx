@@ -54,6 +54,7 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const restartingPeersRef = useRef<Set<string>>(new Set());
   const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
 
   const send = (payload: Record<string, unknown>) => {
@@ -84,7 +85,32 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
       });
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') closePeer(peerId);
+      if (pc.connectionState === 'connected') {
+        restartingPeersRef.current.delete(peerId);
+        setCallStatus('Appel en cours · ' + (participantsRef.current.length + 1) + ' participant(s)');
+        return;
+      }
+      if (pc.connectionState === 'failed') {
+        if (userId.localeCompare(peerId) > 0 || restartingPeersRef.current.has(peerId)) {
+          setCallStatus('Reconnexion avec un participant…');
+          return;
+        }
+        restartingPeersRef.current.add(peerId);
+        void (async () => {
+          try {
+            pc.restartIce();
+            const offer = await pc.createOffer({ iceRestart: true });
+            await pc.setLocalDescription(offer);
+            send({ type: 'MSG_CALL_OFFER', targetUserId: peerId, sdp: pc.localDescription });
+          } catch {
+            setCallStatus('Reconnexion impossible avec un participant.');
+          } finally {
+            restartingPeersRef.current.delete(peerId);
+          }
+        })();
+        return;
+      }
+      if (pc.connectionState === 'closed') closePeer(peerId);
     };
     peersRef.current.set(peerId, pc);
     setParticipants(current => current.some(item => item.id === peerId) ? current : [...current, { id: peerId, name: peerName }]);
@@ -181,7 +207,10 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
               if (typeof peerId !== 'string' || !message.candidate) return;
               const pc = peersRef.current.get(peerId);
               if (pc?.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(message.candidate));
-              else pendingIceRef.current.set(peerId, [...(pendingIceRef.current.get(peerId) || []), message.candidate]);
+              else {
+                const queued = pendingIceRef.current.get(peerId) || [];
+                if (queued.length < 128) pendingIceRef.current.set(peerId, [...queued, message.candidate]);
+              }
               return;
             }
             if (message.type === 'MSG_CALL_PEER_LEFT') {
@@ -221,7 +250,7 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
       socketRef.current?.close();
       socketRef.current = null;
       for (const pc of peersRef.current.values()) pc.close();
-      peersRef.current.clear(); pendingIceRef.current.clear();
+      peersRef.current.clear(); pendingIceRef.current.clear(); restartingPeersRef.current.clear();
       localStreamRef.current?.getTracks().forEach(track => track.stop());
       localStreamRef.current = null;
     };
