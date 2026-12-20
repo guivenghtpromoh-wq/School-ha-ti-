@@ -352,15 +352,23 @@ describe('School messaging tenant and membership security', () => {
     await db.update(users).set({ publicKeyE2ee: senderPublicKey }).where(eq(users.id, ids.userA));
     const iv = 'MDEyMzQ1Njc4OWFi';
     const encryptedBytes = Buffer.alloc(17, 7);
+    const activeMemberRows = await db.select({
+      userId: conversationMembers.userId,
+      removedAt: conversationMembers.removedAt,
+    }).from(conversationMembers).where(eq(conversationMembers.conversationId, ids.groupA));
+    const activeRecipientIds = activeMemberRows.filter((member) => !member.removedAt).map((member) => member.userId);
+    expect(activeRecipientIds).toContain(ids.userA);
+    expect(activeRecipientIds).toContain(ids.memberA);
+    const keyEnvelopes = Object.fromEntries(activeRecipientIds.map((userId) => [
+      userId,
+      { ciphertext: 'YQ==', iv },
+    ]));
     const container = {
       v: 2,
       mimeType: 'application/pdf',
       fileSize: 1,
       fileName: { ciphertext: 'YQ==', iv },
-      envelopes: {
-        [ids.userA]: { ciphertext: 'YQ==', iv },
-        [ids.memberA]: { ciphertext: 'YQ==', iv },
-      },
+      envelopes: keyEnvelopes,
       payload: { ciphertext: encryptedBytes.toString('base64'), iv },
     };
     const uploaded = await request(app)
@@ -388,10 +396,7 @@ describe('School messaging tenant and membership security', () => {
       .post('/api/conversations/' + ids.groupA + '/messages')
       .set('Authorization', 'Bearer ' + tenantAToken)
       .send({
-        ciphertext: JSON.stringify({
-          [ids.userA]: { ciphertext: 'YQ==', iv },
-          [ids.memberA]: { ciphertext: 'YQ==', iv },
-        }),
+        ciphertext: JSON.stringify(keyEnvelopes),
         iv: 'group-envelope-v1',
         senderPublicKey,
         attachmentUrl: uploaded.body.attachmentUrl,
