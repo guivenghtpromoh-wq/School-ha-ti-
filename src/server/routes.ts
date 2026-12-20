@@ -6466,18 +6466,31 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
     const targetUserId = req.params.userId;
     const isSelfLeaving = targetUserId === req.user!.id;
     if (!isSelfLeaving && membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent retirer un membre.' });
-    if (targetUserId === group.createdBy) return res.status(409).json({ error: 'Le créateur doit transférer la propriété du groupe avant de le quitter.' });
-    const [target] = await db.select({ memberRole: conversationMembers.memberRole }).from(conversationMembers).where(and(
-      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId),
-    )).limit(1);
-    if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
-    if (target.memberRole === 'ADMIN') {
-      const otherAdmins = await db.select({ userId: conversationMembers.userId }).from(conversationMembers).where(and(
-        eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'),
-      ));
-      if (otherAdmins.length <= 1) return res.status(409).json({ error: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' });
-    }
-    await db.execute(sql`DELETE FROM conversation_members WHERE conversation_id = ${group.id} AND user_id = ${targetUserId}`);
+    const rejection = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM conversations WHERE id = ${group.id} AND organization_id = ${organizationId} FOR UPDATE`);
+      const [freshGroup] = await tx.select({ createdBy: conversations.createdBy }).from(conversations)
+        .where(and(eq(conversations.id, group.id), eq(conversations.organizationId, organizationId))).limit(1);
+      const [actor] = await tx.select({ memberRole: conversationMembers.memberRole }).from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.user!.id))).limit(1);
+      if (!freshGroup || !actor) return { status: 404, message: 'Groupe introuvable ou accès refusé.' };
+      if (!isSelfLeaving && actor.memberRole !== 'ADMIN' && freshGroup.createdBy !== req.user!.id) {
+        return { status: 403, message: 'Seuls les administrateurs peuvent retirer un membre.' };
+      }
+      if (targetUserId === freshGroup.createdBy) {
+        return { status: 409, message: 'Le créateur doit transférer la propriété du groupe avant de le quitter.' };
+      }
+      const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+      if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
+      if (target.memberRole === 'ADMIN') {
+        const otherAdmins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
+          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
+        if (otherAdmins.length <= 1) return { status: 409, message: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' };
+      }
+      await tx.delete(conversationMembers).where(eq(conversationMembers.id, target.id));
+      return null;
+    });
+    if (rejection) return res.status(rejection.status).json({ error: rejection.message });
     const activeCalls = await db.select({ id: calls.id }).from(calls).where(and(
       eq(calls.organizationId, organizationId), eq(calls.conversationId, group.id), inArray(calls.status, ['INITIATED', 'ACCEPTED']),
     ));
