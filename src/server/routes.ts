@@ -270,6 +270,40 @@ const messagingSendRateLimiter = rateLimit({
   message: { error: 'Vous envoyez des messages trop rapidement. Réessayez dans une minute.' },
 });
 
+async function sendMessagingPushToUsers(
+  organizationId: string,
+  targets: Array<{ userId: string; notificationId: string; title: string; body: string; link: string }>,
+): Promise<void> {
+  if (!targets.length || !getWebPushPublicKey() ||
+      !process.env.WEB_PUSH_VAPID_PRIVATE_KEY || !process.env.WEB_PUSH_VAPID_SUBJECT) return;
+  try {
+    const notificationByUser = new Map(targets.map((target) => [target.userId, target]));
+    const subscriptions = await db.select({
+      id: messagingPushSubscriptions.id,
+      endpoint: messagingPushSubscriptions.endpoint,
+      p256dh: messagingPushSubscriptions.p256dh,
+      auth: messagingPushSubscriptions.auth,
+      userId: messagingPushSubscriptions.userId,
+    }).from(messagingPushSubscriptions).where(and(
+      eq(messagingPushSubscriptions.organizationId, organizationId),
+      inArray(messagingPushSubscriptions.userId, [...notificationByUser.keys()]),
+    ));
+    const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
+      const notification = notificationByUser.get(subscription.userId);
+      if (!notification) return { id: subscription.id, result: 'failed' as const };
+      const result = await sendWebPush(subscription, notification);
+      return { id: subscription.id, result };
+    }));
+    const expiredIds = deliveries.filter((delivery) => delivery.result === 'expired').map((delivery) => delivery.id);
+    if (expiredIds.length) {
+      await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.id, expiredIds));
+    }
+  } catch (error: any) {
+    console.warn('[MESSAGING_PUSH] Delivery failed:', error?.name || 'UnknownError');
+  }
+}
+
+
 
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
@@ -6926,30 +6960,12 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       }
     });
 
-    const pushUserIds = Object.keys(realtimeNotificationIds);
-    if (pushUserIds.length && getWebPushPublicKey() && process.env.WEB_PUSH_VAPID_PRIVATE_KEY && process.env.WEB_PUSH_VAPID_SUBJECT) {
-      const subscriptions = await db.select({
-        id: messagingPushSubscriptions.id,
-        endpoint: messagingPushSubscriptions.endpoint,
-        p256dh: messagingPushSubscriptions.p256dh,
-        auth: messagingPushSubscriptions.auth,
-        userId: messagingPushSubscriptions.userId,
-      }).from(messagingPushSubscriptions).where(and(
-        eq(messagingPushSubscriptions.organizationId, organizationId),
-        inArray(messagingPushSubscriptions.userId, pushUserIds),
-      ));
-      const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
-        const result = await sendWebPush(subscription, {
-          id: realtimeNotificationIds[subscription.userId],
-          title: 'Nouveau message',
-          body: 'Vous avez reçu un nouveau message chiffré.',
-          link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
-        });
-        return { id: subscription.id, result };
-      }));
-      const expiredIds = deliveries.filter((delivery) => delivery.result === 'expired').map((delivery) => delivery.id);
-      if (expiredIds.length) await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.id, expiredIds));
-    }
+    const messagePushTargets = Object.entries(realtimeNotificationIds).map(([userId, notificationId]) => ({
+      userId, notificationId, title: 'Nouveau message',
+      body: 'Vous avez reçu un nouveau message chiffré.',
+      link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
+    }));
+    await sendMessagingPushToUsers(organizationId, messagePushTargets);
 
     await Promise.allSettled(realtimeRecipientIds.map((recipientId) => redisClient.sendSignaling(recipientId, {
       type: 'NEW_MESSAGE', conversationId, messageId: id, notificationId: realtimeNotificationIds[recipientId], senderId: req.user!.id,
