@@ -1384,12 +1384,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                     return;
                   }
                   const registration = await navigator.serviceWorker.register('/messaging-sw.js', { scope: '/' });
-                  serviceWorkerRef.current = registration;
+                  serviceWorkerRef.current = await navigator.serviceWorker.ready;
+                  const activeRegistration = serviceWorkerRef.current;
                   const applicationServerKey = Uint8Array.from(
                     atob(config.publicKey.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(config.publicKey.length / 4) * 4, '=')),
                     (character) => character.charCodeAt(0),
                   );
-                  const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
+                  const subscription = await activeRegistration.pushManager.getSubscription() || await activeRegistration.pushManager.subscribe({
                     userVisibleOnly: true,
                     applicationServerKey,
                   });
