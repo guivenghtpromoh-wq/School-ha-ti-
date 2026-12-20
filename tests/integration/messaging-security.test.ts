@@ -35,6 +35,7 @@ describe('School messaging tenant and membership security', () => {
       { id: ids.userB, organizationId: ids.orgB, institutionalId: 'MSG-B-1', email: 'msg.b@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction B', isActive: true },
     ]).onConflictDoNothing();
     const [user] = await db.select().from(users).where(eq(users.id, ids.userA)).limit(1);
+    if (!user) throw new Error('Messaging security fixture user A was not created.');
     tenantAToken = await createSession(user);
     await db.insert(conversations).values([
       { id: ids.groupA, organizationId: ids.orgA, isGroup: true, name: 'Groupe A', createdBy: ids.userA },
@@ -106,6 +107,7 @@ describe('School messaging tenant and membership security', () => {
 
   it('does not allow a same-tenant non-member to read or upload to a private group', async () => {
     const outsider = await db.select().from(users).where(eq(users.id, ids.outsiderA)).limit(1);
+    if (!outsider[0]) throw new Error('Messaging security fixture outsider was not created.');
     const outsiderToken = await createSession(outsider[0]);
     const read = await request(app)
       .get('/api/conversations/' + ids.groupA + '/messages')
