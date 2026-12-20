@@ -7203,7 +7203,7 @@ export async function processPendingMessagingAttachmentDeletions(): Promise<void
       }
       await db.delete(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.id, job.id));
     } catch (error: any) {
-      const message = String(error?.message || error || 'Unknown storage deletion error').slice(0, 500);
+      const message = String(error?.name || 'StorageDeletionError').slice(0, 100);
       await db.update(messagingAttachmentDeletionJobs).set({
         attempts: sql`${messagingAttachmentDeletionJobs.attempts} + 1`,
         // Keep the claim timestamp so persistent provider failures are retried
