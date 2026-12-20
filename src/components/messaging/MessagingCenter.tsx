@@ -214,7 +214,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       <style>{`
 .messaging-shell{--msg-bg:#F7FAF7;--msg-surface:#fff;--msg-surface-soft:#F8FAF8;--msg-border:#E5ECE6;--msg-text:#263A2E;--msg-muted:#87938B;--msg-accent:#087A50;color:var(--msg-text);color-scheme:light}
 .messaging-shell[data-theme="dark"]{--msg-bg:#101512;--msg-surface:#171E19;--msg-surface-soft:#1D2721;--msg-border:#2A382F;--msg-text:#F0F5F1;--msg-muted:#A0AEA5;--msg-accent:#35C985;color-scheme:dark}
-.messaging-shell[data-theme="amoled"]{--msg-bg:#000;--msg-surface:#000;--msg-surface-soft:#090D0A;--msg-border:#202820;--msg-text:#F5F7F5;--msg-muted:#9AA69D;--msg-accent:#22D27D;color-scheme:dark}
+.messaging-shell[data-theme="amoled"]{--msg-bg:#000;--msg-surface:#000;--msg-surface-soft:#000;--msg-border:#202820;--msg-text:#F5F7F5;--msg-muted:#9AA69D;--msg-accent:#22D27D;color-scheme:dark}
 .messaging-shell[data-theme="dark"] [class~="bg-white"],.messaging-shell[data-theme="amoled"] [class~="bg-white"]{background-color:var(--msg-surface)!important}
 .messaging-shell[data-theme="dark"] [class*="bg-[#F"],.messaging-shell[data-theme="amoled"] [class*="bg-[#F"]{background-color:var(--msg-surface-soft)!important}
 .messaging-shell[data-theme="dark"] [class*="border-[#E"],.messaging-shell[data-theme="amoled"] [class*="border-[#E"]{border-color:var(--msg-border)!important}
