@@ -6581,13 +6581,17 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
 
     let safeAttachmentUrl = '';
     let messagingAttachmentId: string | null = null;
+    let messagingAttachmentMimeType: string | null = null;
+    let messagingAttachmentFileName: string | null = null;
     if (typeof attachmentUrl === 'string' && attachmentUrl.trim()) {
       const messagingMatch = /^\/api\/messaging\/attachments\/([A-Za-z0-9_-]+)\/download$/.exec(attachmentUrl);
       if (messagingMatch) {
-        const [ownedAttachment] = await db.select({ id: messagingAttachments.id }).from(messagingAttachments)
+        const [ownedAttachment] = await db.select({ id: messagingAttachments.id, mimeType: messagingAttachments.mimeType, fileName: messagingAttachments.fileName }).from(messagingAttachments)
           .where(and(eq(messagingAttachments.id, messagingMatch[1]), eq(messagingAttachments.organizationId, organizationId), eq(messagingAttachments.conversationId, conversationId), eq(messagingAttachments.uploadedBy, req.user!.id), isNull(messagingAttachments.messageId))).limit(1);
         if (!ownedAttachment) return res.status(404).json({ error: 'Pièce jointe introuvable ou déjà utilisée.' });
         messagingAttachmentId = ownedAttachment.id;
+        messagingAttachmentMimeType = ownedAttachment.mimeType;
+        messagingAttachmentFileName = ownedAttachment.fileName;
         safeAttachmentUrl = '/api/messaging/attachments/' + ownedAttachment.id + '/download';
       } else {
         const prefix = '/api/documents/'; const suffix = '/download';
@@ -6693,7 +6697,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       })));
     }
 
-    return res.status(201).json({ id, conversationId, senderId: req.user!.id, createdAt: new Date().toISOString() });
+    return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: new Date().toISOString() });
   } catch (err: any) {
     return sendError(res, err, req, 'SEND_MESSAGE');
   }
