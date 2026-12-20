@@ -6479,7 +6479,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
 
     // Resolve the conversation inside the authenticated user's tenant before checking membership.
     const [conversation] = await db
-      .select({ id: conversations.id })
+      .select({ id: conversations.id, isGroup: conversations.isGroup })
       .from(conversations)
       .where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, organizationId)))
       .limit(1);
@@ -6488,7 +6488,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const [sender] = await db
-      .select({ id: users.id })
+      .select({ id: users.id, publicKeyE2ee: users.publicKeyE2ee })
       .from(users)
       .where(and(eq(users.id, req.user!.id), eq(users.organizationId, organizationId)))
       .limit(1);
@@ -6503,6 +6503,28 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       .limit(1);
     if (!membership) {
       return res.status(403).json({ error: 'Accès non autorisé à cette conversation.' });
+    }
+    if (!sender.publicKeyE2ee || sender.publicKeyE2ee !== senderPublicKey) {
+      return res.status(403).json({ error: 'La clé publique de l’expéditeur ne correspond pas au compte authentifié.' });
+    }
+    if (conversation.isGroup) {
+      if (iv !== 'group-envelope-v1') return res.status(400).json({ error: 'Format de chiffrement de groupe invalide.' });
+      let envelopes: Record<string, { ciphertext: string; iv: string }>;
+      try { envelopes = JSON.parse(ciphertext); } catch { return res.status(400).json({ error: 'Enveloppes de chiffrement de groupe invalides.' }); }
+      if (!envelopes || typeof envelopes !== 'object' || Array.isArray(envelopes)) return res.status(400).json({ error: 'Enveloppes de chiffrement de groupe invalides.' });
+      const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(eq(conversationMembers.conversationId, conversationId));
+      const expectedIds = new Set(members.map(member => member.userId));
+      const suppliedIds = Object.keys(envelopes);
+      if (expectedIds.size !== suppliedIds.length || suppliedIds.some(id => !expectedIds.has(id)) ||
+          Object.values(envelopes).some(envelope => !envelope || typeof envelope.ciphertext !== 'string' ||
+            !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.ciphertext) || envelope.ciphertext.length > 20000 ||
+            typeof envelope.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.iv))) {
+        return res.status(400).json({ error: 'Les clés chiffrées doivent correspondre exactement aux membres actifs du groupe.' });
+      }
+    } else if (iv === 'group-envelope-v1' || !/^[A-Za-z0-9+/]{16}$/.test(iv) || !/^[A-Za-z0-9+/]+={0,2}$/.test(ciphertext)) {
+      return res.status(400).json({ error: 'Format de chiffrement individuel invalide.' });
     }
 
     const id = 'msg_' + crypto.randomUUID();
