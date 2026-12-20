@@ -177,7 +177,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (cancelled) return;
         const rows = Array.isArray(data) ? data : [];
         setMessages(rows);
-        void apiFetch(`/conversations/${activeConvId}/read`, { method: 'POST' }).catch(() => {});
+        if (!silent) void apiFetch(`/conversations/${activeConvId}/read`, { method: 'POST' }).catch(() => {});
         const privateKey = user ? await getPrivateKey(user.id) : null;
         if (!cancelled && privateKey && activeConv) {
           const decoded: Record<string, string> = {};
@@ -480,7 +480,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <div className="divide-y divide-[#F0F3F0]">{filteredConversations.map((conversation, index) => {
                 const peer = conversation.members?.find((member) => member.id !== user?.id);
                 const selected = activeConvId === conversation.id;
-                return <button key={conversation.id} onClick={() => { setActiveConvId(conversation.id); setTab('MESSAGES'); }} className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition ${selected ? 'bg-[#F0F7F2]' : 'hover:bg-[#F8FAF8]'}`}>
+                return <div key={conversation.id} role="button" tabIndex={0} onClick={() => { setActiveConvId(conversation.id); setTab('MESSAGES'); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveConvId(conversation.id); setTab('MESSAGES'); } }} className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition cursor-pointer ${selected ? 'bg-[#F0F7F2]' : 'hover:bg-[#F8FAF8]'}`}>
                   <Avatar name={conversation.peerName} url={peer?.avatarUrl} tone={index}/>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="shrink-0 text-[9px] text-[#9AA49D]">{formatTime(conversation.updatedAt || conversation.createdAt)}</span></span>
@@ -491,7 +491,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                     <button type="button" title={viewFilter === 'ARCHIVED' ? 'Restaurer' : 'Archiver'} aria-label={viewFilter === 'ARCHIVED' ? 'Restaurer' : 'Archiver'} onClick={(event) => { event.stopPropagation(); void updateConversationPreference(conversation, 'archived', !conversation.archivedAt); }} className="rounded-md p-1.5 text-[#718078] hover:bg-[#EAF3ED]"><span className="text-[11px]">▣</span></button>
                     <button type="button" title="Supprimer" aria-label="Supprimer" onClick={(event) => { event.stopPropagation(); if (window.confirm('Supprimer cette conversation de votre boîte de réception ?')) void updateConversationPreference(conversation, 'deleted', true); }} className="rounded-md p-1.5 text-[#B35B54] hover:bg-[#FCEEEE]"><span className="text-[11px]">×</span></button>
                   </span>
-                </button>;
+                </div>;
               })}</div>}
           </div>
           <div className="grid grid-cols-4 border-t border-[#E9EFEA] px-2 py-2">
