@@ -166,6 +166,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [messageSearch, setMessageSearch] = useState('');
   const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [messageSearchLoading, setMessageSearchLoading] = useState(false);
+  const messageSearchRef = useRef('');
+  useEffect(() => { messageSearchRef.current = messageSearch; }, [messageSearch]);
   const [contactSearch, setContactSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'DIRECT' | 'GROUP'>('ALL');
   const [viewFilter, setViewFilter] = useState<'INBOX' | 'ARCHIVED'>('INBOX');
@@ -291,7 +293,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     }
     void loadMessages();
     const refresh = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void loadMessages(true);
+      if (document.visibilityState === 'visible' && !messageSearchRef.current.trim()) void loadMessages(true);
     }, 5000);
     return () => { cancelled = true; window.clearInterval(refresh); };
   }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, user?.id]);
