@@ -7,7 +7,7 @@ import {
   apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage,
 } from '../../api/client';
 import {
-  ArrowLeft, Search, SquarePen, MoreVertical, LockKeyhole, Send, Phone, Video,
+  ArrowLeft, Search, SquarePen, MoreVertical, LockKeyhole, Send, Phone, Video, Sun, Moon, Monitor,
   Paperclip, Smile, Mic, Users, MessageCircle, Settings, ShieldCheck, X,
   UserRound, CheckCheck, Plus, ChevronRight, FileText, Image as ImageIcon,
   Bell, Globe, CircleHelp, SlidersHorizontal,
@@ -36,11 +36,15 @@ const Avatar: React.FC<{ name?: string; url?: string; size?: 'sm' | 'md' | 'lg';
   </div>;
 };
 
-export const MessagingCenter: React.FC = () => {
+export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const { user, organization } = useAuth();
   const { startCall } = useCall();
   const { showToast } = useToast();
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
+  const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
+    try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
+  });
+  useEffect(() => { try { localStorage.setItem(`school-haiti-messages-theme:${user?.id || 'guest'}`, theme); } catch {} }, [theme, user?.id]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -206,7 +210,8 @@ export const MessagingCenter: React.FC = () => {
   );
 
   return (
-    <div className="messaging-shell flex h-[calc(100dvh-172px)] min-h-[560px] flex-col overflow-hidden rounded-[24px] border border-[#E1E9E3] bg-[#F7FAF7] shadow-[0_12px_40px_rgba(16,48,34,0.07)] md:h-[calc(100vh-174px)]">
+    <motion.div data-theme={theme} className="messaging-shell fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7FAF7] shadow-none" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: "easeOut" }}>
+      <style>{`\n.messaging-shell{--msg-bg:#F7FAF7;--msg-surface:#fff;--msg-surface-soft:#F8FAF8;--msg-border:#E5ECE6;--msg-text:#263A2E;--msg-muted:#87938B;--msg-accent:#087A50;color:var(--msg-text);color-scheme:light}\n.messaging-shell[data-theme="dark"]{--msg-bg:#101512;--msg-surface:#171E19;--msg-surface-soft:#1D2721;--msg-border:#2A382F;--msg-text:#F0F5F1;--msg-muted:#A0AEA5;--msg-accent:#35C985;color-scheme:dark}\n.messaging-shell[data-theme="amoled"]{--msg-bg:#000;--msg-surface:#000;--msg-surface-soft:#090D0A;--msg-border:#202820;--msg-text:#F5F7F5;--msg-muted:#9AA69D;--msg-accent:#22D27D;color-scheme:dark}\n.messaging-shell[data-theme="dark"] [class~="bg-white"],.messaging-shell[data-theme="amoled"] [class~="bg-white"]{background-color:var(--msg-surface)!important}\n.messaging-shell[data-theme="dark"] [class*="bg-[#F"],.messaging-shell[data-theme="amoled"] [class*="bg-[#F"]{background-color:var(--msg-surface-soft)!important}\n.messaging-shell[data-theme="dark"] [class*="border-[#E"],.messaging-shell[data-theme="amoled"] [class*="border-[#E"]{border-color:var(--msg-border)!important}\n.messaging-shell[data-theme="dark"] [class*="text-[#1"],.messaging-shell[data-theme="dark"] [class*="text-[#2"],.messaging-shell[data-theme="dark"] [class*="text-[#3"],.messaging-shell[data-theme="amoled"] [class*="text-[#1"],.messaging-shell[data-theme="amoled"] [class*="text-[#2"],.messaging-shell[data-theme="amoled"] [class*="text-[#3"]{color:var(--msg-text)!important}\n.messaging-shell[data-theme="dark"] [class*="text-[#7"],.messaging-shell[data-theme="dark"] [class*="text-[#8"],.messaging-shell[data-theme="dark"] [class*="text-[#9"],.messaging-shell[data-theme="amoled"] [class*="text-[#7"],.messaging-shell[data-theme="amoled"] [class*="text-[#8"],.messaging-shell[data-theme="amoled"] [class*="text-[#9"]{color:var(--msg-muted)!important}\n.messaging-shell[data-theme="dark"] input,.messaging-shell[data-theme="dark"] textarea,.messaging-shell[data-theme="amoled"] input,.messaging-shell[data-theme="amoled"] textarea{color:var(--msg-text)}\n.messaging-shell[data-theme="dark"] .bg-white\/10,.messaging-shell[data-theme="amoled"] .bg-white\/10{background-color:#ffffff12!important}\n.messaging-shell[data-theme="dark"] .text-white,.messaging-shell[data-theme="amoled"] .text-white{color:#fff!important}\n.messaging-shell[data-theme="dark"] .shadow-2xl,.messaging-shell[data-theme="amoled"] .shadow-2xl{box-shadow:0 18px 50px #0009}\n.messaging-shell[data-theme="amoled"]{background:#000!important}\n.messaging-shell button:focus-visible,.messaging-shell input:focus-visible,.messaging-shell textarea:focus-visible{outline:2px solid #22B978;outline-offset:2px}\n`}</style>
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[320px] shrink-0 flex-col border-r border-[#E7EDE8] bg-white lg:flex">
           <div className="bg-[#082F22] px-5 pb-5 pt-5 text-white">
@@ -215,7 +220,7 @@ export const MessagingCenter: React.FC = () => {
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10"><MessageCircle className="h-[18px] w-[18px]"/></div>
                 <div><div className="text-sm font-bold tracking-tight">School Haïti</div><div className="text-[9px] font-semibold tracking-[0.22em] text-[#A9C8B8]">MESSAGERIE</div></div>
               </div>
-              <button onClick={() => setShowNewMessage(true)} className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white" aria-label="Nouveau message"><SquarePen className="h-5 w-5"/></button>
+              <div className="flex items-center gap-1"><button onClick={onExit} className="rounded-xl p-2 text-white/75 transition hover:bg-white/10 hover:text-white" aria-label="Retour à School Haïti" title="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button><button onClick={() => setShowNewMessage(true)} className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white" aria-label="Nouveau message"><SquarePen className="h-5 w-5"/></button></div>
             </div>
             <div className="mt-5 text-[11px] text-[#BBD0C5]">{organization?.name || 'Votre établissement'}</div>
             <h2 className="mt-1 text-[21px] font-semibold tracking-tight">Messages</h2>
@@ -297,7 +302,7 @@ export const MessagingCenter: React.FC = () => {
             </form>
           </> : tab === 'MESSAGES' ? <div className="flex min-h-0 flex-1 flex-col">
             <div className="bg-[#082F22] px-5 pb-5 pt-5 text-white lg:hidden">
-              <div className="flex items-center justify-between"><div><div className="text-[10px] font-semibold tracking-[0.2em] text-[#A9C8B8]">SCHOOL HAÏTI · MESSAGERIE</div><h2 className="mt-1 text-xl font-semibold">Messages</h2></div><button onClick={() => setShowNewMessage(true)} className="rounded-xl bg-white/10 p-2.5"><SquarePen className="h-5 w-5"/></button></div>
+              <div className="flex items-center justify-between"><div className="flex items-center gap-2"><button onClick={onExit} className="rounded-xl p-2 text-white/80 hover:bg-white/10" aria-label="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button><div><div className="text-[10px] font-semibold tracking-[0.2em] text-[#A9C8B8]">SCHOOL HAÏTI · MESSAGERIE</div><h2 className="mt-1 text-xl font-semibold">Messages</h2></div></div><button onClick={() => setShowNewMessage(true)} className="rounded-xl bg-white/10 p-2.5"><SquarePen className="h-5 w-5"/></button></div>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5"><Search className="h-4 w-4 text-[#BBD0C5]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation…" className="w-full bg-transparent text-xs text-white outline-none placeholder:text-[#A9C0B4]"/></div>
               <div className="mt-3 flex gap-2">{(['ALL','DIRECT','GROUP'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`rounded-full px-3 py-2 text-[10px] font-semibold ${filter === value ? 'bg-white text-[#15543B]' : 'bg-white/10 text-white'}`}>{value === 'ALL' ? 'Tous' : value === 'DIRECT' ? 'Individuels' : 'Groupes'}</button>)}</div>
             </div>
