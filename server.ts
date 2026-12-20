@@ -690,6 +690,7 @@ async function startServer() {
             if (!peers.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId)));
             return;
           }
+          if (!['MSG_CALL_OFFER', 'MSG_CALL_ANSWER', 'MSG_CALL_ICE'].includes(data.type)) return;
           const targetUserId = data.targetUserId;
           if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
           const pair = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED'), inArray(callParticipants.userId, [currentUserId, targetUserId])));
