@@ -439,7 +439,7 @@ describe('School messaging tenant and membership security', () => {
     expect(pendingDelete.body.deleted).toBe(true);
     expect(pendingDelete.body.storageCleanupQueued).toBe(true);
     const pendingDeletionJobs = await db.select().from(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.organizationId, ids.orgA));
-    expect(pendingDeletionJobs.some((job) => job.storageUrl === pendingUpload.body.attachmentUrl)).toBe(false);
+    expect(pendingDeletionJobs).toHaveLength(0);
     const deletedPendingRow = await db.select().from(messagingAttachments).where(eq(messagingAttachments.id, pendingUpload.body.id));
     expect(deletedPendingRow).toHaveLength(0);
 
