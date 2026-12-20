@@ -324,7 +324,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               try {
                 const notification = new Notification('Nouveau message', {
                   body: 'Vous avez reçu un nouveau message chiffré.',
-                  tag: message.messageId,
+                  tag: typeof message.notificationId === 'string' ? message.notificationId : message.messageId,
                   data: { link: '/messagerie?conversation=' + encodeURIComponent(message.conversationId) },
                 });
                 if (typeof message.notificationId === 'string') notifiedIdsRef.current.add(message.notificationId);
