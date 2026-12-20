@@ -6340,6 +6340,7 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       if (notificationRows.length) await tx.insert(notifications).values(notificationRows);
       return { restored: restored.length, invited: created.length };
     });
+    if (result.invited || result.restored) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_INVITATIONS_CREATE', entity: 'CONVERSATION', entityId: group.id, details: result.invited + ' invitation(s) et ' + result.restored + ' réactivation(s).' });
     return res.status(201).json({ invited: result.invited, restored: result.restored, skipped: memberIds.length - result.invited - result.restored });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGE_GROUP_INVITATIONS'); }
 });
@@ -6382,6 +6383,7 @@ apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: Au
       return claimed;
     });
     await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND link = ${'/messagerie?invitation=' + encodeURIComponent(result.conversationId)}`);
+    await logAudit({ organizationId, userId: req.user!.id, action: decision === 'ACCEPT' ? 'MESSAGING_GROUP_INVITATION_ACCEPT' : 'MESSAGING_GROUP_INVITATION_DECLINE', entity: 'CONVERSATION', entityId: result.conversationId, details: 'Invitation de groupe traitée.' });
     return res.json({ accepted: decision === 'ACCEPT', declined: decision === 'DECLINE' });
   } catch (err: any) { return sendError(res, err, req, 'RESPOND_MESSAGE_GROUP_INVITATION'); }
 });
@@ -6422,6 +6424,7 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
       })));
       return notifyIds;
     }) : [];
+    if (changed.length) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBERS_ADD', entity: 'CONVERSATION', entityId: group.id, details: changed.length + ' membre(s) ajouté(s) ou réactivé(s).' });
     return res.status(201).json({ added: changed.length, skipped: memberIds.length - changed.length });
   } catch (err: any) { return sendError(res, err, req, 'ADD_MESSAGE_GROUP_MEMBERS'); }
 });
@@ -6480,6 +6483,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
       await tx.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBER_ROLE_CHANGE', entity: 'CONVERSATION_MEMBER', entityId: req.params.userId, details: 'Rôle de membre du groupe modifié en ' + role + '.' });
     return res.json({ updated: true, role });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_GROUP_MEMBER_ROLE'); }
 });
@@ -6558,6 +6562,7 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
       for (const peer of remaining) await redisClient.sendSignaling(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId: activeCall.id, userId: targetUserId });
       if (!remaining.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, activeCall.id));
     }
+    await logAudit({ organizationId, userId: req.user!.id, action: isSelfLeaving ? 'MESSAGING_GROUP_MEMBER_LEAVE' : 'MESSAGING_GROUP_MEMBER_REMOVE', entity: 'CONVERSATION', entityId: group.id, details: isSelfLeaving ? 'Un membre a quitté le groupe.' : 'Un administrateur a retiré un membre du groupe.' });
     return res.json({ removed: true, left: isSelfLeaving });
   } catch (err: any) { return sendError(res, err, req, 'REMOVE_MESSAGE_GROUP_MEMBER'); }
 });
