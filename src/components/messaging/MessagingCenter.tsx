@@ -214,6 +214,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingChunksRef = useRef<BlobPart[]>([]);
+  const mountedRef = useRef(true);
+  const activeConversationIdRef = useRef<string | null>(activeConvId);
+  const recordingConversationIdRef = useRef<string | null>(null);
+  activeConversationIdRef.current = activeConvId;
 
 
   const [search, setSearch] = useState('');
@@ -322,6 +326,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     };
   }, [user?.id]);
   useEffect(() => () => {
+    mountedRef.current = false;
     if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
     recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
@@ -724,15 +729,22 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { showToast('Les messages vocaux ne sont pas pris en charge par ce navigateur.', 'error'); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recordingStreamRef.current = stream; recordingChunksRef.current = [];
+      recordingStreamRef.current = stream; recordingChunksRef.current = []; recordingConversationIdRef.current = activeConvId;
       const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       mediaRecorderRef.current = recorder;
       recorder.ondataavailable = (event) => { if (event.data.size) recordingChunksRef.current.push(event.data); };
       recorder.onstop = () => {
         const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const recordedForConversation = recordingConversationIdRef.current;
+        recordingConversationIdRef.current = null;
         recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
         recordingStreamRef.current = null; mediaRecorderRef.current = null;
+        if (!mountedRef.current) return;
+        if (recordedForConversation !== activeConversationIdRef.current) {
+          if (blob.size) showToast('Le message vocal n’a pas été ajouté : la conversation a changé pendant l’enregistrement.', 'error');
+          return;
+        }
         if (blob.size) { const ext = blob.type.includes('ogg') ? 'ogg' : 'webm'; void handleAttachmentSelected(new File([blob], 'message-vocal-' + Date.now() + '.' + ext, { type: blob.type.split(';')[0] || 'audio/webm' })); }
       };
       recorder.start(250); setIsRecordingVoice(true);
