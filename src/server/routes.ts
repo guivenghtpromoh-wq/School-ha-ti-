@@ -6121,6 +6121,7 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
     await db.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
     if (key === 'deleted' && value) {
+      await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
       try {
         await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
           WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE'
