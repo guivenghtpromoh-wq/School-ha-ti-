@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { computeFingerprint } from '../../../api/client';
+import { apiFetch, computeFingerprint } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { Icon } from '../icons/Icon';
 import type { IconName } from '../icons/library';
@@ -389,10 +389,63 @@ function describeDevice(): { name: string; icon: IconName } {
   return { name: [br, os].filter(Boolean).join(' · ') || 'Navigateur', icon: /iPhone|Android/.test(ua) ? 'phone' : 'devices' };
 }
 
+interface MessageDeviceSession {
+  id: string;
+  userAgent: string;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
 export const DevicesScreen: React.FC = () => {
   const { t } = useMessagesLocale();
-  const data = useMessagesData();
+  const toast = useToast();
   const d = describeDevice();
+  const [sessions, setSessions] = useState<MessageDeviceSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<MessageDeviceSession | null>(null);
+
+  const loadSessions = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const result = await apiFetch<{ items: MessageDeviceSession[] }>('/auth/sessions');
+      setSessions(Array.isArray(result.items) ? result.items : []);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadSessions(); }, []);
+
+  const revoke = async () => {
+    if (!confirm) return;
+    const target = confirm;
+    setRevoking(target.id);
+    try {
+      await apiFetch(`/auth/sessions/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
+      setSessions((items) => items.filter((item) => item.id !== target.id));
+      setConfirm(null);
+      toast('Session déconnectée.');
+    } catch (err: any) {
+      toast(String(err?.message || 'Impossible de déconnecter cette session.'), { tone: 'warn' });
+    } finally {
+      setRevoking(null);
+    }
+  };
+
+  const dateLabel = (value: string) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  };
+
+  const current = sessions.find((session) => session.isCurrent);
+  const others = sessions.filter((session) => !session.isCurrent);
+
   return (
     <div className="shm-screen shm-screen--grouped">
       <ScreenHeader back title={t('devices')} grouped scrolled />
@@ -402,12 +455,40 @@ export const DevicesScreen: React.FC = () => {
           <p className="shm-t-secondary" style={{ margin: 0, maxWidth: 360 }}>{t('devicesIntro')}</p>
         </div>
         <Group header={t('devicesThis')}>
-          <Cell icon={d.icon} iconBg="#128C7E" title={d.name} subtitle={data.realtime === 'open' ? t('devicesActiveNow') : t('realtimeOff')} trailing={<span className="shm-avatar__presence" style={{ position: 'static', borderColor: 'transparent', display: data.realtime === 'open' ? 'inline-block' : 'none' }} />} />
+          {loading ? <StateView kind="loading" compact /> : error ? (
+            <StateView kind="error" compact title={t('errorTitle')} body={t('errorBody')} action={{ label: t('retry'), onClick: () => void loadSessions() }} />
+          ) : current ? (
+            <Cell icon={d.icon} iconBg="#128C7E" title={current.userAgent || d.name}
+              subtitle={`${t('devicesActiveNow')} · ${dateLabel(current.createdAt)}`} value="Cet appareil" />
+          ) : (
+            <Cell icon={d.icon} iconBg="#128C7E" title={d.name} subtitle={t('devicesActiveNow')} />
+          )}
         </Group>
-        <Group header={t('devicesOthers')} footer={t('devicesDependency')}>
-          <StateView kind="dependency" compact icon="devices" title={t('devicesOthers')} body={t('devicesDependency')} />
+        <Group header={t('devicesOthers')}>
+          {loading ? <StateView kind="loading" compact /> : error ? (
+            <Cell icon="refresh" title={t('retry')} onClick={() => void loadSessions()} />
+          ) : !others.length ? (
+            <StateView kind="empty" compact icon="devices" title="Aucun autre appareil connecté." />
+          ) : others.map((session) => (
+            <Cell key={session.id} icon="devices" iconBg="#54656F"
+              title={session.userAgent || 'Appareil'}
+              subtitle={`Connecté le ${dateLabel(session.createdAt)}`}
+              trailing={<span className="shm-t-caption" style={{ color: 'var(--shm-danger)' }}>Déconnecter</span>}
+              onClick={() => setConfirm(session)} />
+          ))}
         </Group>
       </div>
+      <Sheet open={Boolean(confirm)} onClose={() => setConfirm(null)} title="Déconnecter cet appareil ?"
+        footer={<div style={{ display: 'grid', gap: 8 }}>
+          <button type="button" className="shm-btn shm-btn--danger shm-btn--block" disabled={Boolean(revoking)} onClick={() => void revoke()}>
+            {revoking ? <span className="shm-spinner" /> : 'Déconnecter'}
+          </button>
+          <button type="button" className="shm-btn shm-btn--ghost shm-btn--block" onClick={() => setConfirm(null)}>{t('cancel')}</button>
+        </div>}>
+        <p className="shm-t-body" style={{ padding: '8px 16px', margin: 0 }}>
+          La session sélectionnée sera révoquée sur le serveur. L'appareil devra se reconnecter.
+        </p>
+      </Sheet>
     </div>
   );
 };
