@@ -6459,10 +6459,10 @@ apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: Aut
     if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
     if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent nommer un administrateur.' });
     const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers).where(and(
-      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId),
+      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId), isNull(conversationMembers.deletedAt),
     )).limit(1);
     if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
-    await db.execute(sql`UPDATE conversation_members SET member_role = 'ADMIN' WHERE conversation_id = ${group.id} AND user_id = ${req.params.userId}`);
+    await db.execute(sql`UPDATE conversation_members SET member_role = 'ADMIN' WHERE conversation_id = ${group.id} AND user_id = ${req.params.userId} AND deleted_at IS NULL`);
     return res.json({ promoted: true });
   } catch (err: any) { return sendError(res, err, req, 'PROMOTE_MESSAGE_GROUP_ADMIN'); }
 });
@@ -6483,7 +6483,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
       const [freshGroup] = await tx.select({ createdBy: conversations.createdBy }).from(conversations)
         .where(and(eq(conversations.id, group.id), eq(conversations.organizationId, organizationId))).limit(1);
       const [actor] = await tx.select({ memberRole: conversationMembers.memberRole }).from(conversationMembers)
-        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.user!.id))).limit(1);
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt))).limit(1);
       if (!freshGroup || !actor || (actor.memberRole !== 'ADMIN' && freshGroup.createdBy !== req.user!.id)) {
         return { status: 403, message: 'Vos droits administrateur ont changé. Rechargez le groupe.' };
       }
@@ -6491,11 +6491,11 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
         return { status: 409, message: 'Le créateur doit transférer la propriété avant de perdre son rôle administrateur.' };
       }
       const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
-        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId))).limit(1);
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId), isNull(conversationMembers.deletedAt))).limit(1);
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN' && role === 'MEMBER') {
         const admins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
-          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
+          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'), isNull(conversationMembers.deletedAt)));
         if (admins.length <= 1) return { status: 409, message: 'Le groupe doit conserver au moins un administrateur.' };
       }
       await tx.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
@@ -6518,7 +6518,7 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
     if (!targetUserId || targetUserId === req.user!.id || targetUserId.length > 160) return res.status(400).json({ error: 'Choisissez un autre membre du groupe.' });
     const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId), isNull(conversationMembers.deletedAt))).limit(1);
     if (!target) return res.status(404).json({ error: 'Le nouveau propriétaire doit être un membre actif du même établissement.' });
     await db.transaction(async (tx) => {
       const [updated] = await tx.update(conversations).set({ createdBy: targetUserId }).where(and(
@@ -6555,14 +6555,14 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
         return { status: 409, message: 'Le créateur doit transférer la propriété du groupe avant de le quitter.' };
       }
       const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
-        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId), isNull(conversationMembers.deletedAt))).limit(1);
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN') {
         const otherAdmins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
           .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
         if (otherAdmins.length <= 1) return { status: 409, message: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' };
       }
-      await tx.delete(conversationMembers).where(eq(conversationMembers.id, target.id));
+      await tx.update(conversationMembers).set({ deletedAt: new Date(), archivedAt: null }).where(and(eq(conversationMembers.id, target.id), isNull(conversationMembers.deletedAt)));
       return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
