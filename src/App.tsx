@@ -14,6 +14,7 @@ import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
 
 const CampusLinkApp = React.lazy(() => import('./campuslink/CampusLinkApp'));
+const MessagingCenter = React.lazy(() => import('./components/messaging/MessagingCenter'));
 
 const SecureBootstrapRoute: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -63,6 +64,19 @@ const MainRoutes: React.FC = () => {
         element={
           user && user.scope === 'PLATFORM' && user.platformIdentityId ? (
             <PlatformAdminLayout />
+          ) : (
+            <Navigate to="/auth/personnel" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/messagerie/*"
+        element={
+          user && user.scope !== 'PLATFORM' ? (
+            <React.Suspense fallback={<div className="min-h-screen bg-black" />}>
+              <MessagingCenter onExit={() => { window.location.assign('/'); }} />
+            </React.Suspense>
           ) : (
             <Navigate to="/auth/personnel" replace />
           )
