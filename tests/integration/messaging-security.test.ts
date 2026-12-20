@@ -9,6 +9,7 @@ import { eq, inArray } from 'drizzle-orm';
 describe('School messaging tenant and membership security', () => {
   let app: any;
   let tenantAToken = '';
+  let directConversationId = '';
   const ids = {
     orgA: 'org_msg_security_a',
     orgB: 'org_msg_security_b',
@@ -93,6 +94,16 @@ describe('School messaging tenant and membership security', () => {
     expect([403, 404]).toContain(response.status);
   });
 
+  it('does not mistake a shared group for an existing direct conversation', async () => {
+    const response = await request(app).post('/api/conversations')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ recipientId: ids.memberA });
+    expect(response.status).toBe(201);
+    expect(response.body.isGroup).toBe(false);
+    expect(response.body.id).not.toBe(ids.groupA);
+    directConversationId = response.body.id;
+  });
+
   it('does not allow a same-tenant non-member to read or upload to a private group', async () => {
     const outsider = await db.select().from(users).where(eq(users.id, ids.outsiderA)).limit(1);
     const outsiderToken = await createSession(outsider[0]);
@@ -143,6 +154,10 @@ describe('School messaging tenant and membership security', () => {
     await db.delete(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(conversationMembers).where(inArray(conversationMembers.conversationId, [ids.groupA, ids.groupB]));
+    if (directConversationId) {
+      await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, directConversationId));
+      await db.delete(conversations).where(eq(conversations.id, directConversationId));
+    }
     await db.delete(conversations).where(inArray(conversations.id, [ids.groupA, ids.groupB]));
     await db.delete(users).where(inArray(users.id, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(organizations).where(inArray(organizations.id, [ids.orgA, ids.orgB]));
