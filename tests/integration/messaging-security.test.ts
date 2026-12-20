@@ -127,6 +127,9 @@ describe('School messaging tenant and membership security', () => {
     const inboxWhileHidden = await request(app).get('/api/conversations')
       .set('Authorization', 'Bearer ' + tenantAToken);
     expect(inboxWhileHidden.body.some((item: any) => item.id === ids.groupA)).toBe(false);
+    const deepLinkConversations = await request(app).get('/api/conversations?includeDeleted=true')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(deepLinkConversations.body.some((item: any) => item.id === ids.groupA && item.deletedAt)).toBe(true);
     const read = await request(app).post('/api/conversations/' + ids.groupA + '/read')
       .set('Authorization', 'Bearer ' + tenantAToken);
     expect(read.status).toBe(200);
