@@ -627,7 +627,7 @@ async function startServer() {
           if (typeof callId !== 'string' || !ws.messagingCallIds?.has(callId)) return;
           const [call] = await db.select().from(calls).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).limit(1);
           if (!call) return;
-          if (data.type === 'MSG_CALL_LEAVE') { await leaveMessagingCall(callId); return; }
+          if (data.type === 'MSG_CALL_LEAVE') { await leaveMessagingCall(callId, true); return; }
           if (data.type === 'MSG_CALL_KICK') {
             const targetUserId = data.targetUserId;
             if (typeof targetUserId !== 'string' || targetUserId === currentUserId) return;
@@ -638,7 +638,7 @@ async function startServer() {
             const [target] = await db.select({ id: callParticipants.id }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
             if (!target) return;
             await db.update(callParticipants).set({ status: 'LEFT' }).where(eq(callParticipants.id, target.id));
-            signalingBroker.getSocket(targetUserId)?.messagingCallIds?.delete(callId);
+            signalingBroker.removeMessagingCallFromUser(targetUserId, callId);
             await signalingBroker.sendToUser(targetUserId, { type: 'MSG_CALL_KICKED', callId, by: currentUserId });
             const peers = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
             for (const peer of peers) await signalingBroker.sendToUser(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: targetUserId });
