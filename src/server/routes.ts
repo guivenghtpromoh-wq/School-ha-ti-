@@ -6187,7 +6187,7 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
       await tx.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE' AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
       const readers = await tx.select({ userId: conversationMembers.userId }).from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-        .where(and(eq(conversationMembers.conversationId, req.params.id), sql`${conversationMembers.userId} <> ${req.user!.id}`));
+        .where(and(eq(conversationMembers.conversationId, req.params.id), sql`${conversationMembers.userId} <> ${req.user!.id}`, isNull(conversationMembers.deletedAt)));
       const [remainingNotifications] = await tx.select({ count: count() }).from(notifications).where(and(
         eq(notifications.organizationId, organizationId),
         eq(notifications.userId, req.user!.id),
