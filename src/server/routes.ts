@@ -6478,20 +6478,17 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
     const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
     if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
     if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent modifier les rôles.' });
-    let rejection: { status: number; message: string } | null = null;
-    await db.transaction(async (tx) => {
+    const rejection = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT id FROM conversations WHERE id = ${group.id} AND organization_id = ${organizationId} FOR UPDATE`);
       const [freshGroup] = await tx.select({ createdBy: conversations.createdBy }).from(conversations)
         .where(and(eq(conversations.id, group.id), eq(conversations.organizationId, organizationId))).limit(1);
       const [actor] = await tx.select({ memberRole: conversationMembers.memberRole }).from(conversationMembers)
         .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.user!.id))).limit(1);
       if (!freshGroup || !actor || (actor.memberRole !== 'ADMIN' && freshGroup.createdBy !== req.user!.id)) {
-        rejection = { status: 403, message: 'Vos droits administrateur ont changé. Rechargez le groupe.' };
-        return;
+        return { status: 403, message: 'Vos droits administrateur ont changé. Rechargez le groupe.' };
       }
       if (req.params.userId === freshGroup.createdBy && role !== 'ADMIN') {
-        rejection = { status: 409, message: 'Le créateur doit transférer la propriété avant de perdre son rôle administrateur.' };
-        return;
+        return { status: 409, message: 'Le créateur doit transférer la propriété avant de perdre son rôle administrateur.' };
       }
       const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
         .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId))).limit(1);
@@ -6502,6 +6499,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
         if (admins.length <= 1) return { status: 409, message: 'Le groupe doit conserver au moins un administrateur.' };
       }
       await tx.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
+      return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBER_ROLE_CHANGE', entity: 'CONVERSATION_MEMBER', entityId: req.params.userId, details: 'Rôle de membre du groupe modifié en ' + role + '.' });
