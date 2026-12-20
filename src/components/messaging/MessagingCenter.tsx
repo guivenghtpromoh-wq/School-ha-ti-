@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 type MessageTab = 'MESSAGES' | 'CONTACTS' | 'CALLS' | 'SETTINGS';
-type Contact = { id: string; fullName: string; role: string; avatarUrl?: string; publicKeyE2ee?: string };
+type Contact = { id: string; fullName: string; role: string; avatarUrl?: string; publicKeyE2ee?: string; conversationRole?: 'ADMIN' | 'MEMBER' };
 type Conversation = {
   id: string; members?: Contact[]; peerId?: string; peerName?: string;
   peerPublicKey?: string; isGroup?: boolean; name?: string; description?: string; createdBy?: string; lastMessage?: string;
