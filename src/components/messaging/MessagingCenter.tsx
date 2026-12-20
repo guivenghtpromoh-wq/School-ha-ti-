@@ -48,13 +48,44 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
   useEffect(() => { try { localStorage.setItem(`school-haiti-messages-theme:${user?.id || 'guest'}`, theme); } catch {} }, [theme, user?.id]);
-  const [wallpaper, setWallpaper] = useState<'plain' | 'sage' | 'sand' | 'midnight'>(() => { try { return (localStorage.getItem('sh-message-wallpaper:' + (user?.id || 'guest')) as any) || 'plain'; } catch { return 'plain'; } });
+  const [wallpaper, setWallpaper] = useState<'plain' | 'sage' | 'sand' | 'midnight' | 'custom'>(() => { try { return (localStorage.getItem('sh-message-wallpaper:' + (user?.id || 'guest')) as any) || 'plain'; } catch { return 'plain'; } });
+  const [wallpaperImage, setWallpaperImage] = useState<string>(() => { try { return localStorage.getItem('sh-message-wallpaper-image:' + (user?.id || 'guest')) || ''; } catch { return ''; } });
   const [bubblePalette, setBubblePalette] = useState<'emerald' | 'ocean' | 'violet' | 'slate'>(() => { try { return (localStorage.getItem('sh-message-bubbles:' + (user?.id || 'guest')) as any) || 'emerald'; } catch { return 'emerald'; } });
   const [bubbleShape, setBubbleShape] = useState<'soft' | 'round' | 'square'>(() => { try { return (localStorage.getItem('sh-message-shape:' + (user?.id || 'guest')) as any) || 'soft'; } catch { return 'soft'; } });
-  useEffect(() => { try { localStorage.setItem('sh-message-wallpaper:' + (user?.id || 'guest'), wallpaper); localStorage.setItem('sh-message-bubbles:' + (user?.id || 'guest'), bubblePalette); localStorage.setItem('sh-message-shape:' + (user?.id || 'guest'), bubbleShape); } catch {} }, [wallpaper, bubblePalette, bubbleShape, user?.id]);
-  const wallpaperStyles: Record<typeof wallpaper, React.CSSProperties> = { plain: { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' }, sage: { backgroundColor: '#E8F1E9', backgroundImage: 'radial-gradient(circle,#9ABBA522 1px,transparent 2px)', backgroundSize: '22px 22px' }, sand: { backgroundColor: '#F3EDE2', backgroundImage: 'repeating-linear-gradient(135deg,#E7DCCB 0 7px,#F3EDE2 7px 14px)' }, midnight: { backgroundColor: '#07131B', backgroundImage: 'radial-gradient(circle at 20% 20%,#2D607044,transparent 40%),radial-gradient(circle at 80% 75%,#244C6544,transparent 42%)' } };
+  useEffect(() => { try { localStorage.setItem('sh-message-wallpaper:' + (user?.id || 'guest'), wallpaper); localStorage.setItem('sh-message-bubbles:' + (user?.id || 'guest'), bubblePalette); localStorage.setItem('sh-message-shape:' + (user?.id || 'guest'), bubbleShape); if (wallpaperImage) localStorage.setItem('sh-message-wallpaper-image:' + (user?.id || 'guest'), wallpaperImage); else localStorage.removeItem('sh-message-wallpaper-image:' + (user?.id || 'guest')); } catch {} }, [wallpaper, wallpaperImage, bubblePalette, bubbleShape, user?.id]);
+  const wallpaperStyles: Record<typeof wallpaper, React.CSSProperties> = { plain: { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' }, sage: { backgroundColor: '#E8F1E9', backgroundImage: 'radial-gradient(circle,#9ABBA522 1px,transparent 2px)', backgroundSize: '22px 22px' }, sand: { backgroundColor: '#F3EDE2', backgroundImage: 'repeating-linear-gradient(135deg,#E7DCCB 0 7px,#F3EDE2 7px 14px)' }, midnight: { backgroundColor: '#07131B', backgroundImage: 'radial-gradient(circle at 20% 20%,#2D607044,transparent 40%),radial-gradient(circle at 80% 75%,#244C6544,transparent 42%)' }, custom: wallpaperImage ? { backgroundColor: '#101512', backgroundImage: 'linear-gradient(#0002,#0002),url(' + wallpaperImage + ')', backgroundPosition: 'center', backgroundSize: 'cover' } : { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' } };
   const bubbleColors = { emerald: { mine: '#0B6747', other: theme === 'light' ? '#FFFFFF' : '#202B23', border: theme === 'light' ? '#E4EBE5' : '#334238' }, ocean: { mine: '#1766A5', other: theme === 'light' ? '#FFFFFF' : '#202E3A', border: theme === 'light' ? '#DCE8F0' : '#30495C' }, violet: { mine: '#6846A5', other: theme === 'light' ? '#FFFFFF' : '#30263D', border: theme === 'light' ? '#E7DFF0' : '#49365E' }, slate: { mine: '#46545F', other: theme === 'light' ? '#FFFFFF' : '#2A2E32', border: theme === 'light' ? '#E1E5E8' : '#3B4146' } }[bubblePalette];
   const bubbleRadius = bubbleShape === 'round' ? '26px' : bubbleShape === 'square' ? '8px' : '18px';
+  const handleWallpaperUpload = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+      showToast('Choisissez une image de 10 Mo maximum.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => showToast('Impossible de lire cette image.', 'error');
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => showToast('Le fichier sélectionné n’est pas une image valide.', 'error');
+      image.onload = () => {
+        const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) { showToast('Préparation de l’image impossible.', 'error'); return; }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.68);
+        if (compressed.length > 550000) { showToast('Cette image reste trop volumineuse après compression. Choisissez une autre image.', 'error'); return; }
+        setWallpaperImage(compressed);
+        setWallpaper('custom');
+        showToast('Fond de discussion mis à jour.', 'success');
+      };
+      image.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  };
+
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -519,6 +550,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <div className="mb-3 text-xs font-bold text-[#263A2E]">Fond de discussion</div>
                 <div className="grid grid-cols-4 gap-2">
                   {([['plain','Uni'],['sage','Sauge'],['sand','Sable'],['midnight','Nuit']] as const).map(([value,label]) => <button key={value} onClick={() => setWallpaper(value)} aria-pressed={wallpaper === value} className="h-14 rounded-xl border border-[#E8EEE9] text-[10px] font-semibold" style={wallpaperStyles[value]}>{label}</button>)}
+                  {wallpaperImage && <button onClick={() => setWallpaper('custom')} aria-pressed={wallpaper === 'custom'} className="h-14 rounded-xl border-2 border-[#16865B] bg-cover bg-center text-[10px] font-bold text-white" style={{backgroundImage:'linear-gradient(#0005,#0005),url(' + wallpaperImage + ')'}}>Mon image</button>}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center rounded-xl border border-[#DCE7DE] bg-[#F8FAF8] px-3 py-2 text-[10px] font-semibold text-[#315C48]">
+                    <ImageIcon className="mr-2 h-3.5 w-3.5"/> Choisir une image
+                    <input type="file" accept="image/*" className="sr-only" onChange={(event) => { handleWallpaperUpload(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+                  </label>
+                  {wallpaperImage && <button onClick={() => { setWallpaperImage(''); setWallpaper('plain'); }} className="rounded-xl border border-[#E8EEE9] px-3 py-2 text-[10px] font-semibold text-[#78857D]">Retirer mon image</button>}
                 </div>
               </div>
               <div className="rounded-2xl border border-[#E8EEE9] p-4">
