@@ -6681,6 +6681,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const id = 'msg_' + crypto.randomUUID();
+    let realtimeRecipientIds: string[] = [];
     await db.transaction(async (tx) => {
       await tx.insert(messages).values({
         id,
@@ -6707,6 +6708,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         .from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
         .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
+      realtimeRecipientIds = recipients.map(({ userId }) => userId);
       if (recipients.length) {
         await tx.insert(notifications).values(recipients.map(({ userId }) => ({
           id: 'ntf_' + crypto.randomUUID(),
@@ -6720,6 +6722,10 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         })));
       }
     });
+
+    await Promise.allSettled(realtimeRecipientIds.map((recipientId) => redisClient.sendSignaling(recipientId, {
+      type: 'NEW_MESSAGE', conversationId, messageId: id, senderId: req.user!.id,
+    })));
 
     return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: new Date().toISOString() });
   } catch (err: any) {
