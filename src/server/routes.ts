@@ -6409,14 +6409,41 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
         .returning({ userId: conversationMembers.userId }) : [];
       const created = newIds.length ? await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
         id: 'cinv_' + crypto.randomUUID(), organizationId, conversationId: group.id, inviterId: req.user!.id, inviteeId, status: 'PENDING',
-      }))).onConflictDoNothing().returning({ inviteeId: conversationInvitations.inviteeId }) : [];
-      const notificationRows = [
-        ...restored.map(({ userId }) => ({ id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE', title: 'Groupe réactivé', body: 'Votre conversation de groupe a été réactivée.', link: '/messagerie?conversation=' + encodeURIComponent(group.id), isRead: false })),
-        ...created.map(({ inviteeId }) => ({ id: 'ntf_' + crypto.randomUUID(), organizationId, userId: inviteeId, type: 'MESSAGE', title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.', link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false })),
-      ];
-      if (notificationRows.length) await tx.insert(notifications).values(notificationRows);
-      return { restored: restored.length, invited: created.length };
+      }))).onConflictDoNothing().returning({ id: conversationInvitations.id, inviteeId: conversationInvitations.inviteeId }) : [];
+      const createdNotifications = created.map(({ inviteeId }) => ({
+        id: 'ntf_' + crypto.randomUUID(), organizationId, userId: inviteeId, type: 'MESSAGE',
+        title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
+        link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false,
+      }));
+      const restoredNotifications = restored.map(({ userId }) => ({
+        id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
+        title: 'Groupe réactivé', body: 'Votre conversation de groupe a été réactivée.',
+        link: '/messagerie?conversation=' + encodeURIComponent(group.id), isRead: false,
+      }));
+      if (createdNotifications.length || restoredNotifications.length) {
+        await tx.insert(notifications).values([...restoredNotifications, ...createdNotifications]);
+      }
+      return {
+        restored: restored.length,
+        invited: created.length,
+        createdInvitations: created.map((invitation, index) => ({
+          ...invitation,
+          notificationId: createdNotifications[index].id,
+        })),
+      };
     });
+    if (result.createdInvitations.length) {
+      const [inviter] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+      await Promise.allSettled(result.createdInvitations.map((invitation) => redisClient.sendSignaling(invitation.inviteeId, {
+        type: 'GROUP_INVITATION',
+        invitationId: invitation.id,
+        notificationId: invitation.notificationId,
+        conversationId: group.id,
+        groupName: group.name || 'Groupe',
+        inviterName: inviter?.fullName || 'Un administrateur',
+        createdAt: new Date().toISOString(),
+      })));
+    }
     if (result.invited || result.restored) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_INVITATIONS_CREATE', entity: 'CONVERSATION', entityId: group.id, details: result.invited + ' invitation(s) et ' + result.restored + ' réactivation(s).' });
     return res.status(201).json({ invited: result.invited, restored: result.restored, skipped: memberIds.length - result.invited - result.restored });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGE_GROUP_INVITATIONS'); }
