@@ -6049,7 +6049,7 @@ apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: Authent
       lastReadAt: conversationMembers.lastReadAt,
     }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.deletedAt)))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
       .limit(1);
     if (!row) return res.status(404).json({ error: 'Conversation introuvable.' });
     return res.json(row);
@@ -6085,7 +6085,7 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
       lastReadAt: conversationMembers.lastReadAt,
     }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.deletedAt)))
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const readSince = membership.lastReadAt || membership.joinedAt;
