@@ -6383,7 +6383,7 @@ const broadcastMessagingGroupUpdate = async (conversationId: string, organizatio
   try {
     const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(eq(conversationMembers.conversationId, conversationId));
+      .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt)));
     await Promise.allSettled(members.map(({ userId }) => redisClient.sendSignaling(userId, {
       type: 'GROUP_MEMBERS_UPDATED', conversationId,
     })));
@@ -6893,11 +6893,11 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         )).returning({ id: messagingAttachments.id });
         if (!linked) throw new Error('La pièce jointe a déjà été utilisée ou n’est plus disponible.');
       }
-      await tx.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL, archived_at = NULL WHERE cm.conversation_id = ${conversationId} AND (cm.deleted_at IS NOT NULL OR cm.archived_at IS NOT NULL) AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${organizationId} AND u.is_active = true)`);
+      await tx.update(conversationMembers).set({ archivedAt: null }).where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt), sql`${conversationMembers.archivedAt} IS NOT NULL`));
       const recipients = await tx.select({ userId: conversationMembers.userId })
         .from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-        .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
+        .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`, isNull(conversationMembers.deletedAt)));
       realtimeRecipientIds = [...new Set([...recipients.map(({ userId }) => userId), req.user!.id])];
       if (recipients.length) {
         const notificationRows = recipients.map(({ userId }) => {
