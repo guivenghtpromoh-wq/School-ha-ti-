@@ -6037,7 +6037,7 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
-    await db.execute(sql.raw('UPDATE conversation_members SET ' + column + ' = ' + (value ? 'NOW()' : 'NULL') + ' WHERE id = ' + "'" + membership.id.replace(/'/g, "''") + "'"));
+    await db.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
     return res.json({ updated: true, key, value });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_PREFERENCES'); }
 });
