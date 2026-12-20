@@ -49,7 +49,7 @@ describe('School messaging tenant and membership security', () => {
     await db.insert(conversationMembers).values([
       { id: 'cm_msg_sec_a', conversationId: ids.groupA, userId: ids.userA, memberRole: 'ADMIN' },
       { id: 'cm_msg_sec_member', conversationId: ids.groupA, userId: ids.memberA, memberRole: 'MEMBER' },
-      { id: 'cm_msg_sec_removed_admin', conversationId: ids.groupA, userId: ids.outsiderA, memberRole: 'ADMIN', joinedAt: new Date(Date.now() - 120_000), deletedAt: new Date(Date.now() - 60_000) },
+      { id: 'cm_msg_sec_removed_admin', conversationId: ids.groupA, userId: ids.outsiderA, memberRole: 'ADMIN', joinedAt: new Date(Date.now() - 120_000), removedAt: new Date(Date.now() - 60_000) },
       { id: 'cm_msg_sec_b', conversationId: ids.groupB, userId: ids.userB, memberRole: 'ADMIN' },
     ]).onConflictDoNothing();
   });
@@ -120,19 +120,25 @@ describe('School messaging tenant and membership security', () => {
       .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'pinned', value: false });
   });
 
-  it('blocks message reads and receipts while a user has hidden the conversation, and permits restoration', async () => {
+  it('keeps hidden conversations active while removing them from the inbox', async () => {
     const hidden = await request(app).patch('/api/conversations/' + ids.groupA + '/preferences')
       .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'deleted', value: true });
     expect(hidden.status).toBe(200);
+    const inboxWhileHidden = await request(app).get('/api/conversations')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(inboxWhileHidden.body.some((item: any) => item.id === ids.groupA)).toBe(false);
     const read = await request(app).post('/api/conversations/' + ids.groupA + '/read')
       .set('Authorization', 'Bearer ' + tenantAToken);
-    expect(read.status).toBe(404);
+    expect(read.status).toBe(200);
+    const messagesWhileHidden = await request(app).get('/api/conversations/' + ids.groupA + '/messages')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(messagesWhileHidden.status).toBe(200);
     const restored = await request(app).patch('/api/conversations/' + ids.groupA + '/preferences')
       .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'deleted', value: false });
     expect(restored.status).toBe(200);
-    const readAfterRestore = await request(app).post('/api/conversations/' + ids.groupA + '/read')
+    const inboxAfterRestore = await request(app).get('/api/conversations')
       .set('Authorization', 'Bearer ' + tenantAToken);
-    expect(readAfterRestore.status).toBe(200);
+    expect(inboxAfterRestore.body.some((item: any) => item.id === ids.groupA)).toBe(true);
   });
 
   it('does not expose a conversation belonging to another establishment', async () => {
@@ -177,7 +183,7 @@ describe('School messaging tenant and membership security', () => {
     const memberRejoinedAt = new Date(Date.now() - 60_000);
     const staleReadAt = new Date(Date.now() - 90_000);
     await db.update(conversationMembers)
-      .set({ deletedAt: null, joinedAt: memberRejoinedAt, memberRole: 'MEMBER' })
+      .set({ removedAt: null, deletedAt: null, joinedAt: memberRejoinedAt, memberRole: 'MEMBER' })
       .where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
     await db.insert(messages).values({
       id: messageId,
@@ -202,7 +208,7 @@ describe('School messaging tenant and membership security', () => {
     expect(response.status).toBe(200);
     expect(response.body.find((message: any) => message.id === messageId)?.readReceiptCount).toBe(0);
     await db.update(conversationMembers)
-      .set({ deletedAt: new Date(), memberRole: 'ADMIN' })
+      .set({ removedAt: new Date(), deletedAt: null, memberRole: 'ADMIN' })
       .where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
   });
 
@@ -220,7 +226,7 @@ describe('School messaging tenant and membership security', () => {
     expect(invitationResponse.body.invited).toBe(1);
 
     const [stillRemoved] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
-    expect(stillRemoved.deletedAt).not.toBeNull();
+    expect(stillRemoved.removedAt).not.toBeNull();
     expect(stillRemoved.memberRole).toBe('ADMIN');
 
     const [pendingInvitation] = await db.select().from(conversationInvitations).where(eq(conversationInvitations.inviteeId, ids.outsiderA)).limit(1);
@@ -234,11 +240,11 @@ describe('School messaging tenant and membership security', () => {
       .send({ decision: 'ACCEPT' });
     expect(accepted.status).toBe(200);
     const [rejoined] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
-    expect(rejoined.deletedAt).toBeNull();
+    expect(rejoined.removedAt).toBeNull();
     expect(rejoined.memberRole).toBe('MEMBER');
 
     await db.update(conversationMembers)
-      .set({ deletedAt: new Date(), memberRole: 'ADMIN' })
+      .set({ removedAt: new Date(), deletedAt: null, memberRole: 'ADMIN' })
       .where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
     const directAdd = await request(app)
       .post('/api/conversations/' + ids.groupA + '/members')
@@ -246,7 +252,7 @@ describe('School messaging tenant and membership security', () => {
       .send({ memberIds: [ids.outsiderA] });
     expect(directAdd.status).toBe(201);
     const [directlyRejoined] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
-    expect(directlyRejoined.deletedAt).toBeNull();
+    expect(directlyRejoined.removedAt).toBeNull();
     expect(directlyRejoined.memberRole).toBe('MEMBER');
   });
 
