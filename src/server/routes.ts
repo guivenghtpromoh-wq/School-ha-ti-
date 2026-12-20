@@ -6560,17 +6560,28 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const id = 'msg_' + crypto.randomUUID();
-    await db.insert(messages).values({
-      id,
-      conversationId,
-      senderId: req.user!.id,
-      ciphertext,
-      iv,
-      senderPublicKey,
-      attachmentUrl: safeAttachmentUrl,
-      isRead: false,
+    await db.transaction(async (tx) => {
+      await tx.insert(messages).values({
+        id,
+        conversationId,
+        senderId: req.user!.id,
+        ciphertext,
+        iv,
+        senderPublicKey,
+        attachmentUrl: safeAttachmentUrl,
+        isRead: false,
+      });
+      if (messagingAttachmentId) {
+        const [linked] = await tx.update(messagingAttachments).set({ messageId: id }).where(and(
+          eq(messagingAttachments.id, messagingAttachmentId),
+          eq(messagingAttachments.organizationId, organizationId),
+          eq(messagingAttachments.conversationId, conversationId),
+          eq(messagingAttachments.uploadedBy, req.user!.id),
+          isNull(messagingAttachments.messageId),
+        )).returning({ id: messagingAttachments.id });
+        if (!linked) throw new Error('La pièce jointe a déjà été utilisée ou n’est plus disponible.');
+      }
     });
-    if (messagingAttachmentId) await db.update(messagingAttachments).set({ messageId: id }).where(and(eq(messagingAttachments.id, messagingAttachmentId), isNull(messagingAttachments.messageId)));
 
     const recipients = await db.select({ userId: conversationMembers.userId })
       .from(conversationMembers)
