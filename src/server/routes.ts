@@ -249,6 +249,23 @@ const passwordResetRateLimiter = rateLimit({
   message: { error: 'Trop de tentatives de réinitialisation. Réessayez plus tard.' },
 });
 
+const messagingUploadRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  store: createRedisRateLimitStore('messaging-uploads'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de téléversements. Réessayez dans quelques minutes.' },
+});
+const messagingSendRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  store: createRedisRateLimitStore('messaging-send'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Vous envoyez des messages trop rapidement. Réessayez dans une minute.' },
+});
+
 
 // Mount Platform Admin and Personnel routers
 apiRouter.use(platformRouter);
@@ -6671,7 +6688,7 @@ apiRouter.get('/messaging/notifications', requireAuth, async (req: Authenticated
 });
 
 // Private media upload. The raw parser is scoped to this binary endpoint.
-apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type: 'application/octet-stream', limit: '16mb' }), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRateLimiter, express.raw({ type: 'application/octet-stream', limit: '16mb' }), async (req: AuthenticatedRequest, res: Response) => {
   let uploaded: Awaited<ReturnType<typeof uploadFile>> | null = null;
   try {
     const organizationId = req.user?.organizationId;
@@ -6773,9 +6790,9 @@ apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: Au
     return res.send(bytes);
   } catch (err: any) { return sendError(res, err, req, 'DOWNLOAD_MESSAGING_ATTACHMENT'); }
 });
-apiRouter.post('/messages', requireAuth, handleSendMessage);
-apiRouter.post('/messaging/messages', requireAuth, handleSendMessage);
-apiRouter.post('/conversations/:id/messages', requireAuth, handleSendMessage);
+apiRouter.post('/messages', requireAuth, messagingSendRateLimiter, handleSendMessage);
+apiRouter.post('/messaging/messages', requireAuth, messagingSendRateLimiter, handleSendMessage);
+apiRouter.post('/conversations/:id/messages', requireAuth, messagingSendRateLimiter, handleSendMessage);
 
 // Get Messages for Conversation
 const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
