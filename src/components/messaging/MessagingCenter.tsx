@@ -20,7 +20,7 @@ type Contact = { id: string; fullName: string; role: string; avatarUrl?: string;
 type Conversation = {
   id: string; members?: Contact[]; peerId?: string; peerName?: string;
   peerPublicKey?: string; isGroup?: boolean; name?: string; description?: string; createdBy?: string; lastMessage?: string;
-  createdAt?: string; updatedAt?: string; unreadCount?: number;
+  createdAt?: string; updatedAt?: string; lastMessageAt?: string | null; unreadCount?: number;
   pinnedAt?: string | null; archivedAt?: string | null; deletedAt?: string | null; lastReadAt?: string | null;
 };
 const roleLabels: Record<string, string> = {
@@ -559,7 +559,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     const matchesSearch = name.toLowerCase().includes(search.toLowerCase());
     const matchesFilter = filter === 'ALL' || (filter === 'GROUP' ? !!conversation.isGroup : !conversation.isGroup);
     return matchesSearch && matchesFilter;
-  }).sort((a, b) => Number(!!b.pinnedAt) - Number(!!a.pinnedAt) || new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime()), [conversations, search, filter, viewFilter]);
+  }).sort((a, b) => Number(!!b.pinnedAt) - Number(!!a.pinnedAt) || new Date(b.lastMessageAt || b.updatedAt || b.createdAt || 0).getTime() - new Date(a.lastMessageAt || a.updatedAt || a.createdAt || 0).getTime()), [conversations, search, filter, viewFilter]);
 
   const searchUsers = async (query: string, setter: (items: Contact[]) => void) => {
     try {
