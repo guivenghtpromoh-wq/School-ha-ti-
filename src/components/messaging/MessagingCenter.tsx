@@ -83,8 +83,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const stickToLatestRef = useRef(true);
 
-  const loadConversations = async (keepSelection = true) => {
-    setLoading(true);
+  const loadConversations = async (keepSelection = true, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await apiFetch<Conversation[]>('/conversations');
       const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
@@ -105,11 +105,17 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les conversations.', 'error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => { void loadConversations(); }, []);
+  useEffect(() => {
+    const refresh = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadConversations(true, true);
+    }, 15000);
+    return () => window.clearInterval(refresh);
+  }, [user?.id]);
 
   const activeConv = conversations.find((conversation) => conversation.id === activeConvId);
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
