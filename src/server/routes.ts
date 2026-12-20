@@ -5955,7 +5955,13 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       .where(and(eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)));
 
     const convIds = members.map((m: { conversationId: string }) => m.conversationId);
-    const inboxStateByConversation = new Map(members.map((member) => [member.conversationId, {
+    const inboxStateByConversation = new Map<string, {
+      pinnedAt: Date | null;
+      archivedAt: Date | null;
+      deletedAt: Date | null;
+      lastReadAt: Date | null;
+      joinedAt: Date;
+    }>(members.map((member) => [member.conversationId, {
       pinnedAt: member.pinnedAt,
       archivedAt: member.archivedAt,
       deletedAt: member.deletedAt,
@@ -6992,7 +6998,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
     const currentMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
       .where(eq(conversationMembers.conversationId, req.params.id));
-    const expectedRecipientIds = new Set(currentMembers.map(member => member.userId));
+    const expectedRecipientIds = new Set<string>(currentMembers.map(member => String(member.userId)));
     const suppliedRecipientIds = new Set<string>(envelopeEntries.map(([recipientId]) => String(recipientId)));
     if (expectedRecipientIds.size !== suppliedRecipientIds.size || [...expectedRecipientIds].some(id => !suppliedRecipientIds.has(id))) {
       return res.status(409).json({ error: 'La clé du fichier doit être enveloppée pour chaque membre actuel de la conversation, et uniquement pour eux.' });
