@@ -28,7 +28,7 @@ const roleLabels: Record<string, string> = {
   RH: 'Ressources humaines', SERVICES_SCOLAIRES: 'Services scolaires',
   PROFESSEUR: 'Professeur', ELEVE: 'Élève', PARENT: 'Parent',
 };
-const initials = (value?: string) => (value || 'SH').trim().split(/\\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+const initials = (value?: string) => (value || 'SH').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 const formatTime = (value?: string) => value ? new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
 
 const Avatar: React.FC<{ name?: string; url?: string; size?: 'sm' | 'md' | 'lg'; tone?: number }> = ({ name, url, size = 'md', tone = 0 }) => {
