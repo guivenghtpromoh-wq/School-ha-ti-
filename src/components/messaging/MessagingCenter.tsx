@@ -509,7 +509,6 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       }
       const requestedConversation = url.searchParams.get('conversation');
       const requestedCall = url.searchParams.get('groupCall');
-      const callAt = url.searchParams.get('callAt');
       if (!requestedConversation) return;
       const target = conversations.find((item) => item.id === requestedConversation);
       if (!target || (requestedCall && !target.isGroup)) return;
