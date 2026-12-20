@@ -5987,7 +5987,13 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       eq(conversationMembers.userId, req.user!.id),
       isNull(conversationMembers.removedAt),
     ];
-    if (req.query.includeDeleted !== 'true') inboxMembershipConditions.push(isNull(conversationMembers.deletedAt));
+    const includeDeletedId = typeof req.query.includeDeletedId === 'string' && req.query.includeDeletedId.length <= 160
+      ? req.query.includeDeletedId : null;
+    if (includeDeletedId) {
+      inboxMembershipConditions.push(sql`(${conversationMembers.deletedAt} IS NULL OR ${conversationMembers.conversationId} = ${includeDeletedId})`);
+    } else if (req.query.includeDeleted !== 'true') {
+      inboxMembershipConditions.push(isNull(conversationMembers.deletedAt));
+    }
     const members = await db
       .select({
         conversationId: conversationMembers.conversationId,
