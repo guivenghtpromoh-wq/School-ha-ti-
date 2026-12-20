@@ -17,7 +17,7 @@ type MessageTab = 'MESSAGES' | 'CONTACTS' | 'CALLS' | 'SETTINGS';
 type Contact = { id: string; fullName: string; role: string; avatarUrl?: string; publicKeyE2ee?: string };
 type Conversation = {
   id: string; members?: Contact[]; peerId?: string; peerName?: string;
-  peerPublicKey?: string; isGroup?: boolean; name?: string; lastMessage?: string;
+  peerPublicKey?: string; isGroup?: boolean; name?: string; description?: string; createdBy?: string; lastMessage?: string;
   createdAt?: string; updatedAt?: string;
 };
 const roleLabels: Record<string, string> = {
@@ -65,6 +65,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [groupContacts, setGroupContacts] = useState<Contact[]>([]);
   const [groupSearch, setGroupSearch] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
+  const [showAddGroupMembers, setShowAddGroupMembers] = useState(false);
+  const [addingGroupMembers, setAddingGroupMembers] = useState(false);
+  const [editingGroup, setEditingGroup] = useState(false);
+  const [savingGroup, setSavingGroup] = useState(false);
+  const [editGroupName, setEditGroupName] = useState('');
+  const [editGroupDescription, setEditGroupDescription] = useState('');
   const [newMessageSearch, setNewMessageSearch] = useState('');
   const [newMessageContacts, setNewMessageContacts] = useState<Contact[]>([]);
   const [searchingContacts, setSearchingContacts] = useState(false);
@@ -103,6 +109,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const activeConv = conversations.find((conversation) => conversation.id === activeConvId);
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
+  const isGroupAdmin = !!activeConv?.isGroup && (activeConv.createdBy === user?.id || activeConv.members?.some((member) => member.id === user?.id && member.conversationRole === 'ADMIN'));
 
   useEffect(() => {
     if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
@@ -196,7 +203,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         body: JSON.stringify({ name, description: groupDescription.trim(), memberIds: selectedGroupMembers }),
       });
       const members = conversation.members || [];
-      const normalized: Conversation = { ...conversation, isGroup: true, name, peerName: name, members };
+      const normalized: Conversation = { ...conversation, isGroup: true, name, peerName: name, members: members.map((member) => ({ ...member, conversationRole: member.id === user?.id ? 'ADMIN' : 'MEMBER' })) };
       setConversations((current) => [normalized, ...current.filter((item) => item.id !== normalized.id)]);
       setActiveConvId(normalized.id);
       setShowCreateGroup(false);
@@ -212,6 +219,65 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } finally {
       setCreatingGroup(false);
     }
+  };
+
+
+  const saveGroupProfile = async () => {
+    if (!activeConv || !isGroupAdmin) return;
+    setSavingGroup(true);
+    try {
+      const name = editGroupName.trim();
+      const description = editGroupDescription.trim();
+      const updated = await apiFetch<{ name: string; description: string }>(`/conversations/${activeConv.id}`, {
+        method: 'PATCH', body: JSON.stringify({ name, description }),
+      });
+      setConversations((current) => current.map((item) => item.id === activeConv.id ? { ...item, name: updated.name, peerName: updated.name, description: updated.description } : item));
+      setEditingGroup(false);
+      showToast('Informations du groupe mises à jour.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de modifier le groupe.', 'error'); }
+    finally { setSavingGroup(false); }
+  };
+
+  const addMembersToGroup = async () => {
+    if (!activeConv || !isGroupAdmin || selectedGroupMembers.length === 0) return;
+    setAddingGroupMembers(true);
+    try {
+      const result = await apiFetch<{ added: number; skipped: number }>(`/conversations/${activeConv.id}/members`, {
+        method: 'POST', body: JSON.stringify({ memberIds: selectedGroupMembers }),
+      });
+      setShowAddGroupMembers(false);
+      setSelectedGroupMembers([]);
+      setGroupSearch('');
+      showToast(`${result.added} membre(s) ajouté(s) au groupe.`, 'success');
+      await loadConversations();
+    } catch (err: any) { showToast(err.message || 'Impossible d’ajouter les membres.', 'error'); }
+    finally { setAddingGroupMembers(false); }
+  };
+
+  const promoteGroupMember = async (member: Contact) => {
+    if (!activeConv || !isGroupAdmin) return;
+    try {
+      await apiFetch(`/conversations/${activeConv.id}/admins/${member.id}`, { method: 'POST' });
+      showToast(`${member.fullName} est maintenant administrateur.`, 'success');
+      await loadConversations();
+    } catch (err: any) { showToast(err.message || 'Impossible de modifier ce rôle.', 'error'); }
+  };
+
+  const removeGroupMember = async (member: Contact) => {
+    if (!activeConv || (!isGroupAdmin && member.id !== user?.id)) return;
+    const leaving = member.id === user?.id;
+    if (!window.confirm(leaving ? 'Quitter ce groupe ?' : `Retirer ${member.fullName} du groupe ?`)) return;
+    try {
+      await apiFetch(`/conversations/${activeConv.id}/members/${member.id}`, { method: 'DELETE' });
+      if (leaving) {
+        setShowConversationInfo(false);
+        setActiveConvId(null);
+        await loadConversations(false);
+      } else {
+        showToast('Membre retiré du groupe.', 'success');
+        await loadConversations();
+      }
+    } catch (err: any) { showToast(err.message || 'Impossible de retirer ce membre.', 'error'); }
   };
 
   const openConversation = async (contact: Contact) => {
@@ -440,7 +506,30 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           {showConversationInfo && activeConv && <div className="absolute inset-y-0 right-0 z-20 flex w-full max-w-[310px] flex-col border-l border-[#E5ECE6] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E8EEE9] p-4"><span className="text-sm font-bold text-[#20382B]">Informations</span><button onClick={() => setShowConversationInfo(false)} className="rounded-lg p-2 text-[#78877D] hover:bg-[#F1F5F1]"><X className="h-4 w-4"/></button></div>
             <div className="flex flex-col items-center border-b border-[#EDF1ED] p-6"><Avatar name={activeConv.peerName} url={activePeer?.avatarUrl} size="lg"/><h3 className="mt-3 text-sm font-bold text-[#20382B]">{activeConv.peerName}</h3><p className="mt-1 text-[10px] text-[#849087]">{activeConv.isGroup ? 'Groupe' : roleLabels[activePeer?.role || ''] || 'Membre de l’établissement'}</p></div>
-            {activeConv.isGroup && <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3"><div className="mb-3 flex items-center justify-between"><span className="text-[11px] font-bold text-[#263A2E]">Membres du groupe</span><span className="text-[10px] text-[#87938B]">{activeConv.members?.length || 0} membres</span></div><div className="space-y-1">{(activeConv.members || []).map((member,index) => <div key={member.id} className="flex items-center gap-3 rounded-xl px-2 py-2"><Avatar name={member.fullName} url={member.avatarUrl} size="sm" tone={index}/><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-semibold text-[#263A2E]">{member.fullName}{member.id === user?.id ? ' (Vous)' : ''}</div><div className="mt-0.5 text-[9px] text-[#87938B]">{roleLabels[member.role] || member.role}</div></div>{member.id === user?.id && <span className="text-[9px] font-semibold text-[#16865B]">Vous</span>}</div>)}</div></div>}
+            {activeConv.isGroup && <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              <div className="mb-4 rounded-xl bg-[#F5F8F5] p-3">
+                {editingGroup ? <div className="space-y-2">
+                  <input value={editGroupName} onChange={(event) => setEditGroupName(event.target.value)} maxLength={80} className="w-full rounded-lg border border-[#DDE7E0] bg-white px-3 py-2 text-xs text-[#263A2E]" placeholder="Nom du groupe"/>
+                  <textarea value={editGroupDescription} onChange={(event) => setEditGroupDescription(event.target.value)} maxLength={240} rows={2} className="w-full resize-none rounded-lg border border-[#DDE7E0] bg-white px-3 py-2 text-xs text-[#263A2E]" placeholder="Description"/>
+                  <div className="flex gap-2"><button onClick={() => setEditingGroup(false)} className="flex-1 rounded-lg border border-[#DDE7E0] px-3 py-2 text-[10px] font-semibold text-[#607268]">Annuler</button><button disabled={savingGroup || editGroupName.trim().length < 2} onClick={() => void saveGroupProfile()} className="flex-1 rounded-lg bg-[#0A6847] px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50">{savingGroup ? 'Enregistrement…' : 'Enregistrer'}</button></div>
+                </div> : <>
+                  <p className="text-[10px] leading-5 text-[#718078]">{activeConv.description || 'Aucune description pour ce groupe.'}</p>
+                  {isGroupAdmin && <button onClick={() => { setEditGroupName(activeConv.name || activeConv.peerName || ''); setEditGroupDescription(activeConv.description || ''); setEditingGroup(true); }} className="mt-2 text-[10px] font-semibold text-[#087A50]">Modifier les informations</button>}
+                </>}
+              </div>
+              <div className="mb-3 flex items-center justify-between"><span className="text-[11px] font-bold text-[#263A2E]">Membres du groupe</span><span className="text-[10px] text-[#87938B]">{activeConv.members?.length || 0} membres</span></div>
+              {isGroupAdmin && <button onClick={() => { setSelectedGroupMembers([]); setGroupSearch(''); setShowAddGroupMembers(true); void searchUsers('', setGroupContacts); }} className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#B8D5C2] px-3 py-2.5 text-[10px] font-semibold text-[#087A50]"><Plus className="h-3.5 w-3.5"/> Ajouter des membres</button>}
+              <div className="space-y-1">{(activeConv.members || []).map((member,index) => <div key={member.id} className="flex items-center gap-2 rounded-xl px-2 py-2">
+                <Avatar name={member.fullName} url={member.avatarUrl} size="sm" tone={index}/>
+                <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-semibold text-[#263A2E]">{member.fullName}{member.id === user?.id ? ' (Vous)' : ''}</div><div className="mt-0.5 text-[9px] text-[#87938B]">{member.conversationRole === 'ADMIN' ? 'Administrateur du groupe' : (roleLabels[member.role] || member.role)}</div></div>
+                {member.id === user?.id && <span className="text-[9px] font-semibold text-[#16865B]">Vous</span>}
+                {isGroupAdmin && member.id !== user?.id && member.id !== activeConv.createdBy && <div className="flex items-center gap-1">
+                  {member.conversationRole !== 'ADMIN' && <button onClick={() => void promoteGroupMember(member)} className="rounded-lg p-1.5 text-[#087A50]" title="Nommer administrateur" aria-label="Nommer administrateur"><ShieldCheck className="h-4 w-4"/></button>}
+                  <button onClick={() => void removeGroupMember(member)} className="rounded-lg p-1.5 text-[#B35B54]" title="Retirer du groupe" aria-label="Retirer du groupe"><X className="h-4 w-4"/></button>
+                </div>}
+              </div>)}</div>
+              {activeConv.createdBy !== user?.id && <button onClick={() => { const self = activeConv.members?.find((member) => member.id === user?.id); if (self) void removeGroupMember(self); }} className="mt-4 w-full rounded-xl border border-[#E7D6D4] px-3 py-2.5 text-[10px] font-semibold text-[#B35B54]">Quitter le groupe</button>}
+            </div>}
             <div className="p-4"><div className="flex items-center gap-3 rounded-xl bg-[#F5F8F5] p-3"><LockKeyhole className="h-4 w-4 text-[#16865B]"/><span className="text-[11px] text-[#53645A]">{activeConv.isGroup ? 'Messages chiffrés séparément pour chaque membre' : 'Conversation protégée par chiffrement de bout en bout'}</span></div></div>
           </div>}
         </main>
@@ -476,6 +565,16 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               {groupContacts.length === 0 && <div className="p-6 text-center text-xs text-[#87938B]">Recherchez les membres à ajouter.</div>}
             </div>
             <div className="border-t border-[#E8EEE9] p-4"><button disabled={creatingGroup || groupName.trim().length < 2 || selectedGroupMembers.length < 2} onClick={() => void createGroup()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A6847] px-4 py-3 text-xs font-semibold text-white disabled:opacity-45">{creatingGroup ? 'Création…' : 'Créer le groupe'}<ChevronRight className="h-4 w-4"/></button><p className="mt-2 text-center text-[10px] text-[#87938B]">Vous serez ajouté automatiquement comme créateur.</p></div>
+          </motion.div>
+        </motion.div>}
+
+
+        {showAddGroupMembers && activeConv?.isGroup && <motion.div className="absolute inset-0 z-50 flex items-center justify-center bg-[#092D20]/55 p-3 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowAddGroupMembers(false)}>
+          <motion.div className="flex max-h-[min(680px,94%)] w-full max-w-lg flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 18, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Ajouter des membres</h3><p className="mt-1 text-[10px] text-[#87938B]">Les nouveaux membres doivent disposer d'une clé de chiffrement.</p></div><button onClick={() => setShowAddGroupMembers(false)} className="rounded-lg p-2 text-[#77867D]"><X className="h-4 w-4"/></button></div>
+            <div className="m-4 flex items-center gap-2 rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#87958B]"/><input value={groupSearch} onChange={(event) => { const value = event.target.value; setGroupSearch(value); void searchUsers(value, setGroupContacts); }} placeholder="Rechercher un membre…" className="w-full bg-transparent text-xs outline-none"/></div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{groupContacts.filter((contact) => !activeConv.members?.some((member) => member.id === contact.id)).map((contact,index) => { const selected = selectedGroupMembers.includes(contact.id); return <button key={contact.id} onClick={() => setSelectedGroupMembers((current) => selected ? current.filter((id) => id !== contact.id) : [...current, contact.id])} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${selected ? 'bg-[#EAF5EE]' : 'hover:bg-[#F5F8F5]'}`}><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#24372C]">{contact.fullName}</span><span className="mt-1 block text-[10px] text-[#87938B]">{roleLabels[contact.role] || contact.role}</span></span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-[#087A50] bg-[#087A50] text-white' : 'border-[#C8D2CA]'}`}>{selected ? <CheckCheck className="h-3 w-3"/> : null}</span></button>; })}</div>
+            <div className="border-t border-[#E8EEE9] p-4"><button disabled={addingGroupMembers || selectedGroupMembers.length === 0} onClick={() => void addMembersToGroup()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A6847] px-4 py-3 text-xs font-semibold text-white disabled:opacity-45">{addingGroupMembers ? 'Ajout…' : `Ajouter ${selectedGroupMembers.length} membre(s)`}<ChevronRight className="h-4 w-4"/></button></div>
           </motion.div>
         </motion.div>}
 
