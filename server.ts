@@ -546,8 +546,8 @@ async function startServer() {
 
     const leaveVirtualRoom = async (sessionId: string) => {
       const lock = `virtual-room-members:${currentOrgId}:${sessionId}`;
-      const acquired = await redisClient.acquireLock(lock, 5);
-      if (!acquired) return;
+      const lockToken = await redisClient.acquireLock(lock, 5);
+      if (!lockToken) return;
       try {
         const members = (await getRoomMembers(sessionId)).filter(item => item.userId !== currentUserId);
         if (members.length) await redisClient.set(roomKey(sessionId), members, { ex: 120 });
@@ -556,7 +556,7 @@ async function startServer() {
           await signalingBroker.sendToUser(member.userId, { type: 'ROOM_PEER_LEFT', roomId: sessionId, userId: currentUserId });
         }
       } finally {
-        await redisClient.releaseLock(lock);
+        await redisClient.releaseLock(lock, lockToken);
       }
       ws.virtualRoomIds?.delete(sessionId);
     };
@@ -722,8 +722,8 @@ async function startServer() {
           const key = `virtual-room-members:${currentOrgId}:${sessionId}`;
 
           if (data.type === 'ROOM_JOIN') {
-            const acquired = await redisClient.acquireLock(key, 5);
-            if (!acquired) {
+            const lockToken = await redisClient.acquireLock(key, 5);
+            if (!lockToken) {
               await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, code: 'ROOM_BUSY' });
               return;
             }
@@ -755,15 +755,15 @@ async function startServer() {
                 });
               }
             } finally {
-              await redisClient.releaseLock(key);
+              await redisClient.releaseLock(key, lockToken);
             }
             return;
           }
 
           if (data.type === 'ROOM_HEARTBEAT') {
             if (!ws.virtualRoomIds?.has(sessionId)) return;
-            const acquired = await redisClient.acquireLock(key, 5);
-            if (!acquired) return;
+            const lockToken = await redisClient.acquireLock(key, 5);
+            if (!lockToken) return;
             try {
               const members = await getRoomMembers(sessionId);
               const updated = members.map(item => item.userId === currentUserId ? { ...item, lastSeen: Date.now() } : item);
