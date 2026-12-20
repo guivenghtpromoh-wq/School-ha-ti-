@@ -798,7 +798,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         method: 'POST',
         body: JSON.stringify({ ...payload, senderPublicKey: user.publicKeyE2ee, ...(pendingAttachment ? { attachmentUrl: pendingAttachment.attachmentUrl } : {}) }),
       });
-      setMessages((current) => [...current, { ...result, attachmentUrl: pendingAttachment?.attachmentUrl, attachmentMimeType: pendingAttachment?.mimeType, attachmentFileName: pendingAttachment?.fileName }]);
+      setMessages((current) => current.some((message) => message.id === result.id) ? current : [...current, { ...result, attachmentUrl: pendingAttachment?.attachmentUrl, attachmentMimeType: pendingAttachment?.mimeType, attachmentFileName: pendingAttachment?.fileName }]);
       setDecryptedTextMap((current) => ({ ...current, [result.id]: plainText }));
       setInputText('');
       setPendingAttachment(null);
