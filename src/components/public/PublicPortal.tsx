@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, Building2, CalendarDays, ClipboardList, GraduationCap,
@@ -6,6 +7,14 @@ import {
   Utensils, Home, Video, BriefcaseBusiness, Globe2, Menu, X, Mail, Phone
 } from 'lucide-react';
 import SchoolRequestModal from './SchoolRequestModal';
+
+const Reveal: React.FC<{ children: React.ReactNode; className?: string; delay?: number }> = ({ children, className, delay = 0 }) => {
+  const reduceMotion = useReducedMotion();
+  return <motion.div className={className} initial={reduceMotion ? false : { opacity: 0, y: 28, filter: 'blur(6px)' }} whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }} viewport={{ once: true, amount: 0.16 }} transition={{ duration: 0.7, delay, ease: 'easeOut' }}>{children}</motion.div>;
+};
+
+const staggerContainer = { hidden: {}, visible: { transition: { staggerChildren: 0.07, delayChildren: 0.06 } } };
+const staggerItem = { hidden: { opacity: 0, y: 22, scale: 0.97 }, visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.55, ease: 'easeOut' } } };
 
 const spaces = [
   { title: 'Direction', detail: 'Pilotage de l’établissement et suivi des activités.', icon: Building2 },
@@ -33,10 +42,15 @@ const modules = [
 export const PublicPortal: React.FC = () => {
   const [requestOpen, setRequestOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const progressScale = useTransform(scrollYProgress, [0, 1], [0, 1]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen overflow-x-hidden bg-[#F7F9F7] text-[#17251D]">
-      <header className="sticky top-0 z-40 border-b border-[#E3EAE5] bg-white/95 backdrop-blur">
+      <motion.div aria-hidden="true" className="fixed left-0 right-0 top-0 z-[60] h-[3px] origin-left bg-[#00B96B]" style={{ scaleX: progressScale }} />
+      <motion.header initial={reduceMotion ? false : { y: -22, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} className="sticky top-0 z-40 border-b border-[#E3EAE5] bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3.5 lg:px-8">
           <Link to="/" className="flex items-center gap-3" aria-label="School Haïti, accueil">
             <img src="/school-haiti.svg" alt="" className="h-11 w-11 object-contain" />
@@ -80,20 +94,22 @@ export const PublicPortal: React.FC = () => {
             </nav>
           </div>
         )}
-      </header>
+      </motion.header>
 
       <main>
         <section id="plateforme" className="relative isolate overflow-hidden">
+          <motion.div aria-hidden="true" className="pointer-events-none absolute -right-24 top-16 -z-10 h-72 w-72 rounded-full border border-[#B9DCC6]/60" animate={reduceMotion ? undefined : { rotate: 360, scale: [1, 1.06, 1] }} transition={{ rotate: { duration: 36, repeat: Infinity, ease: 'linear' }, scale: { duration: 9, repeat: Infinity, ease: 'easeInOut' } }} />
+          <motion.div aria-hidden="true" className="pointer-events-none absolute -left-20 bottom-8 -z-10 h-52 w-52 rounded-full bg-[#DDF2E4]/70 blur-3xl" animate={reduceMotion ? undefined : { x: [0, 24, 0], y: [0, -16, 0] }} transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }} />
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,_rgba(0,185,107,0.12),_transparent_48%)]" />
           <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-28">
-            <div className="max-w-2xl">
+            <motion.div className="max-w-2xl" initial={reduceMotion ? false : { opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, delay: 0.12, ease: 'easeOut' }}>
               <span className="inline-flex items-center gap-2 rounded-full border border-[#D5E9DC] bg-white px-3.5 py-2 text-xs font-bold tracking-wide text-[#087C4B]">
                 <span className="h-2 w-2 rounded-full bg-[#00B96B]" />
                 LA PLATEFORME DE GESTION SCOLAIRE
               </span>
               <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#071C15] sm:text-5xl lg:text-6xl">
                 Tout votre établissement.
-                <span className="block text-[#087C4B]">Un seul système.</span>
+                <motion.span className="block text-[#087C4B]" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.7 }}>Un seul système.</motion.span>
               </h1>
               <p className="mt-6 max-w-xl text-base leading-8 text-[#5D6B63] sm:text-lg">
                 School Haïti réunit les espaces de travail de l’école dans une plateforme numérique : gestion scolaire, suivi pédagogique, administration et communication avec les familles.
@@ -111,10 +127,10 @@ export const PublicPortal: React.FC = () => {
                 <span className="inline-flex items-center gap-2"><Users className="h-4 w-4 text-[#087C4B]" /> Équipe et familles</span>
                 <span className="inline-flex items-center gap-2"><Globe2 className="h-4 w-4 text-[#087C4B]" /> Pensé pour Haïti</span>
               </div>
-            </div>
+            </motion.div>
 
-            <div className="relative mx-auto w-full max-w-xl">
-              <div className="absolute -inset-5 -z-10 rounded-[2rem] bg-[#DDEFE3] blur-2xl" />
+            <motion.div initial={reduceMotion ? false : { opacity: 0, x: 34, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ duration: 0.85, delay: 0.3, ease: 'easeOut' }} className="relative mx-auto w-full max-w-xl">
+              <motion.div aria-hidden="true" className="absolute -inset-5 -z-10 rounded-[2rem] bg-[#DDEFE3] blur-2xl" animate={reduceMotion ? undefined : { opacity: [0.5, 0.9, 0.5], scale: [0.98, 1.03, 0.98] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }} />
               <div className="overflow-hidden rounded-[1.7rem] border border-[#DCE7DF] bg-white shadow-2xl shadow-[#163B29]/10">
                 <div className="flex items-center justify-between border-b border-[#E7EEE9] px-5 py-4">
                   <div className="flex items-center gap-2.5">
@@ -146,49 +162,49 @@ export const PublicPortal: React.FC = () => {
                 </div>
               </div>
               <p className="mt-3 text-center text-[10px] text-[#849188]">Illustration de présentation de la plateforme</p>
-            </div>
+            </motion.div>
           </div>
         </section>
 
         <section id="espaces" className="bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-5 lg:px-8">
-            <div className="max-w-2xl">
+            <Reveal className="max-w-2xl">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">DES ACCÈS ORGANISÉS</p>
               <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Chaque acteur a son espace.</h2>
               <p className="mt-4 text-sm leading-7 text-[#69766F] sm:text-base">Les accès sont structurés selon les responsabilités de chaque membre de la communauté scolaire.</p>
-            </div>
-            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            </Reveal>
+            <motion.div variants={staggerContainer} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.12 }} className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {spaces.map(({ title, detail, icon: Icon }) => (
-                <article key={title} className="rounded-2xl border border-[#E3EAE5] bg-[#FBFCFB] p-5 transition hover:-translate-y-1 hover:border-[#B9D8C5] hover:shadow-lg hover:shadow-[#0B3D2E]/5">
+                <motion.article key={title} variants={staggerItem} whileHover={reduceMotion ? undefined : { y: -7, scale: 1.02 }} whileTap={reduceMotion ? undefined : { scale: 0.985 }} className="rounded-2xl border border-[#E3EAE5] bg-[#FBFCFB] p-5 transition-colors hover:border-[#B9D8C5] hover:shadow-lg hover:shadow-[#0B3D2E]/5">
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Icon className="h-5 w-5" /></div>
                   <h3 className="mt-4 text-sm font-extrabold text-[#14251B]">{title}</h3>
                   <p className="mt-2 text-xs leading-6 text-[#69766F]">{detail}</p>
-                </article>
+                </motion.article>
               ))}
-            </div>
+            </motion.div>
           </div>
         </section>
 
         <section id="modules" className="bg-[#F1F6F2] py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-5 lg:px-8">
-            <div className="mx-auto max-w-2xl text-center">
+            <Reveal className="mx-auto max-w-2xl text-center">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">AU-DELÀ DE L’ADMINISTRATION</p>
               <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Les services de la vie scolaire.</h2>
               <p className="mt-4 text-sm leading-7 text-[#69766F]">Un ensemble de modules conçu pour accompagner les activités et les besoins des établissements.</p>
-            </div>
-            <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            </Reveal>
+            <motion.div variants={staggerContainer} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.12 }} className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {modules.map(({ title, icon: Icon }) => (
-                <div key={title} className="flex min-h-[76px] items-center gap-4 rounded-xl border border-[#DFE9E1] bg-white px-5 py-4">
+                <motion.div key={title} variants={staggerItem} whileHover={reduceMotion ? undefined : { x: 5, scale: 1.015 }} className="flex min-h-[76px] items-center gap-4 rounded-xl border border-[#DFE9E1] bg-white px-5 py-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EAF7EF] text-[#087C4B]"><Icon className="h-5 w-5" /></span>
                   <span className="text-sm font-bold text-[#26382D]">{title}</span>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           </div>
         </section>
 
         <section id="fondateur" className="bg-white py-16 sm:py-20">
-          <div className="mx-auto max-w-4xl px-5 lg:px-8">
+          <Reveal className="mx-auto max-w-4xl px-5 lg:px-8">
             <div className="max-w-3xl">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">À L’ORIGINE DU PROJET</p>
               <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Le fondateur de School Haïti</h2>
@@ -196,17 +212,17 @@ export const PublicPortal: React.FC = () => {
               <p className="mt-4 text-sm leading-7 text-[#69766F]">Sa démarche repose sur une vision claire : réunir les outils essentiels de la vie scolaire dans un environnement numérique cohérent, accessible et adapté aux réalités des établissements, des équipes éducatives, des élèves et des familles.</p>
               <p className="mt-4 text-sm leading-7 text-[#69766F]">School Haïti traduit cette ambition en une plateforme intégrée qui vise à simplifier l’organisation, améliorer le suivi scolaire et faciliter la communication au sein de la communauté éducative.</p>
             </div>
-          </div>
+          </Reveal>
         </section>
 
         <section id="contact" className="bg-[#F1F6F2] py-14 sm:py-16">
           <div className="mx-auto max-w-7xl px-5 lg:px-8">
-            <div className="max-w-2xl">
+            <Reveal className="max-w-2xl">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#087C4B]">CONTACT ET ASSISTANCE</p>
               <h2 className="mt-3 text-3xl font-black tracking-tight text-[#071C15] sm:text-4xl">Restons en contact.</h2>
               <p className="mt-4 text-sm leading-7 text-[#69766F]">Pour toute question concernant School Haïti, une demande d’information ou un besoin d’assistance, utilisez les coordonnées officielles ci-dessous.</p>
-            </div>
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            </Reveal>
+            <motion.div variants={staggerContainer} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }} className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <a href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
                 <span><span className="block text-xs font-semibold text-[#849188]">E-mail</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
@@ -219,11 +235,12 @@ export const PublicPortal: React.FC = () => {
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
                 <span><span className="block text-xs font-semibold text-[#849188]">Support</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
               </a>
-            </div>
+            </motion.div>
           </div>
         </section>
 
-        <section className="bg-[#071C15] py-14 text-white sm:py-16">
+        <motion.section initial={reduceMotion ? false : { opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.7 }} className="relative overflow-hidden bg-[#071C15] py-14 text-white sm:py-16">
+          <motion.div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border border-white/10" animate={reduceMotion ? undefined : { rotate: -360 }} transition={{ duration: 48, repeat: Infinity, ease: 'linear' }} />
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 px-5 md:flex-row md:items-center lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#7CD6A6]">REJOINDRE SCHOOL HAÏTI</p>
@@ -234,7 +251,7 @@ export const PublicPortal: React.FC = () => {
               Inscrire une école <ArrowRight className="h-4 w-4" />
             </button>
           </div>
-        </section>
+        </motion.section>
       </main>
 
       <footer className="border-t border-[#E3EAE5] bg-white">
@@ -247,6 +264,7 @@ export const PublicPortal: React.FC = () => {
       </footer>
       <SchoolRequestModal isOpen={requestOpen} onClose={() => setRequestOpen(false)} />
     </div>
+    </MotionConfig>
   );
 };
 
