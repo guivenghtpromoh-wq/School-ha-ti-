@@ -6930,7 +6930,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
     if (!allowedMimeByExtension[ext] || allowedMimeByExtension[ext] !== declaredMime) return res.status(415).json({ error: 'Type de fichier non autorisé.' });
     let envelope: any;
     try { envelope = JSON.parse(req.body.toString('utf8')); } catch { return res.status(400).json({ error: 'Conteneur chiffré invalide.' }); }
-    if (envelope?.v !== 2 || envelope?.mimeType !== declaredMime || typeof envelope?.fileName !== 'string' || !envelope.envelopes || typeof envelope.envelopes !== 'object' || Array.isArray(envelope.envelopes) || typeof envelope?.payload?.ciphertext !== 'string' || envelope.payload.ciphertext.length > 19000000 || typeof envelope?.payload?.iv !== 'string' || envelope.payload.iv.length > 128) {
+    if (envelope?.v !== 2 || envelope?.mimeType !== declaredMime || !envelope?.fileName || typeof envelope.fileName !== 'object' || typeof envelope.fileName.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.fileName.ciphertext) || envelope.fileName.ciphertext.length > 2048 || typeof envelope.fileName.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.fileName.iv) || !envelope.envelopes || typeof envelope.envelopes !== 'object' || Array.isArray(envelope.envelopes) || typeof envelope?.payload?.ciphertext !== 'string' || envelope.payload.ciphertext.length > 19000000 || typeof envelope?.payload?.iv !== 'string' || envelope.payload.iv.length > 128) {
       return res.status(400).json({ error: 'Enveloppe de chiffrement invalide.' });
     }
     if (!Number.isSafeInteger(envelope.fileSize) || envelope.fileSize < 1 || envelope.fileSize > 10 * 1024 * 1024 ||
