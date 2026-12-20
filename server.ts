@@ -546,7 +546,7 @@ async function startServer() {
 
     const leaveVirtualRoom = async (sessionId: string) => {
       const lock = `virtual-room-members:${currentOrgId}:${sessionId}`;
-      const lockToken = await redisClient.acquireLock(lock, 5);
+      const lockToken = await redisClient.acquireLock(lock, 15);
       if (!lockToken) return;
       try {
         const members = (await getRoomMembers(sessionId)).filter(item => item.userId !== currentUserId);
@@ -722,7 +722,7 @@ async function startServer() {
           const key = `virtual-room-members:${currentOrgId}:${sessionId}`;
 
           if (data.type === 'ROOM_JOIN') {
-            const lockToken = await redisClient.acquireLock(key, 5);
+            const lockToken = await redisClient.acquireLock(key, 15);
             if (!lockToken) {
               await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, code: 'ROOM_BUSY' });
               return;
