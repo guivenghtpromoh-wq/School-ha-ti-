@@ -1,6 +1,6 @@
 import { createDecipheriv, createECDH, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { encryptWebPush, isWebPushConfigured } from '../../src/server/messaging-push.ts';
+import { encryptWebPush, isWebPushConfigured, isAllowedPushEndpoint } from '../../src/server/messaging-push.ts';
 
 describe('Web Push aes128gcm payload encryption', () => {
   it('produces an RFC 8291 aes128gcm record decryptable by the subscriber key', () => {
@@ -73,16 +73,14 @@ describe('Web Push VAPID configuration', () => {
 
 
 describe('Web Push endpoint validation', () => {
-  it('accepts only HTTPS endpoints hosted by supported push providers', async () => {
-    const { isAllowedPushEndpoint } = await import('../../src/server/messaging-push.ts');
+  it('accepts only HTTPS endpoints hosted by supported push providers', () => {
     expect(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/example')?.hostname).toBe('fcm.googleapis.com');
     expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/example')?.protocol).toBe('https:');
     expect(isAllowedPushEndpoint('https://web.push.apple.com/example')?.hostname).toBe('web.push.apple.com');
     expect(isAllowedPushEndpoint('https://example.notify.windows.com/example')?.hostname).toBe('example.notify.windows.com');
   });
 
-  it('rejects non-HTTPS, credentials, custom ports and untrusted hosts', async () => {
-    const { isAllowedPushEndpoint } = await import('../../src/server/messaging-push.ts');
+  it('rejects non-HTTPS, credentials, custom ports and untrusted hosts', () => {
     expect(isAllowedPushEndpoint('http://fcm.googleapis.com/send/example')).toBeNull();
     expect(isAllowedPushEndpoint('https://user:pass@fcm.googleapis.com/send/example')).toBeNull();
     expect(isAllowedPushEndpoint('https://fcm.googleapis.com:8443/send/example')).toBeNull();
