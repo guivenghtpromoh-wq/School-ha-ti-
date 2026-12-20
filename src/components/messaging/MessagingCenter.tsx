@@ -886,6 +886,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const handleAttachmentSelected = async (file?: File) => {
     if (!file || !activeConvId || !activeConv || !user) return;
+    if (checkingPeerKeys || !isKeyTrustVerified || unverifiedPeerKeys.length) { showToast('Vérifiez les empreintes des clés avant de joindre un fichier.', 'error'); return; }
+    const targetConversationId = activeConvId;
+    const targetUserId = user.id;
+    if (file.size < 1) { showToast('Le fichier est vide.', 'error'); return; }
     if (pendingAttachment) { showToast('Envoyez ou retirez la pièce jointe actuelle avant d’en ajouter une autre.', 'error'); return; }
     if (uploadingAttachment) return;
     if (file.size > 10 * 1024 * 1024) { showToast('La taille maximale autorisée est de 10 Mo.', 'error'); return; }
@@ -895,7 +899,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (!privateKey || !user.publicKeyE2ee) throw new Error('Votre clé privée de chiffrement est indisponible.');
       const mimeByExtension: Record<string, string> = { '.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.heic':'image/heic','.heif':'image/heif','.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation','.doc':'application/msword','.xls':'application/vnd.ms-excel','.ppt':'application/vnd.ms-powerpoint','.odt':'application/vnd.oasis.opendocument.text','.ods':'application/vnd.oasis.opendocument.spreadsheet','.odp':'application/vnd.oasis.opendocument.presentation','.txt':'text/plain','.csv':'text/csv','.mp4':'video/mp4','.mov':'video/quicktime','.webm':file.type.startsWith('video/') ? 'video/webm' : 'audio/webm','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4' };
       const extension = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
-      const mimeType = (file.type || mimeByExtension[extension] || '').split(';')[0].trim().toLowerCase();
+      const declaredMime = (file.type || '').split(';')[0].trim().toLowerCase();
+      const mimeType = (!declaredMime || declaredMime === 'application/octet-stream' ? mimeByExtension[extension] || declaredMime : declaredMime);
       if (!mimeType) throw new Error('Type de fichier non pris en charge.');
       const raw = new Uint8Array(await file.arrayBuffer());
       const aesKey = await window.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
@@ -915,12 +920,17 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
       for (const recipient of allRecipients) if (!envelopes[recipient.id]) envelopes[recipient.id] = await encryptE2EEMessage(keyBase64, privateKey, recipient.publicKeyE2ee!);
       const encryptedContainer = JSON.stringify({ v: 2, fileName: file.name, mimeType, fileSize: file.size, payload: { ciphertext: toBase64(encryptedBytes), iv: toBase64(payloadIv) }, envelopes });
+      if (activeConversationIdRef.current !== targetConversationId || user.id !== targetUserId) throw new Error('La conversation ou la session a changé. Le téléversement a été annulé.');
       const result = await apiFetch<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string }>(`/conversations/${activeConvId}/attachments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': mimeType, 'X-File-Encrypted': 'e2ee-v1' },
         body: new Blob([encryptedContainer], { type: 'application/octet-stream' }),
       });
-      setPendingAttachment({ ...result, conversationId: activeConvId });
+      if (activeConversationIdRef.current !== targetConversationId || user.id !== targetUserId) {
+        await apiFetch(`/messaging/attachments/${result.id}`, { method: 'DELETE' }).catch(() => undefined);
+        throw new Error('La conversation a changé. Le fichier téléversé a été annulé.');
+      }
+      setPendingAttachment({ ...result, conversationId: targetConversationId });
       showToast('Fichier chiffré et prêt à être envoyé.', 'success');
     } catch (err: any) { showToast(err.message || 'Impossible de chiffrer ou téléverser ce fichier.', 'error'); }
     finally { setUploadingAttachment(false); }
