@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { useCall } from '../../../components/CallModal';
+import { useGroupCall } from '../components/groupCall';
 import { Icon } from '../icons/Icon';
 import { Avatar, Banner, Cell, FilterChips, Group, IconButton, ScreenHeader, StateView, useScrolled } from '../components/primitives';
 import { useToast } from '../components/overlays';
@@ -20,6 +21,7 @@ export const CallsScreen: React.FC = () => {
   const toast = useToast();
   const data = useMessagesData();
   const { startCall, signalingState } = useCall();
+  const groupCall = useGroupCall();
   const { scrolled, onScroll } = useScrolled(36);
   const [log, setLog] = useState<CallLogEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -49,6 +51,14 @@ export const CallsScreen: React.FC = () => {
     if (!peerId) return;
     if (signalingState !== 'open') { toast(t('signalingOffline'), { tone: 'warn' }); return; }
     void startCall(peerId, name, video ? 'VIDEO' : 'AUDIO');
+  };
+
+  const redial = (entry: CallLogEntry) => {
+    if (entry.isGroup && entry.conversationId) {
+      groupCall.start(entry.conversationId, entry.type);
+      return;
+    }
+    place(entry.peerId, entry.peerName, entry.type === 'VIDEO');
   };
 
   const outcomeLabel = (e: CallLogEntry) => {
@@ -93,7 +103,7 @@ export const CallsScreen: React.FC = () => {
               const missed = e.outcome === 'missed' || e.outcome === 'failed';
               return (
                 <div key={e.id} role="listitem" className="shm-row shm-row--plain" style={{ minHeight: 68 }}>
-                  <Avatar name={e.peerName} seed={e.peerId || e.peerName} size={44} />
+                  <Avatar name={e.peerName} seed={e.peerId || e.peerName} size={44} group={Boolean(e.isGroup)} />
                   <span className="shm-row__body">
                     <span className="shm-t-name shm-truncate" style={{ color: missed ? 'var(--shm-danger)' : undefined }}>{e.peerName}</span>
                     <span className="shm-t-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -102,7 +112,7 @@ export const CallsScreen: React.FC = () => {
                     </span>
                   </span>
                   <span className="shm-t-time">{formatListTime(e.at, lang)}</span>
-                  <IconButton icon={e.type === 'VIDEO' ? 'videoCall' : 'phone'} variant="accent" label={`${e.type === 'VIDEO' ? t('callVideo') : t('callAudio')} ${e.peerName}`} onClick={() => place(e.peerId, e.peerName, e.type === 'VIDEO')} disabled={!e.peerId} />
+                  <IconButton icon={e.type === 'VIDEO' ? 'videoCall' : 'phone'} variant="accent" label={`${e.type === 'VIDEO' ? t('callVideo') : t('callAudio')} ${e.peerName}`} onClick={() => redial(e)} disabled={!e.isGroup && !e.peerId} />
                 </div>
               );
             })}
