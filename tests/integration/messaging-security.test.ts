@@ -260,6 +260,40 @@ describe('School messaging tenant and membership security', () => {
     expect(directlyRejoined.memberRole).toBe('MEMBER');
   });
 
+  it('enforces administrator role changes and preserves a group administrator', async () => {
+    const [member] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    if (!member) throw new Error('Group member fixture was not found.');
+    const memberToken = await createSession(member);
+
+    const unauthorizedPromotion = await request(app)
+      .patch('/api/conversations/' + ids.groupA + '/members/' + ids.memberA + '/role')
+      .set('Authorization', 'Bearer ' + memberToken)
+      .send({ role: 'ADMIN' });
+    expect(unauthorizedPromotion.status).toBe(403);
+
+    const promotion = await request(app)
+      .patch('/api/conversations/' + ids.groupA + '/members/' + ids.memberA + '/role')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ role: 'ADMIN' });
+    expect(promotion.status).toBe(200);
+    const [promoted] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_member'));
+    expect(promoted.memberRole).toBe('ADMIN');
+
+    const demoteCreator = await request(app)
+      .patch('/api/conversations/' + ids.groupA + '/members/' + ids.userA + '/role')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ role: 'MEMBER' });
+    expect(demoteCreator.status).toBe(409);
+
+    const demotion = await request(app)
+      .patch('/api/conversations/' + ids.groupA + '/members/' + ids.memberA + '/role')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ role: 'MEMBER' });
+    expect(demotion.status).toBe(200);
+    const [demoted] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_member'));
+    expect(demoted.memberRole).toBe('MEMBER');
+  });
+
   it('removes a member without hiding the chat state and prevents old-history access after re-add', async () => {
     const [member] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
     if (!member) throw new Error('Group member fixture was not found.');
