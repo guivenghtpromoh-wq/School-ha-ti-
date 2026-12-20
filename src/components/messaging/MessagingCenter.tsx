@@ -173,13 +173,26 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
-    void apiFetch<{ enabled: boolean; subscribed: boolean }>('/messaging/push/config')
-      .then((config) => {
-        if (!cancelled) setNotificationsEnabled(
-          config.enabled && config.subscribed && typeof Notification !== 'undefined' && Notification.permission === 'granted',
+    void (async () => {
+      try {
+        const registration = 'serviceWorker' in navigator
+          ? serviceWorkerRef.current || await navigator.serviceWorker.getRegistration('/')
+          : undefined;
+        const subscription = registration && 'PushManager' in window
+          ? await registration.pushManager.getSubscription()
+          : null;
+        const endpoint = subscription?.endpoint || '';
+        const config = await apiFetch<{ enabled: boolean; subscribed: boolean }>(
+          '/messaging/push/config?endpoint=' + encodeURIComponent(endpoint),
         );
-      })
-      .catch(() => { if (!cancelled) setNotificationsEnabled(false); });
+        if (!cancelled) setNotificationsEnabled(
+          Boolean(endpoint) && config.enabled && config.subscribed &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted',
+        );
+      } catch {
+        if (!cancelled) setNotificationsEnabled(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [user?.id]);
 
