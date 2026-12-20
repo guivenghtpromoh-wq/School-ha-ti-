@@ -6583,7 +6583,7 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
     const restoreIds = existing.filter((member) => member.deletedAt !== null).map((member) => member.userId);
     const newIds = memberIds.filter((id) => !existingIds.has(id));
     const changed = restoreIds.length || newIds.length ? await db.transaction(async (tx) => {
-      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null })
         .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, restoreIds)))
         .returning({ userId: conversationMembers.userId }) : [];
       const created = newIds.length ? await tx.insert(conversationMembers).values(newIds.map((userId) => ({
