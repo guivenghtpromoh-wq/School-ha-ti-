@@ -427,6 +427,10 @@ export const conversationMembers = pgTable('conversation_members', {
   conversationId: text('conversation_id').references(() => conversations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
   memberRole: text('member_role').default('MEMBER').notNull(),
+  pinnedAt: timestamp('pinned_at'),
+  archivedAt: timestamp('archived_at'),
+  deletedAt: timestamp('deleted_at'),
+  lastReadAt: timestamp('last_read_at'),
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 });
 
