@@ -24,6 +24,6 @@ Règle appliquée : une fonction sans service réel n’est **jamais** simulée.
 
 ## Observations hors périmètre (non modifiées)
 
-1. **Formulaire de connexion** : `AuthScreen.tsx` envoie `email`, alors que `/api/auth/login` attend `identifier` (`loginSchema`). La connexion par le formulaire échoue (ZodError) ; la connexion via l’API avec `identifier` fonctionne. À corriger séparément (mission : ne pas toucher à l’authentification).
-2. **Relais temps réel** : l’événement `NEW_MESSAGE` est relayé sans vérifier que le destinataire appartient au même établissement que l’émetteur. Le contenu reste chiffré et l’interface ne fait que recharger la conversation via l’API (qui contrôle l’accès), mais un contrôle serveur est recommandé.
+1. **Formulaire de connexion** : `AuthScreen.tsx` envoyait `email` alors que `/api/auth/login` attend `identifier`. Corrigé séparément dans #114 (avec le champ « Email ou matricule »).
+2. **Relais temps réel** : `NEW_MESSAGE` vérifiait seulement que le destinataire appartenait au même établissement et relayait tout le contenu fourni par le client. Corrigé séparément dans #115 (appartenance à la conversation, auteur du message, champs filtrés).
 3. **Ancien `MessagingCenter.tsx`** (conservé, plus importé) : envoyait un champ `content` en clair au lieu de `ciphertext/iv`, omettait `senderPublicKey`, lisait des champs `peerName`/`peerPublicKey` inexistants. La refonte n’envoie jamais de texte en clair.

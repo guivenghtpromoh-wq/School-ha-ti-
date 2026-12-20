@@ -19,4 +19,4 @@ La refonte corrige ces points dans la couche d’interface (`hooks/useMessagesDa
 
 ## Observations hors périmètre (non modifiées)
 
-Voir [DEPENDENCIES.md](./DEPENDENCIES.md#observations-hors-périmètre-non-modifiées) : formulaire de connexion (`email` vs `identifier`), contrôle d’établissement du relais `NEW_MESSAGE`.
+Voir [DEPENDENCIES.md](./DEPENDENCIES.md#observations-hors-périmètre-non-modifiées) : formulaire de connexion (`email` vs `identifier`, corrigé dans #114), contrôle du relais `NEW_MESSAGE` (corrigé dans #115).
