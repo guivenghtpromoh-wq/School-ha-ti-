@@ -7211,7 +7211,7 @@ async function processPendingMessagingAttachmentDeletions(): Promise<void> {
 
 // The outbox is processed independently of HTTP requests. Stale claims are
 // recoverable after a process crash; the storage delete operation must be idempotent.
-if (process.env.NODE_ENV === 'production' && !process.env.VITEST) {
+if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
   const cleanupTimer = setInterval(() => {
     void processPendingMessagingAttachmentDeletions().catch((error: any) => {
       console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
