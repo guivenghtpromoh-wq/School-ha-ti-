@@ -6855,9 +6855,9 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
     const safeFileName = safeBase + ext;
     if (String(req.headers['x-file-encrypted'] || '') !== 'e2ee-v1') return res.status(415).json({ error: 'Les pièces jointes doivent être chiffrées avant leur téléversement.' });
     const allowedMimeByExtension: Record<string, string> = {
-      '.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp',
-      '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      '.doc':'application/msword','.xls':'application/vnd.ms-excel','.txt':'text/plain','.csv':'text/csv',
+      '.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.heic':'image/heic','.heif':'image/heif',
+      '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      '.doc':'application/msword','.xls':'application/vnd.ms-excel','.ppt':'application/vnd.ms-powerpoint','.odt':'application/vnd.oasis.opendocument.text','.ods':'application/vnd.oasis.opendocument.spreadsheet','.odp':'application/vnd.oasis.opendocument.presentation','.txt':'text/plain','.csv':'text/csv',
       '.mp4':'video/mp4','.mov':'video/quicktime','.webm':declaredMime === 'video/webm' ? 'video/webm' : 'audio/webm',
       '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4',
     };
