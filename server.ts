@@ -598,6 +598,7 @@ async function startServer() {
                   .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
                   .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
                 if (!connected.length) {
+                  await db.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
                   await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, call.id));
                   call = undefined;
                 }
