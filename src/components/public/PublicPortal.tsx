@@ -16,6 +16,20 @@ const Reveal: React.FC<{ children: React.ReactNode; className?: string; delay?: 
 const staggerContainer = { hidden: {}, visible: { transition: { staggerChildren: 0.07, delayChildren: 0.06 } } };
 const staggerItem = { hidden: { opacity: 0, y: 22, scale: 0.97 }, visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.55, ease: 'easeOut' } } } as const;
 
+const AnimatedOrbit: React.FC<{ reduceMotion: boolean | null }> = ({ reduceMotion }) => (
+  <motion.svg aria-hidden="true" viewBox="0 0 520 420" className="pointer-events-none absolute -right-16 -top-14 -z-10 w-[min(115%,580px)] opacity-70 sm:-right-10 sm:-top-20" fill="none">
+    <motion.circle cx="270" cy="205" r="142" stroke="#A9D8BC" strokeWidth="1.2" strokeDasharray="5 9"
+      initial={{ pathLength: 0, opacity: 0 }} animate={reduceMotion ? { pathLength: 1, opacity: 0.45 } : { pathLength: 1, opacity: 0.7, rotate: 360 }}
+      transition={{ pathLength: { duration: 1.8, ease: 'easeOut' }, opacity: { duration: 1 }, rotate: { duration: 48, repeat: Infinity, ease: 'linear' } }} style={{ transformOrigin: '270px 205px' }} />
+    <motion.ellipse cx="270" cy="205" rx="205" ry="92" stroke="#C5E5D0" strokeWidth="1.2"
+      initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 2.1, delay: 0.25, ease: 'easeInOut' }} />
+    <motion.path d="M58 206 C125 90 245 55 350 112 S474 270 438 342" stroke="#74C99B" strokeWidth="1.5" strokeLinecap="round"
+      initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 0.8 }} transition={{ duration: 2.4, delay: 0.4, ease: 'easeInOut' }} />
+    <motion.circle cx="438" cy="342" r="5" fill="#15945D" initial={{ scale: 0 }} animate={reduceMotion ? { scale: 1 } : { scale: [1, 1.45, 1] }} transition={{ delay: 2.1, duration: 2.8, repeat: reduceMotion ? 0 : Infinity, ease: 'easeInOut' }} />
+    <motion.circle cx="70" cy="206" r="4" fill="#8BCFA7" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 1.5, type: 'spring', stiffness: 180 }} />
+  </motion.svg>
+);
+
 const spaces = [
   { title: 'Direction', detail: 'Pilotage de l’établissement et suivi des activités.', icon: Building2 },
   { title: 'Enseignants', detail: 'Classes, cours, évaluations et suivi pédagogique.', icon: BookOpen },
@@ -103,6 +117,7 @@ export const PublicPortal: React.FC = () => {
           <motion.div aria-hidden="true" className="pointer-events-none absolute -right-24 top-16 -z-10 h-72 w-72 rounded-full border border-[#B9DCC6]/60" animate={reduceMotion ? undefined : { rotate: 360, scale: [1, 1.06, 1] }} transition={{ rotate: { duration: 36, repeat: Infinity, ease: 'linear' }, scale: { duration: 9, repeat: Infinity, ease: 'easeInOut' } }} />
           <motion.div aria-hidden="true" className="pointer-events-none absolute -left-20 bottom-8 -z-10 h-52 w-52 rounded-full bg-[#DDF2E4]/70 blur-3xl" animate={reduceMotion ? undefined : { x: [0, 24, 0], y: [0, -16, 0] }} transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }} />
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,_rgba(0,185,107,0.12),_transparent_48%)]" />
+          <AnimatedOrbit reduceMotion={reduceMotion} />
           <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-28">
             <motion.div className="max-w-2xl" initial={reduceMotion ? false : { opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, delay: 0.12, ease: 'easeOut' }}>
               <motion.span initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.28, duration: 0.5 }} className="inline-flex items-center gap-2 rounded-full border border-[#D5E9DC] bg-white px-3.5 py-2 text-xs font-bold tracking-wide text-[#087C4B]">
@@ -110,8 +125,12 @@ export const PublicPortal: React.FC = () => {
                 LA PLATEFORME DE GESTION SCOLAIRE
               </motion.span>
               <motion.h1 initial={reduceMotion ? false : { opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.42, duration: 0.72, ease: 'easeOut' }} className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#071C15] sm:text-5xl lg:text-6xl">
-                Tout votre établissement.
-                <motion.span className="block text-[#087C4B]" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.7 }}>Un seul système.</motion.span>
+                <motion.span className="block overflow-hidden">
+                  {["Tout", "votre", "établissement."].map((word, index) => <motion.span key={word} className="mr-[0.24em] inline-block" initial={reduceMotion ? false : { opacity: 0, y: "105%" }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.48 + index * 0.11, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}>{word}</motion.span>)}
+                </motion.span>
+                <motion.span className="relative block text-[#087C4B]" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.86, duration: 0.7 }}>Un seul système.
+                  <motion.svg aria-hidden="true" viewBox="0 0 320 12" preserveAspectRatio="none" className="mt-1 block h-2.5 w-56 max-w-full sm:w-72" fill="none"><motion.path d="M2 8 C72 2 162 2 318 7" stroke="#7CCB9D" strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 1.25, duration: 0.9, ease: 'easeOut' }} /></motion.svg>
+                </motion.span>
               </motion.h1>
               <motion.p initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.82, duration: 0.65 }} className="mt-6 max-w-xl text-base leading-8 text-[#5D6B63] sm:text-lg">
                 School Haïti réunit les espaces de travail de l’école dans une plateforme numérique : gestion scolaire, suivi pédagogique, administration et communication avec les familles.
@@ -133,7 +152,7 @@ export const PublicPortal: React.FC = () => {
 
             <motion.div initial={reduceMotion ? false : { opacity: 0, x: 34, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ duration: 0.85, delay: 0.3, ease: 'easeOut' }} className="relative mx-auto w-full max-w-xl">
               <motion.div aria-hidden="true" className="absolute -inset-5 -z-10 rounded-[2rem] bg-[#DDEFE3] blur-2xl" animate={reduceMotion ? undefined : { opacity: [0.5, 0.9, 0.5], scale: [0.98, 1.03, 0.98] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }} />
-              <div className="overflow-hidden rounded-[1.7rem] border border-[#DCE7DF] bg-white shadow-2xl shadow-[#163B29]/10">
+              <motion.div whileHover={reduceMotion ? undefined : { y: -4, rotateX: 1.2, rotateY: -1.2 }} transition={{ type: "spring", stiffness: 160, damping: 22 }} className="overflow-hidden rounded-[1.7rem] border border-[#DCE7DF] bg-white shadow-2xl shadow-[#163B29]/10" style={{ transformPerspective: 1100 }}>
                 <div className="flex items-center justify-between border-b border-[#E7EEE9] px-5 py-4">
                   <div className="flex items-center gap-2.5">
                     <img src="/school-haiti.svg" alt="" className="h-8 w-8 object-contain" />
@@ -162,7 +181,7 @@ export const PublicPortal: React.FC = () => {
                     <p className="mt-1 text-sm font-semibold">Les outils essentiels de la vie scolaire, dans un même environnement.</p>
                   </motion.div>
                 </div>
-              </div>
+              </motion.div>
               <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.35 }} className="mt-3 text-center text-[10px] text-[#849188]">Illustration de présentation de la plateforme</motion.p>
             </motion.div>
           </div>
@@ -178,7 +197,7 @@ export const PublicPortal: React.FC = () => {
             <motion.div variants={staggerContainer} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.12 }} className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {spaces.map(({ title, detail, icon: Icon }) => (
                 <motion.article key={title} variants={staggerItem} whileHover={reduceMotion ? undefined : { y: -7, scale: 1.02 }} whileTap={reduceMotion ? undefined : { scale: 0.985 }} className="rounded-2xl border border-[#E3EAE5] bg-[#FBFCFB] p-5 transition-colors hover:border-[#B9D8C5] hover:shadow-lg hover:shadow-[#0B3D2E]/5">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Icon className="h-5 w-5" /></div>
+                  <motion.div whileHover={reduceMotion ? undefined : { rotate: 7, scale: 1.1 }} transition={{ type: "spring", stiffness: 260, damping: 14 }} className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Icon className="h-5 w-5" /></motion.div>
                   <h3 className="mt-4 text-sm font-extrabold text-[#14251B]">{title}</h3>
                   <p className="mt-2 text-xs leading-6 text-[#69766F]">{detail}</p>
                 </motion.article>
@@ -197,7 +216,7 @@ export const PublicPortal: React.FC = () => {
             <motion.div variants={staggerContainer} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.12 }} className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {modules.map(({ title, icon: Icon }) => (
                 <motion.div key={title} variants={staggerItem} whileHover={reduceMotion ? undefined : { x: 5, scale: 1.015 }} className="flex min-h-[76px] items-center gap-4 rounded-xl border border-[#DFE9E1] bg-white px-5 py-4">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EAF7EF] text-[#087C4B]"><Icon className="h-5 w-5" /></span>
+                  <motion.span whileHover={reduceMotion ? undefined : { rotate: -7, scale: 1.12 }} transition={{ type: "spring", stiffness: 260, damping: 14 }} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EAF7EF] text-[#087C4B]"><Icon className="h-5 w-5" /></motion.span>
                   <span className="text-sm font-bold text-[#26382D]">{title}</span>
                 </motion.div>
               ))}
@@ -243,6 +262,7 @@ export const PublicPortal: React.FC = () => {
 
         <motion.section initial={reduceMotion ? false : { opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.7 }} className="relative overflow-hidden bg-[#071C15] py-14 text-white sm:py-16">
           <motion.div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border border-white/10" animate={reduceMotion ? undefined : { rotate: -360 }} transition={{ duration: 48, repeat: Infinity, ease: 'linear' }} />
+          <motion.div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-[18%] h-64 w-64 rounded-full border border-[#7CD6A6]/15" animate={reduceMotion ? undefined : { rotate: 360, scale: [1, 1.08, 1] }} transition={{ rotate: { duration: 56, repeat: Infinity, ease: 'linear' }, scale: { duration: 10, repeat: Infinity, ease: 'easeInOut' } }} />
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 px-5 md:flex-row md:items-center lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-extrabold tracking-[0.18em] text-[#7CD6A6]">REJOINDRE SCHOOL HAÏTI</p>
