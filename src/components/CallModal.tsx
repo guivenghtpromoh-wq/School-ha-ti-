@@ -25,6 +25,7 @@ interface CallContextType {
   endCall: () => void;
   toggleMute: () => void;
   toggleVideo: () => void;
+  flipCamera: () => Promise<void>;
   /** Real-time signaling socket state (shared by calls and messaging). */
   signalingState: SignalingState;
   /** Last call failure, cleared when a new call starts. Never simulated. */
@@ -406,6 +407,38 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const flipCamera = async () => {
+    const stream = localStreamRef.current;
+    const pc = pcRef.current;
+    const sender = pc?.getSenders().find((item) => item.track?.kind === 'video');
+    if (!stream || !sender) throw new Error('Aucune caméra active à basculer.');
+    const currentTrack = sender.track;
+    const currentDeviceId = currentTrack?.getSettings().deviceId;
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cameras = devices.filter((device) => device.kind === 'videoinput');
+    const alternate = cameras.find((device) => device.deviceId && device.deviceId !== currentDeviceId);
+    const facingMode = currentTrack?.getSettings().facingMode === 'environment' ? 'user' : 'environment';
+    const nextStream = await navigator.mediaDevices.getUserMedia({
+      video: alternate ? { deviceId: { exact: alternate.deviceId } } : { facingMode: { ideal: facingMode } },
+      audio: false,
+    });
+    const nextTrack = nextStream.getVideoTracks()[0];
+    if (!nextTrack) {
+      nextStream.getTracks().forEach((track) => track.stop());
+      throw new Error('La caméra de remplacement est indisponible.');
+    }
+    nextTrack.enabled = !isVideoOff;
+    try {
+      await sender.replaceTrack(nextTrack);
+      stream.getVideoTracks().forEach((track) => { stream.removeTrack(track); track.stop(); });
+      stream.addTrack(nextTrack);
+      setLocalStream(new MediaStream(stream.getTracks()));
+    } catch (error) {
+      nextTrack.stop();
+      throw error;
+    }
+  };
+
   const subscribeSignal = (listener: (msg: any) => void) => {
     signalListenersRef.current.add(listener);
     return () => { signalListenersRef.current.delete(listener); };
@@ -440,6 +473,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         endCall,
         toggleMute,
         toggleVideo,
+        flipCamera,
       }}
     >
       {children}
