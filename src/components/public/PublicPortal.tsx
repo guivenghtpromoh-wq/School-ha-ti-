@@ -61,11 +61,11 @@ export const PublicPortal: React.FC = () => {
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm font-semibold text-[#536159] md:flex">
-            <a href="#plateforme" className="transition hover:text-[#087C4B]">La plateforme</a>
-            <a href="#espaces" className="transition hover:text-[#087C4B]">Les espaces</a>
-            <a href="#modules" className="transition hover:text-[#087C4B]">Les services</a>
-            <a href="#fondateur" className="transition hover:text-[#087C4B]">Le fondateur</a>
-            <a href="#contact" className="transition hover:text-[#087C4B]">Contact</a>
+            { [['#plateforme', 'La plateforme'], ['#espaces', 'Les espaces'], ['#modules', 'Les services'], ['#fondateur', 'Le fondateur'], ['#contact', 'Contact']].map(([href, label]) => (
+              <motion.a key={href} href={href} whileHover={reduceMotion ? undefined : { y: -2, color: '#087C4B' }} className="relative py-1 transition-colors">
+                {label}<motion.span className="absolute -bottom-1 left-0 h-0.5 w-full origin-left bg-[#00B96B]" initial={{ scaleX: 0 }} whileHover={{ scaleX: 1 }} />
+              </motion.a>
+            ))}
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
@@ -81,8 +81,9 @@ export const PublicPortal: React.FC = () => {
             {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
+        <AnimatePresence initial={false}>
         {menuOpen && (
-          <div className="border-t border-[#E3EAE5] bg-white px-5 py-4 md:hidden">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }} className="overflow-hidden border-t border-[#E3EAE5] bg-white px-5 py-4 md:hidden">
             <nav className="flex flex-col gap-3 text-sm font-semibold">
               <a href="#plateforme" onClick={() => setMenuOpen(false)}>La plateforme</a>
               <a href="#espaces" onClick={() => setMenuOpen(false)}>Les espaces</a>
@@ -92,8 +93,9 @@ export const PublicPortal: React.FC = () => {
               <Link to="/auth/personnel" className="pt-2 text-[#087C4B]">Se connecter</Link>
               <button onClick={() => { setMenuOpen(false); setRequestOpen(true); }} className="rounded-xl bg-[#0B3D2E] px-4 py-3 text-left text-white">Inscrire une école</button>
             </nav>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </motion.header>
 
       <main>
@@ -103,30 +105,30 @@ export const PublicPortal: React.FC = () => {
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,_rgba(0,185,107,0.12),_transparent_48%)]" />
           <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-28">
             <motion.div className="max-w-2xl" initial={reduceMotion ? false : { opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, delay: 0.12, ease: 'easeOut' }}>
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#D5E9DC] bg-white px-3.5 py-2 text-xs font-bold tracking-wide text-[#087C4B]">
+              <motion.span initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.28, duration: 0.5 }} className="inline-flex items-center gap-2 rounded-full border border-[#D5E9DC] bg-white px-3.5 py-2 text-xs font-bold tracking-wide text-[#087C4B]">
                 <span className="h-2 w-2 rounded-full bg-[#00B96B]" />
                 LA PLATEFORME DE GESTION SCOLAIRE
-              </span>
-              <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#071C15] sm:text-5xl lg:text-6xl">
+              </motion.span>
+              <motion.h1 initial={reduceMotion ? false : { opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.42, duration: 0.72, ease: 'easeOut' }} className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#071C15] sm:text-5xl lg:text-6xl">
                 Tout votre établissement.
                 <motion.span className="block text-[#087C4B]" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.7 }}>Un seul système.</motion.span>
-              </h1>
-              <p className="mt-6 max-w-xl text-base leading-8 text-[#5D6B63] sm:text-lg">
+              </motion.h1>
+              <motion.p initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.82, duration: 0.65 }} className="mt-6 max-w-xl text-base leading-8 text-[#5D6B63] sm:text-lg">
                 School Haïti réunit les espaces de travail de l’école dans une plateforme numérique : gestion scolaire, suivi pédagogique, administration et communication avec les familles.
-              </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              </motion.p>
+              <motion.div initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1, duration: 0.6 }} className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link to="/auth/personnel" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0B3D2E]/15 transition hover:-translate-y-0.5 hover:bg-[#087C4B]">
                   Accéder à mon espace <ArrowRight className="h-4 w-4" />
                 </Link>
                 <button onClick={() => setRequestOpen(true)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
                   Présenter mon établissement <Building2 className="h-4 w-4" />
                 </button>
-              </div>
-              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#69766F]">
+              </motion.div>
+              <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#69766F]">
                 <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#087C4B]" /> Accès par espace</span>
                 <span className="inline-flex items-center gap-2"><Users className="h-4 w-4 text-[#087C4B]" /> Équipe et familles</span>
                 <span className="inline-flex items-center gap-2"><Globe2 className="h-4 w-4 text-[#087C4B]" /> Pensé pour Haïti</span>
-              </div>
+              </motion.div>
             </motion.div>
 
             <motion.div initial={reduceMotion ? false : { opacity: 0, x: 34, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ duration: 0.85, delay: 0.3, ease: 'easeOut' }} className="relative mx-auto w-full max-w-xl">
@@ -142,26 +144,26 @@ export const PublicPortal: React.FC = () => {
                 <div className="p-5 sm:p-6">
                   <p className="text-xs font-semibold text-[#718077]">ORGANISATION SCOLAIRE</p>
                   <h2 className="mt-1 text-xl font-extrabold text-[#14251B]">Les espaces réunis</h2>
-                  <div className="mt-5 grid grid-cols-2 gap-3">
+                  <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="mt-5 grid grid-cols-2 gap-3">
                     {[
                       ['01', 'Direction', Building2],
                       ['02', 'Enseignants', BookOpen],
                       ['03', 'Élèves & parents', Users],
                       ['04', 'Administration', ClipboardList],
                     ].map(([number, label, Icon]: any) => (
-                      <div key={number} className="rounded-xl border border-[#E5ECE7] bg-[#FAFCFA] p-3.5">
+                      <motion.div key={number} variants={staggerItem} whileHover={reduceMotion ? undefined : { y: -4, scale: 1.025 }} className="rounded-xl border border-[#E5ECE7] bg-[#FAFCFA] p-3.5">
                         <div className="flex items-center justify-between"><span className="text-[10px] font-bold text-[#9AA69E]">{number}</span><Icon className="h-4 w-4 text-[#15945D]" /></div>
                         <p className="mt-3 text-xs font-bold text-[#26382D]">{label}</p>
-                      </div>
+                      </motion.div>
                     ))}
-                  </div>
-                  <div className="mt-4 rounded-xl bg-[#0B3D2E] p-4 text-white">
+                  </motion.div>
+                  <motion.div initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.05, duration: 0.5 }} className="mt-4 rounded-xl bg-[#0B3D2E] p-4 text-white">
                     <p className="text-[10px] font-bold tracking-[0.14em] text-[#A9D8BE]">UNE PLATEFORME UNIFIÉE</p>
                     <p className="mt-1 text-sm font-semibold">Les outils essentiels de la vie scolaire, dans un même environnement.</p>
-                  </div>
+                  </motion.div>
                 </div>
               </div>
-              <p className="mt-3 text-center text-[10px] text-[#849188]">Illustration de présentation de la plateforme</p>
+              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.35 }} className="mt-3 text-center text-[10px] text-[#849188]">Illustration de présentation de la plateforme</motion.p>
             </motion.div>
           </div>
         </section>
@@ -223,18 +225,18 @@ export const PublicPortal: React.FC = () => {
               <p className="mt-4 text-sm leading-7 text-[#69766F]">Pour toute question concernant School Haïti, une demande d’information ou un besoin d’assistance, utilisez les coordonnées officielles ci-dessous.</p>
             </Reveal>
             <motion.div variants={staggerContainer} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }} className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <a href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
+              <motion.a variants={staggerItem} whileHover={reduceMotion ? undefined : { y: -5 }} href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
                 <span><span className="block text-xs font-semibold text-[#849188]">E-mail</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
-              </a>
-              <div className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5">
+              </motion.a>
+              <motion.div variants={staggerItem} whileHover={reduceMotion ? undefined : { y: -5 }} className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Phone className="h-5 w-5" /></span>
                 <span><span className="block text-xs font-semibold text-[#849188]">Contact téléphonique</span><span className="mt-1 block text-sm font-bold text-[#14251B]">+509 4229 2126 / 5552 8787</span></span>
-              </div>
-              <a href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
+              </motion.div>
+              <motion.a variants={staggerItem} whileHover={reduceMotion ? undefined : { y: -5 }} href="mailto:schoolhaiti07@gmail.com" className="flex items-center gap-4 rounded-2xl border border-[#DFE9E1] bg-white p-5 transition hover:border-[#B9D8C5]">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"><Mail className="h-5 w-5" /></span>
                 <span><span className="block text-xs font-semibold text-[#849188]">Support</span><span className="mt-1 block text-sm font-bold text-[#14251B]">schoolhaiti07@gmail.com</span></span>
-              </a>
+              </motion.a>
             </motion.div>
           </div>
         </section>
@@ -254,14 +256,14 @@ export const PublicPortal: React.FC = () => {
         </motion.section>
       </main>
 
-      <footer className="border-t border-[#E3EAE5] bg-white">
+      <Reveal><footer className="border-t border-[#E3EAE5] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-7 text-xs text-[#69766F] sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <div className="flex items-center gap-2.5"><img src="/school-haiti.svg" alt="" className="h-8 w-8 object-contain" /><span className="font-bold text-[#26382D]">SCHOOL HAÏTI</span></div>
           <p>Tout l’établissement. Un seul système.</p>
           <p>schoolhaiti07@gmail.com · +509 4229 2126 / 5552 8787</p>
           <Link to="/auth/personnel" className="font-bold text-[#087C4B] hover:underline">Accès à la plateforme</Link>
         </div>
-      </footer>
+      </footer></Reveal>
       <SchoolRequestModal isOpen={requestOpen} onClose={() => setRequestOpen(false)} />
     </div>
     </MotionConfig>
