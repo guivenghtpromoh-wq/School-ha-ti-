@@ -305,6 +305,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.error('Failed to start call', err);
       setCallError(classifyMediaError(err));
+      const failedCallId = callIdRef.current;
+      if (failedCallId) void apiFetch(`/calls/${encodeURIComponent(failedCallId)}`, {
+        method: 'PATCH', body: JSON.stringify({ status: 'FAILED' }),
+      }).catch((persistError) => console.warn('Unable to persist failed call:', persistError));
       cleanupCall();
     }
   };
@@ -354,6 +358,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.error('Failed to accept call', err);
       setCallError(classifyMediaError(err));
+      const failedCallId = callIdRef.current;
+      if (failedCallId) void apiFetch(`/calls/${encodeURIComponent(failedCallId)}`, {
+        method: 'PATCH', body: JSON.stringify({ status: 'FAILED' }),
+      }).catch((persistError) => console.warn('Unable to persist failed call:', persistError));
       cleanupCall();
     }
   };
