@@ -7030,10 +7030,14 @@ apiRouter.get('/messaging/push/config', requireAuth, async (req: AuthenticatedRe
     return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
   }
   const publicKey = getWebPushPublicKey();
-  const [subscription] = await db.select({ id: messagingPushSubscriptions.id }).from(messagingPushSubscriptions).where(and(
-    eq(messagingPushSubscriptions.organizationId, req.user.organizationId),
-    eq(messagingPushSubscriptions.userId, req.user.id),
-  )).limit(1);
+  const endpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
+  const [subscription] = endpoint && endpoint.length <= 2048 && isAllowedPushEndpoint(endpoint)
+    ? await db.select({ id: messagingPushSubscriptions.id }).from(messagingPushSubscriptions).where(and(
+        eq(messagingPushSubscriptions.organizationId, req.user.organizationId),
+        eq(messagingPushSubscriptions.userId, req.user.id),
+        eq(messagingPushSubscriptions.endpoint, endpoint),
+      )).limit(1)
+    : [];
   return res.json({
     enabled: isWebPushConfigured(),
     publicKey,
