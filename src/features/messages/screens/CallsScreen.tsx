@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { useCall } from '../../../components/CallModal';
 import { Icon } from '../icons/Icon';
@@ -8,7 +9,7 @@ import { useMessagesData } from '../hooks/useMessagesData';
 import { useNav } from '../hooks/useNavigation';
 import { usePrefs } from '../hooks/usePrefs';
 import { useMessagesLocale } from '../i18n/strings';
-import { clearCallLog, formatDuration, useCallLog, type CallLogEntry } from '../lib/callLog';
+import { formatDuration, type CallLogEntry } from '../lib/callLog';
 import { formatListTime } from '../lib/format';
 
 /** Historique des appels — real events captured on this device; server history is a dependency. */
@@ -20,8 +21,23 @@ export const CallsScreen: React.FC = () => {
   const data = useMessagesData();
   const { startCall, signalingState } = useCall();
   const { scrolled, onScroll } = useScrolled(36);
-  const log = useCallLog(user?.id);
+  const [log, setLog] = useState<CallLogEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(false);
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
+  const loadHistory = async () => {
+    setHistoryLoading(true);
+    setHistoryError(false);
+    try {
+      const result = await apiFetch<{ items: CallLogEntry[] }>('/calls');
+      setLog(Array.isArray(result.items) ? result.items : []);
+    } catch {
+      setHistoryError(true);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+  useEffect(() => { if (user) void loadHistory(); }, [user?.id]);
   const rows = useMemo(() => (filter === 'missed' ? log.filter((e) => e.outcome === 'missed') : log), [log, filter]);
   const { prefs } = usePrefs();
   const direct = data.conversations.filter((c) => !c.isGroup && c.peer);
@@ -64,10 +80,12 @@ export const CallsScreen: React.FC = () => {
 
         <div style={{ display: 'flex', alignItems: 'center', paddingRight: 8 }}>
           <h2 className="shm-t-headline" style={{ margin: 0, padding: '12px 16px 0', flex: 1 }}>{t('callsHistory')}</h2>
-          {log.length > 0 && <button type="button" className="shm-btn shm-btn--ghost" style={{ height: 36, padding: '0 8px', marginTop: 12 }} onClick={() => user && clearCallLog(user.id)}>{t('clear')}</button>}
+          <button type="button" className="shm-btn shm-btn--ghost" style={{ height: 36, padding: '0 8px', marginTop: 12 }} onClick={() => void loadHistory()} disabled={historyLoading}>{t('refresh')}</button>
         </div>
         <FilterChips chips={[{ id: 'all', label: t('filterAll') }, { id: 'missed', label: t('callMissedFilter') }]} value={filter} onChange={(v) => setFilter(v as 'all' | 'missed')} label={t('callsHistory')} />
-        {!rows.length ? (
+        {historyLoading ? <StateView kind="loading" compact /> : historyError ? (
+          <StateView kind="error" compact title={t('errorTitle')} body={t('errorBody')} action={{ label: t('retry'), onClick: () => void loadHistory() }} />
+        ) : !rows.length ? (
           <StateView kind="empty" icon="calls" compact title={t('callsEmpty')} body={t('callsEmptyBody')} action={{ label: t('startCall'), onClick: () => nav.push({ name: 'contacts' }) }} />
         ) : (
           <div role="list">
