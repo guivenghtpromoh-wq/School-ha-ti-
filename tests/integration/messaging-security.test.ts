@@ -346,6 +346,99 @@ describe('School messaging tenant and membership security', () => {
     expect(history.body.some((message: any) => message.id === oldMessageId)).toBe(false);
   });
 
+  it('secures the complete encrypted attachment lifecycle across members and tenants', async () => {
+    const senderPublicKey = '{"kty":"EC","crv":"P-256","x":"test","y":"test"}';
+    await db.update(users).set({ publicKeyE2ee: senderPublicKey }).where(eq(users.id, ids.userA));
+    const iv = 'MDEyMzQ1Njc4OWFi';
+    const encryptedBytes = Buffer.alloc(17, 7);
+    const container = {
+      v: 2,
+      mimeType: 'application/pdf',
+      fileSize: 1,
+      fileName: { ciphertext: 'YQ==', iv },
+      envelopes: {
+        [ids.userA]: { ciphertext: 'YQ==', iv },
+        [ids.memberA]: { ciphertext: 'YQ==', iv },
+      },
+      payload: { ciphertext: encryptedBytes.toString('base64'), iv },
+    };
+    const uploaded = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/attachments')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-File-Name', encodeURIComponent('private.pdf'))
+      .set('X-File-Mime', 'application/pdf')
+      .set('X-File-Encrypted', 'e2ee-v1')
+      .send(Buffer.from(JSON.stringify(container)));
+    expect(uploaded.status).toBe(201);
+    const attachmentId = uploaded.body.id as string;
+    expect(uploaded.body.attachmentUrl).toBe('/api/messaging/attachments/' + attachmentId + '/download');
+
+    const [member] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    if (!member) throw new Error('Attachment recipient fixture was not found.');
+    const memberToken = await createSession(member);
+
+    const nonUploaderDelete = await request(app)
+      .delete('/api/messaging/attachments/' + attachmentId)
+      .set('Authorization', 'Bearer ' + memberToken);
+    expect(nonUploaderDelete.status).toBe(409);
+
+    const linked = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/messages')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({
+        ciphertext: JSON.stringify({
+          [ids.userA]: { ciphertext: 'YQ==', iv },
+          [ids.memberA]: { ciphertext: 'YQ==', iv },
+        }),
+        iv: 'group-envelope-v1',
+        senderPublicKey,
+        attachmentUrl: uploaded.body.attachmentUrl,
+      });
+    expect(linked.status).toBe(201);
+    expect(linked.body.attachmentId).toBe(attachmentId);
+
+    const ownerDeleteLinked = await request(app)
+      .delete('/api/messaging/attachments/' + attachmentId)
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(ownerDeleteLinked.status).toBe(409);
+
+    const downloaded = await request(app)
+      .get('/api/messaging/attachments/' + attachmentId + '/download')
+      .set('Authorization', 'Bearer ' + memberToken);
+    expect(downloaded.status).toBe(200);
+    expect(downloaded.headers['content-type']).toContain('application/octet-stream');
+    expect(downloaded.headers['x-content-type-options']).toBe('nosniff');
+    expect(Buffer.from(downloaded.body).equals(Buffer.from(JSON.stringify(container)))).toBe(true);
+
+    const crossTenantDownload = await request(app)
+      .get('/api/messaging/attachments/' + attachmentId + '/download')
+      .set('Authorization', 'Bearer ' + tenantBToken);
+    expect(crossTenantDownload.status).toBe(404);
+
+    const removal = await request(app)
+      .delete('/api/conversations/' + ids.groupA + '/members/' + ids.memberA)
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(removal.status).toBe(200);
+    const removedMemberDownload = await request(app)
+      .get('/api/messaging/attachments/' + attachmentId + '/download')
+      .set('Authorization', 'Bearer ' + memberToken);
+    expect(removedMemberDownload.status).toBe(404);
+
+    const reAdd = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/members')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ memberIds: [ids.memberA] });
+    expect(reAdd.status).toBe(201);
+    const rejoinedMemberDownload = await request(app)
+      .get('/api/messaging/attachments/' + attachmentId + '/download')
+      .set('Authorization', 'Bearer ' + memberToken);
+    expect(rejoinedMemberDownload.status).toBe(404);
+
+    const [stored] = await db.select().from(messagingAttachments).where(eq(messagingAttachments.id, attachmentId));
+    expect(stored.messageId).toBe(linked.body.id);
+  });
+
   it('creates the messaging tables and uniqueness constraints through migrations', async () => {
     const [invites, attachments] = await Promise.all([
       db.select().from(conversationInvitations).limit(1),
