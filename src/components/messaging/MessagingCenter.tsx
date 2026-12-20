@@ -79,6 +79,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [searchingContacts, setSearchingContacts] = useState(false);
   const [showConversationInfo, setShowConversationInfo] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const stickToLatestRef = useRef(true);
 
@@ -457,11 +458,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               </div>
               <div ref={messagesEndRef}/>
             </div>
-            <form onSubmit={handleSendMessage} className="border-t border-[#E6ECE7] bg-white p-3 md:px-6 md:py-4">
+            <form onSubmit={handleSendMessage} className="relative border-t border-[#E6ECE7] bg-white p-3 md:px-6 md:py-4">
+              {showEmojiPicker && <div className="absolute bottom-[78px] right-16 z-20 grid grid-cols-8 gap-1 rounded-2xl border border-[#E1E9E2] bg-white p-2 shadow-xl">{['😀','😂','😊','😍','🥰','😎','🙏','👏','👍','❤️','🎉','🔥','🤝','💯','😢','😮','🤔','✨','🌟','📚','✍️','✅','🙌','💚'].map((emoji) => <button key={emoji} type="button" onClick={() => { setInputText((value) => value + emoji); setShowEmojiPicker(false); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg transition hover:bg-[#F0F6F1]" aria-label={'Insérer ' + emoji}>{emoji}</button>)}</div>}
               <div className="flex items-end gap-2 rounded-2xl border border-[#E2EAE3] bg-[#F9FBF9] p-2 focus-within:border-[#78B696]">
                 <button type="button" disabled title="Les pièces jointes seront activées avec le module de partage sécurisé" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Paperclip className="h-[18px] w-[18px]"/></button>
                 <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder={tr('Écrire un message…','Ekri yon mesaj…')} className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
-                <button type="button" disabled title="Réactions bientôt disponibles" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Smile className="h-[18px] w-[18px]"/></button>
+                <button type="button" onClick={() => setShowEmojiPicker((value) => !value)} aria-label="Insérer un emoji" aria-expanded={showEmojiPicker} className="rounded-xl p-2 text-[#6D8375] transition hover:bg-[#EAF3ED]"><Smile className="h-[18px] w-[18px]"/></button>
                 <button type="submit" disabled={sending || !inputText.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08764E] text-white transition hover:bg-[#075A3C] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer"><Send className="h-4 w-4"/></button>
               </div>
               <p className="mt-2 text-center text-[9px] text-[#A0AAA3]">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</p>
