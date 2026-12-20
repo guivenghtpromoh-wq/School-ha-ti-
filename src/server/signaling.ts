@@ -7,6 +7,7 @@ export interface AuthenticatedSocket extends WebSocket {
   role?: string;
   isAlive?: boolean;
   virtualRoomIds?: Set<string>;
+  messagingCallIds?: Set<string>;
 }
 
 export interface ServerCallSession {
