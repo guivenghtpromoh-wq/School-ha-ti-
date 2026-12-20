@@ -10,7 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments } from './src/db/schema.ts';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, notifications } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or, desc, lt } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
@@ -538,6 +538,7 @@ async function startServer() {
             if (!acquired) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_BUSY' }); return; }
             try {
               let [call] = await db.select().from(calls).where(and(eq(calls.organizationId, currentOrgId), eq(calls.conversationId, conversationId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).orderBy(desc(calls.startedAt)).limit(1);
+              const isNewGroupCall = !call;
               if (call && call.callType !== data.callType) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_TYPE_MISMATCH' }); return; }
               if (!call) {
                 const id = crypto.randomUUID();
@@ -555,6 +556,18 @@ async function startServer() {
                 .innerJoin(users, eq(users.id, callParticipants.userId))
                 .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED'), eq(users.organizationId, currentOrgId)));
               const peers = participants.filter(item => item.id !== currentUserId);
+              if (isNewGroupCall) {
+                const groupMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+                  .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+                  .where(eq(conversationMembers.conversationId, conversationId));
+                const invited = groupMembers.filter(member => member.userId !== currentUserId);
+                if (invited.length) await db.insert(notifications).values(invited.map(({ userId }) => ({
+                  id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
+                  title: 'Appel de groupe entrant', body: user.fullName + ' a démarré un appel de groupe.',
+                  link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase(),
+                  isRead: false,
+                })));
+              }
               await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_JOINED', callId: call.id, conversationId, callType: call.callType, participants: peers });
               for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: user.fullName } });
             } finally { await redisClient.releaseLock(lock); }
