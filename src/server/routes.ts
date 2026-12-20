@@ -6386,23 +6386,28 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
     ));
     if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs comptes sont introuvables ou non autorisés dans cet établissement.' });
     if (memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Chaque membre doit configurer sa clé de chiffrement avant de rejoindre ce groupe.' });
-    const existing = await db.select({ userId: conversationMembers.userId }).from(conversationMembers).where(and(
+    const existing = await db.select({ userId: conversationMembers.userId, deletedAt: conversationMembers.deletedAt }).from(conversationMembers).where(and(
       eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds),
     ));
     const existingIds = new Set(existing.map((member) => member.userId));
+    const restoreIds = existing.filter((member) => member.deletedAt !== null).map((member) => member.userId);
     const newIds = memberIds.filter((id) => !existingIds.has(id));
-    const inserted = newIds.length ? await db.transaction(async (tx) => {
-      const created = await tx.insert(conversationMembers).values(newIds.map((userId) => ({
+    const changed = restoreIds.length || newIds.length ? await db.transaction(async (tx) => {
+      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+        .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, restoreIds)))
+        .returning({ userId: conversationMembers.userId }) : [];
+      const created = newIds.length ? await tx.insert(conversationMembers).values(newIds.map((userId) => ({
         id: 'cm_' + crypto.randomUUID(), conversationId: group.id, userId, memberRole: 'MEMBER',
-      }))).onConflictDoNothing().returning({ userId: conversationMembers.userId });
-      if (created.length) await tx.insert(notifications).values(created.map(({ userId }) => ({
+      }))).onConflictDoNothing().returning({ userId: conversationMembers.userId }) : [];
+      const notifyIds = [...new Set([...restored.map(({ userId }) => userId), ...created.map(({ userId }) => userId)])];
+      if (notifyIds.length) await tx.insert(notifications).values(notifyIds.map((userId) => ({
         id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
-        title: 'Ajouté à un groupe', body: 'Vous avez été ajouté à un groupe de messagerie.',
+        title: 'Groupe disponible', body: 'Votre conversation de groupe a été réactivée ou vous y avez été ajouté.',
         link: '/messagerie?conversation=' + encodeURIComponent(group.id), isRead: false,
       })));
-      return created;
+      return notifyIds;
     }) : [];
-    return res.status(201).json({ added: inserted.length, skipped: memberIds.length - inserted.length });
+    return res.status(201).json({ added: changed.length, skipped: memberIds.length - changed.length });
   } catch (err: any) { return sendError(res, err, req, 'ADD_MESSAGE_GROUP_MEMBERS'); }
 });
 
