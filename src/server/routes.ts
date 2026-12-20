@@ -6411,9 +6411,10 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
       .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
     if (!target) return res.status(404).json({ error: 'Le nouveau propriétaire doit être un membre actif du même établissement.' });
     await db.transaction(async (tx) => {
-      await tx.update(conversations).set({ createdBy: targetUserId }).where(and(
+      const [updated] = await tx.update(conversations).set({ createdBy: targetUserId }).where(and(
         eq(conversations.id, group.id), eq(conversations.organizationId, organizationId), eq(conversations.createdBy, req.user!.id),
-      ));
+      )).returning({ id: conversations.id });
+      if (!updated) throw new Error('La propriété du groupe a déjà été transférée par une autre session.');
       await tx.update(conversationMembers).set({ memberRole: 'ADMIN' }).where(eq(conversationMembers.id, target.id));
     });
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_OWNERSHIP_TRANSFER', entity: 'CONVERSATION', entityId: group.id, details: 'Propriété du groupe transférée à un membre actif.' });
