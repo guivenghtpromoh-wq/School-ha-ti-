@@ -6359,6 +6359,7 @@ apiRouter.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequ
     const description = typeof req.body?.description === 'string' ? req.body.description.trim() : group.description;
     if (name.length < 2 || name.length > 80 || description.length > 240) return res.status(400).json({ error: 'Nom ou description invalide.' });
     await db.execute(sql`UPDATE conversations SET name = ${name}, description = ${description} WHERE id = ${group.id} AND organization_id = ${organizationId} AND is_group = true`);
+    await broadcastMessagingGroupUpdate(group.id, organizationId);
     return res.json({ id: group.id, name, description, updated: true });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_GROUP'); }
 });
