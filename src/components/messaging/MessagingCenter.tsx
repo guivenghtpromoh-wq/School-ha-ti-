@@ -20,7 +20,7 @@ type Contact = { id: string; fullName: string; role: string; avatarUrl?: string;
 type Conversation = {
   id: string; members?: Contact[]; peerId?: string; peerName?: string;
   peerPublicKey?: string; isGroup?: boolean; name?: string; description?: string; createdBy?: string; lastMessage?: string;
-  createdAt?: string; updatedAt?: string;
+  createdAt?: string; updatedAt?: string; unreadCount?: number;
   pinnedAt?: string | null; archivedAt?: string | null; deletedAt?: string | null; lastReadAt?: string | null;
 };
 const roleLabels: Record<string, string> = {
@@ -882,7 +882,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 return <div key={conversation.id} role="button" tabIndex={0} onClick={() => { setActiveConvId(conversation.id); setTab('MESSAGES'); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveConvId(conversation.id); setTab('MESSAGES'); } }} className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition cursor-pointer ${selected ? 'bg-[#F0F7F2]' : 'hover:bg-[#F8FAF8]'}`}>
                   <Avatar name={conversation.peerName} url={peer?.avatarUrl} tone={index}/>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="shrink-0 text-[9px] text-[#9AA49D]">{formatTime(conversation.updatedAt || conversation.createdAt)}</span></span>
+                    <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="flex shrink-0 items-center gap-2">{conversation.unreadCount ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#16865B] px-1.5 text-[9px] font-bold text-white">{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</span> : null}<span className="text-[9px] text-[#9AA49D]">{formatTime(conversation.updatedAt || conversation.createdAt)}</span></span></span>
                     <span className="mt-1 block truncate text-[10px] text-[#849087]">{conversation.lastMessage || (conversation.isGroup ? 'Groupe de discussion' : 'Conversation chiffrée')}</span>
                   </span>
                   <span className="flex shrink-0 flex-col gap-1">
@@ -958,7 +958,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 const peer = conversation.members?.find((member) => member.id !== user?.id);
                 return <button key={conversation.id} onClick={() => setActiveConvId(conversation.id)} className="flex w-full items-center gap-3 border-b border-[#F0F3F0] px-4 py-4 text-left">
                   <Avatar name={conversation.peerName} url={peer?.avatarUrl} tone={index}/>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#1D3025]">{conversation.peerName}</span><span className="mt-1 block truncate text-[10px] text-[#87938B]">{conversation.lastMessage || 'Conversation chiffrée'}</span></span><ChevronRight className="h-4 w-4 text-[#A0AAA3]"/>
+                  <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold text-[#1D3025]">{conversation.peerName}</span>{conversation.unreadCount ? <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#16865B] px-1.5 text-[9px] font-bold text-white">{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</span> : null}</span><span className="mt-1 block truncate text-[10px] text-[#87938B]">{conversation.lastMessage || 'Conversation chiffrée'}</span></span><ChevronRight className="h-4 w-4 text-[#A0AAA3]"/>
                 </button>;
               }) : <div className="flex h-full flex-col items-center justify-center px-8 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E6F2EA] text-[#277B56]"><MessageCircle className="h-7 w-7"/></div><h3 className="mt-4 text-sm font-bold text-[#24372C]">{loading ? 'Chargement…' : 'Aucune conversation'}</h3><p className="mt-1 max-w-xs text-xs leading-5 text-[#87938B]">Échangez avec les membres autorisés de votre établissement.</p><button onClick={() => setShowNewMessage(true)} className="mt-4 rounded-xl bg-[#0A6847] px-4 py-2.5 text-xs font-semibold text-white"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button></div>}
             </div>
