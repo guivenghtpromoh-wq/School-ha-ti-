@@ -562,12 +562,18 @@ async function startServer() {
                   .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
                   .where(eq(conversationMembers.conversationId, conversationId));
                 const invited = groupMembers.filter(member => member.userId !== currentUserId);
-                if (invited.length) await db.insert(notifications).values(invited.map(({ userId }) => ({
-                  id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
-                  title: 'Appel de groupe entrant', body: (participants.find(item => item.id === currentUserId)?.name || 'Un membre') + ' a démarré un appel de groupe.',
-                  link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase() + '&callAt=' + encodeURIComponent(new Date().toISOString()),
-                  isRead: false,
-                })));
+                if (invited.length) {
+                  try {
+                    await db.insert(notifications).values(invited.map(({ userId }) => ({
+                      id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
+                      title: 'Appel de groupe entrant', body: (participants.find(item => item.id === currentUserId)?.name || 'Un membre') + ' a démarré un appel de groupe.',
+                      link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase() + '&callAt=' + encodeURIComponent(new Date().toISOString()),
+                      isRead: false,
+                    })));
+                  } catch (notificationError: any) {
+                    console.warn('[MESSAGING_GROUP_CALL] Unable to persist incoming call notifications:', notificationError?.name || 'UnknownError');
+                  }
+                }
               }
               await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_JOINED', callId: call.id, conversationId, callType: call.callType, participants: peers });
               for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: participants.find(item => item.id === currentUserId)?.name || 'Un membre' } });
