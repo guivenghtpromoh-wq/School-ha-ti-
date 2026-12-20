@@ -49,6 +49,7 @@ describe('School messaging tenant and membership security', () => {
     await db.insert(conversationMembers).values([
       { id: 'cm_msg_sec_a', conversationId: ids.groupA, userId: ids.userA, memberRole: 'ADMIN' },
       { id: 'cm_msg_sec_member', conversationId: ids.groupA, userId: ids.memberA, memberRole: 'MEMBER' },
+      { id: 'cm_msg_sec_removed_admin', conversationId: ids.groupA, userId: ids.outsiderA, memberRole: 'ADMIN', joinedAt: new Date(Date.now() - 120_000), deletedAt: new Date(Date.now() - 60_000) },
       { id: 'cm_msg_sec_b', conversationId: ids.groupB, userId: ids.userB, memberRole: 'ADMIN' },
     ]).onConflictDoNothing();
   });
@@ -165,6 +166,50 @@ describe('School messaging tenant and membership security', () => {
       .send(Buffer.from('not-an-upload'));
     expect([403, 404]).toContain(read.status);
     expect([403, 404]).toContain(upload.status);
+  });
+
+  it('requires explicit acceptance for removed members to rejoin and resets former admin privileges', async () => {
+    const promotion = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/admins/' + ids.outsiderA)
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(promotion.status).toBe(404);
+
+    const invitationResponse = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/invitations')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ memberIds: [ids.outsiderA] });
+    expect(invitationResponse.status).toBe(201);
+    expect(invitationResponse.body.invited).toBe(1);
+
+    const [stillRemoved] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
+    expect(stillRemoved.deletedAt).not.toBeNull();
+    expect(stillRemoved.memberRole).toBe('ADMIN');
+
+    const [pendingInvitation] = await db.select().from(conversationInvitations).where(eq(conversationInvitations.inviteeId, ids.outsiderA)).limit(1);
+    expect(pendingInvitation?.status).toBe('PENDING');
+    const [outsider] = await db.select().from(users).where(eq(users.id, ids.outsiderA)).limit(1);
+    if (!outsider) throw new Error('Removed member fixture was not found.');
+    const outsiderToken = await createSession(outsider);
+    const accepted = await request(app)
+      .post('/api/messaging/invitations/' + pendingInvitation.id + '/respond')
+      .set('Authorization', 'Bearer ' + outsiderToken)
+      .send({ decision: 'ACCEPT' });
+    expect(accepted.status).toBe(200);
+    const [rejoined] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
+    expect(rejoined.deletedAt).toBeNull();
+    expect(rejoined.memberRole).toBe('MEMBER');
+
+    await db.update(conversationMembers)
+      .set({ deletedAt: new Date(), memberRole: 'ADMIN' })
+      .where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
+    const directAdd = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/members')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ memberIds: [ids.outsiderA] });
+    expect(directAdd.status).toBe(201);
+    const [directlyRejoined] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
+    expect(directlyRejoined.deletedAt).toBeNull();
+    expect(directlyRejoined.memberRole).toBe('MEMBER');
   });
 
   it('updates per-conversation unread counts and individual read receipts', async () => {
