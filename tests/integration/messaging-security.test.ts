@@ -475,6 +475,14 @@ describe('School messaging tenant and membership security', () => {
     expect(Array.isArray(invites)).toBe(true);
     expect(Array.isArray(attachments)).toBe(true);
     expect(Array.isArray(deletionJobs)).toBe(true);
+
+    const paginatedInbox = await request(app)
+      .get('/api/conversations?page=1&limit=1&paginated=true')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(paginatedInbox.status).toBe(200);
+    expect(Array.isArray(paginatedInbox.body.data)).toBe(true);
+    expect(paginatedInbox.body.pagination).toMatchObject({ page: 1, limit: 1 });
+    expect(typeof paginatedInbox.body.pagination.hasMore).toBe('boolean');
   });
 
   afterAll(async () => {
