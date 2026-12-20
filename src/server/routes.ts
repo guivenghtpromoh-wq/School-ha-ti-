@@ -6011,17 +6011,20 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
         )`,
       }).from(conversations)
         .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds)))
-        .orderBy(desc(sql`COALESCE((
-          SELECT m.created_at
-          FROM messages m
-          INNER JOIN conversation_members cm
-            ON cm.conversation_id = m.conversation_id
-           AND cm.user_id = ${req.user!.id}
-          WHERE m.conversation_id = ${conversations.id}
-            AND m.created_at >= cm.joined_at
-          ORDER BY m.created_at DESC
-          LIMIT 1
-        ), ${conversations.createdAt})`)).limit(limit).offset(offset),
+        .orderBy(
+          asc(sql`CASE WHEN (SELECT cm.pinned_at FROM conversation_members cm WHERE cm.conversation_id = ${conversations.id} AND cm.user_id = ${req.user!.id}) IS NULL THEN 1 ELSE 0 END`),
+          desc(sql`COALESCE((
+            SELECT m.created_at
+            FROM messages m
+            INNER JOIN conversation_members cm
+              ON cm.conversation_id = m.conversation_id
+             AND cm.user_id = ${req.user!.id}
+            WHERE m.conversation_id = ${conversations.id}
+              AND m.created_at >= cm.joined_at
+            ORDER BY m.created_at DESC
+            LIMIT 1
+          ), ${conversations.createdAt})`),
+        ).limit(limit).offset(offset),
       db.select({ conversationId: messages.conversationId, unreadCount: count() }).from(messages)
         .innerJoin(users, and(eq(users.id, messages.senderId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
         .where(and(
