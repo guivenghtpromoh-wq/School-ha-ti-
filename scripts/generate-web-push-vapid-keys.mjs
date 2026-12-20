@@ -12,6 +12,6 @@ if (uncompressedPoint.length !== 65 || uncompressedPoint[0] !== 4) {
 }
 
 console.log('WEB_PUSH_VAPID_PUBLIC_KEY=' + uncompressedPoint.toString('base64url'));
-console.log('WEB_PUSH_VAPID_PRIVATE_KEY=' + JSON.stringify(privateKey));
+console.log('WEB_PUSH_VAPID_PRIVATE_KEY=' + privateKey.replace(/\\n/g, '\\\\n'));
 console.log('WEB_PUSH_VAPID_SUBJECT=mailto:YOUR-REAL-ADMIN-EMAIL');
 console.error('Store these values in Railway secrets. Never commit the private key.');
