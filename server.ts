@@ -21,7 +21,7 @@ import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 import { deleteFile } from './src/server/storage.ts';
-import { getWebPushPublicKey, sendWebPush } from './src/server/messaging-push.ts';
+import { isWebPushConfigured, sendWebPush } from './src/server/messaging-push.ts';
 
 dotenv.config();
 
@@ -50,8 +50,7 @@ async function sendServerMessagingPush(
   organizationId: string,
   targets: Array<{ userId: string; notificationId: string; title: string; body: string; link: string }>,
 ): Promise<void> {
-  if (!targets.length || !getWebPushPublicKey() ||
-      !process.env.WEB_PUSH_VAPID_PRIVATE_KEY || !process.env.WEB_PUSH_VAPID_SUBJECT) return;
+  if (!targets.length || !isWebPushConfigured()) return;
   try {
     const byUser = new Map(targets.map((target) => [target.userId, target]));
     const subscriptions = await db.select({
