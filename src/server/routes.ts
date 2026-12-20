@@ -6392,6 +6392,11 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
         link: '/messagerie?conversation=' + encodeURIComponent(id), isRead: false,
       })));
     });
+    await sendMessagingPushToUsers(organizationId, memberIds.map((userId) => ({
+      userId, notificationId: 'group_created_' + id, title: 'Ajouté à un groupe',
+      body: 'Vous avez été ajouté à un groupe de messagerie.',
+      link: '/messagerie?conversation=' + encodeURIComponent(id),
+    })));
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_CREATE', entity: 'CONVERSATION', entityId: id, details: 'Groupe de messagerie créé avec ' + memberIds.length + ' membres.' });
     const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee, conversationRole: 'ADMIN' };
     return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id, createdAt: new Date().toISOString(), members: [creator, ...memberRows.map((member) => ({ ...member, conversationRole: 'MEMBER' }))] });
@@ -6531,6 +6536,13 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       };
     });
     if (result.createdInvitations.length) {
+      await sendMessagingPushToUsers(organizationId, result.createdInvitations.map((invitation) => ({
+        userId: invitation.inviteeId,
+        notificationId: invitation.notificationId,
+        title: 'Invitation à un groupe',
+        body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
+        link: '/messagerie?invitation=' + encodeURIComponent(group.id),
+      })));
       try {
         const [inviter] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, req.user!.id)).limit(1);
         await Promise.allSettled(result.createdInvitations.map((invitation) => redisClient.sendSignaling(invitation.inviteeId, {
@@ -6640,6 +6652,12 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
       return notifyIds;
     }) : [];
     if (changed.length) {
+      await sendMessagingPushToUsers(organizationId, changed.map((userId) => ({
+        userId, notificationId: 'group_member_added_' + group.id + '_' + userId,
+        title: 'Groupe disponible',
+        body: 'Vous avez été ajouté à une conversation de groupe.',
+        link: '/messagerie?conversation=' + encodeURIComponent(group.id),
+      })));
       await broadcastMessagingGroupUpdate(group.id, organizationId);
       await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBERS_ADD', entity: 'CONVERSATION', entityId: group.id, details: changed.length + ' membre(s) ajouté(s) ou réactivé(s).' });
     }
