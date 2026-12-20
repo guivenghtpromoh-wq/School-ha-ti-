@@ -1248,7 +1248,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <button onClick={async () => {
                 if (typeof Notification === 'undefined') { showToast('Les notifications système ne sont pas prises en charge par ce navigateur.', 'error'); return; }
                 if (notificationsEnabled && Notification.permission === 'granted') { setNotificationsEnabled(false); return; }
-                if (Notification.permission === 'denied') { showToast('Les notifications sont bloquées. Autorisez-les dans les réglages du navigateur.', 'error'); return; }
+                if (Notification.permission === 'denied') { setNotificationsEnabled(false); showToast('Les notifications sont bloquées. Autorisez-les dans les réglages du navigateur.', 'error'); return; }
                 const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
                 if (permission === 'granted') setNotificationsEnabled(true);
                 else showToast('Autorisez les notifications dans les réglages du navigateur.', 'error');
