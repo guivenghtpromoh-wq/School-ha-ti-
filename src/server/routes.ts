@@ -132,6 +132,7 @@ import {
   validateSchoolDocumentFile,
   readStoredFile,
 } from './storage.ts';
+import { deleteRemoteObject, parseStorageReference } from './storage-providers.ts';
 import {
   loginSchema,
   activateSchema,
@@ -7191,7 +7192,15 @@ export async function processPendingMessagingAttachmentDeletions(): Promise<void
     if (!claimed) continue;
 
     try {
-      await deleteFile(job.storageUrl, job.organizationId);
+      const remoteRef = parseStorageReference(job.storageUrl);
+      if (remoteRef && ['APPWRITE', 'SUPABASE', 'UPSTASH'].includes(remoteRef.provider)) {
+        if (remoteRef.provider !== job.storageType) throw new Error('Le fournisseur de stockage ne correspond pas à la tâche de nettoyage.');
+        // The outbox row was created from a tenant-scoped attachment row. Allow
+        // untracked deletion so a retry remains idempotent after metadata removal.
+        await deleteRemoteObject(remoteRef.provider, remoteRef.key, job.organizationId, true);
+      } else {
+        await deleteFile(job.storageUrl, job.organizationId);
+      }
       await db.delete(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.id, job.id));
     } catch (error: any) {
       const message = String(error?.message || error || 'Unknown storage deletion error').slice(0, 500);
