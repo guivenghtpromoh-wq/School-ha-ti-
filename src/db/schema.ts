@@ -449,6 +449,7 @@ export const conversationInvitations = pgTable('conversation_invitations', {
 }, (table) => [
   index('conversation_invitations_invitee_status_idx').on(table.inviteeId, table.status, table.createdAt),
   index('conversation_invitations_conversation_idx').on(table.conversationId, table.status),
+  uniqueIndex('conversation_invitations_pending_uq').on(table.conversationId, table.inviteeId).where(sql`status = 'PENDING'`),
 ]);
 
 export const messagingAttachments = pgTable('messaging_attachments', {
