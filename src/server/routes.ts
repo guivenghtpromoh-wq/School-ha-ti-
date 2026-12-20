@@ -6858,7 +6858,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       if (!envelopes || typeof envelopes !== 'object' || Array.isArray(envelopes)) return res.status(400).json({ error: 'Enveloppes de chiffrement de groupe invalides.' });
       const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-        .where(and(eq(conversationMembers.conversationId, conversationId)));
+        .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt)));
       const expectedIds = new Set(members.map(member => member.userId));
       const suppliedIds = Object.keys(envelopes);
       if (expectedIds.size !== suppliedIds.length || suppliedIds.some(id => !expectedIds.has(id)) ||
