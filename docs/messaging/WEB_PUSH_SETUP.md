@@ -4,17 +4,17 @@ La messagerie utilise le standard Web Push avec VAPID. Le navigateur crée un ab
 
 ## Configuration obligatoire du serveur
 
-Générer une paire VAPID sur une machine de confiance avec Node.js (aucun package externe n'est requis) :
+Générer une paire VAPID depuis la racine du dépôt avec Node.js 24 :
 
 ```sh
-node --input-type=module -e "import { generateKeyPairSync } from 'node:crypto'; const p = generateKeyPairSync('ec', { namedCurve: 'prime256v1', publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } }); console.log('WEB_PUSH_VAPID_PUBLIC_KEY=' + p.publicKey.subarray(-65).toString('base64url')); console.log('WEB_PUSH_VAPID_PRIVATE_KEY=' + JSON.stringify(p.privateKey));"
+node scripts/generate-web-push-vapid-keys.mjs
 ```
 
-Configurer les variables suivantes comme secrets/environnement **du backend Railway uniquement** :
+Le script produit les trois valeurs attendues. Configurer les variables suivantes comme secrets/environnement **du backend Railway uniquement** :
 
-- `WEB_PUSH_VAPID_PUBLIC_KEY` : clé publique brute base64url produite par la commande.
-- `WEB_PUSH_VAPID_PRIVATE_KEY` : clé privée PEM PKCS#8 ; conserver les caractères d'échappement `\n` produits par JSON ou enregistrer le PEM avec ses retours à la ligne.
-- `WEB_PUSH_VAPID_SUBJECT` : adresse de contact valide, par exemple `mailto:admin@votre-domaine.ht`.
+- `WEB_PUSH_VAPID_PUBLIC_KEY` : clé publique P-256 brute encodée en base64url.
+- `WEB_PUSH_VAPID_PRIVATE_KEY` : clé privée PEM PKCS#8 ; conserver les séquences `\\n` affichées par le script ou enregistrer le PEM avec ses retours à la ligne.
+- `WEB_PUSH_VAPID_SUBJECT` : remplacer le placeholder par une adresse de contact réelle, par exemple `mailto:admin@votre-domaine.ht`.
 
 Ne jamais placer la clé privée dans Cloudflare Pages, dans une variable `VITE_*`, dans le service worker ou dans le dépôt Git. La clé publique est fournie au navigateur par `GET /api/messaging/push/config`.
 
