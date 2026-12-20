@@ -449,7 +449,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
               </div>
             </header>
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8" onScroll={(event) => { const node = event.currentTarget; stickToLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; }}>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8" style={wallpaperStyles[wallpaper]} onScroll={(event) => { const node = event.currentTarget; stickToLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; }}>
               <div className="mx-auto mb-5 flex items-center gap-2 rounded-full border border-[#E6ECE7] bg-white px-3 py-1.5 text-[9px] font-medium text-[#849087]"><LockKeyhole className="h-3 w-3 text-[#16865B]"/> Les messages sont protégés par chiffrement</div>
               {loadingMessages && <div className="py-5 text-center text-xs text-[#89958D]">Chargement des messages…</div>}
               {!loadingMessages && messages.length === 0 && <div className="m-auto flex max-w-xs flex-col items-center text-center">
@@ -462,7 +462,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   const mine = message.senderId === user?.id;
                   const text = decryptedTextMap[message.id] || message.content || (message.ciphertext ? 'Message chiffré' : '');
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[82%] rounded-[18px] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%] ${mine ? 'rounded-br-md bg-[#0B6747] text-white' : 'rounded-bl-md border border-[#E8EEE9] bg-white text-[#27382E]'}`}>
+                    <div style={{backgroundColor:mine ? bubbleColors.mine : bubbleColors.other,color:mine ? "#fff" : (theme === "light" ? "#27382E" : "#F0F5F1"),border:mine ? "none" : "1px solid " + bubbleColors.border,borderRadius:bubbleRadius,borderBottomRightRadius:mine ? "6px" : bubbleRadius,borderBottomLeftRadius:mine ? bubbleRadius : "6px"}} className="max-w-[82%] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%]"}>
                       <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>
                       <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <CheckCheck className="h-3 w-3"/>}</div>
                     </div>
@@ -513,6 +513,25 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'light' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Sun className="h-5 w-5"/>{tr('Clair','Klè')}</button>
                   <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'dark' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Moon className="h-5 w-5"/>{tr('Sombre','Fè nwa')}</button>
                   <button onClick={() => setTheme('amoled')} aria-pressed={theme === 'amoled'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'amoled' ? 'border-[#16865B] bg-[#090D0A] text-[#22D27D]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Monitor className="h-5 w-5"/>{tr('Noir pur','Nwa nèt')}</button>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[#E8EEE9] p-4">
+                <div className="mb-3 text-xs font-bold text-[#263A2E]">Fond de discussion</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {([['plain','Uni'],['sage','Sauge'],['sand','Sable'],['midnight','Nuit']] as const).map(([value,label]) => <button key={value} onClick={() => setWallpaper(value)} aria-pressed={wallpaper === value} className="h-14 rounded-xl border border-[#E8EEE9] text-[10px] font-semibold" style={wallpaperStyles[value]}>{label}</button>)}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[#E8EEE9] p-4">
+                <div className="mb-3 text-xs font-bold text-[#263A2E]">Bulles de messages</div>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {([['emerald','#0B6747','Émeraude'],['ocean','#1766A5','Océan'],['violet','#6846A5','Violet'],['slate','#46545F','Ardoise']] as const).map(([value,color,label]) => <button key={value} onClick={() => setBubblePalette(value)} aria-pressed={bubblePalette === value} className="flex items-center gap-2 rounded-full border border-[#E8EEE9] px-3 py-2 text-[10px] font-semibold"><span className="h-3.5 w-3.5 rounded-full" style={{backgroundColor:color}}/>{label}</button>)}
+                </div>
+                <div className="mb-3 grid grid-cols-3 gap-2">
+                  {([['soft','Douce'],['round','Arrondie'],['square','Carrée']] as const).map(([value,label]) => <button key={value} onClick={() => setBubbleShape(value)} aria-pressed={bubbleShape === value} className="rounded-xl border border-[#E8EEE9] px-2 py-2 text-[10px] font-semibold">{label}</button>)}
+                </div>
+                <div className="flex flex-col gap-2 rounded-xl p-3" style={wallpaperStyles[wallpaper]}>
+                  <div className="flex justify-start"><span className="rounded-xl border px-3 py-2 text-[10px]" style={{backgroundColor:bubbleColors.other,borderColor:bubbleColors.border,borderRadius:bubbleRadius}}>Message reçu</span></div>
+                  <div className="flex justify-end"><span className="px-3 py-2 text-[10px] text-white" style={{backgroundColor:bubbleColors.mine,borderRadius:bubbleRadius}}>Votre message</span></div>
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
