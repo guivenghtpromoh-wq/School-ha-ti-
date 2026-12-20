@@ -305,6 +305,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
   it('requires a valid matching VAPID key pair for production push delivery', () => {
     const previous = {
       nodeEnv: process.env.NODE_ENV,
+      vitest: process.env.VITEST,
       publicKey: process.env.WEB_PUSH_VAPID_PUBLIC_KEY,
       privateKey: process.env.WEB_PUSH_VAPID_PRIVATE_KEY,
       subject: process.env.WEB_PUSH_VAPID_SUBJECT,
@@ -316,6 +317,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     });
     try {
       process.env.NODE_ENV = 'production';
+      delete process.env.VITEST;
       process.env.WEB_PUSH_VAPID_PUBLIC_KEY = '';
       process.env.WEB_PUSH_VAPID_PRIVATE_KEY = '';
       process.env.WEB_PUSH_VAPID_SUBJECT = '';
@@ -332,6 +334,8 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     } finally {
       if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previous.nodeEnv;
+      if (previous.vitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previous.vitest;
       if (previous.publicKey === undefined) delete process.env.WEB_PUSH_VAPID_PUBLIC_KEY;
       else process.env.WEB_PUSH_VAPID_PUBLIC_KEY = previous.publicKey;
       if (previous.privateKey === undefined) delete process.env.WEB_PUSH_VAPID_PRIVATE_KEY;
