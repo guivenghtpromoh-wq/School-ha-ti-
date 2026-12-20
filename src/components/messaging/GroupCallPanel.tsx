@@ -175,7 +175,9 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
             if (message.type === 'MSG_CALL_PEER_JOINED') {
               const peer = message.participant as Participant;
               if (!peer?.id || peer.id === userId) return;
-              setParticipants(current => current.some(item => item.id === peer.id) ? current : [...current, peer]);
+              setParticipants(current => current.some(item => item.id === peer.id)
+                ? current.map(item => item.id === peer.id ? { ...item, name: peer.name || item.name } : item)
+                : [...current, peer]);
               if (userId.localeCompare(peer.id) < 0) await makeOffer(peer);
               return;
             }
