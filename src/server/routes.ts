@@ -5967,7 +5967,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       deletedAt: member.deletedAt,
       lastReadAt: member.lastReadAt,
       joinedAt: member.joinedAt,
-    }]));
+    }] as const));
     if (convIds.length === 0) {
       res.setHeader('X-Total-Count', 0);
       res.setHeader('X-Page', page);
