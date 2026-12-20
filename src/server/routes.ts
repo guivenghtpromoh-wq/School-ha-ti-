@@ -6667,7 +6667,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
 
     const recipients = await db.select({ userId: conversationMembers.userId })
       .from(conversationMembers)
-      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId)))
+      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
       .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
     if (recipients.length) {
       await db.insert(notifications).values(recipients.map(({ userId }) => ({
