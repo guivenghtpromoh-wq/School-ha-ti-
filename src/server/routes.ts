@@ -7052,8 +7052,10 @@ apiRouter.post('/messaging/push/subscriptions', requireAuth, messagingSendRateLi
     const auth = typeof body.keys?.auth === 'string' ? body.keys.auth : '';
     let endpointUrl: URL;
     try { endpointUrl = new URL(endpoint); } catch { return res.status(400).json({ error: 'Point de terminaison push invalide.' }); }
+    const p256dhBytes = /^[A-Za-z0-9_-]{80,100}$/.test(p256dh) ? Buffer.from(p256dh, 'base64url') : Buffer.alloc(0);
+    const authBytes = /^[A-Za-z0-9_-]{16,64}$/.test(auth) ? Buffer.from(auth, 'base64url') : Buffer.alloc(0);
     if (!isAllowedPushEndpoint(endpoint) || endpointUrl.protocol !== 'https:' || endpoint.length > 2048 ||
-        !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,64}$/.test(auth)) {
+        p256dhBytes.length !== 65 || p256dhBytes[0] !== 4 || authBytes.length !== 16) {
       return res.status(400).json({ error: 'Abonnement push invalide.' });
     }
     const [existing] = await db.select({
