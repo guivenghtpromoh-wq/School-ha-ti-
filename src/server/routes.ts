@@ -7242,7 +7242,8 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
       .limit(1);
 
     if (membership.length === 0) {
-      return res.status(403).json({ error: 'Accès non autorisé à cette conversation.' });
+      // Conceal both missing and non-member conversations to prevent membership enumeration.
+      return res.status(404).json({ error: 'Conversation introuvable.' });
     }
 
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
