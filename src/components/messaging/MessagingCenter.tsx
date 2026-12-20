@@ -556,6 +556,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const handleAttachmentSelected = async (file?: File) => {
     if (!file || !activeConvId || !activeConv || !user) return;
+    if (pendingAttachment) { showToast('Envoyez ou retirez la pièce jointe actuelle avant d’en ajouter une autre.', 'error'); return; }
+    if (uploadingAttachment) return;
     if (file.size > 10 * 1024 * 1024) { showToast('La taille maximale autorisée est de 10 Mo.', 'error'); return; }
     setUploadingAttachment(true);
     try {
