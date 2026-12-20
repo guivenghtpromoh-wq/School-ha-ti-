@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Mic, MicOff, Video, VideoOff, PhoneOff, UserRound, UserX } from 'lucide-react';
+import { ArrowLeft, Mic, MicOff, Video, VideoOff, PhoneOff, UserRound, UserX } from './MessagingIcons';
 
 type CallType = 'AUDIO' | 'VIDEO';
 type Participant = { id: string; name: string; stream?: MediaStream };
