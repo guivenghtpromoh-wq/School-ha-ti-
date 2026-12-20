@@ -1086,20 +1086,22 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       { id: docBId, organizationId: schoolBId, title: 'Attachment B', category: 'ADMINISTRATIF', fileUrl: '/api/documents/local/' + schoolBId + '_attachment_b.pdf', studentId: null, uploadedByUserId: dirUserB.id },
     ]);
     const validUrl = '/api/documents/' + docAId + '/download';
+    const messagingTestPublicKey = '{"kty":"EC","crv":"P-256"}';
+    await db.update(users).set({ publicKeyE2ee: messagingTestPublicKey }).where(eq(users.id, dirUserA.id));
     const sent = await request(app)
       .post('/api/conversations/' + conversationAId + '/messages')
       .set('Authorization', 'Bearer ' + dirTokenA)
-      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: '{"kty":"EC","crv":"P-256"}', attachmentUrl: validUrl });
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: messagingTestPublicKey, attachmentUrl: validUrl });
     expect(sent.status).toBe(201);
     const external = await request(app)
       .post('/api/conversations/' + conversationAId + '/messages')
       .set('Authorization', 'Bearer ' + dirTokenA)
-      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: '{"kty":"EC","crv":"P-256"}', attachmentUrl: 'javascript:alert(1)' });
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: messagingTestPublicKey, attachmentUrl: 'javascript:alert(1)' });
     expect([400, 404]).toContain(external.status);
     const foreign = await request(app)
       .post('/api/conversations/' + conversationAId + '/messages')
       .set('Authorization', 'Bearer ' + dirTokenA)
-      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: '{"kty":"EC","crv":"P-256"}', attachmentUrl: '/api/documents/' + docBId + '/download' });
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MTIzNDU2Nzg5MDEy', senderPublicKey: messagingTestPublicKey, attachmentUrl: '/api/documents/' + docBId + '/download' });
     expect(foreign.status).toBe(404);
     await db.insert(messages).values({
       id: 'msg_legacy_' + crypto.randomUUID().slice(0, 8),
@@ -1107,7 +1109,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       senderId: dirUserA.id,
       ciphertext: 'Y2lwaGVydGV4dA==',
       iv: 'MTIzNDU2Nzg5MDEy',
-      senderPublicKey: '{"kty":"EC","crv":"P-256"}',
+      senderPublicKey: messagingTestPublicKey,
       attachmentUrl: 'https://storage.example.test/public/legacy.pdf',
       isRead: false,
     });

@@ -43,7 +43,6 @@ const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcade
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
-const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
@@ -215,14 +214,14 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'COMPETENCIES', 'CAMPUSLINK'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'DOCUMENTS', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
     SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'GRADES', 'COMPETENCIES', 'CAMPUSLINK'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'ASSIGNMENTS', 'GRADES', 'CAMPUSLINK'],
-    PARENT: ['OVERVIEW', 'GRADES', 'ATTENDANCE', 'FINANCE', 'CAMPUSLINK'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'MESSAGES', 'CAMPUSLINK'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'MESSAGES', 'CAMPUSLINK'],
+    PARENT: ['OVERVIEW', 'GRADES', 'MESSAGES', 'CAMPUSLINK'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
@@ -323,7 +322,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } if (item.id === 'MESSAGES') { window.location.assign('/messagerie'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -400,7 +399,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
-            {activeTab === 'MESSAGES' && <MessagingCenter onExit={() => setActiveTab('OVERVIEW')} />}
+            
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
 
@@ -418,7 +417,7 @@ export const DashboardLayout: React.FC = () => {
               : item.id === 'COMPETENCIES' ? (language === 'ht' ? 'Referans' : 'Référentiel')
               : item.label;
             return (
-              <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }}
+              <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } if (item.id === 'MESSAGES') { window.location.assign('/messagerie'); return; } setActiveTab(item.id); }}
                 aria-current={selected ? 'page' : undefined}
                 className={'flex min-w-0 min-h-[64px] w-full flex-col items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center text-[11px] leading-tight font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087C4B] ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center"><Icon className="h-[21px] w-[21px]" strokeWidth={selected ? 2.2 : 1.8} /></span>

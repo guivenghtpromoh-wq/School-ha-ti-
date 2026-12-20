@@ -6,7 +6,9 @@ export interface AuthenticatedSocket extends WebSocket {
   organizationId?: string;
   role?: string;
   isAlive?: boolean;
+  sessionTokenHash?: string;
   virtualRoomIds?: Set<string>;
+  messagingCallIds?: Set<string>;
 }
 
 export interface ServerCallSession {
@@ -101,6 +103,22 @@ export class SignalingBroker {
     return sockets ? [...sockets].find((ws) => ws.readyState === WebSocket.OPEN) : undefined;
   }
 
+  public hasOtherSocketInMessagingCall(userId: string, callId: string, excludedSocket: AuthenticatedSocket): boolean {
+    const sockets = this.localSockets.get(userId);
+    if (!sockets) return false;
+    return [...sockets].some((socket) =>
+      socket !== excludedSocket &&
+      socket.readyState === WebSocket.OPEN &&
+      socket.messagingCallIds?.has(callId)
+    );
+  }
+
+  public removeMessagingCallFromUser(userId: string, callId: string): void {
+    const sockets = this.localSockets.get(userId);
+    if (!sockets) return;
+    for (const socket of sockets) socket.messagingCallIds?.delete(callId);
+  }
+
   public getLocalSocketCount(): number {
     let count = 0;
     for (const sockets of this.localSockets.values()) count += sockets.size;
@@ -162,6 +180,7 @@ export class SignalingBroker {
       if (!session || session.status !== 'INITIATED' || session.receiverId !== senderId || session.organizationId !== senderOrgId) {
         return;
       }
+      await redisClient.del(`pending-call:${session.receiverId}`);
       session.status = 'ACCEPTED';
       session.lastActivityAt = Date.now();
       this.callSessions.set(message.callId, session);
@@ -211,6 +230,7 @@ export class SignalingBroker {
 
       if (session && session.organizationId === senderOrgId &&
           (session.callerId === senderId || session.receiverId === senderId)) {
+        await redisClient.del(`pending-call:${session.receiverId}`);
         this.callSessions.delete(message.callId);
         await redisClient.del(`call:${message.callId}`);
 

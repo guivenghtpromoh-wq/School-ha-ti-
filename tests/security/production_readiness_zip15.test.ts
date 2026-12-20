@@ -301,6 +301,50 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
     process.env.DATABASE_URL = originalDbUrl;
   });
 
+  // TEST: Production cannot silently start with disabled or mismatched Web Push credentials.
+  it('requires a valid matching VAPID key pair for production push delivery', () => {
+    const previous = {
+      nodeEnv: process.env.NODE_ENV,
+      vitest: process.env.VITEST,
+      publicKey: process.env.WEB_PUSH_VAPID_PUBLIC_KEY,
+      privateKey: process.env.WEB_PUSH_VAPID_PRIVATE_KEY,
+      subject: process.env.WEB_PUSH_VAPID_SUBJECT,
+    };
+    const pair = crypto.generateKeyPairSync('ec', {
+      namedCurve: 'prime256v1',
+      publicKeyEncoding: { type: 'spki', format: 'der' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.VITEST;
+      process.env.WEB_PUSH_VAPID_PUBLIC_KEY = '';
+      process.env.WEB_PUSH_VAPID_PRIVATE_KEY = '';
+      process.env.WEB_PUSH_VAPID_SUBJECT = '';
+      expect(() => validateEnvironment()).toThrow(/configuration Web Push VAPID/i);
+
+      process.env.WEB_PUSH_VAPID_PUBLIC_KEY = pair.publicKey.subarray(-65).toString('base64url');
+      process.env.WEB_PUSH_VAPID_PRIVATE_KEY = pair.privateKey;
+      process.env.WEB_PUSH_VAPID_SUBJECT = 'mailto:push@example.org';
+      try {
+        validateEnvironment();
+      } catch (error) {
+        expect(String(error)).not.toMatch(/configuration Web Push VAPID/i);
+      }
+    } finally {
+      if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous.nodeEnv;
+      if (previous.vitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previous.vitest;
+      if (previous.publicKey === undefined) delete process.env.WEB_PUSH_VAPID_PUBLIC_KEY;
+      else process.env.WEB_PUSH_VAPID_PUBLIC_KEY = previous.publicKey;
+      if (previous.privateKey === undefined) delete process.env.WEB_PUSH_VAPID_PRIVATE_KEY;
+      else process.env.WEB_PUSH_VAPID_PRIVATE_KEY = previous.privateKey;
+      if (previous.subject === undefined) delete process.env.WEB_PUSH_VAPID_SUBJECT;
+      else process.env.WEB_PUSH_VAPID_SUBJECT = previous.subject;
+    }
+  });
+
   // TEST 11: Second Platform bootstrap -> rejected (bootstrap_completed sealed)
   it('TEST 11: Second Platform bootstrap is strictly rejected', async () => {
     // Mark bootstrap completed in system settings

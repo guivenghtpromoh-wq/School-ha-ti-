@@ -417,6 +417,8 @@ export const conversations = pgTable('conversations', {
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   isGroup: boolean('is_group').default(false).notNull(),
   name: text('name').default(''),
+  description: text('description').default('').notNull(),
+  createdBy: text('created_by'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -424,8 +426,62 @@ export const conversationMembers = pgTable('conversation_members', {
   id: text('id').primaryKey(),
   conversationId: text('conversation_id').references(() => conversations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
+  memberRole: text('member_role').default('MEMBER').notNull(),
+  pinnedAt: timestamp('pinned_at'),
+  archivedAt: timestamp('archived_at'),
+  deletedAt: timestamp('deleted_at'),
+  removedAt: timestamp('removed_at'),
+  lastReadAt: timestamp('last_read_at'),
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('conversation_members_conversation_user_uq').on(table.conversationId, table.userId),
+  index('conversation_members_user_inbox_idx').on(table.userId, table.archivedAt, table.deletedAt, table.pinnedAt),
+  index('conversation_members_active_idx').on(table.conversationId, table.removedAt, table.userId),
+]);
+
+export const conversationInvitations = pgTable('conversation_invitations', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  inviterId: text('inviter_id').references(() => users.id).notNull(),
+  inviteeId: text('invitee_id').references(() => users.id).notNull(),
+  status: text('status').default('PENDING').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  respondedAt: timestamp('responded_at'),
+}, (table) => [
+  index('conversation_invitations_invitee_status_idx').on(table.inviteeId, table.status, table.createdAt),
+  index('conversation_invitations_conversation_idx').on(table.conversationId, table.status),
+  uniqueIndex('conversation_invitations_pending_uq').on(table.conversationId, table.inviteeId).where(sql`status = 'PENDING'`),
+]);
+
+export const messagingAttachments = pgTable('messaging_attachments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  messageId: text('message_id').references(() => messages.id),
+  uploadedBy: text('uploaded_by').references(() => users.id).notNull(),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  fileSize: integer('file_size').notNull(),
+  storageUrl: text('storage_url').notNull(),
+  storageType: text('storage_type').default('LOCAL').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_attachments_conversation_idx').on(table.organizationId, table.conversationId, table.createdAt),
+  index('messaging_attachments_message_idx').on(table.messageId),
+]);
+
+export const messageReadReceipts = pgTable('message_read_receipts', {
+  id: text('id').primaryKey(),
+  messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  readAt: timestamp('read_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('message_read_receipts_message_user_uq').on(table.messageId, table.userId),
+  index('message_read_receipts_conversation_user_idx').on(table.organizationId, table.conversationId, table.userId, table.readAt),
+]);
 
 export const messages = pgTable('messages', {
   id: text('id').primaryKey(),
@@ -456,7 +512,10 @@ export const callParticipants = pgTable('call_participants', {
   userId: text('user_id').references(() => users.id).notNull(),
   status: text('status').default('INVITED').notNull(), // 'INVITED' | 'CONNECTED' | 'LEFT'
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('call_participants_call_user_uq').on(table.callId, table.userId),
+  index('call_participants_call_status_idx').on(table.callId, table.status),
+]);
 
 // 27. FINANCE: CASH PAYMENTS ONLY, NUMERIC(12,2), INVOICES, REGISTERS, DOUBLE-ENTRY ACCOUNTING
 export const invoices = pgTable('invoices', {
@@ -948,6 +1007,20 @@ export const notifications = pgTable('notifications', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [index('notifications_org_user_read_created_idx').on(table.organizationId, table.userId, table.isRead, table.createdAt)]);
 
+
+
+export const messagingPushSubscriptions = pgTable('messaging_push_subscriptions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_push_subscriptions_org_user_idx').on(table.organizationId, table.userId),
+]);
 export const notificationPreferences = pgTable('notification_preferences', {
   id: text('id').primaryKey(), organizationId: text('organization_id').references(() => organizations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(), type: text('type').notNull(),
@@ -1378,4 +1451,18 @@ export const studentRiskRules = pgTable('student_risk_rules', {
   check('student_risk_rules_indicator_check', sql`${table.indicator} IN ('ABSENCES', 'TARDINESS', 'GRADE_DECLINE', 'MISSED_ASSIGNMENTS')`),
   check('student_risk_rules_threshold_check', sql`${table.threshold} > 0`),
   check('student_risk_rules_window_days_check', sql`${table.windowDays} BETWEEN 1 AND 365`),
+]);
+
+export const messagingAttachmentDeletionJobs = pgTable('messaging_attachment_deletion_jobs', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  storageUrl: text('storage_url').notNull(),
+  storageType: text('storage_type').notNull(),
+  attempts: integer('attempts').default(0).notNull(),
+  lockedAt: timestamp('locked_at'),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_attachment_deletion_jobs_created_idx').on(table.createdAt),
+  index('messaging_attachment_deletion_jobs_lock_idx').on(table.lockedAt, table.createdAt),
 ]);

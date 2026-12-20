@@ -8,10 +8,10 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
-import { apiRouter } from './src/server/routes.ts';
+import { apiRouter, processPendingMessagingAttachmentDeletions } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
-import { eq, count, isNull, and, gt, inArray, or } from 'drizzle-orm';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, messagingAttachmentDeletionJobs, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
+import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
@@ -20,11 +20,21 @@ import { redisClient } from './src/server/redis.ts';
 import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
+import { isWebPushConfigured, sendWebPush } from './src/server/messaging-push.ts';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function isValidIceCandidate(candidate: any): boolean {
+  return Boolean(candidate && typeof candidate === 'object' && !Array.isArray(candidate) &&
+    typeof candidate.candidate === 'string' && candidate.candidate.length <= 4096 &&
+    (candidate.sdpMid === undefined || candidate.sdpMid === null ||
+      (typeof candidate.sdpMid === 'string' && candidate.sdpMid.length <= 256)) &&
+    (candidate.sdpMLineIndex === undefined || candidate.sdpMLineIndex === null ||
+      (Number.isInteger(candidate.sdpMLineIndex) && candidate.sdpMLineIndex >= 0 && candidate.sdpMLineIndex <= 65535)));
+}
 
 function parseCookies(cookieHeader?: string): Record<string, string> {
   const list: Record<string, string> = {};
@@ -42,6 +52,37 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
     }
   });
   return list;
+}
+
+async function sendServerMessagingPush(
+  organizationId: string,
+  targets: Array<{ userId: string; notificationId: string; title: string; body: string; link: string }>,
+): Promise<void> {
+  if (!targets.length || !isWebPushConfigured()) return;
+  try {
+    const byUser = new Map(targets.map((target) => [target.userId, target]));
+    const subscriptions = await db.select({
+      id: messagingPushSubscriptions.id,
+      userId: messagingPushSubscriptions.userId,
+      endpoint: messagingPushSubscriptions.endpoint,
+      p256dh: messagingPushSubscriptions.p256dh,
+      auth: messagingPushSubscriptions.auth,
+    }).from(messagingPushSubscriptions).where(and(
+      eq(messagingPushSubscriptions.organizationId, organizationId),
+      inArray(messagingPushSubscriptions.userId, [...byUser.keys()]),
+    ));
+    const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
+      const target = byUser.get(subscription.userId);
+      if (!target) return { id: subscription.id, result: 'failed' as const };
+      return { id: subscription.id, result: await sendWebPush(subscription, {
+        id: target.notificationId, title: target.title, body: target.body, link: target.link,
+      }) };
+    }));
+    const expired = deliveries.filter((item) => item.result === 'expired').map((item) => item.id);
+    if (expired.length) await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.id, expired));
+  } catch (error: any) {
+    console.warn('[MESSAGING_PUSH] Signaling delivery failed:', error?.name || 'UnknownError');
+  }
 }
 
 export async function createExpressApp() {
@@ -257,6 +298,83 @@ async function startServer() {
     // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
 
+    // Start the durable attachment-deletion worker only after migrations and
+    // database initialization have completed. Claims recover after process crashes.
+    void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+      console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+    });
+    const messagingAttachmentCleanupTimer = setInterval(() => {
+      void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+        console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+      });
+    }, 30_000);
+    messagingAttachmentCleanupTimer.unref?.();
+
+    // Remove abandoned, unattached messaging uploads after 24 hours.
+    const cleanupExpiredMessagingUploads = async () => {
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const expired = await db.select({
+        id: messagingAttachments.id,
+        organizationId: messagingAttachments.organizationId,
+        storageUrl: messagingAttachments.storageUrl,
+        storageType: messagingAttachments.storageType,
+      }).from(messagingAttachments).where(and(
+        isNull(messagingAttachments.messageId),
+        lt(messagingAttachments.createdAt, cutoff),
+      )).limit(200);
+      let removed = 0;
+      for (const attachment of expired) {
+        try {
+          const wasRemoved = await db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT id FROM messaging_attachments
+              WHERE id = ${attachment.id}
+                AND organization_id = ${attachment.organizationId}
+                AND message_id IS NULL
+                AND created_at < ${cutoff}
+              FOR UPDATE`);
+            const [pending] = await tx.select({
+              id: messagingAttachments.id,
+              organizationId: messagingAttachments.organizationId,
+              storageUrl: messagingAttachments.storageUrl,
+              storageType: messagingAttachments.storageType,
+            }).from(messagingAttachments).where(and(
+              eq(messagingAttachments.id, attachment.id),
+              eq(messagingAttachments.organizationId, attachment.organizationId),
+              isNull(messagingAttachments.messageId),
+              lt(messagingAttachments.createdAt, cutoff),
+            )).limit(1);
+            if (!pending) return false;
+            // Persist cleanup intent in the same transaction as metadata removal.
+            // External storage deletion is handled by the retryable outbox worker.
+            await tx.insert(messagingAttachmentDeletionJobs).values({
+              id: 'madel_' + crypto.randomUUID(),
+              organizationId: pending.organizationId,
+              storageUrl: pending.storageUrl,
+              storageType: pending.storageType,
+            });
+            const [deleted] = await tx.delete(messagingAttachments).where(and(
+              eq(messagingAttachments.id, pending.id),
+              eq(messagingAttachments.organizationId, pending.organizationId),
+              isNull(messagingAttachments.messageId),
+            )).returning({ id: messagingAttachments.id });
+            return Boolean(deleted);
+          });
+          if (wasRemoved) removed += 1;
+        } catch (error: any) {
+          console.warn('[MESSAGING_UPLOAD_CLEANUP] Failed to remove expired upload:', {
+            attachmentId: attachment.id,
+            errorName: error?.name || 'UnknownError',
+          });
+        }
+      }
+      if (removed > 0) console.info('[MESSAGING_UPLOAD_CLEANUP] Removed expired unattached uploads:', removed);
+    };
+    void cleanupExpiredMessagingUploads().catch((error) => console.warn('[MESSAGING_UPLOAD_CLEANUP] Initial cleanup failed:', error));
+    const messagingUploadCleanupTimer = setInterval(() => {
+      void cleanupExpiredMessagingUploads().catch((error) => console.warn('[MESSAGING_UPLOAD_CLEANUP] Scheduled cleanup failed:', error));
+    }, 6 * 60 * 60 * 1000);
+    messagingUploadCleanupTimer.unref?.();
+
     // 3. Auto-generate Platform Admin bootstrap link on first startup (Directive 13)
     const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
     if (!isTest) {
@@ -398,7 +516,9 @@ async function startServer() {
         authWs.userId = user.id;
         authWs.organizationId = user.organizationId;
         authWs.role = user.role || undefined;
+        authWs.sessionTokenHash = tokenHash;
         authWs.isAlive = true;
+        authWs.messagingCallIds = new Set<string>();
         wss.emit('connection', authWs, request);
       });
     } catch {
@@ -415,8 +535,76 @@ async function startServer() {
 
     const currentUserId = ws.userId;
     const currentOrgId = ws.organizationId;
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    const heartbeatTimer = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (ws.isAlive === false) {
+        ws.terminate();
+        return;
+      }
+      ws.isAlive = false;
+      ws.ping();
+    }, 30000);
+    heartbeatTimer.unref?.();
+    let sessionValidationInFlight = false;
+    const sessionValidationTimer = setInterval(async () => {
+      if (sessionValidationInFlight || ws.readyState !== WebSocket.OPEN) return;
+      sessionValidationInFlight = true;
+      try {
+        if (!ws.sessionTokenHash) { ws.close(4001, 'Session unavailable'); return; }
+        const [activeSession] = await db.select({
+          isRevoked: sessions.isRevoked,
+          expiresAt: sessions.expiresAt,
+          userId: sessions.userId,
+          organizationId: sessions.organizationId,
+        }).from(sessions).where(eq(sessions.tokenHash, ws.sessionTokenHash)).limit(1);
+        if (!activeSession || activeSession.isRevoked || new Date(activeSession.expiresAt).getTime() <= Date.now() ||
+            activeSession.userId !== currentUserId || activeSession.organizationId !== currentOrgId) {
+          ws.close(4001, 'Session revoked');
+          return;
+        }
+        const [activeUser] = await db.select({ isActive: users.isActive, organizationId: users.organizationId }).from(users)
+          .where(eq(users.id, currentUserId)).limit(1);
+        if (!activeUser?.isActive || activeUser.organizationId !== currentOrgId) ws.close(4003, 'Account unavailable');
+      } catch (error) {
+        console.warn('[SIGNALING_SESSION_CHECK] Session validation failed:', error);
+        ws.close(1011, 'Session validation failed');
+      } finally {
+        sessionValidationInFlight = false;
+      }
+    }, 30000);
+    sessionValidationTimer.unref?.();
     signalingBroker.registerSocket(currentUserId, ws);
+    void (async () => {
+      const pending = await redisClient.get<any>(`pending-call:${currentUserId}`);
+      if (!pending || pending.type !== 'CALL_OFFER' || typeof pending.callId !== 'string') return;
+      const session = await redisClient.get<any>(`call:${pending.callId}`);
+      if (!session) return;
+      if (session.status !== 'INITIATED' || session.receiverId !== currentUserId || session.organizationId !== currentOrgId) {
+        await redisClient.del(`pending-call:${currentUserId}`);
+        return;
+      }
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(pending));
+    })().catch((error: any) => console.warn('[SIGNALING] Pending call replay failed:', error?.name || 'UnknownError'));
     ws.virtualRoomIds = new Set<string>();
+    ws.messagingCallIds = new Set<string>();
+
+    const leaveMessagingCall = async (callId: string, onlyIfLastSocket = false) => {
+      if (!ws.messagingCallIds?.has(callId)) return;
+      ws.messagingCallIds.delete(callId);
+      if (onlyIfLastSocket && signalingBroker.hasOtherSocketInMessagingCall(currentUserId, callId, ws)) return;
+      const [call] = await db.select({ id: calls.id, conversationId: calls.conversationId }).from(calls)
+        .where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId))).limit(1);
+      if (!call) return;
+      await db.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, currentUserId), eq(callParticipants.status, 'CONNECTED')));
+      const active = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+        .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.isActive, true)))
+        .where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
+      await Promise.allSettled(active.map((participant) => signalingBroker.sendToUser(participant.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: currentUserId })));
+      if (!active.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, callId));
+    };
+
 
     const roomKey = (sessionId: string) => `virtual-room:${currentOrgId}:${sessionId}`;
     const getAuthorizedRoom = async (sessionId: string) => {
@@ -450,8 +638,8 @@ async function startServer() {
 
     const leaveVirtualRoom = async (sessionId: string) => {
       const lock = `virtual-room-members:${currentOrgId}:${sessionId}`;
-      const acquired = await redisClient.acquireLock(lock, 5);
-      if (!acquired) return;
+      const lockToken = await redisClient.acquireLock(lock, 15);
+      if (!lockToken) return;
       try {
         const members = (await getRoomMembers(sessionId)).filter(item => item.userId !== currentUserId);
         if (members.length) await redisClient.set(roomKey(sessionId), members, { ex: 120 });
@@ -460,18 +648,164 @@ async function startServer() {
           await signalingBroker.sendToUser(member.userId, { type: 'ROOM_PEER_LEFT', roomId: sessionId, userId: currentUserId });
         }
       } finally {
-        await redisClient.releaseLock(lock);
+        await redisClient.releaseLock(lock, lockToken);
       }
       ws.virtualRoomIds?.delete(sessionId);
     };
 
+    let signalingTokens = 180;
+    let signalingTokenUpdatedAt = Date.now();
+    let signalingRateLimitStrikes = 0;
     ws.on('message', async (messageRaw: Buffer) => {
+      const now = Date.now();
+      signalingTokens = Math.min(180, signalingTokens + ((now - signalingTokenUpdatedAt) / 1000) * 6);
+      signalingTokenUpdatedAt = now;
+      if (signalingTokens < 1) {
+        signalingRateLimitStrikes += 1;
+        if (signalingRateLimitStrikes >= 20) ws.close(1008, 'Signaling rate limit');
+        return;
+      }
+      signalingTokens -= 1;
+      signalingRateLimitStrikes = Math.max(0, signalingRateLimitStrikes - 1);
       try {
         const data = JSON.parse(messageRaw.toString('utf8'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
-        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT', 'CAMPUS_NEW_MESSAGE']);
+        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT', 'CAMPUS_NEW_MESSAGE', 'MSG_CALL_JOIN', 'MSG_CALL_LEAVE', 'MSG_CALL_OFFER', 'MSG_CALL_ANSWER', 'MSG_CALL_ICE', 'MSG_CALL_KICK']);
         if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
+
+        if (['MSG_CALL_JOIN', 'MSG_CALL_LEAVE', 'MSG_CALL_OFFER', 'MSG_CALL_ANSWER', 'MSG_CALL_ICE', 'MSG_CALL_KICK'].includes(data.type)) {
+          if (data.type === 'MSG_CALL_JOIN') {
+            const conversationId = data.conversationId;
+            if (typeof conversationId !== 'string' || conversationId.length > 160 || !['AUDIO', 'VIDEO'].includes(data.callType)) return;
+            const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+              .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true), isNull(conversationMembers.removedAt))).limit(1);
+            if (!membership) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'GROUP_ACCESS_DENIED' }); return; }
+            const lock = `messaging-call:${currentOrgId}:${conversationId}`;
+            const lockToken = await redisClient.acquireLock(lock, 30);
+            if (!lockToken) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_BUSY' }); return; }
+            try {
+              let [call] = await db.select().from(calls).where(and(eq(calls.organizationId, currentOrgId), eq(calls.conversationId, conversationId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).orderBy(desc(calls.startedAt)).limit(1);
+              if (call) {
+                const connected = await db.select({ id: callParticipants.id }).from(callParticipants)
+                  .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+                  .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
+                if (!connected.length) {
+                  await db.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
+                  await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, call.id));
+                  call = undefined;
+                }
+              }
+              const isNewGroupCall = !call;
+              if (call && call.callType !== data.callType) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_TYPE_MISMATCH' }); return; }
+              if (!call) {
+                const id = crypto.randomUUID();
+                await db.insert(calls).values({ id, organizationId: currentOrgId, conversationId, callerId: currentUserId, callType: data.callType, status: 'INITIATED' });
+                [call] = await db.select().from(calls).where(eq(calls.id, id)).limit(1);
+              }
+              const [existing] = await db.select({ id: callParticipants.id, status: callParticipants.status }).from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, currentUserId))).limit(1);
+              const active = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+                .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+                .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
+              if ((!existing || existing.status !== 'CONNECTED') && active.length >= 6) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_FULL', maxParticipants: 6 }); return; }
+              if (existing) await db.update(callParticipants).set({ status: 'CONNECTED', joinedAt: new Date() }).where(eq(callParticipants.id, existing.id));
+              else await db.insert(callParticipants).values({ id: crypto.randomUUID(), callId: call.id, userId: currentUserId, status: 'CONNECTED' });
+              ws.messagingCallIds?.add(call.id);
+              await db.update(calls).set({ status: 'ACCEPTED' }).where(eq(calls.id, call.id));
+              const participants = await db.select({ id: users.id, name: users.fullName }).from(callParticipants)
+                .innerJoin(users, eq(users.id, callParticipants.userId))
+                .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED'), eq(users.organizationId, currentOrgId), eq(users.isActive, true)));
+              const peers = participants.filter(item => item.id !== currentUserId);
+              if (isNewGroupCall) {
+                const groupMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+                  .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+                  .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.removedAt)));
+                const invited = groupMembers.filter(member => member.userId !== currentUserId);
+                if (invited.length) {
+                  const callAt = new Date().toISOString();
+                  const callerName = participants.find(item => item.id === currentUserId)?.name || 'Un membre';
+                  const callLink = '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase() + '&callAt=' + encodeURIComponent(callAt);
+                  try {
+                    const notificationRows = invited.map(({ userId }) => ({
+                      id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
+                      title: 'Appel de groupe entrant', body: callerName + ' a démarré un appel de groupe.',
+                      link: callLink, isRead: false,
+                    }));
+                    await db.insert(notifications).values(notificationRows);
+                    void sendServerMessagingPush(currentOrgId, notificationRows.map((notification) => ({
+                      userId: notification.userId,
+                      notificationId: notification.id,
+                      title: notification.title,
+                      body: 'Un membre vous invite à rejoindre un appel de groupe.',
+                      link: notification.link,
+                    })));
+                    await Promise.allSettled(invited.map((member, index) => signalingBroker.sendToUser(member.userId, {
+                      type: 'GROUP_CALL_INVITE',
+                      notificationId: notificationRows[index].id,
+                      callId: call.id,
+                      conversationId,
+                      callType: data.callType,
+                      title: 'Appel de groupe entrant',
+                      body: callerName + ' a démarré un appel de groupe.',
+                      link: callLink,
+                      createdAt: callAt,
+                    })));
+                  } catch (notificationError: any) {
+                    console.warn('[MESSAGING_GROUP_CALL] Unable to persist or broadcast incoming call notifications:', notificationError?.name || 'UnknownError');
+                  }
+                }
+              }
+              await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_JOINED', callId: call.id, conversationId, callType: call.callType, participants: peers });
+              for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: participants.find(item => item.id === currentUserId)?.name || 'Un membre' } });
+            } finally { await redisClient.releaseLock(lock, lockToken); }
+            return;
+          }
+
+          const callId = data.callId;
+          if (typeof callId !== 'string' || !ws.messagingCallIds?.has(callId)) return;
+          const [call] = await db.select().from(calls).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).limit(1);
+          if (!call) return;
+          if (data.type === 'MSG_CALL_LEAVE') { await leaveMessagingCall(callId, true); return; }
+          if (data.type === 'MSG_CALL_KICK') {
+            const targetUserId = data.targetUserId;
+            if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
+            const [admin] = await db.select({ role: conversationMembers.memberRole, creator: conversations.createdBy }).from(conversationMembers)
+              .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+              .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), isNull(conversationMembers.removedAt))).limit(1);
+            if (!admin || (admin.role !== 'ADMIN' && admin.creator !== currentUserId)) return;
+            const [target] = await db.select({ id: callParticipants.id }).from(callParticipants)
+              .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+              .where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
+            if (!target) return;
+            await db.update(callParticipants).set({ status: 'LEFT' }).where(eq(callParticipants.id, target.id));
+            signalingBroker.removeMessagingCallFromUser(targetUserId, callId);
+            await signalingBroker.sendToUser(targetUserId, { type: 'MSG_CALL_KICKED', callId, by: currentUserId });
+            const peers = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+              .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+              .where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
+            await Promise.allSettled(peers.map((peer) => signalingBroker.sendToUser(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: targetUserId })));
+            if (!peers.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId)));
+            return;
+          }
+          if (!['MSG_CALL_OFFER', 'MSG_CALL_ANSWER', 'MSG_CALL_ICE'].includes(data.type)) return;
+          const targetUserId = data.targetUserId;
+          if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
+          const pair = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED'), inArray(callParticipants.userId, [currentUserId, targetUserId])));
+          const pairIds = new Set(pair.map(item => item.userId));
+          if (!pairIds.has(currentUserId) || !pairIds.has(targetUserId)) return;
+          if (data.type === 'MSG_CALL_OFFER' && (!data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000)) return;
+          if (data.type === 'MSG_CALL_ANSWER' && (!data.sdp || data.sdp.type !== 'answer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000)) return;
+          if (data.type === 'MSG_CALL_ICE') {
+            const candidate = data.candidate;
+            if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate) ||
+                typeof candidate.candidate !== 'string' || candidate.candidate.length > 4096 ||
+                (candidate.sdpMid !== undefined && candidate.sdpMid !== null && (typeof candidate.sdpMid !== 'string' || candidate.sdpMid.length > 256)) ||
+                (candidate.sdpMLineIndex !== undefined && candidate.sdpMLineIndex !== null && (!Number.isInteger(candidate.sdpMLineIndex) || candidate.sdpMLineIndex < 0 || candidate.sdpMLineIndex > 65535))) return;
+          }
+          await signalingBroker.sendToUser(targetUserId, { ...data, fromUserId: currentUserId });
+          return;
+        }
 
         if (['ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(data.type)) {
           const sessionId = data.roomId;
@@ -487,8 +821,8 @@ async function startServer() {
           const key = `virtual-room-members:${currentOrgId}:${sessionId}`;
 
           if (data.type === 'ROOM_JOIN') {
-            const acquired = await redisClient.acquireLock(key, 5);
-            if (!acquired) {
+            const lockToken = await redisClient.acquireLock(key, 15);
+            if (!lockToken) {
               await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, code: 'ROOM_BUSY' });
               return;
             }
@@ -520,20 +854,20 @@ async function startServer() {
                 });
               }
             } finally {
-              await redisClient.releaseLock(key);
+              await redisClient.releaseLock(key, lockToken);
             }
             return;
           }
 
           if (data.type === 'ROOM_HEARTBEAT') {
             if (!ws.virtualRoomIds?.has(sessionId)) return;
-            const acquired = await redisClient.acquireLock(key, 5);
-            if (!acquired) return;
+            const lockToken = await redisClient.acquireLock(key, 5);
+            if (!lockToken) return;
             try {
               const members = await getRoomMembers(sessionId);
               const updated = members.map(item => item.userId === currentUserId ? { ...item, lastSeen: Date.now() } : item);
               if (updated.some(item => item.userId === currentUserId)) await redisClient.set(roomKey(sessionId), updated, { ex: 120 });
-            } finally { await redisClient.releaseLock(key); }
+            } finally { await redisClient.releaseLock(key, lockToken); }
             return;
           }
 
@@ -543,7 +877,7 @@ async function startServer() {
           if (!members.some(item => item.userId === currentUserId) || !members.some(item => item.userId === targetUserId)) return;
           if (data.type === 'ROOM_OFFER' && (!data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50_000)) return;
           if (data.type === 'ROOM_ANSWER' && (!data.sdp || data.sdp.type !== 'answer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50_000)) return;
-          if (data.type === 'ROOM_ICE' && (!data.candidate || typeof data.candidate !== 'object')) return;
+          if (data.type === 'ROOM_ICE' && !isValidIceCandidate(data.candidate)) return;
           await signalingBroker.handleMessage(currentUserId, currentOrgId, {
             type: data.type, roomId: sessionId, targetUserId,
             ...(data.sdp ? { sdp: data.sdp } : {}),
@@ -555,6 +889,7 @@ async function startServer() {
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
+        if (data.type === 'ICE_CANDIDATE' && !isValidIceCandidate(data.candidate)) return;
         if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
           if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === currentUserId) return;
           const [recipient] = await db
@@ -579,18 +914,53 @@ async function startServer() {
               eq(conversationMembers.conversationId, data.conversationId),
               eq(conversations.organizationId, currentOrgId),
               inArray(conversationMembers.userId, [currentUserId, recipientId]),
+              isNull(conversationMembers.removedAt),
             ));
           const memberIds = new Set(members.map((member) => member.userId));
           if (!memberIds.has(currentUserId) || !memberIds.has(recipientId)) return;
         }
 
+        if (data.type === 'CALL_OFFER' &&
+            (data.callType === 'AUDIO' || data.callType === 'VIDEO') &&
+            data.sdp?.type === 'offer' && typeof data.sdp?.sdp === 'string' && data.sdp.sdp.length <= 50000) {
+          const [caller] = await db.select({ fullName: users.fullName }).from(users).where(and(
+            eq(users.id, currentUserId), eq(users.organizationId, currentOrgId), eq(users.isActive, true),
+          )).limit(1);
+          const existingCallSession = await redisClient.get<any>(`call:${data.callId}`);
+          if (!existingCallSession) {
+            await redisClient.set(`pending-call:${recipientId}`, {
+              ...data,
+              fromUserId: currentUserId,
+              callerName: caller?.fullName || 'Utilisateur',
+            }, { ex: 120 });
+            void sendServerMessagingPush(currentOrgId, [{
+              userId: recipientId,
+              notificationId: 'incoming_call_' + data.callId,
+              title: 'Appel entrant',
+              body: 'Un membre de votre établissement vous appelle.',
+              link: '/messagerie',
+            }]);
+          }
+        }
+
         await signalingBroker.handleMessage(currentUserId, currentOrgId, data);
+        if (data.type === 'CALL_OFFER') {
+          const createdSession = await redisClient.get<any>(`call:${data.callId}`);
+          if (!createdSession || createdSession.receiverId !== recipientId || createdSession.organizationId !== currentOrgId) {
+            await redisClient.del(`pending-call:${recipientId}`);
+          }
+        }
       } catch (err) {
         console.error('WS message processing error:', err);
       }
     });
 
     ws.on('close', () => {
+      clearInterval(heartbeatTimer);
+      clearInterval(sessionValidationTimer);
+      for (const callId of [...(ws.messagingCallIds || [])]) {
+        void leaveMessagingCall(callId, true).catch(err => console.warn('[MESSAGING_CALL] Leave cleanup failed:', err));
+      }
       for (const sessionId of [...(ws.virtualRoomIds || [])]) {
         void leaveVirtualRoom(sessionId).catch(err => console.warn('[VIRTUAL_ROOM] Leave cleanup failed:', err));
       }

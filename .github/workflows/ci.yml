@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     # Verify feature branches without requiring a pull request.
-    branches: [main, "fix/**", "audit/**", "feat/**", "security/**", "remove/**"]
+    branches: [main, "fix/**", "audit/**", "feat/**", "security/**", "remove/**", "work/**"]
   workflow_dispatch:
 
 permissions:
