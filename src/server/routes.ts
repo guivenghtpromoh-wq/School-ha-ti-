@@ -6124,7 +6124,7 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     if (memberIds.includes(req.user!.id)) return res.status(400).json({ error: 'Ne sélectionnez pas votre propre compte parmi les membres.' });
     const memberRows = await db.select({ id: users.id, fullName: users.fullName, role: users.role, avatarUrl: users.avatarUrl, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true)));
     if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs membres sont introuvables ou non autorisés dans cet établissement.' });
-    if (memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Tous les membres doivent configurer leur clé de chiffrement avant de rejoindre un groupe sécurisé.' });
+    if (!req.user!.publicKeyE2ee || memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Tous les membres, y compris le créateur, doivent configurer leur clé de chiffrement avant de rejoindre un groupe sécurisé.' });
     const id = 'cnv_' + crypto.randomUUID();
     await db.insert(conversations).values({ id, organizationId, isGroup: true, name });
     await db.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id }, ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId }))]);
