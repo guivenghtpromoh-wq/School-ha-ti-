@@ -6131,8 +6131,8 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     const id = 'cnv_' + crypto.randomUUID();
     await db.insert(conversations).values({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id });
     await db.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id, memberRole: 'ADMIN' }, ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId, memberRole: 'MEMBER' }))]);
-    const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee };
-    return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdAt: new Date().toISOString(), members: [creator, ...memberRows] });
+    const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee, conversationRole: 'ADMIN' };
+    return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id, createdAt: new Date().toISOString(), members: [creator, ...memberRows.map((member) => ({ ...member, conversationRole: 'MEMBER' }))] });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_GROUP_CONVERSATION'); }
 });
 
