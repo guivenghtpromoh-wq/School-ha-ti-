@@ -1324,13 +1324,52 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
               <button onClick={async () => {
-                if (typeof Notification === 'undefined') { showToast('Les notifications système ne sont pas prises en charge par ce navigateur.', 'error'); return; }
-                if (notificationsEnabled && Notification.permission === 'granted') { setNotificationsEnabled(false); return; }
-                if (Notification.permission === 'denied') { setNotificationsEnabled(false); showToast('Les notifications sont bloquées. Autorisez-les dans les réglages du navigateur.', 'error'); return; }
-                const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-                if (permission === 'granted') setNotificationsEnabled(true);
-                else showToast('Autorisez les notifications dans les réglages du navigateur.', 'error');
-              }} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">{unreadNotificationCount} non lue(s) · alertes système si la messagerie reste ouverte</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
+                try {
+                  if (typeof Notification === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+                    showToast('Les notifications push ne sont pas prises en charge par ce navigateur.', 'error');
+                    return;
+                  }
+                  if (notificationsEnabled) {
+                    const registration = serviceWorkerRef.current || await navigator.serviceWorker.getRegistration('/');
+                    const subscription = await registration?.pushManager.getSubscription();
+                    if (subscription) {
+                      await apiFetch('/messaging/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint: subscription.endpoint }) });
+                      await subscription.unsubscribe();
+                    }
+                    setNotificationsEnabled(false);
+                    showToast('Notifications désactivées sur cet appareil.', 'success');
+                    return;
+                  }
+                  const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+                  if (permission !== 'granted') {
+                    showToast('Autorisez les notifications dans les réglages du navigateur.', 'error');
+                    return;
+                  }
+                  const config = await apiFetch<{ enabled: boolean; publicKey: string | null }>('/messaging/push/config');
+                  if (!config.enabled || !config.publicKey) {
+                    showToast('Les notifications push ne sont pas encore configurées sur le serveur.', 'error');
+                    return;
+                  }
+                  const registration = await navigator.serviceWorker.register('/messaging-sw.js', { scope: '/' });
+                  serviceWorkerRef.current = registration;
+                  const applicationServerKey = Uint8Array.from(
+                    atob(config.publicKey.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(config.publicKey.length / 4) * 4, '=')),
+                    (character) => character.charCodeAt(0),
+                  );
+                  const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey,
+                  });
+                  await apiFetch('/messaging/push/subscriptions', {
+                    method: 'POST',
+                    body: JSON.stringify(subscription.toJSON()),
+                  });
+                  setNotificationsEnabled(true);
+                  showToast('Notifications push activées sur cet appareil.', 'success');
+                } catch (error) {
+                  showToast(error instanceof Error ? error.message : 'Impossible de configurer les notifications.', 'error');
+                }
+              } className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">{unreadNotificationCount} non lue(s) · alertes push sur cet appareil, même en arrière-plan</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
               <button onClick={() => setLanguage(language === 'fr' ? 'ht' : 'fr')} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left transition hover:bg-[#F7FAF7]"><div className="rounded-xl bg-[#E7EDF8] p-2.5 text-[#536C9A]"><Globe className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">{tr('Langue','Lang')}</div><div className="mt-1 text-[10px] text-[#87938B]">{language === 'fr' ? 'Français · Kreyòl ayisyen' : 'Kreyòl ayisyen · Français'}</div></div><span className="rounded-lg bg-[#F0F4F1] px-2.5 py-1 text-[10px] font-bold text-[#315C48]">{language.toUpperCase()}</span></button>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#F0EAF6] p-2.5 text-[#76599A]"><CircleHelp className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Aide et assistance</div><div className="mt-1 text-[10px] text-[#87938B]">Centre d'aide School Haïti</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
             </div>
