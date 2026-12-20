@@ -20,7 +20,7 @@ type Contact = { id: string; fullName: string; role: string; avatarUrl?: string;
 type Conversation = {
   id: string; members?: Contact[]; peerId?: string; peerName?: string;
   peerPublicKey?: string; isGroup?: boolean; name?: string; description?: string; createdBy?: string; lastMessage?: string;
-  createdAt?: string; updatedAt?: string; lastMessageAt?: string | null; unreadCount?: number;
+  createdAt?: string; updatedAt?: string; lastMessageAt?: string | null; lastMessageSenderId?: string | null; unreadCount?: number;
   pinnedAt?: string | null; archivedAt?: string | null; deletedAt?: string | null; lastReadAt?: string | null;
 };
 const roleLabels: Record<string, string> = {
@@ -953,8 +953,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 return <div key={conversation.id} role="button" tabIndex={0} onClick={() => { setActiveConvId(conversation.id); setTab('MESSAGES'); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveConvId(conversation.id); setTab('MESSAGES'); } }} className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition cursor-pointer ${selected ? 'bg-[#F0F7F2]' : 'hover:bg-[#F8FAF8]'}`}>
                   <Avatar name={conversation.peerName} url={peer?.avatarUrl} tone={index}/>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="flex shrink-0 items-center gap-2">{conversation.unreadCount ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#16865B] px-1.5 text-[9px] font-bold text-white">{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</span> : null}<span className="text-[9px] text-[#9AA49D]">{formatTime(conversation.updatedAt || conversation.createdAt)}</span></span></span>
-                    <span className="mt-1 block truncate text-[10px] text-[#849087]">{conversation.lastMessage || (conversation.isGroup ? 'Groupe de discussion' : 'Conversation chiffrée')}</span>
+                    <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="flex shrink-0 items-center gap-2">{conversation.unreadCount ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#16865B] px-1.5 text-[9px] font-bold text-white">{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</span> : null}<span className="text-[9px] text-[#9AA49D]">{formatTime(conversation.lastMessageAt || conversation.updatedAt || conversation.createdAt)}</span></span></span>
+                    <span className="mt-1 block truncate text-[10px] text-[#849087]">{conversation.lastMessage || (conversation.lastMessageAt ? (conversation.lastMessageSenderId === user?.id ? 'Vous : message chiffré' : 'Nouveau message chiffré') : (conversation.isGroup ? 'Groupe de discussion' : 'Conversation chiffrée'))}</span>
                   </span>
                   <span className="flex shrink-0 flex-col gap-1">
                     <button type="button" title={conversation.pinnedAt ? 'Désépingler' : 'Épingler'} aria-label={conversation.pinnedAt ? 'Désépingler' : 'Épingler'} onClick={(event) => { event.stopPropagation(); void updateConversationPreference(conversation, 'pinned', !conversation.pinnedAt); }} className="rounded-md p-1.5 text-[#718078] hover:bg-[#EAF3ED]"><span className="text-[11px]">{conversation.pinnedAt ? '★' : '☆'}</span></button>
