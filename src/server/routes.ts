@@ -6135,6 +6135,117 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdAt: new Date().toISOString(), members: [creator, ...memberRows] });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_GROUP_CONVERSATION'); }
 });
+
+const loadMessagingGroupAccess = async (conversationId: string, organizationId: string, userId: string) => {
+  const [group] = await db.select({
+    id: conversations.id,
+    name: conversations.name,
+    description: conversations.description,
+    createdBy: conversations.createdBy,
+    isGroup: conversations.isGroup,
+  }).from(conversations).where(and(
+    eq(conversations.id, conversationId),
+    eq(conversations.organizationId, organizationId),
+    eq(conversations.isGroup, true),
+  )).limit(1);
+  if (!group) return { group: null, membership: null };
+  const [membership] = await db.select({
+    memberRole: conversationMembers.memberRole,
+  }).from(conversationMembers).where(and(
+    eq(conversationMembers.conversationId, conversationId),
+    eq(conversationMembers.userId, userId),
+  )).limit(1);
+  return { group, membership: membership || null };
+};
+
+// Update a group profile. Only group administrators may change its name or description.
+apiRouter.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
+    if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
+    if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs du groupe peuvent le modifier.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : group.name;
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : group.description;
+    if (name.length < 2 || name.length > 80 || description.length > 240) return res.status(400).json({ error: 'Nom ou description invalide.' });
+    await db.execute(sql`UPDATE conversations SET name = ${name}, description = ${description} WHERE id = ${group.id} AND organization_id = ${organizationId} AND is_group = true`);
+    return res.json({ id: group.id, name, description, updated: true });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_GROUP'); }
+});
+
+// Add active same-school users to a group after verifying that each member has an E2EE key.
+apiRouter.post('/conversations/:id/members', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
+    if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
+    if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent ajouter des membres.' });
+    const rawIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
+    const memberIds: string[] = Array.from(new Set<string>(rawIds.map((id: unknown) => typeof id === 'string' ? id : '').filter((id: string) => id.length > 0 && id.length <= 160)));
+    if (!memberIds.length || memberIds.length > 30 || memberIds.includes(req.user!.id)) return res.status(400).json({ error: 'Sélectionnez entre 1 et 30 nouveaux membres.' });
+    const memberRows = await db.select({ id: users.id, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(
+      inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true),
+    ));
+    if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs comptes sont introuvables ou non autorisés dans cet établissement.' });
+    if (memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Chaque membre doit configurer sa clé de chiffrement avant de rejoindre ce groupe.' });
+    const existing = await db.select({ userId: conversationMembers.userId }).from(conversationMembers).where(and(
+      eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds),
+    ));
+    const existingIds = new Set(existing.map((member) => member.userId));
+    const newIds = memberIds.filter((id) => !existingIds.has(id));
+    if (newIds.length) await db.insert(conversationMembers).values(newIds.map((userId) => ({
+      id: 'cm_' + crypto.randomUUID(), conversationId: group.id, userId, memberRole: 'MEMBER',
+    })));
+    return res.status(201).json({ added: newIds.length, skipped: existingIds.size });
+  } catch (err: any) { return sendError(res, err, req, 'ADD_MESSAGE_GROUP_MEMBERS'); }
+});
+
+// Promote a current group member to administrator.
+apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
+    if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
+    if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent nommer un administrateur.' });
+    const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers).where(and(
+      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId),
+    )).limit(1);
+    if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
+    await db.execute(sql`UPDATE conversation_members SET member_role = 'ADMIN' WHERE conversation_id = ${group.id} AND user_id = ${req.params.userId}`);
+    return res.json({ promoted: true });
+  } catch (err: any) { return sendError(res, err, req, 'PROMOTE_MESSAGE_GROUP_ADMIN'); }
+});
+
+// A member may leave a group; an administrator may remove another member.
+// The creator must transfer ownership before leaving.
+apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
+    if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
+    const targetUserId = req.params.userId;
+    const isSelfLeaving = targetUserId === req.user!.id;
+    if (!isSelfLeaving && membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent retirer un membre.' });
+    if (targetUserId === group.createdBy) return res.status(409).json({ error: 'Le créateur doit transférer la propriété du groupe avant de le quitter.' });
+    const [target] = await db.select({ memberRole: conversationMembers.memberRole }).from(conversationMembers).where(and(
+      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId),
+    )).limit(1);
+    if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
+    if (target.memberRole === 'ADMIN') {
+      const otherAdmins = await db.select({ userId: conversationMembers.userId }).from(conversationMembers).where(and(
+        eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'),
+      ));
+      if (otherAdmins.length <= 1) return res.status(409).json({ error: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' });
+    }
+    await db.execute(sql`DELETE FROM conversation_members WHERE conversation_id = ${group.id} AND user_id = ${targetUserId}`);
+    return res.json({ removed: true, left: isSelfLeaving });
+  } catch (err: any) { return sendError(res, err, req, 'REMOVE_MESSAGE_GROUP_MEMBER'); }
+});
+
 // Send Message (Ciphertext payload for E2EE)
 const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
   try {
