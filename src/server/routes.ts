@@ -6602,11 +6602,13 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
         eq(callParticipants.callId, activeCall.id), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'),
       )).returning({ id: callParticipants.id });
       if (!removedParticipant) continue;
-      await redisClient.sendSignaling(targetUserId, { type: 'MSG_CALL_KICKED', callId: activeCall.id, by: req.user!.id });
       const remaining = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(
         eq(callParticipants.callId, activeCall.id), eq(callParticipants.status, 'CONNECTED'),
       ));
-      for (const peer of remaining) await redisClient.sendSignaling(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId: activeCall.id, userId: targetUserId });
+      await Promise.allSettled([
+        redisClient.sendSignaling(targetUserId, { type: 'MSG_CALL_KICKED', callId: activeCall.id, by: req.user!.id }),
+        ...remaining.map((peer) => redisClient.sendSignaling(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId: activeCall.id, userId: targetUserId })),
+      ]);
       if (!remaining.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, activeCall.id));
     }
     await logAudit({ organizationId, userId: req.user!.id, action: isSelfLeaving ? 'MESSAGING_GROUP_MEMBER_LEAVE' : 'MESSAGING_GROUP_MEMBER_REMOVE', entity: 'CONVERSATION', entityId: group.id, details: isSelfLeaving ? 'Un membre a quitté le groupe.' : 'Un administrateur a retiré un membre du groupe.' });
