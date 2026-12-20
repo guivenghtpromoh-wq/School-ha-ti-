@@ -1551,8 +1551,6 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
 
-    if (req.query.latest === 'true') safeMsgList.reverse();
-
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
     res.setHeader('X-Limit', limit);
