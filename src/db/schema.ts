@@ -430,11 +430,13 @@ export const conversationMembers = pgTable('conversation_members', {
   pinnedAt: timestamp('pinned_at'),
   archivedAt: timestamp('archived_at'),
   deletedAt: timestamp('deleted_at'),
+  removedAt: timestamp('removed_at'),
   lastReadAt: timestamp('last_read_at'),
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('conversation_members_conversation_user_uq').on(table.conversationId, table.userId),
   index('conversation_members_user_inbox_idx').on(table.userId, table.archivedAt, table.deletedAt, table.pinnedAt),
+  index('conversation_members_active_idx').on(table.conversationId, table.removedAt, table.userId),
 ]);
 
 export const conversationInvitations = pgTable('conversation_invitations', {
