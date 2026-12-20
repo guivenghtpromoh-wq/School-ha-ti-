@@ -6576,7 +6576,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
     }
     if (!Number.isSafeInteger(envelope.fileSize) || envelope.fileSize < 1 || envelope.fileSize > 10 * 1024 * 1024 ||
         typeof envelope.payload.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.payload.ciphertext) ||
-        typeof envelope.payload.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.payload.iv)) {
+        typeof envelope.payload.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.payload.iv) || Buffer.from(envelope.payload.ciphertext, 'base64').length !== envelope.fileSize + 16) {
       return res.status(400).json({ error: 'Contenu chiffré ou taille du fichier invalide.' });
     }
     const envelopeEntries = Object.entries(envelope.envelopes);
@@ -6598,8 +6598,8 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
     uploaded = await uploadFile({ fileName: safeFileName, buffer: req.body, contentType: 'application/octet-stream', organizationId, category: 'MESSAGING' });
     const id = 'matt_' + crypto.randomUUID();
     const storageUrl = uploaded.storageType === 'S3' ? uploaded.storageKey : uploaded.storageType === 'LOCAL' ? uploaded.storageKey : uploaded.fileUrl;
-    await db.insert(messagingAttachments).values({ id, organizationId, conversationId: req.params.id, uploadedBy: req.user!.id, fileName: safeFileName, mimeType: verifiedMime, fileSize: req.body.length, storageUrl, storageType: uploaded.storageType });
-    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_UPLOAD', entity: 'MESSAGING_ATTACHMENT', entityId: id, details: 'Pièce jointe de messagerie téléversée (' + verifiedMime + ', ' + req.body.length + ' octets).' });
+    await db.insert(messagingAttachments).values({ id, organizationId, conversationId: req.params.id, uploadedBy: req.user!.id, fileName: safeFileName, mimeType: verifiedMime, fileSize: envelope.fileSize, storageUrl, storageType: uploaded.storageType });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_UPLOAD', entity: 'MESSAGING_ATTACHMENT', entityId: id, details: 'Pièce jointe de messagerie téléversée (' + verifiedMime + ', ' + envelope.fileSize + ' octets en clair).'  });
     return res.status(201).json({ id, fileName: safeFileName, mimeType: verifiedMime, fileSize: envelope.fileSize, attachmentUrl: '/api/messaging/attachments/' + id + '/download' });
   } catch (err: any) {
     if (uploaded) { try { await deleteFile(uploaded.fileUrl, req.user?.organizationId || ''); } catch (cleanupError) { console.error('[MESSAGING_ATTACHMENT_ROLLBACK_FAILED]', cleanupError); } }
