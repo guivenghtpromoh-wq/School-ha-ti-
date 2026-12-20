@@ -873,8 +873,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div style={{backgroundColor:mine ? bubbleColors.mine : bubbleColors.other,color:mine ? "#fff" : (theme === "light" ? "#27382E" : "#F0F5F1"),border:mine ? "none" : "1px solid " + bubbleColors.border,borderRadius:bubbleRadius,borderBottomRightRadius:mine ? "6px" : bubbleRadius,borderBottomLeftRadius:mine ? bubbleRadius : "6px"}} className="max-w-[82%] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%]">
                       {message.attachmentUrl && message.attachmentMimeType && <SecureMessagingAttachment attachmentUrl={message.attachmentUrl} mimeType={message.attachmentMimeType} fileName={message.attachmentFileName || 'Pièce jointe'} senderPublicKey={message.senderPublicKey} userId={user!.id}/>}
-                       <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>
-                      <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <CheckCheck aria-label={message.readReceiptCount > 0 ? 'Lu par ' + message.readReceiptCount + ' membre(s)' : 'Envoyé'} className={`h-3 w-3 ${message.readReceiptCount > 0 ? 'text-[#8BE0AD]' : ''}`}/>}</div>
+                       {text && <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>}
+                      <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <span title={message.readReceiptCount > 0 ? 'Lu par ' + message.readReceiptCount + ' membre(s)' : 'Envoyé'} className={`inline-flex items-center gap-1 ${message.readReceiptCount > 0 ? 'text-[#8BE0AD]' : ''}`}><CheckCheck aria-hidden="true" className="h-3 w-3"/>{message.readReceiptCount > 0 && <span>Lu {message.readReceiptCount}</span>}</span>}</div>
                     </div>
                   </div>;
                 })}
