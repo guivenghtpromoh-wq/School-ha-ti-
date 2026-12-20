@@ -1,4 +1,4 @@
-import { createCipheriv, createECDH, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { createCipheriv, createECDH, createPrivateKey, createPublicKey, hkdfSync, randomBytes, sign, timingSafeEqual } from 'node:crypto';
 
 type PushSubscriptionRecord = {
   endpoint: string;
@@ -82,6 +82,23 @@ export function encryptWebPush(payload: Buffer, userPublicKey: Buffer, authSecre
   return Buffer.concat([header, serverPublicKey, ciphertext]);
 }
 
+export function isWebPushConfigured(): boolean {
+  const publicKey = getWebPushPublicKey();
+  const privatePem = process.env.WEB_PUSH_VAPID_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  const subject = process.env.WEB_PUSH_VAPID_SUBJECT?.trim();
+  if (!publicKey || !privatePem || !subject) return false;
+  if (!subject.startsWith('mailto:') && !subject.startsWith('https://')) return false;
+  try {
+    const publicDer = createPublicKey(createPrivateKey(privatePem)).export({ type: 'spki', format: 'der' });
+    const privateDerivedPoint = Buffer.from(publicDer).subarray(-65);
+    const configuredPoint = decodeBase64Url(publicKey);
+    return privateDerivedPoint.length === 65 && configuredPoint.length === 65 &&
+      timingSafeEqual(privateDerivedPoint, configuredPoint);
+  } catch {
+    return false;
+  }
+}
+
 export function getWebPushPublicKey(): string | null {
   const key = process.env.WEB_PUSH_VAPID_PUBLIC_KEY?.trim();
   return key && /^[A-Za-z0-9_-]{80,100}$/.test(key) ? key : null;
@@ -95,7 +112,7 @@ export async function sendWebPush(
   const publicKey = getWebPushPublicKey();
   const privateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY?.trim();
   const subject = process.env.WEB_PUSH_VAPID_SUBJECT?.trim();
-  if (!endpoint || !publicKey || !privateKey || !subject) return 'disabled';
+  if (!endpoint || !publicKey || !privateKey || !subject || !isWebPushConfigured()) return 'disabled';
 
   try {
     const payload = Buffer.from(JSON.stringify({
