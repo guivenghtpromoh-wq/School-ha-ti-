@@ -6393,7 +6393,7 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
         link: '/messagerie?conversation=' + encodeURIComponent(id), isRead: false,
       })));
     });
-    await sendMessagingPushToUsers(organizationId, memberIds.map((userId) => ({
+    void sendMessagingPushToUsers(organizationId, memberIds.map((userId) => ({
       userId, notificationId: 'group_created_' + id, title: 'Ajouté à un groupe',
       body: 'Vous avez été ajouté à un groupe de messagerie.',
       link: '/messagerie?conversation=' + encodeURIComponent(id),
@@ -6538,7 +6538,7 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       };
     });
     if (result.restoredUserIds.length) {
-      await sendMessagingPushToUsers(organizationId, result.restoredUserIds.map((userId) => ({
+      void sendMessagingPushToUsers(organizationId, result.restoredUserIds.map((userId) => ({
         userId, notificationId: 'group_restored_' + group.id + '_' + userId,
         title: 'Groupe réactivé',
         body: 'Votre conversation de groupe a été réactivée.',
@@ -6546,7 +6546,7 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       })));
     }
     if (result.createdInvitations.length) {
-      await sendMessagingPushToUsers(organizationId, result.createdInvitations.map((invitation) => ({
+      void sendMessagingPushToUsers(organizationId, result.createdInvitations.map((invitation) => ({
         userId: invitation.inviteeId,
         notificationId: invitation.notificationId,
         title: 'Invitation à un groupe',
@@ -6662,7 +6662,7 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
       return notifyIds;
     }) : [];
     if (changed.length) {
-      await sendMessagingPushToUsers(organizationId, changed.map((userId) => ({
+      void sendMessagingPushToUsers(organizationId, changed.map((userId) => ({
         userId, notificationId: 'group_member_added_' + group.id + '_' + userId,
         title: 'Groupe disponible',
         body: 'Vous avez été ajouté à une conversation de groupe.',
@@ -6988,16 +6988,15 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       }
     });
 
+    await Promise.allSettled(realtimeRecipientIds.map((recipientId) => redisClient.sendSignaling(recipientId, {
+      type: 'NEW_MESSAGE', conversationId, messageId: id, notificationId: realtimeNotificationIds[recipientId], senderId: req.user!.id,
+    })));
     const messagePushTargets = Object.entries(realtimeNotificationIds).map(([userId, notificationId]) => ({
       userId, notificationId, title: 'Nouveau message',
       body: 'Vous avez reçu un nouveau message chiffré.',
       link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
     }));
-    await sendMessagingPushToUsers(organizationId, messagePushTargets);
-
-    await Promise.allSettled(realtimeRecipientIds.map((recipientId) => redisClient.sendSignaling(recipientId, {
-      type: 'NEW_MESSAGE', conversationId, messageId: id, notificationId: realtimeNotificationIds[recipientId], senderId: req.user!.id,
-    })));
+    void sendMessagingPushToUsers(organizationId, messagePushTargets);
 
     return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: new Date().toISOString() });
   } catch (err: any) {
