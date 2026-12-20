@@ -6221,8 +6221,19 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs membres sont introuvables ou non autorisés dans cet établissement.' });
     if (!req.user!.publicKeyE2ee || memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Tous les membres, y compris le créateur, doivent configurer leur clé de chiffrement avant de rejoindre un groupe sécurisé.' });
     const id = 'cnv_' + crypto.randomUUID();
-    await db.insert(conversations).values({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id });
-    await db.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id, memberRole: 'ADMIN' }, ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId, memberRole: 'MEMBER' }))]);
+    await db.transaction(async (tx) => {
+      await tx.insert(conversations).values({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id });
+      await tx.insert(conversationMembers).values([
+        { id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id, memberRole: 'ADMIN' },
+        ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId, memberRole: 'MEMBER' })),
+      ]);
+      await tx.insert(notifications).values(memberIds.map((userId) => ({
+        id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
+        title: 'Ajouté à un groupe', body: 'Vous avez été ajouté au groupe « ' + name + ' ».',
+        link: '/messagerie?conversation=' + encodeURIComponent(id), isRead: false,
+      })));
+    });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_CREATE', entity: 'CONVERSATION', entityId: id, details: 'Groupe de messagerie créé avec ' + memberIds.length + ' membres.' });
     const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee, conversationRole: 'ADMIN' };
     return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id, createdAt: new Date().toISOString(), members: [creator, ...memberRows.map((member) => ({ ...member, conversationRole: 'MEMBER' }))] });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_GROUP_CONVERSATION'); }
