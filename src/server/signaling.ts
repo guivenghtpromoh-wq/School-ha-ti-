@@ -102,6 +102,16 @@ export class SignalingBroker {
     return sockets ? [...sockets].find((ws) => ws.readyState === WebSocket.OPEN) : undefined;
   }
 
+  public hasOtherSocketInMessagingCall(userId: string, callId: string, excludedSocket: AuthenticatedSocket): boolean {
+    const sockets = this.localSockets.get(userId);
+    if (!sockets) return false;
+    return [...sockets].some((socket) =>
+      socket !== excludedSocket &&
+      socket.readyState === WebSocket.OPEN &&
+      socket.messagingCallIds?.has(callId)
+    );
+  }
+
   public getLocalSocketCount(): number {
     let count = 0;
     for (const sockets of this.localSockets.values()) count += sockets.size;
