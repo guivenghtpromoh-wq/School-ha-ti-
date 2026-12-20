@@ -6429,29 +6429,26 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     let safeAttachmentUrl = '';
+    let messagingAttachmentId: string | null = null;
     if (typeof attachmentUrl === 'string' && attachmentUrl.trim()) {
-      const prefix = '/api/documents/';
-      const suffix = '/download';
-      const protectedId = attachmentUrl.startsWith(prefix) && attachmentUrl.endsWith(suffix)
-        ? attachmentUrl.slice(prefix.length, -suffix.length)
-        : '';
-      const isProtectedId = /^[A-Za-z0-9_-]+$/.test(protectedId);
-      const [attachmentDocument] = await db
-        .select({ id: documents.id, studentId: documents.studentId })
-        .from(documents)
-        .where(and(
-          eq(documents.organizationId, organizationId),
-          isProtectedId ? eq(documents.id, protectedId) : eq(documents.fileUrl, attachmentUrl),
-        ))
-        .limit(1);
-      if (!attachmentDocument) {
-        return res.status(404).json({ error: 'Pièce jointe introuvable dans votre établissement.' });
+      const messagingMatch = /^\/api\/messaging\/attachments\/([A-Za-z0-9_-]+)\/download$/.exec(attachmentUrl);
+      if (messagingMatch) {
+        const [ownedAttachment] = await db.select({ id: messagingAttachments.id }).from(messagingAttachments)
+          .where(and(eq(messagingAttachments.id, messagingMatch[1]), eq(messagingAttachments.organizationId, organizationId), eq(messagingAttachments.conversationId, conversationId), eq(messagingAttachments.uploadedBy, req.user!.id), isNull(messagingAttachments.messageId))).limit(1);
+        if (!ownedAttachment) return res.status(404).json({ error: 'Pièce jointe introuvable ou déjà utilisée.' });
+        messagingAttachmentId = ownedAttachment.id;
+        safeAttachmentUrl = '/api/messaging/attachments/' + ownedAttachment.id + '/download';
+      } else {
+        const prefix = '/api/documents/'; const suffix = '/download';
+        const protectedId = attachmentUrl.startsWith(prefix) && attachmentUrl.endsWith(suffix) ? attachmentUrl.slice(prefix.length, -suffix.length) : '';
+        const isProtectedId = /^[A-Za-z0-9_-]+$/.test(protectedId);
+        const [attachmentDocument] = await db.select({ id: documents.id, studentId: documents.studentId }).from(documents)
+          .where(and(eq(documents.organizationId, organizationId), isProtectedId ? eq(documents.id, protectedId) : eq(documents.fileUrl, attachmentUrl))).limit(1);
+        if (!attachmentDocument) return res.status(404).json({ error: 'Pièce jointe introuvable dans votre établissement.' });
+        const canReadAttachment = await requireDocumentAccess(req.user!, attachmentDocument.id);
+        if (!canReadAttachment) return res.status(403).json({ error: 'Accès refusé à cette pièce jointe.' });
+        safeAttachmentUrl = prefix + attachmentDocument.id + suffix;
       }
-      const canReadAttachment = await requireDocumentAccess(req.user!, attachmentDocument.id);
-      if (!canReadAttachment) {
-        return res.status(403).json({ error: 'Accès refusé à cette pièce jointe.' });
-      }
-      safeAttachmentUrl = prefix + attachmentDocument.id + suffix;
     }
 
     // Resolve the conversation inside the authenticated user's tenant before checking membership.
@@ -6493,6 +6490,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       attachmentUrl: safeAttachmentUrl,
       isRead: false,
     });
+    if (messagingAttachmentId) await db.update(messagingAttachments).set({ messageId: id }).where(and(eq(messagingAttachments.id, messagingAttachmentId), isNull(messagingAttachments.messageId)));
 
     const recipients = await db.select({ userId: conversationMembers.userId })
       .from(conversationMembers)
@@ -6655,6 +6653,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
         })
         .from(messages)
         .innerJoin(users, eq(users.id, messages.senderId))
+        .leftJoin(messagingAttachments, eq(messages.attachmentUrl, sql`'/api/messaging/attachments/' || ${messagingAttachments.id} || '/download'`))
         .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId)))
         .orderBy(req.query.latest === 'true' ? desc(messages.createdAt) : asc(messages.createdAt))
         .limit(limit)
@@ -6675,7 +6674,8 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
         ? value.slice(prefix.length, -suffix.length)
         : '';
       const isProtectedDocumentPath = /^[A-Za-z0-9_-]+$/.test(documentId);
-      return { ...message, attachmentUrl: isProtectedDocumentPath ? value : '' };
+      const isProtectedMessagingPath = typeof message.attachmentId === 'string' && value === '/api/messaging/attachments/' + message.attachmentId + '/download';
+      return { ...message, attachmentUrl: isProtectedMessagingPath || isProtectedDocumentPath ? value : '' };
     });
 
     res.setHeader('X-Total-Count', total);
