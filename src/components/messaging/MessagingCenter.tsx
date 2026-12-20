@@ -349,6 +349,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+          if (message.type === 'GROUP_INVITATION_RESOLVED' && typeof message.invitationId === 'string') {
+            setGroupInvitations((items) => items.filter((item) => item.id !== message.invitationId));
+            return;
+          }
           if (message.type === 'CONVERSATION_PREFERENCE_UPDATED' && typeof message.conversationId === 'string') {
             if (typeof message.unreadCount === 'number') setUnreadNotificationCount(message.unreadCount);
             if (message.key === 'deleted' && message.value === true && activeConvIdRef.current === message.conversationId) {
