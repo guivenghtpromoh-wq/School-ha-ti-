@@ -3,7 +3,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions, auditLogs, messageReadReceipts } from '../../src/db/schema.ts';
+import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingAttachmentDeletionJobs, messagingPushSubscriptions, auditLogs, messageReadReceipts } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq, inArray } from 'drizzle-orm';
 import { deleteFile } from '../../src/server/storage.ts';
@@ -437,6 +437,9 @@ describe('School messaging tenant and membership security', () => {
       .set('Authorization', 'Bearer ' + tenantAToken);
     expect(pendingDelete.status).toBe(200);
     expect(pendingDelete.body.deleted).toBe(true);
+    expect(pendingDelete.body.storageCleanupQueued).toBe(true);
+    const pendingDeletionJobs = await db.select().from(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.organizationId, ids.orgA));
+    expect(pendingDeletionJobs.some((job) => job.storageUrl === pendingUpload.body.attachmentUrl)).toBe(false);
     const deletedPendingRow = await db.select().from(messagingAttachments).where(eq(messagingAttachments.id, pendingUpload.body.id));
     expect(deletedPendingRow).toHaveLength(0);
 
@@ -467,6 +470,7 @@ describe('School messaging tenant and membership security', () => {
     const [invites, attachments] = await Promise.all([
       db.select().from(conversationInvitations).limit(1),
       db.select().from(messagingAttachments).limit(1),
+      db.select().from(messagingAttachmentDeletionJobs).limit(1),
     ]);
     expect(Array.isArray(invites)).toBe(true);
     expect(Array.isArray(attachments)).toBe(true);
@@ -483,6 +487,7 @@ describe('School messaging tenant and membership security', () => {
     await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(conversationInvitations).where(inArray(conversationInvitations.conversationId, [ids.groupA, ids.groupB]));
+    await db.delete(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.organizationId, ids.orgA));
     await db.delete(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(conversationMembers).where(inArray(conversationMembers.conversationId, [ids.groupA, ids.groupB]));
