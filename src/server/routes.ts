@@ -6102,7 +6102,18 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
       }))).onConflictDoNothing();
     }
     await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE' AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
-    return res.json({ read: true, at: new Date().toISOString(), receiptsCreated: unreadMessages.length });
+    const [remainingNotifications] = await db.select({ count: count() }).from(notifications).where(and(
+      eq(notifications.organizationId, organizationId),
+      eq(notifications.userId, req.user!.id),
+      eq(notifications.type, 'MESSAGE'),
+      eq(notifications.isRead, false),
+    ));
+    return res.json({
+      read: true,
+      at: new Date().toISOString(),
+      receiptsCreated: unreadMessages.length,
+      unreadCount: Number(remainingNotifications?.count || 0),
+    });
   } catch (err: any) { return sendError(res, err, req, 'MARK_MESSAGE_CONVERSATION_READ'); }
 });
 
