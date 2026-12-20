@@ -6987,7 +6987,15 @@ apiRouter.get('/messaging/push/config', requireAuth, async (req: AuthenticatedRe
     return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
   }
   const publicKey = getWebPushPublicKey();
-  return res.json({ enabled: Boolean(publicKey && process.env.WEB_PUSH_VAPID_PRIVATE_KEY && process.env.WEB_PUSH_VAPID_SUBJECT), publicKey });
+  const [subscription] = await db.select({ id: messagingPushSubscriptions.id }).from(messagingPushSubscriptions).where(and(
+    eq(messagingPushSubscriptions.organizationId, req.user.organizationId),
+    eq(messagingPushSubscriptions.userId, req.user.id),
+  )).limit(1);
+  return res.json({
+    enabled: Boolean(publicKey && process.env.WEB_PUSH_VAPID_PRIVATE_KEY && process.env.WEB_PUSH_VAPID_SUBJECT),
+    publicKey,
+    subscribed: Boolean(subscription),
+  });
 });
 
 apiRouter.post('/messaging/push/subscriptions', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
