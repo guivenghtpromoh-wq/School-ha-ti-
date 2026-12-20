@@ -444,7 +444,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     if (!silent) conversationPageRef.current = 1;
     if (!silent) setLoading(true);
     try {
-      const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean } }>(buildConversationPageQuery(1));
+      const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean; totalPages: number } }>(buildConversationPageQuery(1));
       const normalized = normalizeConversationRows(Array.isArray(result.data) ? result.data : []);
       const visibleConversations = normalized.filter((conversation) => !conversation.deletedAt || includeDeleted || conversation.id === requestedHiddenId);
       if (silent && previouslyLoadedPage > 1) {
@@ -456,7 +456,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       } else {
         setConversations(visibleConversations);
       }
-      setHasMoreConversations(result.pagination?.hasMore === true || (silent && previouslyLoadedPage > 1 && hasMoreConversations));
+      setHasMoreConversations(silent && previouslyLoadedPage > 1 ? previouslyLoadedPage < (result.pagination?.totalPages || 0) : result.pagination?.hasMore === true);
       if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
         setActiveConvId(visibleConversations[0]?.id || null);
       }
@@ -472,7 +472,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     const nextPage = conversationPageRef.current + 1;
     setLoadingMoreConversations(true);
     try {
-      const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean } }>(buildConversationPageQuery(nextPage));
+      const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean; totalPages: number } }>(buildConversationPageQuery(nextPage));
       const normalized = normalizeConversationRows(Array.isArray(result.data) ? result.data : []);
       setConversations((current) => {
         const byId = new Map(current.map((conversation) => [conversation.id, conversation]));
