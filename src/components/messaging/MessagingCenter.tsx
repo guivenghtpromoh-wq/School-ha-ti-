@@ -260,8 +260,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       const requestedConversation = url.searchParams.get('conversation');
       const requestedCall = url.searchParams.get('groupCall');
       if (!requestedConversation) return;
-      const target = conversations.find((item) => item.id === requestedConversation && item.isGroup);
-      if (!target) return;
+      const target = conversations.find((item) => item.id === requestedConversation);
+      if (!target || (requestedCall && !target.isGroup)) return;
       setActiveConvId(target.id);
       setTab('MESSAGES');
       if (requestedCall === 'audio') setGroupCallType('AUDIO');
