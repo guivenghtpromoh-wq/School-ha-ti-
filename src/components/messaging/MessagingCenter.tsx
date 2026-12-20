@@ -163,9 +163,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             if (!Number.isFinite(createdAt) || createdAt < notificationSessionStartedAtRef.current - 60000) continue;
             const notificationOptions: NotificationOptions = { body: item.body, tag: item.id, data: { link: item.link || '' }, icon: '/school-haiti.svg', badge: '/school-haiti.svg' };
             if ('serviceWorker' in navigator) {
-              const registration = serviceWorkerRef.current || await navigator.serviceWorker.ready;
-              serviceWorkerRef.current = registration;
-              await registration.showNotification(item.title, notificationOptions);
+              try {
+                const registration = serviceWorkerRef.current || await navigator.serviceWorker.register('/messaging-sw.js', { scope: '/' });
+                serviceWorkerRef.current = registration;
+                await registration.showNotification(item.title, notificationOptions);
+              } catch {
+                const notification = new Notification(item.title, notificationOptions);
+                notification.onclick = () => { window.focus(); if (item.link) window.location.assign(item.link); notification.close(); };
+              }
             } else {
               const notification = new Notification(item.title, notificationOptions);
               notification.onclick = () => { window.focus(); if (item.link) window.location.assign(item.link); notification.close(); };
