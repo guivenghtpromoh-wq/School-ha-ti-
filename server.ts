@@ -653,7 +653,7 @@ async function startServer() {
             if (typeof conversationId !== 'string' || conversationId.length > 160 || !['AUDIO', 'VIDEO'].includes(data.callType)) return;
             const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true), isNull(conversationMembers.deletedAt))).limit(1);
+              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true), isNull(conversationMembers.removedAt))).limit(1);
             if (!membership) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'GROUP_ACCESS_DENIED' }); return; }
             const lock = `messaging-call:${currentOrgId}:${conversationId}`;
             const lockToken = await redisClient.acquireLock(lock, 30);
@@ -693,7 +693,7 @@ async function startServer() {
               if (isNewGroupCall) {
                 const groupMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
                   .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
-                  .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt)));
+                  .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.removedAt)));
                 const invited = groupMembers.filter(member => member.userId !== currentUserId);
                 if (invited.length) {
                   const callAt = new Date().toISOString();
@@ -745,7 +745,7 @@ async function startServer() {
             if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
             const [admin] = await db.select({ role: conversationMembers.memberRole, creator: conversations.createdBy }).from(conversationMembers)
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-              .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), isNull(conversationMembers.deletedAt))).limit(1);
+              .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), isNull(conversationMembers.removedAt))).limit(1);
             if (!admin || (admin.role !== 'ADMIN' && admin.creator !== currentUserId)) return;
             const [target] = await db.select({ id: callParticipants.id }).from(callParticipants)
               .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
@@ -886,7 +886,7 @@ async function startServer() {
               eq(conversationMembers.conversationId, data.conversationId),
               eq(conversations.organizationId, currentOrgId),
               inArray(conversationMembers.userId, [currentUserId, recipientId]),
-              isNull(conversationMembers.deletedAt),
+              isNull(conversationMembers.removedAt),
             ));
           const memberIds = new Set(members.map((member) => member.userId));
           if (!memberIds.has(currentUserId) || !memberIds.has(recipientId)) return;
