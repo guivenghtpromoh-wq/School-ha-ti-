@@ -400,7 +400,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
-            {activeTab === 'MESSAGES' && <MessagingCenter />}
+            {activeTab === 'MESSAGES' && <MessagingCenter onExit={() => setActiveTab('OVERVIEW')} />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
 
