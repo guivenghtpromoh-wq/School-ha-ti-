@@ -272,13 +272,35 @@ async function startServer() {
       let removed = 0;
       for (const attachment of expired) {
         try {
-          await deleteFile(attachment.storageUrl, attachment.organizationId);
-          await db.delete(messagingAttachments).where(and(
-            eq(messagingAttachments.id, attachment.id),
-            eq(messagingAttachments.organizationId, attachment.organizationId),
-            isNull(messagingAttachments.messageId),
-          ));
-          removed += 1;
+          const wasRemoved = await db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT id FROM messaging_attachments
+              WHERE id = ${attachment.id}
+                AND organization_id = ${attachment.organizationId}
+                AND message_id IS NULL
+                AND created_at < ${cutoff}
+              FOR UPDATE`);
+            const [pending] = await tx.select({
+              id: messagingAttachments.id,
+              organizationId: messagingAttachments.organizationId,
+              storageUrl: messagingAttachments.storageUrl,
+            }).from(messagingAttachments).where(and(
+              eq(messagingAttachments.id, attachment.id),
+              eq(messagingAttachments.organizationId, attachment.organizationId),
+              isNull(messagingAttachments.messageId),
+              lt(messagingAttachments.createdAt, cutoff),
+            )).limit(1);
+            if (!pending) return false;
+            // Keep the row lock until storage deletion and row removal finish. A concurrent
+            // message send must either link the upload first or observe that it was removed.
+            await deleteFile(pending.storageUrl, pending.organizationId);
+            await tx.delete(messagingAttachments).where(and(
+              eq(messagingAttachments.id, pending.id),
+              eq(messagingAttachments.organizationId, pending.organizationId),
+              isNull(messagingAttachments.messageId),
+            ));
+            return true;
+          });
+          if (wasRemoved) removed += 1;
         } catch (error: any) {
           console.warn('[MESSAGING_UPLOAD_CLEANUP] Failed to remove expired upload:', {
             attachmentId: attachment.id,
