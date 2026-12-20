@@ -6562,6 +6562,7 @@ apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: Aut
       eq(conversationMembers.userId, req.params.userId),
     )).returning({ id: conversationMembers.id });
     if (!promoted) return res.status(404).json({ error: 'Ce membre ne fait plus partie du groupe.' });
+    await broadcastMessagingGroupUpdate(group.id, organizationId);
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_ADMIN_PROMOTE', entity: 'CONVERSATION_MEMBER', entityId: req.params.userId, details: 'Un membre a été promu administrateur du groupe.' });
     return res.json({ promoted: true });
   } catch (err: any) { return sendError(res, err, req, 'PROMOTE_MESSAGE_GROUP_ADMIN'); }
@@ -6602,6 +6603,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
       return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
+    await broadcastMessagingGroupUpdate(group.id, organizationId);
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBER_ROLE_CHANGE', entity: 'CONVERSATION_MEMBER', entityId: req.params.userId, details: 'Rôle de membre du groupe modifié en ' + role + '.' });
     return res.json({ updated: true, role });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_GROUP_MEMBER_ROLE'); }
@@ -6637,6 +6639,7 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
       return null;
     });
     if (transferResult) return res.status(transferResult.status).json({ error: transferResult.message });
+    await broadcastMessagingGroupUpdate(group.id, organizationId);
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_OWNERSHIP_TRANSFER', entity: 'CONVERSATION', entityId: group.id, details: 'Propriété du groupe transférée à un membre actif.' });
     return res.json({ transferred: true, newOwnerId: targetUserId });
   } catch (err: any) { return sendError(res, err, req, 'TRANSFER_MESSAGE_GROUP_OWNERSHIP'); }
@@ -6699,6 +6702,7 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
       ]);
       if (!remaining.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, activeCall.id));
     }
+    await broadcastMessagingGroupUpdate(group.id, organizationId);
     await logAudit({ organizationId, userId: req.user!.id, action: isSelfLeaving ? 'MESSAGING_GROUP_MEMBER_LEAVE' : 'MESSAGING_GROUP_MEMBER_REMOVE', entity: 'CONVERSATION', entityId: group.id, details: isSelfLeaving ? 'Un membre a quitté le groupe.' : 'Un administrateur a retiré un membre du groupe.' });
     return res.json({ removed: true, left: isSelfLeaving });
   } catch (err: any) { return sendError(res, err, req, 'REMOVE_MESSAGE_GROUP_MEMBER'); }
