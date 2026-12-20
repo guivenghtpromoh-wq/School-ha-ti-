@@ -603,7 +603,13 @@ async function startServer() {
           if (!pairIds.has(currentUserId) || !pairIds.has(targetUserId)) return;
           if (data.type === 'MSG_CALL_OFFER' && (!data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000)) return;
           if (data.type === 'MSG_CALL_ANSWER' && (!data.sdp || data.sdp.type !== 'answer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000)) return;
-          if (data.type === 'MSG_CALL_ICE' && (!data.candidate || typeof data.candidate !== 'object')) return;
+          if (data.type === 'MSG_CALL_ICE') {
+            const candidate = data.candidate;
+            if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate) ||
+                typeof candidate.candidate !== 'string' || candidate.candidate.length > 4096 ||
+                (candidate.sdpMid !== undefined && candidate.sdpMid !== null && (typeof candidate.sdpMid !== 'string' || candidate.sdpMid.length > 256)) ||
+                (candidate.sdpMLineIndex !== undefined && candidate.sdpMLineIndex !== null && (!Number.isInteger(candidate.sdpMLineIndex) || candidate.sdpMLineIndex < 0 || candidate.sdpMLineIndex > 65535))) return;
+          }
           await signalingBroker.sendToUser(targetUserId, { ...data, fromUserId: currentUserId });
           return;
         }
