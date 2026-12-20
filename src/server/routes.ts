@@ -6362,6 +6362,29 @@ apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: Aut
 
 // A member may leave a group; an administrator may remove another member.
 // The creator must transfer ownership before leaving.
+apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    const role = req.body?.role;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (role !== 'ADMIN' && role !== 'MEMBER') return res.status(400).json({ error: 'Rôle de groupe invalide.' });
+    const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
+    if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
+    if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent modifier les rôles.' });
+    if (req.params.userId === group.createdBy && role !== 'ADMIN') return res.status(409).json({ error: 'Le créateur doit transférer la propriété avant de perdre son rôle administrateur.' });
+    const [target] = await db.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
+    if (target.memberRole === 'ADMIN' && role === 'MEMBER') {
+      const admins = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
+      if (admins.length <= 1) return res.status(409).json({ error: 'Le groupe doit conserver au moins un administrateur.' });
+    }
+    await db.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
+    return res.json({ updated: true, role });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_GROUP_MEMBER_ROLE'); }
+});
+
 apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const organizationId = req.user?.organizationId;
