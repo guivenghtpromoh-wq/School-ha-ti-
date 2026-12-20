@@ -116,6 +116,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [messages, setMessages] = useState<any[]>([]);
   const [decryptedTextMap, setDecryptedTextMap] = useState<Record<string, string>>({});
   const [inputText, setInputText] = useState('');
+  const [pendingAttachment, setPendingAttachment] = useState<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string } | null>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+
   const [search, setSearch] = useState('');
   const [messageSearch, setMessageSearch] = useState('');
   const [showMessageSearch, setShowMessageSearch] = useState(false);
@@ -431,9 +435,25 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } catch (err: any) { showToast(err.message || 'Impossible de démarrer cette conversation.', 'error'); }
   };
 
+  const handleAttachmentSelected = async (file?: File) => {
+    if (!file || !activeConvId) return;
+    if (file.size > 15 * 1024 * 1024) { showToast('La taille maximale autorisée est de 15 Mo.', 'error'); return; }
+    setUploadingAttachment(true);
+    try {
+      const result = await apiFetch<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string }>(`/conversations/${activeConvId}/attachments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      setPendingAttachment(result);
+      showToast('Fichier prêt à être envoyé.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de téléverser ce fichier.', 'error'); }
+    finally { setUploadingAttachment(false); }
+  };
+
   const handleSendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!inputText.trim() || !activeConvId || !user || !activeConv) return;
+    if ((!inputText.trim() && !pendingAttachment) || !activeConvId || !user || !activeConv) return;
     setSending(true);
     try {
       const privateKey = await getPrivateKey(user.id);
@@ -459,11 +479,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       }
       const result = await apiFetch<any>(`/conversations/${activeConvId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ ...payload, senderPublicKey: user.publicKeyE2ee }),
+        body: JSON.stringify({ ...payload, senderPublicKey: user.publicKeyE2ee, ...(pendingAttachment ? { attachmentUrl: pendingAttachment.attachmentUrl } : {}) }),
       });
       setMessages((current) => [...current, result]);
       setDecryptedTextMap((current) => ({ ...current, [result.id]: plainText }));
       setInputText('');
+      setPendingAttachment(null);
       setConversations((current) => current.map((item) => item.id === activeConvId ? { ...item, lastMessage: plainText } : item));
     } catch (err: any) { showToast(err.message || 'Erreur lors de l’envoi.', 'error'); }
     finally { setSending(false); }
@@ -592,7 +613,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   const text = decryptedTextMap[message.id] || message.content || (message.ciphertext ? 'Message chiffré' : '');
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div style={{backgroundColor:mine ? bubbleColors.mine : bubbleColors.other,color:mine ? "#fff" : (theme === "light" ? "#27382E" : "#F0F5F1"),border:mine ? "none" : "1px solid " + bubbleColors.border,borderRadius:bubbleRadius,borderBottomRightRadius:mine ? "6px" : bubbleRadius,borderBottomLeftRadius:mine ? bubbleRadius : "6px"}} className="max-w-[82%] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%]">
-                      <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>
+                      {message.attachmentUrl && message.attachmentMimeType?.startsWith('image/') && <a href={message.attachmentUrl} target="_blank" rel="noreferrer"><img src={message.attachmentUrl} alt={message.attachmentFileName || 'Image jointe'} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>}
+                       {message.attachmentUrl && message.attachmentMimeType?.startsWith('video/') && <video src={message.attachmentUrl} controls playsInline className="mb-2 max-h-72 max-w-full rounded-lg"/>}
+                       {message.attachmentUrl && message.attachmentMimeType?.startsWith('audio/') && <audio src={message.attachmentUrl} controls className="mb-2 max-w-full"/>}
+                       {message.attachmentUrl && !message.attachmentMimeType?.startsWith('image/') && !message.attachmentMimeType?.startsWith('video/') && !message.attachmentMimeType?.startsWith('audio/') && <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[11px] underline"><FileText className="h-4 w-4"/>{message.attachmentFileName || 'Télécharger le document'}</a>}
+                       <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>
                       <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <CheckCheck className="h-3 w-3"/>}</div>
                     </div>
                   </div>;
@@ -601,12 +626,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <div ref={messagesEndRef}/>
             </div>
             <form onSubmit={handleSendMessage} className="relative border-t border-[#E6ECE7] bg-white p-3 md:px-6 md:py-4">
+              {pendingAttachment && <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#DDE9E0] bg-[#F2F8F3] px-3 py-2 text-[10px] text-[#365844]"><FileText className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1 truncate">{pendingAttachment.fileName}</span><button type="button" onClick={() => setPendingAttachment(null)} className="rounded-md p-1" aria-label="Retirer la pièce jointe"><X className="h-3.5 w-3.5"/></button></div>}
               {showEmojiPicker && <div className="absolute bottom-[78px] right-16 z-20 grid grid-cols-8 gap-1 rounded-2xl border border-[#E1E9E2] bg-white p-2 shadow-xl">{['😀','😂','😊','😍','🥰','😎','🙏','👏','👍','❤️','🎉','🔥','🤝','💯','😢','😮','🤔','✨','🌟','📚','✍️','✅','🙌','💚'].map((emoji) => <button key={emoji} type="button" onClick={() => { setInputText((value) => value + emoji); setShowEmojiPicker(false); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg transition hover:bg-[#F0F6F1]" aria-label={'Insérer ' + emoji}>{emoji}</button>)}</div>}
               <div className="flex items-end gap-2 rounded-2xl border border-[#E2EAE3] bg-[#F9FBF9] p-2 focus-within:border-[#78B696]">
-                <button type="button" disabled title="Les pièces jointes seront activées avec le module de partage sécurisé" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Paperclip className="h-[18px] w-[18px]"/></button>
+                <input ref={attachmentInputRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/csv,video/mp4,video/webm,video/quicktime,audio/webm,audio/ogg,audio/wav,audio/mpeg,audio/mp4,.mp4,.mov,.webm,.ogg,.wav,.mp3,.m4a" className="hidden" onChange={(event) => { void handleAttachmentSelected(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+                 <button type="button" disabled={uploadingAttachment || sending} onClick={() => attachmentInputRef.current?.click()} title="Joindre une photo, une vidéo, un document ou un audio" className="rounded-xl p-2 text-[#47765D] transition hover:bg-[#EAF3ED] disabled:opacity-40"><Paperclip className="h-[18px] w-[18px]"/></button>
                 <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder={tr('Écrire un message…','Ekri yon mesaj…')} className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
                 <button type="button" onClick={() => setShowEmojiPicker((value) => !value)} aria-label="Insérer un emoji" aria-expanded={showEmojiPicker} className="rounded-xl p-2 text-[#6D8375] transition hover:bg-[#EAF3ED]"><Smile className="h-[18px] w-[18px]"/></button>
-                <button type="submit" disabled={sending || !inputText.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08764E] text-white transition hover:bg-[#075A3C] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer"><Send className="h-4 w-4"/></button>
+                <button type="submit" disabled={sending || uploadingAttachment || (!inputText.trim() && !pendingAttachment)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08764E] text-white transition hover:bg-[#075A3C] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer"><Send className="h-4 w-4"/></button>
               </div>
               <p className="mt-2 text-center text-[9px] text-[#A0AAA3]">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</p>
             </form>
