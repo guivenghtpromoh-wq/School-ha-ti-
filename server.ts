@@ -706,7 +706,7 @@ async function startServer() {
                       link: callLink, isRead: false,
                     }));
                     await db.insert(notifications).values(notificationRows);
-                    await sendServerMessagingPush(currentOrgId, notificationRows.map((notification) => ({
+                    void sendServerMessagingPush(currentOrgId, notificationRows.map((notification) => ({
                       userId: notification.userId,
                       notificationId: notification.id,
                       title: notification.title,
@@ -905,7 +905,7 @@ async function startServer() {
               fromUserId: currentUserId,
               callerName: caller?.fullName || 'Utilisateur',
             }, { ex: 120 });
-            await sendServerMessagingPush(currentOrgId, [{
+            void sendServerMessagingPush(currentOrgId, [{
               userId: recipientId,
               notificationId: 'incoming_call_' + data.callId,
               title: 'Appel entrant',
