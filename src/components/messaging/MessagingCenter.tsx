@@ -1278,7 +1278,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   {peer.previousFingerprint && <><p className="mt-2 text-[9px] text-[#87938B]">Empreinte précédente</p><code className="mt-1 block break-all text-[9px] text-[#68766D]">{peer.previousFingerprint}</code></>}
                   <p className="mt-2 text-[9px] text-[#87938B]">Nouvelle empreinte SHA-256</p>
                   <code className="mt-1 block break-all rounded-lg bg-white p-2 text-[9px] leading-4 text-[#263A2E]">{peer.currentFingerprint}</code>
-                  <button onClick={() => void acceptPeerTrust(peer)} className="mt-3 w-full rounded-xl bg-[#08764E] px-3 py-2.5 text-[10px] font-semibold text-white">J’ai comparé et confirmé cette empreinte</button>
+                  <button onClick={() => void acceptPeerTrust(peer)} disabled={!ownKeyFingerprint} className="mt-3 w-full rounded-xl bg-[#08764E] px-3 py-2.5 text-[10px] font-semibold text-white disabled:opacity-40">J’ai comparé et confirmé cette empreinte</button>
                 </>}
               </div>)}</div>
             </>}
