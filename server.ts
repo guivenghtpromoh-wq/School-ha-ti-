@@ -595,6 +595,7 @@ async function startServer() {
               let [call] = await db.select().from(calls).where(and(eq(calls.organizationId, currentOrgId), eq(calls.conversationId, conversationId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).orderBy(desc(calls.startedAt)).limit(1);
               if (call) {
                 const connected = await db.select({ id: callParticipants.id }).from(callParticipants)
+                  .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
                   .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
                 if (!connected.length) {
                   await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, call.id));
