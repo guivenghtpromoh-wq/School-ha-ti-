@@ -6184,7 +6184,7 @@ apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Resp
     const organizationId = actor.organizationId;
     if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     const memberships = await db.select({ callId: callParticipants.callId }).from(callParticipants).where(eq(callParticipants.userId, actor.id));
-    const participantCallIds = [...new Set(memberships.map((row) => row.callId))];
+    const participantCallIds: string[] = Array.from(new Set<string>(memberships.map((row) => String(row.callId))));
     const scope = participantCallIds.length
       ? or(eq(calls.callerId, actor.id), inArray(calls.id, participantCallIds))
       : eq(calls.callerId, actor.id);
