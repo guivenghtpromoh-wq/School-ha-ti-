@@ -618,15 +618,29 @@ async function startServer() {
                   .where(and(eq(conversationMembers.conversationId, conversationId)));
                 const invited = groupMembers.filter(member => member.userId !== currentUserId);
                 if (invited.length) {
+                  const callAt = new Date().toISOString();
+                  const callerName = participants.find(item => item.id === currentUserId)?.name || 'Un membre';
+                  const callLink = '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase() + '&callAt=' + encodeURIComponent(callAt);
                   try {
-                    await db.insert(notifications).values(invited.map(({ userId }) => ({
+                    const notificationRows = invited.map(({ userId }) => ({
                       id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
-                      title: 'Appel de groupe entrant', body: (participants.find(item => item.id === currentUserId)?.name || 'Un membre') + ' a démarré un appel de groupe.',
-                      link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase() + '&callAt=' + encodeURIComponent(new Date().toISOString()),
-                      isRead: false,
+                      title: 'Appel de groupe entrant', body: callerName + ' a démarré un appel de groupe.',
+                      link: callLink, isRead: false,
+                    }));
+                    await db.insert(notifications).values(notificationRows);
+                    await Promise.allSettled(invited.map((member, index) => signalingBroker.sendToUser(member.userId, {
+                      type: 'GROUP_CALL_INVITE',
+                      notificationId: notificationRows[index].id,
+                      callId: call.id,
+                      conversationId,
+                      callType: data.callType,
+                      title: 'Appel de groupe entrant',
+                      body: callerName + ' a démarré un appel de groupe.',
+                      link: callLink,
+                      createdAt: callAt,
                     })));
                   } catch (notificationError: any) {
-                    console.warn('[MESSAGING_GROUP_CALL] Unable to persist incoming call notifications:', notificationError?.name || 'UnknownError');
+                    console.warn('[MESSAGING_GROUP_CALL] Unable to persist or broadcast incoming call notifications:', notificationError?.name || 'UnknownError');
                   }
                 }
               }
