@@ -179,6 +179,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const bubbleRadius = bubbleShape === 'round' ? '26px' : bubbleShape === 'square' ? '8px' : '18px';
   const acceptIncomingGroupCall = () => {
     if (!incomingGroupCall) return;
+    if (checkingPeerKeys || !isKeyTrustVerified) { showToast('Vérifiez les empreintes de chiffrement avant de rejoindre cet appel.', 'error'); return; }
     try {
       const callAge = Date.now() - Date.parse(incomingGroupCall.createdAt);
       if (!Number.isFinite(callAge) || callAge < 0 || callAge > 5 * 60 * 1000) throw new Error('Cet appel de groupe a expiré.');
@@ -507,11 +508,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (!target || (requestedCall && !target.isGroup)) return;
       setActiveConvId(target.id);
       setTab('MESSAGES');
-      const callAge = callAt ? Date.now() - new Date(callAt).getTime() : Number.POSITIVE_INFINITY;
-      if (callAge >= 0 && callAge <= 5 * 60 * 1000) {
-        if (requestedCall === 'audio') setGroupCallType('AUDIO');
-        if (requestedCall === 'video') setGroupCallType('VIDEO');
-      }
+      // Opening a notification never activates microphone or camera; the user must press Rejoindre.
       url.searchParams.delete('conversation');
       url.searchParams.delete('groupCall');
       url.searchParams.delete('callAt');
@@ -1035,6 +1032,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   };
 
   const startContactCall = (contact: Contact, type: 'AUDIO' | 'VIDEO') => {
+    if (checkingPeerKeys || !isKeyTrustVerified) { showToast('Vérifiez les empreintes de chiffrement avant de démarrer un appel.', 'error'); return; }
     void startCall(contact.id, contact.fullName, type).catch((err: any) => showToast(err.message || 'Impossible de démarrer l’appel.', 'error'));
   };
 
@@ -1137,7 +1135,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#193629]">{activeConv.peerName || 'Conversation'}</h3><div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#16865B]"><LockKeyhole className="h-3 w-3"/>{activeConv.isGroup ? 'Conversation de groupe' : 'Chiffrement de bout en bout'}</div></div>
               </div>
               <div className="flex items-center gap-1.5">
-                {!activeConv.isGroup && <><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo"><Video className="h-[18px] w-[18px]"/></button></>}{activeConv.isGroup && <><button onClick={() => setGroupCallType('AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio de groupe" title="Appel audio de groupe"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => setGroupCallType('VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo de groupe" title="Appel vidéo de groupe"><Video className="h-[18px] w-[18px]"/></button></>}
+                {!activeConv.isGroup && <><button onClick={() => activeConv.peerId && startContactCall({ id: activeConv.peerId, fullName: activeConv.peerName || 'Contact' } as Contact, 'AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => activeConv.peerId && startContactCall({ id: activeConv.peerId, fullName: activeConv.peerName || 'Contact' } as Contact, 'VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo"><Video className="h-[18px] w-[18px]"/></button></>}{activeConv.isGroup && <><button onClick={() => setGroupCallType('AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio de groupe" title="Appel audio de groupe"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => setGroupCallType('VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo de groupe" title="Appel vidéo de groupe"><Video className="h-[18px] w-[18px]"/></button></>}
                 <button onClick={() => { setShowMessageSearch((value) => !value); setMessageSearch(''); }} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Rechercher dans les messages"><Search className="h-[18px] w-[18px]"/></button>
                 <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
               </div>
@@ -1287,7 +1285,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             </div>}
             <div className="p-4"><div className="flex items-center gap-3 rounded-xl bg-[#F5F8F5] p-3"><LockKeyhole className="h-4 w-4 text-[#16865B]"/><span className="text-[11px] text-[#53645A]">{activeConv.isGroup ? 'Messages chiffrés séparément pour chaque membre' : 'Conversation protégée par chiffrement de bout en bout'}</span></div></div>
           </div>}
-          {groupCallType && activeConv?.isGroup && user && <GroupCallPanel conversationId={activeConv.id} groupName={activeConv.name || activeConv.peerName || 'Groupe'} userId={user.id} isAdmin={isGroupAdmin} callType={groupCallType} onClose={() => setGroupCallType(null)}/>}
+          {groupCallType && activeConv?.isGroup && user && isKeyTrustVerified && <GroupCallPanel conversationId={activeConv.id} groupName={activeConv.name || activeConv.peerName || 'Groupe'} userId={user.id} isAdmin={isGroupAdmin} callType={groupCallType} onClose={() => setGroupCallType(null)}/>}
         </main>
       </div>
 
