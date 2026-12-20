@@ -448,6 +448,22 @@ export const conversationInvitations = pgTable('conversation_invitations', {
   index('conversation_invitations_conversation_idx').on(table.conversationId, table.status),
 ]);
 
+export const messagingAttachments = pgTable('messaging_attachments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  messageId: text('message_id').references(() => messages.id),
+  uploadedBy: text('uploaded_by').references(() => users.id).notNull(),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  fileSize: integer('file_size').notNull(),
+  storageUrl: text('storage_url').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_attachments_conversation_idx').on(table.organizationId, table.conversationId, table.createdAt),
+  index('messaging_attachments_message_idx').on(table.messageId),
+]);
+
 export const messages = pgTable('messages', {
   id: text('id').primaryKey(),
   conversationId: text('conversation_id').references(() => conversations.id).notNull(),
