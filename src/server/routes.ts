@@ -6713,7 +6713,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         .from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
         .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
-      realtimeRecipientIds = recipients.map(({ userId }) => userId);
+      realtimeRecipientIds = [...new Set([...recipients.map(({ userId }) => userId), req.user!.id])];
       if (recipients.length) {
         await tx.insert(notifications).values(recipients.map(({ userId }) => ({
           id: 'ntf_' + crypto.randomUUID(),
