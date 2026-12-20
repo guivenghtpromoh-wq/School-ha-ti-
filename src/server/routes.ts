@@ -6149,47 +6149,61 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
   try {
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    const [membership] = await db.select({
-      id: conversationMembers.id,
-      joinedAt: conversationMembers.joinedAt,
-      lastReadAt: conversationMembers.lastReadAt,
-    }).from(conversationMembers)
-      .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.deletedAt)))
-      .limit(1);
-    if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
-    const readSince = membership.lastReadAt || membership.joinedAt;
-    await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
-    const unreadMessages = await db.select({ id: messages.id }).from(messages).where(and(
-      eq(messages.conversationId, req.params.id),
-      sql`${messages.senderId} <> ${req.user!.id}`,
-      sql`${messages.createdAt} > ${readSince}`,
-    ));
-    if (unreadMessages.length) {
-      await db.insert(messageReadReceipts).values(unreadMessages.map(({ id }) => ({
-        id: 'mrr_' + crypto.randomUUID(), messageId: id, conversationId: req.params.id,
-        organizationId, userId: req.user!.id,
-      }))).onConflictDoNothing();
-    }
-    await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE' AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
-    const readers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
-      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), sql`${conversationMembers.userId} <> ${req.user!.id}`));
-    const readAt = new Date().toISOString();
-    await Promise.allSettled(readers.map(({ userId }) => redisClient.sendSignaling(userId, {
-      type: 'MESSAGE_READ', conversationId: req.params.id, readerId: req.user!.id, readAt,
+    const readResult = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT cm.id FROM conversation_members cm
+        INNER JOIN conversations c ON c.id = cm.conversation_id
+        WHERE cm.conversation_id = ${req.params.id} AND cm.user_id = ${req.user!.id}
+          AND cm.deleted_at IS NULL AND c.organization_id = ${organizationId}
+        FOR UPDATE OF cm`);
+      const [membership] = await tx.select({
+        id: conversationMembers.id,
+        joinedAt: conversationMembers.joinedAt,
+        lastReadAt: conversationMembers.lastReadAt,
+      }).from(conversationMembers)
+        .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+        .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.deletedAt)))
+        .limit(1);
+      if (!membership) return null;
+      const readSince = membership.lastReadAt || membership.joinedAt;
+      const readAt = new Date();
+      await tx.update(conversationMembers).set({ lastReadAt: readAt }).where(eq(conversationMembers.id, membership.id));
+      const unreadMessages = await tx.select({ id: messages.id }).from(messages).where(and(
+        eq(messages.conversationId, req.params.id),
+        sql`${messages.senderId} <> ${req.user!.id}`,
+        sql`${messages.createdAt} > ${readSince}`,
+      ));
+      if (unreadMessages.length) {
+        await tx.insert(messageReadReceipts).values(unreadMessages.map(({ id }) => ({
+          id: 'mrr_' + crypto.randomUUID(), messageId: id, conversationId: req.params.id,
+          organizationId, userId: req.user!.id,
+        }))).onConflictDoNothing();
+      }
+      await tx.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE' AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
+      const readers = await tx.select({ userId: conversationMembers.userId }).from(conversationMembers)
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(conversationMembers.conversationId, req.params.id), sql`${conversationMembers.userId} <> ${req.user!.id}`));
+      const [remainingNotifications] = await tx.select({ count: count() }).from(notifications).where(and(
+        eq(notifications.organizationId, organizationId),
+        eq(notifications.userId, req.user!.id),
+        eq(notifications.type, 'MESSAGE'),
+        eq(notifications.isRead, false),
+      ));
+      return {
+        readAt,
+        receiptsCreated: unreadMessages.length,
+        unreadCount: Number(remainingNotifications?.count || 0),
+        readers,
+      };
+    });
+    if (!readResult) return res.status(404).json({ error: 'Conversation introuvable.' });
+    await Promise.allSettled(readResult.readers.map(({ userId }) => redisClient.sendSignaling(userId, {
+      type: 'MESSAGE_READ', conversationId: req.params.id, readerId: req.user!.id, readAt: readResult.readAt.toISOString(),
     })));
-    const [remainingNotifications] = await db.select({ count: count() }).from(notifications).where(and(
-      eq(notifications.organizationId, organizationId),
-      eq(notifications.userId, req.user!.id),
-      eq(notifications.type, 'MESSAGE'),
-      eq(notifications.isRead, false),
-    ));
     return res.json({
       read: true,
-      at: new Date().toISOString(),
-      receiptsCreated: unreadMessages.length,
-      unreadCount: Number(remainingNotifications?.count || 0),
+      at: readResult.readAt.toISOString(),
+      receiptsCreated: readResult.receiptsCreated,
+      unreadCount: readResult.unreadCount,
     });
   } catch (err: any) { return sendError(res, err, req, 'MARK_MESSAGE_CONVERSATION_READ'); }
 });
