@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCall } from '../CallModal';
+import { GroupCallPanel } from './GroupCallPanel';
 import { useToast } from '../../context/ToastContext';
 import {
   apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage,
@@ -193,6 +194,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [invitationMode, setInvitationMode] = useState<'ADD' | 'INVITE'>('ADD');
 
   const [showConversationInfo, setShowConversationInfo] = useState(false);
+  const [groupCallType, setGroupCallType] = useState<'AUDIO' | 'VIDEO' | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) !== 'false'; } catch { return true; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
@@ -676,7 +678,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#193629]">{activeConv.peerName || 'Conversation'}</h3><div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#16865B]"><LockKeyhole className="h-3 w-3"/>{activeConv.isGroup ? 'Conversation de groupe' : 'Chiffrement de bout en bout'}</div></div>
               </div>
               <div className="flex items-center gap-1.5">
-                {!activeConv.isGroup && <><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo"><Video className="h-[18px] w-[18px]"/></button></>}
+                {!activeConv.isGroup && <><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo"><Video className="h-[18px] w-[18px]"/></button></>}{activeConv.isGroup && <><button onClick={() => setGroupCallType('AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio de groupe" title="Appel audio de groupe"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => setGroupCallType('VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo de groupe" title="Appel vidéo de groupe"><Video className="h-[18px] w-[18px]"/></button></>}
                 <button onClick={() => { setShowMessageSearch((value) => !value); setMessageSearch(''); }} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Rechercher dans les messages"><Search className="h-[18px] w-[18px]"/></button>
                 <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
               </div>
@@ -819,6 +821,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             </div>}
             <div className="p-4"><div className="flex items-center gap-3 rounded-xl bg-[#F5F8F5] p-3"><LockKeyhole className="h-4 w-4 text-[#16865B]"/><span className="text-[11px] text-[#53645A]">{activeConv.isGroup ? 'Messages chiffrés séparément pour chaque membre' : 'Conversation protégée par chiffrement de bout en bout'}</span></div></div>
           </div>}
+          {groupCallType && activeConv?.isGroup && user && <GroupCallPanel conversationId={activeConv.id} groupName={activeConv.name || activeConv.peerName || 'Groupe'} userId={user.id} isAdmin={isGroupAdmin} callType={groupCallType} onClose={() => setGroupCallType(null)}/>}
         </main>
       </div>
 
