@@ -126,6 +126,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const seenRealtimeMessageIdsRef = useRef<Set<string>>(new Set());
+  const seenRealtimeInvitationIdsRef = useRef<Set<string>>(new Set());
   const notificationSessionStartedAtRef = useRef(Date.now());
   const dismissedGroupCallIdsRef = useRef<Set<string>>(new Set());
   const rememberBoundedId = (collection: Set<string>, value: string, limit = 500) => {
@@ -390,6 +391,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             return;
           }
           if (message.type === 'GROUP_INVITATION' && typeof message.conversationId === 'string' && typeof message.invitationId === 'string') {
+            if (seenRealtimeInvitationIdsRef.current.has(message.invitationId)) return;
+            rememberBoundedId(seenRealtimeInvitationIdsRef.current, message.invitationId);
             const invitation = {
               id: message.invitationId,
               conversationId: message.conversationId,
