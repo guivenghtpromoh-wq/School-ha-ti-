@@ -21,7 +21,7 @@ const ParticipantTile: React.FC<{ participant: Participant; callType: CallType; 
   }, [participant.stream]);
   return <div className="relative flex min-h-36 flex-col items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#18221C] p-2">
     {callType === 'VIDEO' && participant.stream?.getVideoTracks().length
-      ? <video ref={videoRef} autoPlay playsInline className="absolute inset-0 h-full w-full object-cover"/>
+      ? <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover"/>
       : <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#244B36] text-lg font-semibold text-white">{participant.name.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</div>}
     <audio ref={audioRef} autoPlay className="hidden"/>
     <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between bg-black/45 px-3 py-2 text-xs text-white">
