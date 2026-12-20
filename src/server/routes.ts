@@ -6658,7 +6658,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN' && role === 'MEMBER') {
         const admins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
-          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
+          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'), isNull(conversationMembers.deletedAt)));
         if (admins.length <= 1) return { status: 409, message: 'Le groupe doit conserver au moins un administrateur.' };
       }
       await tx.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
@@ -6730,14 +6730,14 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
         return { status: 409, message: 'Le créateur doit transférer la propriété du groupe avant de le quitter.' };
       }
       const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
-        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId), isNull(conversationMembers.deletedAt))).limit(1);
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN') {
         const otherAdmins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
           .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
         if (otherAdmins.length <= 1) return { status: 409, message: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' };
       }
-      await tx.delete(conversationMembers).where(eq(conversationMembers.id, target.id));
+      await tx.update(conversationMembers).set({ deletedAt: new Date(), archivedAt: null, lastReadAt: null }).where(eq(conversationMembers.id, target.id));
       return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
