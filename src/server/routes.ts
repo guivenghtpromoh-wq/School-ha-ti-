@@ -5975,11 +5975,8 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
             conversationRole: conversationMembers.memberRole,
           })
           .from(conversationMembers)
-          .innerJoin(users, eq(users.id, conversationMembers.userId))
-          .where(and(
-            eq(conversationMembers.conversationId, conv.id),
-            eq(users.organizationId, organizationId),
-          ));
+          .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+          .where(eq(conversationMembers.conversationId, conv.id));
 
         return {
           ...conv,
@@ -6545,7 +6542,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       try { envelopes = JSON.parse(ciphertext); } catch { return res.status(400).json({ error: 'Enveloppes de chiffrement de groupe invalides.' }); }
       if (!envelopes || typeof envelopes !== 'object' || Array.isArray(envelopes)) return res.status(400).json({ error: 'Enveloppes de chiffrement de groupe invalides.' });
       const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
-        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId)))
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
         .where(eq(conversationMembers.conversationId, conversationId));
       const expectedIds = new Set(members.map(member => member.userId));
       const suppliedIds = Object.keys(envelopes);
@@ -6785,7 +6782,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
           attachmentId: messagingAttachments.id,
           attachmentMimeType: messagingAttachments.mimeType,
           attachmentFileName: messagingAttachments.fileName,
-          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND mr.user_id <> ${messages.senderId})`,
+          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id INNER JOIN users ur ON ur.id = mr.user_id AND ur.organization_id = ${organizationId} AND ur.is_active = true WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND mr.user_id <> ${messages.senderId})`,
           isRead: messages.isRead,
           createdAt: messages.createdAt,
         })
