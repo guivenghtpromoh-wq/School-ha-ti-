@@ -60,8 +60,10 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
         const decodeBase64 = (value: string) => { const binary = atob(value); const bytes = new Uint8Array(binary.length); for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index); return bytes; };
         const aesKey = await window.crypto.subtle.importKey('raw', decodeBase64(keyBase64), { name: 'AES-GCM' }, false, ['decrypt']);
         const plainBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: decodeBase64(encryptedContainer.payload.iv) }, aesKey, decodeBase64(encryptedContainer.payload.ciphertext));
+        if (cancelled) return;
         createdUrl = URL.createObjectURL(new Blob([plainBytes], { type: mimeType }));
-        if (!cancelled) { setBlobUrl(createdUrl); setStatus('ready'); }
+        setBlobUrl(createdUrl);
+        setStatus('ready');
       } catch { if (!cancelled) setStatus('error'); }
     };
     void load();
