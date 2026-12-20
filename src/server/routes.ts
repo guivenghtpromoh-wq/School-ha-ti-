@@ -6654,7 +6654,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
         return { status: 409, message: 'Le créateur doit transférer la propriété avant de perdre son rôle administrateur.' };
       }
       const [target] = await tx.select({ id: conversationMembers.id, memberRole: conversationMembers.memberRole }).from(conversationMembers)
-        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId))).limit(1);
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId), isNull(conversationMembers.deletedAt))).limit(1);
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN' && role === 'MEMBER') {
         const admins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
@@ -6691,7 +6691,7 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
       if (!freshGroup || freshGroup.createdBy !== req.user!.id) return { status: 409, message: 'La propriété du groupe a déjà changé. Rechargez le groupe.' };
       const [freshTarget] = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId), isNull(conversationMembers.deletedAt))).limit(1);
       if (!freshTarget) return { status: 404, message: 'Le nouveau propriétaire ne fait plus partie du groupe.' };
       const [updated] = await tx.update(conversations).set({ createdBy: targetUserId }).where(and(
         eq(conversations.id, group.id), eq(conversations.organizationId, organizationId), eq(conversations.createdBy, req.user!.id),
