@@ -430,9 +430,9 @@ export const DevicesScreen: React.FC = () => {
       await apiFetch(`/auth/sessions/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
       setSessions((items) => items.filter((item) => item.id !== target.id));
       setConfirm(null);
-      toast('Session déconnectée.');
+      toast(t('devicesDisconnected'));
     } catch (err: any) {
-      toast(String(err?.message || 'Impossible de déconnecter cette session.'), { tone: 'warn' });
+      toast(String(err?.message || t('devicesDisconnectFailed')), { tone: 'warn' });
     } finally {
       setRevoking(null);
     }
@@ -459,7 +459,7 @@ export const DevicesScreen: React.FC = () => {
             <StateView kind="error" compact title={t('errorTitle')} body={t('errorBody')} action={{ label: t('retry'), onClick: () => void loadSessions() }} />
           ) : current ? (
             <Cell icon={d.icon} iconBg="#128C7E" title={current.userAgent || d.name}
-              subtitle={`${t('devicesActiveNow')} · ${dateLabel(current.createdAt)}`} value="Cet appareil" />
+              subtitle={`${t('devicesActiveNow')} · ${dateLabel(current.createdAt)}`} value={t('devicesThisDevice')} />
           ) : (
             <Cell icon={d.icon} iconBg="#128C7E" title={d.name} subtitle={t('devicesActiveNow')} />
           )}
@@ -468,25 +468,25 @@ export const DevicesScreen: React.FC = () => {
           {loading ? <StateView kind="loading" compact /> : error ? (
             <Cell icon="refresh" title={t('retry')} onClick={() => void loadSessions()} />
           ) : !others.length ? (
-            <StateView kind="empty" compact icon="devices" title="Aucun autre appareil connecté." />
+            <StateView kind="empty" compact icon="devices" title={t('devicesNoOther')} />
           ) : others.map((session) => (
             <Cell key={session.id} icon="devices" iconBg="#54656F"
               title={session.userAgent || 'Appareil'}
-              subtitle={`Connecté le ${dateLabel(session.createdAt)}`}
-              trailing={<span className="shm-t-caption" style={{ color: 'var(--shm-danger)' }}>Déconnecter</span>}
+              subtitle={t('devicesConnectedOn', { date: dateLabel(session.createdAt) })}
+              trailing={<span className="shm-t-caption" style={{ color: 'var(--shm-danger)' }}>{t('devicesDisconnect')}</span>}
               onClick={() => setConfirm(session)} />
           ))}
         </Group>
       </div>
-      <Sheet open={Boolean(confirm)} onClose={() => setConfirm(null)} title="Déconnecter cet appareil ?"
+      <Sheet open={Boolean(confirm)} onClose={() => setConfirm(null)} title={t('devicesDisconnectTitle')}
         footer={<div style={{ display: 'grid', gap: 8 }}>
           <button type="button" className="shm-btn shm-btn--danger shm-btn--block" disabled={Boolean(revoking)} onClick={() => void revoke()}>
-            {revoking ? <span className="shm-spinner" /> : 'Déconnecter'}
+            {revoking ? <span className="shm-spinner" /> : t('devicesDisconnect')}
           </button>
           <button type="button" className="shm-btn shm-btn--ghost shm-btn--block" onClick={() => setConfirm(null)}>{t('cancel')}</button>
         </div>}>
         <p className="shm-t-body" style={{ padding: '8px 16px', margin: 0 }}>
-          La session sélectionnée sera révoquée sur le serveur. L'appareil devra se reconnecter.
+          {t('devicesDisconnectBody')}
         </p>
       </Sheet>
     </div>
