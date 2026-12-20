@@ -6664,6 +6664,12 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
       return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
+    await redisClient.sendSignaling(targetUserId, {
+      type: 'GROUP_MEMBER_REMOVED',
+      conversationId: group.id,
+      by: req.user!.id,
+      selfLeft: isSelfLeaving,
+    }).catch(() => {});
     const activeCalls = await db.select({ id: calls.id }).from(calls).where(and(
       eq(calls.organizationId, organizationId), eq(calls.conversationId, group.id), inArray(calls.status, ['INITIATED', 'ACCEPTED']),
     ));
