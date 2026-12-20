@@ -8,7 +8,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
-import { apiRouter } from './src/server/routes.ts';
+import { apiRouter, processPendingMessagingAttachmentDeletions } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
 import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, messagingAttachmentDeletionJobs, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
@@ -297,6 +297,18 @@ async function startServer() {
 
     // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
+
+    // Start the durable attachment-deletion worker only after migrations and
+    // database initialization have completed. Claims recover after process crashes.
+    void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+      console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+    });
+    const messagingAttachmentCleanupTimer = setInterval(() => {
+      void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+        console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+      });
+    }, 30_000);
+    messagingAttachmentCleanupTimer.unref?.();
 
     // Remove abandoned, unattached messaging uploads after 24 hours.
     const cleanupExpiredMessagingUploads = async () => {
