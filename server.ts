@@ -596,9 +596,10 @@ async function startServer() {
               await db.update(calls).set({ status: 'ACCEPTED' }).where(eq(calls.id, call.id));
               const participants = await db.select({ id: users.id, name: users.fullName }).from(callParticipants)
                 .innerJoin(users, eq(users.id, callParticipants.userId))
-                .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED'), eq(users.organizationId, currentOrgId)));
+                .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED'), eq(users.organizationId, currentOrgId), eq(users.isActive, true)));
               const peers = participants.filter(item => item.id !== currentUserId);
               if (isNewGroupCall) {
+                await db.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL WHERE cm.conversation_id = ${conversationId} AND cm.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${currentOrgId} AND u.is_active = true)`);
                 const groupMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
                   .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
                   .where(eq(conversationMembers.conversationId, conversationId));
