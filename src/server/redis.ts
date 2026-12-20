@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import RedisClient from 'ioredis';
 
@@ -409,13 +410,14 @@ export const redisClient = {
   /**
    * Temporary Lock (Distributed Atomic NX)
    */
-  async acquireLock(lockKey: string, ttlSeconds = 10): Promise<boolean> {
+  async acquireLock(lockKey: string, ttlSeconds = 10): Promise<string | null> {
     const fullKey = `lock:${lockKey}`;
+    const token = randomUUID();
 
     if (isNativeConfigured && nativeRedisPub) {
       try {
-        const acquired = await nativeRedisPub.set(fullKey, 'locked', 'EX', ttlSeconds, 'NX');
-        return Boolean(acquired);
+        const acquired = await nativeRedisPub.set(fullKey, token, 'EX', ttlSeconds, 'NX');
+        return acquired ? token : null;
       } catch {
         if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock acquisition failed in production.');
       }
@@ -423,8 +425,8 @@ export const redisClient = {
 
     if (isUpstashConfigured) {
       try {
-        const acquired = await redis.set(fullKey, 'locked', { nx: true, ex: ttlSeconds });
-        return Boolean(acquired);
+        const acquired = await redis.set(fullKey, token, { nx: true, ex: ttlSeconds });
+        return acquired ? token : null;
       } catch {
         if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock acquisition failed in production.');
       }
@@ -433,15 +435,37 @@ export const redisClient = {
     if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Les verrous mémoire sont interdits en production.');
 
     const existing = memStore.get(fullKey);
-    if (existing && (!existing.expiresAt || existing.expiresAt > Date.now())) {
-      return false;
-    }
-    memStore.set(fullKey, { value: 'locked', expiresAt: Date.now() + ttlSeconds * 1000 });
-    return true;
+    if (existing && (!existing.expiresAt || existing.expiresAt > Date.now())) return null;
+    memStore.set(fullKey, { value: token, expiresAt: Date.now() + ttlSeconds * 1000 });
+    return token;
   },
 
-  async releaseLock(lockKey: string): Promise<void> {
-    await this.del(`lock:${lockKey}`);
+  async releaseLock(lockKey: string, token: string): Promise<void> {
+    if (!token) return;
+    const fullKey = `lock:${lockKey}`;
+    const compareAndDelete = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        await nativeRedisPub.eval(compareAndDelete, 1, fullKey, token);
+        return;
+      } catch {
+        if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock release failed in production.');
+      }
+    }
+
+    if (isUpstashConfigured) {
+      try {
+        await redis.eval(compareAndDelete, [fullKey], [token]);
+        return;
+      } catch {
+        if (isProduction) throw new Error('[REDIS_LOCK_FAILURE] Lock release failed in production.');
+      }
+    }
+
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Les verrous mémoire sont interdits en production.');
+    const existing = memStore.get(fullKey);
+    if (existing?.value === token) memStore.delete(fullKey);
   },
 
   /**
