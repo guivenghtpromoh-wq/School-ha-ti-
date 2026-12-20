@@ -326,7 +326,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             </div>
           </section> : <section className="flex min-h-0 flex-1 flex-col bg-white">
             <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Paramètres</h2><p className="mt-1 text-xs text-[#87938B]">Préférences de votre messagerie</p></div>
-            <div className="space-y-2 p-5">
+            <div className="space-y-3 p-5">
+              <div className="rounded-2xl border border-[#E8EEE9] p-4">
+                <div className="mb-3 flex items-center justify-between"><div><div className="text-xs font-bold text-[#263A2E]">Apparence</div><div className="mt-1 text-[10px] text-[#87938B]">Thème de votre messagerie</div></div><SlidersHorizontal className="h-4 w-4 text-[#16865B]"/></div>
+                <div className="grid grid-cols-3 gap-2">
+                  <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'light' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Sun className="h-5 w-5"/>Clair</button>
+                  <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'dark' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Moon className="h-5 w-5"/>Sombre</button>
+                  <button onClick={() => setTheme('amoled')} aria-pressed={theme === 'amoled'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'amoled' ? 'border-[#16865B] bg-[#090D0A] text-[#22D27D]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Monitor className="h-5 w-5"/>Noir pur</button>
+                </div>
+              </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
               <button onClick={() => setNotificationsEnabled((value) => !value)} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">Préférence locale de cette interface</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7EDF8] p-2.5 text-[#536C9A]"><Globe className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Langue</div><div className="mt-1 text-[10px] text-[#87938B]">Français et kreyòl ayisyen</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
@@ -356,7 +364,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           </motion.div>
         </motion.div>}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 };
 
