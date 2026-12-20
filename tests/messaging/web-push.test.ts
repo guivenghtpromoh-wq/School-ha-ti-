@@ -110,6 +110,7 @@ describe('Web Push delivery transport', () => {
       expect(headers.get('authorization')).toMatch(/^vapid t=/);
       expect(headers.get('content-encoding')).toBe('aes128gcm');
       expect(headers.get('content-type')).toBe('application/octet-stream');
+      expect(init.redirect).toBe('manual');
       expect(init.body).toBeInstanceOf(Uint8Array);
       expect(await sendWebPush(subscription, notification)).toBe('expired');
     } finally {
