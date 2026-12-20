@@ -6120,6 +6120,12 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
     await db.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
+    await redisClient.sendSignaling(req.user!.id, {
+      type: 'CONVERSATION_PREFERENCE_UPDATED',
+      conversationId: req.params.id,
+      key,
+      value,
+    }).catch(() => {});
     return res.json({ updated: true, key, value });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_PREFERENCES'); }
 });
