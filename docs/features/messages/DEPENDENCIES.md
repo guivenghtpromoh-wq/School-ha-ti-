@@ -23,7 +23,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 
 | ID | Fonction | État actuel | Ce qu’il faut côté serveur |
 |---|---|---|---|
-| P-1 | Synchronisation des préférences d’affichage entre appareils | Thème, taille du texte, favoris, listes, sourdine locale enregistrés par compte sur l’appareil | Route `GET/PUT /api/me/preferences` |
+| P-1 | Synchronisation des préférences d’affichage entre appareils | API `GET/PUT /api/me/preferences` ajoutée ; le hook charge depuis le serveur et conserve un cache local hors ligne | Valider les tests multi-appareils, la reprise réseau et la cohérence des préférences de conversation |
 | D-CALLS | Historique des appels serveur | Historique des appels passés sur cet appareil | Route `GET /api/calls` |
 | D-COMM | Communautés multiples | Communauté implicite = l’établissement + annonces | Modèle « communauté » rattaché à `organizationId` |
 | D-CLASS | Canaux de classe | Liste réelle des classes ; canal non créé | Création automatique d’un groupe par classe |
@@ -36,6 +36,12 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 | D-ADD | Ajouter un participant à un appel 1:1 en cours | Indisponible (passer par un appel de groupe) | Transformation d’un appel 1:1 en appel de groupe |
 | D-PRIV | Réglages de confidentialité (vu à, photo, groupes) | Visibilité limitée à l’établissement, affichée telle quelle | Champs de confidentialité par utilisateur |
 | D-STAR | Messages importants | Marqué dépendance | Stockage des messages favoris |
+
+## Mise en œuvre en cours
+
+- **P-1** : migration `0069_messaging_user_preferences.sql`, table JSONB liée à l’utilisateur et à l’établissement, routes `GET/PUT /api/me/preferences`, validation Zod stricte et filtrage des identifiants de conversation selon les appartenances actives. Le frontend utilise le serveur comme source de synchronisation et conserve un cache local pour le démarrage hors ligne.
+- **D-SESS** : routes `GET/DELETE /api/auth/sessions` déjà présentes dans le backend ; l’écran Appareils est maintenant relié à ces routes.
+- **Sécurité** : `PATCH /api/conversations/:id/preferences` refuse désormais les membres retirés (`removedAt IS NULL`).
 
 ## Observations
 
