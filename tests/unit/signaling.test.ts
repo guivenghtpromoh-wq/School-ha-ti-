@@ -194,6 +194,39 @@ describe('WebRTC signaling session authorization', () => {
     );
   });
 
+  it('routes committed message notifications through the distributed signaling channel', async () => {
+    await broker.handleMessage('sender-a', 'school-a', {
+      type: 'NEW_MESSAGE',
+      recipientId: 'recipient-a',
+      conversationId: 'conversation-a',
+      messageId: 'message-a',
+    });
+    expect(redisClient.sendSignaling).toHaveBeenCalledWith(
+      'recipient-a',
+      expect.objectContaining({
+        type: 'NEW_MESSAGE',
+        senderId: 'sender-a',
+        conversationId: 'conversation-a',
+        messageId: 'message-a',
+      }),
+    );
+  });
+
+  it('keeps group-call membership until the final local device leaves', () => {
+    const first = { readyState: 1, messagingCallIds: new Set(['call-a']), send: vi.fn() } as any;
+    const second = { readyState: 1, messagingCallIds: new Set(['call-a']), send: vi.fn() } as any;
+    broker.registerSocket('user-call', first);
+    broker.registerSocket('user-call', second);
+
+    expect(broker.hasOtherSocketInMessagingCall('user-call', 'call-a', first)).toBe(true);
+    broker.removeMessagingCallFromUser('user-call', 'call-a');
+    expect(first.messagingCallIds.has('call-a')).toBe(false);
+    expect(second.messagingCallIds.has('call-a')).toBe(false);
+
+    broker.unregisterSocket('user-call', first);
+    broker.unregisterSocket('user-call', second);
+  });
+
   it('keeps other active sockets registered when one device disconnects', () => {
     const first = { readyState: 1, send: vi.fn() } as any;
     const second = { readyState: 1, send: vi.fn() } as any;
