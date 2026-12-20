@@ -593,6 +593,14 @@ async function startServer() {
             if (!lockToken) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_BUSY' }); return; }
             try {
               let [call] = await db.select().from(calls).where(and(eq(calls.organizationId, currentOrgId), eq(calls.conversationId, conversationId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).orderBy(desc(calls.startedAt)).limit(1);
+              if (call) {
+                const connected = await db.select({ id: callParticipants.id }).from(callParticipants)
+                  .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
+                if (!connected.length) {
+                  await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, call.id));
+                  call = undefined;
+                }
+              }
               const isNewGroupCall = !call;
               if (call && call.callType !== data.callType) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_TYPE_MISMATCH' }); return; }
               if (!call) {
