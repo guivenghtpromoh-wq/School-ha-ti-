@@ -67,7 +67,9 @@ async function sendServerMessagingPush(
     const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
       const target = byUser.get(subscription.userId);
       if (!target) return { id: subscription.id, result: 'failed' as const };
-      return { id: subscription.id, result: await sendWebPush(subscription, target) };
+      return { id: subscription.id, result: await sendWebPush(subscription, {
+        id: target.notificationId, title: target.title, body: target.body, link: target.link,
+      }) };
     }));
     const expired = deliveries.filter((item) => item.result === 'expired').map((item) => item.id);
     if (expired.length) await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.id, expired));
