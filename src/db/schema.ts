@@ -506,7 +506,10 @@ export const callParticipants = pgTable('call_participants', {
   userId: text('user_id').references(() => users.id).notNull(),
   status: text('status').default('INVITED').notNull(), // 'INVITED' | 'CONNECTED' | 'LEFT'
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('call_participants_call_user_uq').on(table.callId, table.userId),
+  index('call_participants_call_status_idx').on(table.callId, table.status),
+]);
 
 // 27. FINANCE: CASH PAYMENTS ONLY, NUMERIC(12,2), INVOICES, REGISTERS, DOUBLE-ENTRY ACCOUNTING
 export const invoices = pgTable('invoices', {
