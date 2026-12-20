@@ -347,6 +347,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   };
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [hasMoreConversations, setHasMoreConversations] = useState(false);
+  const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
+  const conversationPageRef = useRef(1);
+  const includeDeletedModeRef = useRef(false);
+  const includeDeletedIdRef = useRef<string | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const activeConvIdRef = useRef<string | null>(null);
@@ -412,28 +417,37 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const requestedHiddenConversationRef = useRef<string | null>(null);
   const hiddenConversationActiveRef = useRef<string | null>(null);
+  const normalizeConversationRows = (rows: any[]) => rows.map((conversation) => {
+    const peer = Array.isArray(conversation.members)
+      ? conversation.members.find((member: Contact) => member.id !== user?.id)
+      : undefined;
+    return {
+      ...conversation,
+      peerId: peer?.id || conversation.peerId,
+      peerName: conversation.isGroup ? (conversation.name || 'Groupe') : (peer?.fullName || conversation.peerName),
+      peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
+    };
+  });
+
+  const buildConversationPageQuery = (page: number) => {
+    const params = new URLSearchParams({ page: String(page), limit: '50', paginated: 'true' });
+    if (includeDeletedIdRef.current) params.set('includeDeletedId', includeDeletedIdRef.current);
+    else if (includeDeletedModeRef.current) params.set('includeDeleted', 'true');
+    return '/conversations?' + params.toString();
+  };
+
   const loadConversations = async (keepSelection = true, silent = false, includeDeleted = false, includeDeletedId?: string) => {
     const requestedHiddenId = includeDeletedId || hiddenConversationActiveRef.current || undefined;
-    const shouldIncludeDeleted = includeDeleted || !!requestedHiddenId;
+    includeDeletedModeRef.current = includeDeleted;
+    includeDeletedIdRef.current = requestedHiddenId || null;
+    conversationPageRef.current = 1;
     if (!silent) setLoading(true);
     try {
-      const query = requestedHiddenId
-        ? '?includeDeletedId=' + encodeURIComponent(requestedHiddenId)
-        : shouldIncludeDeleted ? '?includeDeleted=true' : '';
-      const data = await apiFetch<Conversation[]>('/conversations' + query);
-      const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
-        const peer = Array.isArray(conversation.members)
-          ? conversation.members.find((member) => member.id !== user?.id)
-          : undefined;
-        return {
-          ...conversation,
-          peerId: peer?.id || conversation.peerId,
-          peerName: conversation.isGroup ? (conversation.name || 'Groupe') : (peer?.fullName || conversation.peerName),
-          peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
-        };
-      });
+      const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean } }>(buildConversationPageQuery(1));
+      const normalized = normalizeConversationRows(Array.isArray(result.data) ? result.data : []);
       const visibleConversations = normalized.filter((conversation) => !conversation.deletedAt || includeDeleted || conversation.id === requestedHiddenId);
       setConversations(visibleConversations);
+      setHasMoreConversations(result.pagination?.hasMore === true);
       if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
         setActiveConvId(visibleConversations[0]?.id || null);
       }
@@ -441,6 +455,31 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       showToast(err.message || 'Impossible de charger les conversations.', 'error');
     } finally {
       if (!silent) setLoading(false);
+    }
+  };
+
+  const loadMoreConversations = async () => {
+    if (loadingMoreConversations || !hasMoreConversations) return;
+    const nextPage = conversationPageRef.current + 1;
+    setLoadingMoreConversations(true);
+    try {
+      const result = await apiFetch<{ data: Conversation[]; pagination: { hasMore: boolean } }>(buildConversationPageQuery(nextPage));
+      const normalized = normalizeConversationRows(Array.isArray(result.data) ? result.data : []);
+      setConversations((current) => {
+        const byId = new Map(current.map((conversation) => [conversation.id, conversation]));
+        normalized.forEach((conversation) => {
+          if (!conversation.deletedAt || includeDeletedModeRef.current || conversation.id === includeDeletedIdRef.current) {
+            byId.set(conversation.id, conversation);
+          }
+        });
+        return Array.from(byId.values());
+      });
+      conversationPageRef.current = nextPage;
+      setHasMoreConversations(result.pagination?.hasMore === true);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger davantage de conversations.', 'error');
+    } finally {
+      setLoadingMoreConversations(false);
     }
   };
 
@@ -1254,8 +1293,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                     <button type="button" title="Supprimer" aria-label="Supprimer" onClick={(event) => { event.stopPropagation(); if (window.confirm('Supprimer cette conversation de votre boîte de réception ?')) void updateConversationPreference(conversation, 'deleted', true); }} className="rounded-md p-1.5 text-[#B35B54] hover:bg-[#FCEEEE]"><span className="text-[11px]">×</span></button>
                   </span>
                 </div>;
-              })}</div>}
-          </div>
+              })}</div>{hasMoreConversations && <button onClick={() => void loadMoreConversations()} disabled={loadingMoreConversations} className="w-full border-t border-[#EDF1ED] px-3 py-3 text-[10px] font-semibold text-[#176B4C] disabled:opacity-50">{loadingMoreConversations ? 'Chargement…' : 'Charger plus de conversations'}</button>}</div>
           <div className="grid grid-cols-4 border-t border-[#E9EFEA] px-2 py-2">
             {tabButton('MESSAGES',tr('Messages','Mesaj'),MessageCircle)}{tabButton('CONTACTS',tr('Contacts','Kontak'),Users)}{tabButton('CALLS',tr('Appels','Apèl'),Phone)}{tabButton('SETTINGS',tr('Réglages','Paramèt'),Settings)}
           </div>
@@ -1324,6 +1362,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold text-[#1D3025]">{conversation.peerName}</span>{conversation.unreadCount ? <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#16865B] px-1.5 text-[9px] font-bold text-white">{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}</span> : null}</span><span className="mt-1 block truncate text-[10px] text-[#87938B]">{conversation.lastMessage || 'Conversation chiffrée'}</span></span><ChevronRight className="h-4 w-4 text-[#A0AAA3]"/>
                 </button>;
               }) : <div className="flex h-full flex-col items-center justify-center px-8 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E6F2EA] text-[#277B56]"><MessageCircle className="h-7 w-7"/></div><h3 className="mt-4 text-sm font-bold text-[#24372C]">{loading ? 'Chargement…' : 'Aucune conversation'}</h3><p className="mt-1 max-w-xs text-xs leading-5 text-[#87938B]">Échangez avec les membres autorisés de votre établissement.</p><button onClick={() => setShowNewMessage(true)} className="mt-4 rounded-xl bg-[#0A6847] px-4 py-2.5 text-xs font-semibold text-white"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button></div>}
+              {hasMoreConversations && <button onClick={() => void loadMoreConversations()} disabled={loadingMoreConversations} className="w-full border-t border-[#EDF1ED] px-4 py-4 text-[10px] font-semibold text-[#176B4C] disabled:opacity-50">{loadingMoreConversations ? 'Chargement…' : 'Charger plus de conversations'}</button>}
             </div>
             <div className="hidden flex-1 items-center justify-center lg:flex"><div className="max-w-sm px-8 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[26px] bg-[#E6F2EA] text-[#277B56]"><MessageCircle className="h-9 w-9"/></div><h3 className="mt-5 text-base font-bold text-[#21392B]">Votre espace de communication</h3><p className="mt-2 text-xs leading-6 text-[#87938B]">Sélectionnez une conversation ou démarrez un nouvel échange sécurisé.</p><button onClick={() => setShowNewMessage(true)} className="mt-5 rounded-xl bg-[#0A6847] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#075638]"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button></div></div>
           </div> : tab === 'CONTACTS' ? <section className="flex min-h-0 flex-1 flex-col bg-white">
