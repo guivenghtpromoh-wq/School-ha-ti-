@@ -136,6 +136,22 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (oldest) collection.delete(oldest);
     }
   };
+  const showMessagingSystemNotification = async (title: string, body: string, id: string, link: string) => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const options: NotificationOptions = { body, tag: id, data: { link }, icon: '/school-haiti.svg', badge: '/school-haiti.svg' };
+    if ('serviceWorker' in navigator) {
+      try {
+        const registration = serviceWorkerRef.current || await navigator.serviceWorker.register('/messaging-sw.js', { scope: '/' });
+        serviceWorkerRef.current = registration;
+        await registration.showNotification(title, options);
+        return;
+      } catch { /* Fall back to the browser notification API where supported. */ }
+    }
+    try {
+      const notification = new Notification(title, options);
+      notification.onclick = () => { window.focus(); if (link) window.location.assign(link); notification.close(); };
+    } catch { /* Some mobile browsers require a service worker for system notifications. */ }
+  };
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
@@ -442,19 +458,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
                 !notifiedIdsRef.current.has(notificationId) &&
                 !dismissedGroupCallIdsRef.current.has(notificationId)) {
-              try {
-                const notification = new Notification(String(message.title || 'Appel de groupe entrant'), {
-                  body: String(message.body || 'Un membre a démarré un appel de groupe.'),
-                  tag: notificationId,
-                  data: { link: typeof message.link === 'string' ? message.link : '' },
-                });
-                rememberBoundedId(notifiedIdsRef.current, notificationId);
-                notification.onclick = () => {
-                  window.focus();
-                  if (typeof message.link === 'string') window.location.assign(message.link);
-                  notification.close();
-                };
-              } catch { /* The browser may suspend system notifications in the background. */ }
+              rememberBoundedId(notifiedIdsRef.current, notificationId);
+              void showMessagingSystemNotification(
+                String(message.title || 'Appel de groupe entrant'),
+                String(message.body || 'Un membre a démarré un appel de groupe.'),
+                notificationId,
+                typeof message.link === 'string' ? message.link : '',
+              );
             }
             return;
           }
@@ -473,19 +483,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
                 typeof message.messageId === 'string' && !notifiedIdsRef.current.has(message.messageId)) {
               rememberBoundedId(notifiedIdsRef.current, message.messageId);
-              try {
-                const notification = new Notification('Nouveau message', {
-                  body: 'Vous avez reçu un nouveau message chiffré.',
-                  tag: typeof message.notificationId === 'string' ? message.notificationId : message.messageId,
-                  data: { link: '/messagerie?conversation=' + encodeURIComponent(message.conversationId) },
-                });
-                if (typeof message.notificationId === 'string') rememberBoundedId(notifiedIdsRef.current, message.notificationId);
-                notification.onclick = () => {
-                  window.focus();
-                  window.location.assign('/messagerie?conversation=' + encodeURIComponent(message.conversationId));
-                  notification.close();
-                };
-              } catch { /* System notifications may be unavailable while the browser is suspended. */ }
+              const notificationId = typeof message.notificationId === 'string' ? message.notificationId : message.messageId;
+              rememberBoundedId(notifiedIdsRef.current, notificationId);
+              void showMessagingSystemNotification(
+                'Nouveau message',
+                'Vous avez reçu un nouveau message chiffré.',
+                notificationId,
+                '/messagerie?conversation=' + encodeURIComponent(message.conversationId),
+              );
             }
           }
           void loadConversationsRef.current(true, true);
