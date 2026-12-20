@@ -6287,11 +6287,20 @@ apiRouter.patch('/calls/:id', requireAuth, async (req: AuthenticatedRequest, res
       .from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id))).limit(1);
     if (!membership) return res.status(403).json({ error: 'Vous ne participez pas à cet appel.' });
     const next = parsed.data.status;
-    if (next === 'ACCEPTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
-      return res.status(409).json({ error: 'Cet appel ne peut plus être accepté.' });
+    if (call.endedAt || ['REJECTED', 'FAILED', 'CANCELLED', 'MISSED'].includes(call.status)) {
+      return res.status(409).json({ error: 'Cet appel est déjà terminé.' });
     }
-    if (next === 'REJECTED' && actor.id === call.callerId) {
-      return res.status(403).json({ error: 'Seul le destinataire peut refuser cet appel.' });
+    if (next === 'ACCEPTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
+      return res.status(409).json({ error: 'Seul le destinataire peut accepter un appel en attente.' });
+    }
+    if (next === 'REJECTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
+      return res.status(403).json({ error: 'Seul le destinataire peut refuser un appel en attente.' });
+    }
+    if (next === 'CANCELLED' && (actor.id !== call.callerId || call.status !== 'INITIATED')) {
+      return res.status(403).json({ error: 'Seul l’appelant peut annuler un appel avant son acceptation.' });
+    }
+    if (next === 'FAILED' && !['INITIATED', 'ACCEPTED'].includes(call.status)) {
+      return res.status(409).json({ error: 'Cet appel ne peut plus être marqué en échec.' });
     }
     const updatedStatus = next === 'ENDED'
       ? (call.status === 'INITIATED' ? (actor.id === call.callerId ? 'CANCELLED' : 'MISSED') : call.status)
