@@ -573,7 +573,7 @@ async function startServer() {
             if (typeof conversationId !== 'string' || conversationId.length > 160 || !['AUDIO', 'VIDEO'].includes(data.callType)) return;
             const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true))).limit(1);
+              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true), isNull(conversationMembers.deletedAt))).limit(1);
             if (!membership) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'GROUP_ACCESS_DENIED' }); return; }
             const lock = `messaging-call:${currentOrgId}:${conversationId}`;
             const lockToken = await redisClient.acquireLock(lock, 15);
@@ -602,7 +602,7 @@ async function startServer() {
                 await db.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL WHERE cm.conversation_id = ${conversationId} AND cm.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${currentOrgId} AND u.is_active = true)`);
                 const groupMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
                   .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
-                  .where(eq(conversationMembers.conversationId, conversationId));
+                  .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt)));
                 const invited = groupMembers.filter(member => member.userId !== currentUserId);
                 if (invited.length) {
                   try {
