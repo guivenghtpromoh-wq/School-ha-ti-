@@ -6829,7 +6829,7 @@ apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: Authenti
       uploadedBy: messagingAttachments.uploadedBy, messageId: messagingAttachments.messageId,
       conversationId: messagingAttachments.conversationId, storageType: messagingAttachments.storageType,
     }).from(messagingAttachments)
-      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
       .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId)))
       .limit(1);
     if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
@@ -6847,7 +6847,7 @@ apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: Au
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     const [row] = await db.select({ id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl, storageType: messagingAttachments.storageType, mimeType: messagingAttachments.mimeType, fileName: messagingAttachments.fileName })
       .from(messagingAttachments).innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
-      .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId))).limit(1);
+      .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId), sql`${messagingAttachments.messageId} IS NOT NULL`)).limit(1);
     if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
     const bytes = await readStoredFile(row.storageUrl, row.storageType as any, organizationId);
     res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Length', String(bytes.length));
