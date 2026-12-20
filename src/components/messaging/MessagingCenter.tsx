@@ -117,6 +117,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [decryptedTextMap, setDecryptedTextMap] = useState<Record<string, string>>({});
   const [inputText, setInputText] = useState('');
   const [search, setSearch] = useState('');
+  const [messageSearch, setMessageSearch] = useState('');
+  const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [contactSearch, setContactSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'DIRECT' | 'GROUP'>('ALL');
   const [viewFilter, setViewFilter] = useState<'INBOX' | 'ARCHIVED'>('INBOX');
@@ -535,9 +537,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               </div>
               <div className="flex items-center gap-1.5">
                 {!activeConv.isGroup && <><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo"><Video className="h-[18px] w-[18px]"/></button></>}
+                <button onClick={() => { setShowMessageSearch((value) => !value); setMessageSearch(''); }} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Rechercher dans les messages"><Search className="h-[18px] w-[18px]"/></button>
                 <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
               </div>
             </header>
+            {showMessageSearch && <div className="border-b border-[#E7EDE8] bg-white px-4 py-2.5"><div className="flex items-center gap-2 rounded-lg border border-[#E3EAE4] px-3 py-2"><Search className="h-4 w-4 text-[#849087]"/><input autoFocus value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Rechercher dans les messages chargés" className="min-w-0 flex-1 bg-transparent text-xs outline-none"/><button onClick={() => { setMessageSearch(''); setShowMessageSearch(false); }} aria-label="Fermer la recherche" className="text-[#849087]">×</button></div></div>}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8" style={wallpaperStyles[wallpaper]} onScroll={(event) => { const node = event.currentTarget; stickToLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; }}>
               <div className="mx-auto mb-5 flex items-center gap-2 rounded-full border border-[#E6ECE7] bg-white px-3 py-1.5 text-[9px] font-medium text-[#849087]"><LockKeyhole className="h-3 w-3 text-[#16865B]"/> Les messages sont protégés par chiffrement</div>
               {loadingMessages && <div className="py-5 text-center text-xs text-[#89958D]">Chargement des messages…</div>}
@@ -547,7 +551,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <p className="mt-1 text-xs leading-5 text-[#87938B]" >{tr('Envoyez le premier message pour commencer votre échange.','Voye premye mesaj la pou kòmanse pale.')}</p>
               </div>}
               <div className="mt-auto space-y-3">
-                {messages.map((message) => {
+                {messages.filter((message) => !messageSearch || (decryptedTextMap[message.id] || message.content || '').toLocaleLowerCase().includes(messageSearch.toLocaleLowerCase())).map((message) => {
                   const mine = message.senderId === user?.id;
                   const text = decryptedTextMap[message.id] || message.content || (message.ciphertext ? 'Message chiffré' : '');
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
