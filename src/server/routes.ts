@@ -6550,26 +6550,26 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
     const safeBase = fileName.slice(fileName.lastIndexOf('/') + 1, fileName.lastIndexOf('.') >= 0 ? fileName.lastIndexOf('.') : undefined).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
     if (!safeBase || !ext) return res.status(400).json({ error: 'Nom de fichier invalide.' });
     const safeFileName = safeBase + ext;
-    let verifiedMime = '';
-    if (['.pdf','.png','.jpg','.jpeg','.webp','.docx','.xlsx','.doc','.xls','.txt','.csv'].includes(ext)) {
-      verifiedMime = validateSchoolDocumentFile(safeFileName, req.body, declaredMime).verifiedMime;
-    } else {
-      const b = req.body;
-      const isMp4 = b.length >= 12 && b.slice(4, 8).toString('ascii') === 'ftyp';
-      const isWebm = b.length >= 4 && b.slice(0, 4).toString('hex') === '1a45dfa3';
-      const isOgg = b.length >= 4 && b.slice(0, 4).toString('ascii') === 'OggS';
-      const isWav = b.length >= 12 && b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WAVE';
-      const isMp3 = b.length >= 3 && (b.slice(0, 3).toString('ascii') === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
-      const media: Record<string, { mime: string; valid: boolean }> = {
-        '.mp4': { mime: 'video/mp4', valid: isMp4 }, '.webm': { mime: declaredMime.startsWith('video/') ? 'video/webm' : 'audio/webm', valid: isWebm },
-        '.mov': { mime: 'video/quicktime', valid: isMp4 }, '.ogg': { mime: 'audio/ogg', valid: isOgg },
-        '.wav': { mime: 'audio/wav', valid: isWav }, '.mp3': { mime: 'audio/mpeg', valid: isMp3 }, '.m4a': { mime: 'audio/mp4', valid: isMp4 },
-      };
-      const detected = media[ext];
-      if (!detected || !detected.valid || declaredMime !== detected.mime) return res.status(415).json({ error: 'Format média non autorisé ou signature du fichier invalide.' });
-      verifiedMime = detected.mime;
+    if (String(req.headers['x-file-encrypted'] || '') !== 'e2ee-v1') return res.status(415).json({ error: 'Les pièces jointes doivent être chiffrées avant leur téléversement.' });
+    const allowedMimeByExtension: Record<string, string> = {
+      '.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp',
+      '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      '.doc':'application/msword','.xls':'application/vnd.ms-excel','.txt':'text/plain','.csv':'text/csv',
+      '.mp4':'video/mp4','.mov':'video/quicktime','.webm':declaredMime === 'video/webm' ? 'video/webm' : 'audio/webm',
+      '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4',
+    };
+    if (!allowedMimeByExtension[ext] || allowedMimeByExtension[ext] !== declaredMime) return res.status(415).json({ error: 'Type de fichier non autorisé.' });
+    let envelope: any;
+    try { envelope = JSON.parse(req.body.toString('utf8')); } catch { return res.status(400).json({ error: 'Conteneur chiffré invalide.' }); }
+    if (envelope?.v !== 1 || envelope?.mimeType !== declaredMime || typeof envelope?.fileName !== 'string' || !envelope.envelopes || typeof envelope.envelopes !== 'object' || Array.isArray(envelope.envelopes)) {
+      return res.status(400).json({ error: 'Enveloppe de chiffrement invalide.' });
     }
-    uploaded = await uploadFile({ fileName: safeFileName, buffer: req.body, contentType: verifiedMime, organizationId, category: 'MESSAGING' });
+    const envelopeEntries = Object.entries(envelope.envelopes);
+    if (!envelopeEntries.length || envelopeEntries.length > 50 || envelopeEntries.some(([, value]: any) => !value || typeof value.ciphertext !== 'string' || value.ciphertext.length > 18000000 || typeof value.iv !== 'string' || value.iv.length > 128)) {
+      return res.status(400).json({ error: 'Clés de chiffrement des destinataires invalides.' });
+    }
+    const verifiedMime = declaredMime;
+    uploaded = await uploadFile({ fileName: safeFileName, buffer: req.body, contentType: 'application/octet-stream', organizationId, category: 'MESSAGING' });
     const id = 'matt_' + crypto.randomUUID();
     const storageUrl = uploaded.storageType === 'S3' ? uploaded.storageKey : uploaded.storageType === 'LOCAL' ? uploaded.storageKey : uploaded.fileUrl;
     await db.insert(messagingAttachments).values({ id, organizationId, conversationId: req.params.id, uploadedBy: req.user!.id, fileName: safeFileName, mimeType: verifiedMime, fileSize: req.body.length, storageUrl, storageType: uploaded.storageType });
@@ -6590,7 +6590,8 @@ apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: Au
       .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId))).limit(1);
     if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
     const bytes = await readStoredFile(row.storageUrl, row.storageType as any, organizationId);
-    res.setHeader('Content-Type', row.mimeType); res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('X-Original-Mime', row.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', 'inline; filename="' + row.fileName.replace(/[^a-zA-Z0-9._-]/g, '_') + '"');
     return res.send(bytes);
