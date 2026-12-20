@@ -25,7 +25,7 @@ Ne jamais enregistrer la clé privée dans GitHub, dans les variables publiques 
 3. L'API authentifiée enregistre l'endpoint et les clés de chiffrement dans `messaging_push_subscriptions`, avec l'identifiant de l'établissement et du compte.
 4. À l'arrivée d'un message, d'une invitation ou d'un changement de groupe, l'API envoie une notification générique chiffrée au format Web Push. Les appels audio et vidéo entrants déclenchent également une alerte.
 5. Les endpoints expirés (HTTP 404/410) sont supprimés automatiquement.
-6. La désactivation retire l'abonnement du serveur puis du navigateur.
+6. La désactivation retire l'abonnement de cet appareil du serveur puis du navigateur. Une déconnexion révoque les abonnements de tous les appareils du compte par précaution.
 
 Les routes d'abonnement exigent une session School Haïti valide. Un endpoint déjà associé à un autre compte ou établissement ne peut pas être repris.
 
