@@ -456,6 +456,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     const signature = peers.map((member) => member.id + ':' + member.publicKeyE2ee).sort().join('|');
     setUnverifiedPeerKeys([]);
     setVerifiedPeerKeySignature('');
+    setDecryptedTextMap({});
     if (!activeConvId || !peers.length) {
       setVerifiedPeerKeySignature(signature);
       setCheckingPeerKeys(false);
