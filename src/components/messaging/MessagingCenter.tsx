@@ -313,7 +313,26 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           }
           if (message.type !== 'NEW_MESSAGE') return;
           if (message.conversationId === activeConvIdRef.current) setRealtimeMessageVersion((value) => value + 1);
-          if (message.senderId !== user.id) setUnreadNotificationCount((value) => value + 1);
+          if (message.senderId !== user.id) {
+            setUnreadNotificationCount((value) => value + 1);
+            if (notificationsEnabled && document.visibilityState !== 'visible' &&
+                typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
+                typeof message.messageId === 'string' && !notifiedIdsRef.current.has(message.messageId)) {
+              notifiedIdsRef.current.add(message.messageId);
+              try {
+                const notification = new Notification('Nouveau message', {
+                  body: 'Vous avez reçu un nouveau message chiffré.',
+                  tag: message.messageId,
+                  data: { link: '/messagerie?conversation=' + encodeURIComponent(message.conversationId) },
+                });
+                notification.onclick = () => {
+                  window.focus();
+                  window.location.assign('/messagerie?conversation=' + encodeURIComponent(message.conversationId));
+                  notification.close();
+                };
+              } catch { /* System notifications may be unavailable while the browser is suspended. */ }
+            }
+          }
           void loadConversationsRef.current(true, true);
         } catch { /* Ignore unrelated or malformed signaling events. */ }
       };
@@ -331,7 +350,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [user?.id]);
+  }, [user?.id, notificationsEnabled]);
   useEffect(() => () => {
     mountedRef.current = false;
     if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
