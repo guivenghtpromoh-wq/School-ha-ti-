@@ -1,14 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createECDH, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments } from '../../src/db/schema.ts';
+import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq, inArray } from 'drizzle-orm';
 
 describe('School messaging tenant and membership security', () => {
   let app: any;
   let tenantAToken = '';
+  let tenantBToken = '';
   let directConversationId = '';
   const ids = {
     orgA: 'org_msg_security_a',
@@ -37,6 +39,9 @@ describe('School messaging tenant and membership security', () => {
     const [user] = await db.select().from(users).where(eq(users.id, ids.userA)).limit(1);
     if (!user) throw new Error('Messaging security fixture user A was not created.');
     tenantAToken = await createSession(user);
+    const [tenantBUser] = await db.select().from(users).where(eq(users.id, ids.userB)).limit(1);
+    if (!tenantBUser) throw new Error('Messaging security fixture user B was not created.');
+    tenantBToken = await createSession(tenantBUser);
     await db.insert(conversations).values([
       { id: ids.groupA, organizationId: ids.orgA, isGroup: true, name: 'Groupe A', createdBy: ids.userA },
       { id: ids.groupB, organizationId: ids.orgB, isGroup: true, name: 'Groupe B', createdBy: ids.userB },
@@ -46,6 +51,47 @@ describe('School messaging tenant and membership security', () => {
       { id: 'cm_msg_sec_member', conversationId: ids.groupA, userId: ids.memberA, memberRole: 'MEMBER' },
       { id: 'cm_msg_sec_b', conversationId: ids.groupB, userId: ids.userB, memberRole: 'ADMIN' },
     ]).onConflictDoNothing();
+  });
+
+  it('isolates push subscriptions by account and establishment and supports revocation', async () => {
+    const subscriber = createECDH('prime256v1');
+    subscriber.generateKeys();
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/' + crypto.randomUUID();
+    const subscription = {
+      endpoint,
+      keys: {
+        p256dh: subscriber.getPublicKey(undefined, 'uncompressed').toString('base64url'),
+        auth: randomBytes(16).toString('base64url'),
+      },
+    };
+
+    const registered = await request(app).post('/api/messaging/push/subscriptions')
+      .set('Authorization', 'Bearer ' + tenantAToken).send(subscription);
+    expect(registered.status).toBe(201);
+    expect(registered.body.subscribed).toBe(true);
+
+    const configA = await request(app).get('/api/messaging/push/config')
+      .query({ endpoint }).set('Authorization', 'Bearer ' + tenantAToken);
+    expect(configA.status).toBe(200);
+    expect(configA.body.subscribed).toBe(true);
+
+    const crossTenantRegister = await request(app).post('/api/messaging/push/subscriptions')
+      .set('Authorization', 'Bearer ' + tenantBToken).send(subscription);
+    expect(crossTenantRegister.status).toBe(409);
+
+    const crossTenantDelete = await request(app).delete('/api/messaging/push/subscriptions')
+      .set('Authorization', 'Bearer ' + tenantBToken).send({ endpoint });
+    expect(crossTenantDelete.status).toBe(200);
+    const stillOwnedByA = await request(app).get('/api/messaging/push/config')
+      .query({ endpoint }).set('Authorization', 'Bearer ' + tenantAToken);
+    expect(stillOwnedByA.body.subscribed).toBe(true);
+
+    const revoked = await request(app).delete('/api/messaging/push/subscriptions')
+      .set('Authorization', 'Bearer ' + tenantAToken).send({ endpoint });
+    expect(revoked.status).toBe(200);
+    const afterRevocation = await request(app).get('/api/messaging/push/config')
+      .query({ endpoint }).set('Authorization', 'Bearer ' + tenantAToken);
+    expect(afterRevocation.body.subscribed).toBe(false);
   });
 
   it('requires authentication for private messaging endpoints', async () => {
@@ -175,6 +221,7 @@ describe('School messaging tenant and membership security', () => {
   afterAll(async () => {
     await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
+    await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(conversationInvitations).where(inArray(conversationInvitations.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
