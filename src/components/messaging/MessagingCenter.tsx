@@ -822,7 +822,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (!privateKey || !user.publicKeyE2ee) throw new Error('Votre clé privée de chiffrement est indisponible.');
       const mimeByExtension: Record<string, string> = { '.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.doc':'application/msword','.xls':'application/vnd.ms-excel','.txt':'text/plain','.csv':'text/csv','.mp4':'video/mp4','.mov':'video/quicktime','.webm':file.type.startsWith('video/') ? 'video/webm' : 'audio/webm','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4' };
       const extension = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
-      const mimeType = file.type || mimeByExtension[extension] || '';
+      const mimeType = (file.type || mimeByExtension[extension] || '').split(';')[0].trim().toLowerCase();
       if (!mimeType) throw new Error('Type de fichier non pris en charge.');
       const raw = new Uint8Array(await file.arrayBuffer());
       const aesKey = await window.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
