@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseApplyEmailVerification, firebaseSignIn } from '../../firebaseAuth';
 import SchoolRequestModal from '../public/SchoolRequestModal';
-import { ShieldCheck, Lock, Mail, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, Lock, UserRound, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export const AuthScreen: React.FC = () => {
@@ -19,7 +19,7 @@ export const AuthScreen: React.FC = () => {
   const [authMode, setAuthMode] = useState<'LOGIN' | 'MFA_CHALLENGE' | 'FORGOT_PASSWORD'>('LOGIN');
 
   // Form states
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -94,7 +94,7 @@ export const AuthScreen: React.FC = () => {
     setAuthFeedback('');
     try {
       const res = await login({
-        identifier: email.trim(),
+        identifier: identifier.trim(),
         password,
         schoolCode: schoolCode.trim() || undefined,
         category: space,
@@ -256,16 +256,20 @@ export const AuthScreen: React.FC = () => {
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
-                    Adresse Email *
+                    Email ou matricule *
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
+                    <UserRound className="w-4 h-4 text-[#69736D] absolute left-3.5 top-3" />
                     <input
-                      type="email"
+                      type="text"
                       required
-                      placeholder="nom@exemple.ht"
-                      value={email}
-                      onChange={(e) => { setEmail(e.target.value); setAuthFeedback(''); }}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder="nom@exemple.ht ou matricule"
+                      value={identifier}
+                      onChange={(e) => { setIdentifier(e.target.value); setAuthFeedback(''); }}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
                     />
                   </div>

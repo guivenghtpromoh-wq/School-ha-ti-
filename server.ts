@@ -16,6 +16,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
+import { authorizeMessageRelay } from './src/server/authorization.ts';
 import { redisClient } from './src/server/redis.ts';
 import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
@@ -886,11 +887,19 @@ async function startServer() {
           return;
         }
 
-        const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
+        if (data.type === 'NEW_MESSAGE') {
+          // Same-school, active, current (not removed) members only; forwards ids, never content.
+          const relay = await authorizeMessageRelay(currentUserId, currentOrgId, data);
+          if (!relay) return;
+          await signalingBroker.handleMessage(currentUserId, currentOrgId, relay);
+          return;
+        }
+
+        const recipientId = data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
         if (data.type === 'ICE_CANDIDATE' && !isValidIceCandidate(data.candidate)) return;
-        if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
+        if (['CALL_OFFER', 'ICE_CANDIDATE'].includes(data.type)) {
           if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === currentUserId) return;
           const [recipient] = await db
             .select({ id: users.id })
@@ -902,22 +911,6 @@ async function startServer() {
             ))
             .limit(1);
           if (!recipient) return;
-        }
-
-        if (data.type === 'NEW_MESSAGE') {
-          if (typeof data.conversationId !== 'string' || data.conversationId.length > 160) return;
-          const members = await db
-            .select({ userId: conversationMembers.userId })
-            .from(conversationMembers)
-            .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-            .where(and(
-              eq(conversationMembers.conversationId, data.conversationId),
-              eq(conversations.organizationId, currentOrgId),
-              inArray(conversationMembers.userId, [currentUserId, recipientId]),
-              isNull(conversationMembers.removedAt),
-            ));
-          const memberIds = new Set(members.map((member) => member.userId));
-          if (!memberIds.has(currentUserId) || !memberIds.has(recipientId)) return;
         }
 
         if (data.type === 'CALL_OFFER' &&
