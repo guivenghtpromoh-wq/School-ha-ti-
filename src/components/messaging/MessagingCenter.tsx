@@ -38,6 +38,42 @@ const Avatar: React.FC<{ name?: string; url?: string; size?: 'sm' | 'md' | 'lg';
   </div>;
 };
 
+const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: string; fileName: string; senderPublicKey: string; userId: string }> = ({ attachmentUrl, mimeType, fileName, senderPublicKey, userId }) => {
+  const [blobUrl, setBlobUrl] = useState('');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  useEffect(() => {
+    let cancelled = false;
+    let createdUrl = '';
+    setStatus('loading'); setBlobUrl('');
+    const load = async () => {
+      try {
+        const response = await fetch(attachmentUrl, { credentials: 'include' });
+        if (!response.ok) throw new Error('Téléchargement protégé indisponible.');
+        const encryptedContainer = JSON.parse(await response.text());
+        const envelope = encryptedContainer?.envelopes?.[userId];
+        if (encryptedContainer?.v !== 1 || !envelope?.ciphertext || !envelope?.iv) throw new Error('Aucune clé de déchiffrement pour ce compte.');
+        const privateKey = await getPrivateKey(userId);
+        if (!privateKey) throw new Error('Clé privée de chiffrement indisponible.');
+        const base64 = await decryptE2EEMessage(envelope.ciphertext, envelope.iv, privateKey, senderPublicKey);
+        if (!base64 || base64 === '[Message chiffré illisible]') throw new Error('Déchiffrement du média impossible.');
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        createdUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+        if (!cancelled) { setBlobUrl(createdUrl); setStatus('ready'); }
+      } catch { if (!cancelled) setStatus('error'); }
+    };
+    void load();
+    return () => { cancelled = true; if (createdUrl) URL.revokeObjectURL(createdUrl); };
+  }, [attachmentUrl, mimeType, senderPublicKey, userId]);
+  if (status === 'loading') return <div className="mb-2 rounded-lg bg-black/5 px-3 py-2 text-[10px] opacity-70">Déchiffrement de la pièce jointe…</div>;
+  if (status === 'error' || !blobUrl) return <div className="mb-2 rounded-lg bg-black/5 px-3 py-2 text-[10px]">Pièce jointe chiffrée — impossible à déchiffrer sur cet appareil.</div>;
+  if (mimeType.startsWith('image/')) return <a href={blobUrl} target="_blank" rel="noreferrer"><img src={blobUrl} alt={fileName} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>;
+  if (mimeType.startsWith('video/')) return <video src={blobUrl} controls playsInline className="mb-2 max-h-72 max-w-full rounded-lg"/>;
+  if (mimeType.startsWith('audio/')) return <audio src={blobUrl} controls className="mb-2 max-w-full"/>;
+  return <a href={blobUrl} download={fileName} className="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[11px] underline"><FileText className="h-4 w-4"/>{fileName || 'Télécharger le document'}</a>;
+};
+
 export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const { user, organization } = useAuth();
   const { language, setLanguage } = useLanguage();
@@ -660,10 +696,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   const text = decryptedTextMap[message.id] || message.content || (message.ciphertext ? 'Message chiffré' : '');
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div style={{backgroundColor:mine ? bubbleColors.mine : bubbleColors.other,color:mine ? "#fff" : (theme === "light" ? "#27382E" : "#F0F5F1"),border:mine ? "none" : "1px solid " + bubbleColors.border,borderRadius:bubbleRadius,borderBottomRightRadius:mine ? "6px" : bubbleRadius,borderBottomLeftRadius:mine ? bubbleRadius : "6px"}} className="max-w-[82%] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%]">
-                      {message.attachmentUrl && message.attachmentMimeType?.startsWith('image/') && <a href={message.attachmentUrl} target="_blank" rel="noreferrer"><img src={message.attachmentUrl} alt={message.attachmentFileName || 'Image jointe'} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>}
-                       {message.attachmentUrl && message.attachmentMimeType?.startsWith('video/') && <video src={message.attachmentUrl} controls playsInline className="mb-2 max-h-72 max-w-full rounded-lg"/>}
-                       {message.attachmentUrl && message.attachmentMimeType?.startsWith('audio/') && <audio src={message.attachmentUrl} controls className="mb-2 max-w-full"/>}
-                       {message.attachmentUrl && !message.attachmentMimeType?.startsWith('image/') && !message.attachmentMimeType?.startsWith('video/') && !message.attachmentMimeType?.startsWith('audio/') && <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[11px] underline"><FileText className="h-4 w-4"/>{message.attachmentFileName || 'Télécharger le document'}</a>}
+                      {message.attachmentUrl && message.attachmentMimeType && <SecureMessagingAttachment attachmentUrl={message.attachmentUrl} mimeType={message.attachmentMimeType} fileName={message.attachmentFileName || 'Pièce jointe'} senderPublicKey={message.senderPublicKey} userId={user!.id}/ >}
                        <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>
                       <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <CheckCheck className="h-3 w-3"/>}</div>
                     </div>
