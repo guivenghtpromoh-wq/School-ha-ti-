@@ -408,18 +408,21 @@ export const DashboardLayout: React.FC = () => {
           </AnimatePresence>
                 </main>
       </div>
-      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
+      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DDE7E0] bg-[#FCFDFC]/[0.98] px-3 pt-2 shadow-[0_-5px_20px_rgba(20,45,30,0.06)] backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+        <div className="mx-auto grid w-full max-w-3xl gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, mobileNavItems.length)}, minmax(0, 1fr))` }}>
           {mobileNavItems.map((item) => {
             if (!item) return null;
             const Icon = item.icon;
             const selected = activeTab === item.id;
+            const shortLabel = item.id === 'OVERVIEW' ? (language === 'ht' ? 'Akèy' : 'Tableau de bord')
+              : item.id === 'COMPETENCIES' ? (language === 'ht' ? 'Referans' : 'Référentiel')
+              : item.label;
             return (
               <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }}
                 aria-current={selected ? 'page' : undefined}
-                className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
-                <Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.2 : 1.8} />
-                <span className="max-w-full truncate">{item.label}</span>
+                className={'flex min-w-0 min-h-[64px] w-full flex-col items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center text-[11px] leading-tight font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087C4B] ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center"><Icon className="h-[21px] w-[21px]" strokeWidth={selected ? 2.2 : 1.8} /></span>
+                <span className="block w-full truncate">{shortLabel}</span>
               </button>
             );
           })}
