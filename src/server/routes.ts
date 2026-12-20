@@ -6211,9 +6211,13 @@ apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Resp
     }
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     return res.json({ items: rows.map((row) => {
-      const peer = (byCall.get(row.id) || []).find((participant) => participant.userId !== actor.id);
+      const callParticipantsForRow = byCall.get(row.id) || [];
+      const peer = callParticipantsForRow.find((participant) => participant.userId !== actor.id);
       const direction = row.callerId === actor.id ? 'out' : 'in';
-      const accepted = row.status === 'ACCEPTED';
+      const wasConnected = callParticipantsForRow.some((participant) =>
+        participant.userId === actor.id && ['CONNECTED', 'LEFT'].includes(participant.status)
+      );
+      const accepted = row.status === 'ACCEPTED' || (row.isGroup && wasConnected);
       const outcome = row.status === 'REJECTED' ? 'declined'
         : row.status === 'MISSED' ? 'missed'
         : row.status === 'FAILED' ? 'failed'
