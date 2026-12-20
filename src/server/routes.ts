@@ -5979,9 +5979,38 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
     const [countResult, convList, unreadRows] = await Promise.all([
       db.select({ count: count() }).from(conversations)
         .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds))),
-      db.select().from(conversations)
+      db.select({
+        id: conversations.id,
+        organizationId: conversations.organizationId,
+        isGroup: conversations.isGroup,
+        name: conversations.name,
+        description: conversations.description,
+        createdBy: conversations.createdBy,
+        createdAt: conversations.createdAt,
+        lastMessageAt: sql<Date | null>`(
+          SELECT m.created_at
+          FROM messages m
+          INNER JOIN conversation_members cm
+            ON cm.conversation_id = m.conversation_id
+           AND cm.user_id = ${req.user!.id}
+          WHERE m.conversation_id = ${conversations.id}
+            AND m.created_at >= cm.joined_at
+          ORDER BY m.created_at DESC
+          LIMIT 1
+        )`,
+      }).from(conversations)
         .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds)))
-        .orderBy(desc(conversations.createdAt)).limit(limit).offset(offset),
+        .orderBy(desc(sql`COALESCE((
+          SELECT m.created_at
+          FROM messages m
+          INNER JOIN conversation_members cm
+            ON cm.conversation_id = m.conversation_id
+           AND cm.user_id = ${req.user!.id}
+          WHERE m.conversation_id = ${conversations.id}
+            AND m.created_at >= cm.joined_at
+          ORDER BY m.created_at DESC
+          LIMIT 1
+        ), ${conversations.createdAt})`)).limit(limit).offset(offset),
       db.select({ conversationId: messages.conversationId, unreadCount: count() }).from(messages)
         .innerJoin(users, and(eq(users.id, messages.senderId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
         .where(and(
