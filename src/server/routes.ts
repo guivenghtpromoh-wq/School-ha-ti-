@@ -175,6 +175,7 @@ import {
 import { computeKeyFingerprint } from '../utils/crypto.ts';
 import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
+import { redisClient } from './redis.ts';
 import { calculateWeightedAverage } from './academic-calculations.ts';
 
 // Central error handler without internal leak
@@ -6417,6 +6418,21 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
       if (otherAdmins.length <= 1) return res.status(409).json({ error: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' });
     }
     await db.execute(sql`DELETE FROM conversation_members WHERE conversation_id = ${group.id} AND user_id = ${targetUserId}`);
+    const activeCalls = await db.select({ id: calls.id }).from(calls).where(and(
+      eq(calls.organizationId, organizationId), eq(calls.conversationId, group.id), inArray(calls.status, ['INITIATED', 'ACCEPTED']),
+    ));
+    for (const activeCall of activeCalls) {
+      const [removedParticipant] = await db.update(callParticipants).set({ status: 'LEFT' }).where(and(
+        eq(callParticipants.callId, activeCall.id), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'),
+      )).returning({ id: callParticipants.id });
+      if (!removedParticipant) continue;
+      await redisClient.sendSignaling(targetUserId, { type: 'MSG_CALL_KICKED', callId: activeCall.id, by: req.user!.id });
+      const remaining = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(
+        eq(callParticipants.callId, activeCall.id), eq(callParticipants.status, 'CONNECTED'),
+      ));
+      for (const peer of remaining) await redisClient.sendSignaling(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId: activeCall.id, userId: targetUserId });
+      if (!remaining.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, activeCall.id));
+    }
     return res.json({ removed: true, left: isSelfLeaving });
   } catch (err: any) { return sendError(res, err, req, 'REMOVE_MESSAGE_GROUP_MEMBER'); }
 });
