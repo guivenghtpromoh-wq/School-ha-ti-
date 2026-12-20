@@ -155,7 +155,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
-  useEffect(() => { try { localStorage.setItem(`school-haiti-messages-theme:${user?.id || 'guest'}`, theme); } catch {} }, [theme, user?.id]);
+
   const notificationPreferenceLoadedForUserRef = useRef<string | null>(null);
   useEffect(() => {
     if (!user?.id) return;
@@ -224,7 +224,35 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [wallpaperImage, setWallpaperImage] = useState<string>(() => { try { return localStorage.getItem('sh-message-wallpaper-image:' + (user?.id || 'guest')) || ''; } catch { return ''; } });
   const [bubblePalette, setBubblePalette] = useState<'emerald' | 'ocean' | 'violet' | 'slate'>(() => { try { return (localStorage.getItem('sh-message-bubbles:' + (user?.id || 'guest')) as any) || 'emerald'; } catch { return 'emerald'; } });
   const [bubbleShape, setBubbleShape] = useState<'soft' | 'round' | 'square'>(() => { try { return (localStorage.getItem('sh-message-shape:' + (user?.id || 'guest')) as any) || 'soft'; } catch { return 'soft'; } });
-  useEffect(() => { try { localStorage.setItem('sh-message-wallpaper:' + (user?.id || 'guest'), wallpaper); localStorage.setItem('sh-message-bubbles:' + (user?.id || 'guest'), bubblePalette); localStorage.setItem('sh-message-shape:' + (user?.id || 'guest'), bubbleShape); if (wallpaperImage) localStorage.setItem('sh-message-wallpaper-image:' + (user?.id || 'guest'), wallpaperImage); else localStorage.removeItem('sh-message-wallpaper-image:' + (user?.id || 'guest')); } catch {} }, [wallpaper, wallpaperImage, bubblePalette, bubbleShape, user?.id]);
+  const visualPreferencesLoadedForUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user?.id) return;
+    if (visualPreferencesLoadedForUserRef.current !== user.id) {
+      visualPreferencesLoadedForUserRef.current = user.id;
+      try {
+        const savedTheme = localStorage.getItem('school-haiti-messages-theme:' + user.id);
+        setTheme(savedTheme === 'dark' || savedTheme === 'amoled' ? savedTheme : 'light');
+        const savedWallpaper = localStorage.getItem('sh-message-wallpaper:' + user.id);
+        setWallpaper(savedWallpaper === 'sage' || savedWallpaper === 'sand' || savedWallpaper === 'midnight' || savedWallpaper === 'custom' ? savedWallpaper : 'plain');
+        setWallpaperImage(localStorage.getItem('sh-message-wallpaper-image:' + user.id) || '');
+        const savedPalette = localStorage.getItem('sh-message-bubbles:' + user.id);
+        setBubblePalette(savedPalette === 'ocean' || savedPalette === 'violet' || savedPalette === 'slate' ? savedPalette : 'emerald');
+        const savedShape = localStorage.getItem('sh-message-shape:' + user.id);
+        setBubbleShape(savedShape === 'round' || savedShape === 'square' ? savedShape : 'soft');
+      } catch {
+        setTheme('light'); setWallpaper('plain'); setWallpaperImage(''); setBubblePalette('emerald'); setBubbleShape('soft');
+      }
+      return;
+    }
+    try {
+      localStorage.setItem('school-haiti-messages-theme:' + user.id, theme);
+      localStorage.setItem('sh-message-wallpaper:' + user.id, wallpaper);
+      localStorage.setItem('sh-message-bubbles:' + user.id, bubblePalette);
+      localStorage.setItem('sh-message-shape:' + user.id, bubbleShape);
+      if (wallpaperImage) localStorage.setItem('sh-message-wallpaper-image:' + user.id, wallpaperImage);
+      else localStorage.removeItem('sh-message-wallpaper-image:' + user.id);
+    } catch {}
+  }, [theme, wallpaper, wallpaperImage, bubblePalette, bubbleShape, user?.id]);
   const wallpaperStyles: Record<typeof wallpaper, React.CSSProperties> = { plain: { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' }, sage: { backgroundColor: theme === 'light' ? '#E8F1E9' : theme === 'amoled' ? '#000' : '#121A15', backgroundImage: 'radial-gradient(circle,' + (theme === 'light' ? '#9ABBA522' : '#7FAF8B18') + ' 1px,transparent 2px)', backgroundSize: '22px 22px' }, sand: { backgroundColor: theme === 'light' ? '#F3EDE2' : theme === 'amoled' ? '#000' : '#191713', backgroundImage: 'repeating-linear-gradient(135deg,' + (theme === 'light' ? '#E7DCCB' : '#B9A98B16') + ' 0 7px,transparent 7px 14px)' }, midnight: { backgroundColor: '#07131B', backgroundImage: 'radial-gradient(circle at 20% 20%,#2D607044,transparent 40%),radial-gradient(circle at 80% 75%,#244C6544,transparent 42%)' }, custom: wallpaperImage ? { backgroundColor: '#101512', backgroundImage: 'linear-gradient(#0002,#0002),url(' + wallpaperImage + ')', backgroundPosition: 'center', backgroundSize: 'cover' } : { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' } };
   const bubbleColors = { emerald: { mine: '#0B6747', other: theme === 'light' ? '#FFFFFF' : '#202B23', border: theme === 'light' ? '#E4EBE5' : '#334238' }, ocean: { mine: '#1766A5', other: theme === 'light' ? '#FFFFFF' : '#202E3A', border: theme === 'light' ? '#DCE8F0' : '#30495C' }, violet: { mine: '#6846A5', other: theme === 'light' ? '#FFFFFF' : '#30263D', border: theme === 'light' ? '#E7DFF0' : '#49365E' }, slate: { mine: '#46545F', other: theme === 'light' ? '#FFFFFF' : '#2A2E32', border: theme === 'light' ? '#E1E5E8' : '#3B4146' } }[bubblePalette];
   const bubbleRadius = bubbleShape === 'round' ? '26px' : bubbleShape === 'square' ? '8px' : '18px';
