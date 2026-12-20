@@ -856,7 +856,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const updateConversationPreference = async (conversation: Conversation, key: 'pinned' | 'archived' | 'deleted', value: boolean) => {
     try {
-      await apiFetch(`/conversations/${conversation.id}/preferences`, { method: 'PATCH', body: JSON.stringify({ key, value }) });
+      const preferenceResult = await apiFetch<{ unreadCount?: number }>(`/conversations/${conversation.id}/preferences`, { method: 'PATCH', body: JSON.stringify({ key, value }) });
+      if (typeof preferenceResult?.unreadCount === 'number') setUnreadNotificationCount(preferenceResult.unreadCount);
       if (key === 'deleted' && value) {
         setConversations((items) => items.filter((item) => item.id !== conversation.id));
         if (activeConvId === conversation.id) setActiveConvId(null);
