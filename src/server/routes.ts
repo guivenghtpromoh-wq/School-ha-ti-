@@ -6338,6 +6338,15 @@ const loadMessagingGroupAccess = async (conversationId: string, organizationId: 
   return { group, membership: membership || null };
 };
 
+const broadcastMessagingGroupUpdate = async (conversationId: string, organizationId: string) => {
+  const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+    .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+    .where(eq(conversationMembers.conversationId, conversationId));
+  await Promise.allSettled(members.map(({ userId }) => redisClient.sendSignaling(userId, {
+    type: 'GROUP_MEMBERS_UPDATED', conversationId,
+  })));
+};
+
 // Update a group profile. Only group administrators may change its name or description.
 apiRouter.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -6529,12 +6538,7 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
       return notifyIds;
     }) : [];
     if (changed.length) {
-      const activeMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
-        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-        .where(eq(conversationMembers.conversationId, group.id));
-      await Promise.allSettled(activeMembers.map(({ userId }) => redisClient.sendSignaling(userId, {
-        type: 'GROUP_MEMBERS_UPDATED', conversationId: group.id,
-      })));
+      await broadcastMessagingGroupUpdate(group.id, organizationId);
       await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBERS_ADD', entity: 'CONVERSATION', entityId: group.id, details: changed.length + ' membre(s) ajouté(s) ou réactivé(s).' });
     }
     return res.status(201).json({ added: changed.length, skipped: memberIds.length - changed.length });
