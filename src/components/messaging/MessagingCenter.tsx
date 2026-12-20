@@ -119,6 +119,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [pendingAttachment, setPendingAttachment] = useState<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string } | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const recordingChunksRef = useRef<BlobPart[]>([]);
+
 
   const [search, setSearch] = useState('');
   const [messageSearch, setMessageSearch] = useState('');
@@ -193,6 +198,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   };
 
   useEffect(() => { void loadConversations(); }, []);
+  useEffect(() => () => {
+    if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
+    recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
   useEffect(() => {
     const refresh = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadConversations(true, true);
@@ -451,6 +461,33 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     finally { setUploadingAttachment(false); }
   };
 
+  const toggleVoiceRecording = async () => {
+    if (isRecordingVoice) { mediaRecorderRef.current?.stop(); setIsRecordingVoice(false); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { showToast('Les messages vocaux ne sont pas pris en charge par ce navigateur.', 'error'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      recordingChunksRef.current = [];
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data.size) recordingChunksRef.current.push(event.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null; mediaRecorderRef.current = null;
+        if (blob.size) {
+          const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
+          void handleAttachmentSelected(new File([blob], 'message-vocal-' + Date.now() + '.' + ext, { type: blob.type.split(';')[0] || 'audio/webm' }));
+        }
+      };
+      recorder.start(250); setIsRecordingVoice(true);
+    } catch (err: any) {
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); recordingStreamRef.current = null;
+      showToast(err.message || 'Impossible d’accéder au microphone.', 'error');
+    }
+  };
+
   const handleSendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     if ((!inputText.trim() && !pendingAttachment) || !activeConvId || !user || !activeConv) return;
@@ -481,7 +518,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         method: 'POST',
         body: JSON.stringify({ ...payload, senderPublicKey: user.publicKeyE2ee, ...(pendingAttachment ? { attachmentUrl: pendingAttachment.attachmentUrl } : {}) }),
       });
-      setMessages((current) => [...current, result]);
+      setMessages((current) => [...current, { ...result, attachmentUrl: pendingAttachment?.attachmentUrl, attachmentMimeType: pendingAttachment?.mimeType, attachmentFileName: pendingAttachment?.fileName }]);
       setDecryptedTextMap((current) => ({ ...current, [result.id]: plainText }));
       setInputText('');
       setPendingAttachment(null);
@@ -631,11 +668,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <div className="flex items-end gap-2 rounded-2xl border border-[#E2EAE3] bg-[#F9FBF9] p-2 focus-within:border-[#78B696]">
                 <input ref={attachmentInputRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/csv,video/mp4,video/webm,video/quicktime,audio/webm,audio/ogg,audio/wav,audio/mpeg,audio/mp4,.mp4,.mov,.webm,.ogg,.wav,.mp3,.m4a" className="hidden" onChange={(event) => { void handleAttachmentSelected(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
                  <button type="button" disabled={uploadingAttachment || sending} onClick={() => attachmentInputRef.current?.click()} title="Joindre une photo, une vidéo, un document ou un audio" className="rounded-xl p-2 text-[#47765D] transition hover:bg-[#EAF3ED] disabled:opacity-40"><Paperclip className="h-[18px] w-[18px]"/></button>
-                <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder={tr('Écrire un message…','Ekri yon mesaj…')} className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
-                <button type="button" onClick={() => setShowEmojiPicker((value) => !value)} aria-label="Insérer un emoji" aria-expanded={showEmojiPicker} className="rounded-xl p-2 text-[#6D8375] transition hover:bg-[#EAF3ED]"><Smile className="h-[18px] w-[18px]"/></button>
+                <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder={isRecordingVoice ? 'Enregistrement vocal en cours…' : tr('Écrire un message…','Ekri yon mesaj…')} className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
+                <button type="button" onClick={() => void toggleVoiceRecording()} disabled={uploadingAttachment || sending} aria-label={isRecordingVoice ? 'Arrêter l’enregistrement vocal' : 'Enregistrer un message vocal'} title={isRecordingVoice ? 'Arrêter l’enregistrement' : 'Message vocal'} className={`rounded-xl p-2 transition ${isRecordingVoice ? 'bg-red-100 text-red-600' : 'text-[#6D8375] hover:bg-[#EAF3ED]'}`}><Mic className="h-[18px] w-[18px]"/></button><button type="button" onClick={() => setShowEmojiPicker((value) => !value)} aria-label="Insérer un emoji" aria-expanded={showEmojiPicker} className="rounded-xl p-2 text-[#6D8375] transition hover:bg-[#EAF3ED]"><Smile className="h-[18px] w-[18px]"/></button>
                 <button type="submit" disabled={sending || uploadingAttachment || (!inputText.trim() && !pendingAttachment)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08764E] text-white transition hover:bg-[#075A3C] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer"><Send className="h-4 w-4"/></button>
               </div>
-              <p className="mt-2 text-center text-[9px] text-[#A0AAA3]">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</p>
+              <p className="mt-2 text-center text-[9px] text-[#A0AAA3]">{isRecordingVoice ? 'Touchez le microphone pour terminer et joindre le vocal.' : 'Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne'}</p>
             </form>
           </> : tab === 'MESSAGES' ? <div className="flex min-h-0 flex-1 flex-col">
             <div className="space-y-3 border-b border-[#E7EDE8] bg-white px-4 py-3 lg:hidden">
