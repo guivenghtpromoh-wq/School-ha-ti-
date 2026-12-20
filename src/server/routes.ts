@@ -6305,7 +6305,7 @@ apiRouter.patch('/calls/:id', requireAuth, async (req: AuthenticatedRequest, res
       if (next === 'ACCEPTED') {
         await tx.update(callParticipants).set({ status: 'CONNECTED' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id)));
       } else if (ended) {
-        await tx.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id)));
+        await tx.update(callParticipants).set({ status: 'LEFT' }).where(eq(callParticipants.callId, call.id));
       }
     });
     return res.json({ updated: true, status: updatedStatus });
