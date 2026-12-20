@@ -292,15 +292,20 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       }
       const requestedConversation = url.searchParams.get('conversation');
       const requestedCall = url.searchParams.get('groupCall');
+      const callAt = url.searchParams.get('callAt');
       if (!requestedConversation) return;
       const target = conversations.find((item) => item.id === requestedConversation);
       if (!target || (requestedCall && !target.isGroup)) return;
       setActiveConvId(target.id);
       setTab('MESSAGES');
-      if (requestedCall === 'audio') setGroupCallType('AUDIO');
-      if (requestedCall === 'video') setGroupCallType('VIDEO');
+      const callAge = callAt ? Date.now() - new Date(callAt).getTime() : Number.POSITIVE_INFINITY;
+      if (callAge >= 0 && callAge <= 5 * 60 * 1000) {
+        if (requestedCall === 'audio') setGroupCallType('AUDIO');
+        if (requestedCall === 'video') setGroupCallType('VIDEO');
+      }
       url.searchParams.delete('conversation');
       url.searchParams.delete('groupCall');
+      url.searchParams.delete('callAt');
       window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
     } catch { /* Ignore malformed notification deep links. */ }
   }, [conversations]);
