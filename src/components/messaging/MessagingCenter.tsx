@@ -165,6 +165,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [search, setSearch] = useState('');
   const [messageSearch, setMessageSearch] = useState('');
   const [showMessageSearch, setShowMessageSearch] = useState(false);
+  const [messageSearchLoading, setMessageSearchLoading] = useState(false);
   const [contactSearch, setContactSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'DIRECT' | 'GROUP'>('ALL');
   const [viewFilter, setViewFilter] = useState<'INBOX' | 'ARCHIVED'>('INBOX');
@@ -294,6 +295,54 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     }, 5000);
     return () => { cancelled = true; window.clearInterval(refresh); };
   }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, user?.id]);
+
+  const searchMessageHistory = async (query = messageSearch) => {
+    if (!activeConvId || !activeConv || !user) return;
+    setMessageSearchLoading(true);
+    try {
+      let rows: any[] = [];
+      if (query.trim()) {
+        let page = 1;
+        let totalPages = 1;
+        do {
+          const result = await apiFetch<{ data: any[]; pagination: { totalPages: number } }>(`/conversations/${activeConvId}/messages?page=${page}&limit=100&paginated=true&latest=true`);
+          rows = rows.concat(Array.isArray(result.data) ? result.data : []);
+          totalPages = result.pagination?.totalPages || 0;
+          page += 1;
+          if (page > 201) break;
+        } while (page <= totalPages);
+      } else {
+        rows = await apiFetch<any[]>(`/conversations/${activeConvId}/messages?latest=true&limit=100`);
+      }
+      const privateKey = await getPrivateKey(user.id);
+      const decoded: Record<string, string> = {};
+      for (const message of rows) {
+        if (!privateKey) { decoded[message.id] = '[Clé privée indisponible]'; continue; }
+        if (message.ciphertext && message.iv === 'group-envelope-v1' && activeConv.isGroup) {
+          try {
+            const envelopes = JSON.parse(message.ciphertext) as Record<string, { ciphertext: string; iv: string }>;
+            const envelope = envelopes[user.id];
+            decoded[message.id] = envelope ? await decryptE2EEMessage(envelope.ciphertext, envelope.iv, privateKey, message.senderPublicKey) : '[Message de groupe non disponible]';
+          } catch { decoded[message.id] = '[Message de groupe illisible]'; }
+        } else if (message.ciphertext && message.iv) {
+          const peerKey = message.senderId === user.id ? activeConv.peerPublicKey : message.senderPublicKey;
+          decoded[message.id] = peerKey ? await decryptE2EEMessage(message.ciphertext, message.iv, privateKey, peerKey) : '[Clé de chiffrement indisponible]';
+        } else decoded[message.id] = message.content || '';
+      }
+      if (query.trim()) {
+        const needle = query.trim().toLocaleLowerCase();
+        const matching = rows.filter(message => (decoded[message.id] || '').toLocaleLowerCase().includes(needle) || String(message.attachmentFileName || '').toLocaleLowerCase().includes(needle));
+        const matchingMap: Record<string, string> = {};
+        matching.forEach(message => { matchingMap[message.id] = decoded[message.id] || ''; });
+        setMessages(matching);
+        setDecryptedTextMap(matchingMap);
+      } else {
+        setMessages(rows);
+        setDecryptedTextMap(decoded);
+      }
+    } catch (err: any) { showToast(err.message || 'Recherche dans l’historique impossible.', 'error'); }
+    finally { setMessageSearchLoading(false); }
+  };
 
   useEffect(() => {
     if (stickToLatestRef.current) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -683,7 +732,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
               </div>
             </header>
-            {showMessageSearch && <div className="border-b border-[#E7EDE8] bg-white px-4 py-2.5"><div className="flex items-center gap-2 rounded-lg border border-[#E3EAE4] px-3 py-2"><Search className="h-4 w-4 text-[#849087]"/><input autoFocus value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Rechercher dans les messages chargés" className="min-w-0 flex-1 bg-transparent text-xs outline-none"/><button onClick={() => { setMessageSearch(''); setShowMessageSearch(false); }} aria-label="Fermer la recherche" className="text-[#849087]">×</button></div></div>}
+            {showMessageSearch && <div className="border-b border-[#E7EDE8] bg-white px-4 py-2.5"><div className="flex items-center gap-2 rounded-lg border border-[#E3EAE4] px-3 py-2"><Search className="h-4 w-4 text-[#849087]"/><input autoFocus value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void searchMessageHistory(); }} placeholder="Rechercher dans tout l’historique" className="min-w-0 flex-1 bg-transparent text-xs outline-none"/><button onClick={() => void searchMessageHistory()} disabled={messageSearchLoading} aria-label="Lancer la recherche complète" className="rounded-md p-1 text-[#087A50] disabled:opacity-40">{messageSearchLoading ? '…' : 'OK'}</button><button onClick={() => { setMessageSearch(''); setShowMessageSearch(false); void searchMessageHistory(''); }} aria-label="Fermer la recherche" className="text-[#849087]">×</button></div></div>}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8" style={wallpaperStyles[wallpaper]} onScroll={(event) => { const node = event.currentTarget; stickToLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; }}>
               <div className="mx-auto mb-5 flex items-center gap-2 rounded-full border border-[#E6ECE7] bg-white px-3 py-1.5 text-[9px] font-medium text-[#849087]"><LockKeyhole className="h-3 w-3 text-[#16865B]"/> Les messages sont protégés par chiffrement</div>
               {loadingMessages && <div className="py-5 text-center text-xs text-[#89958D]">Chargement des messages…</div>}
