@@ -7169,7 +7169,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
   }
 });
 
-async function processPendingMessagingAttachmentDeletions(): Promise<void> {
+export async function processPendingMessagingAttachmentDeletions(): Promise<void> {
   const staleLockBefore = new Date(Date.now() - 5 * 60 * 1000);
   const candidates = await db.select({
     id: messagingAttachmentDeletionJobs.id,
@@ -7207,20 +7207,6 @@ async function processPendingMessagingAttachmentDeletions(): Promise<void> {
       });
     }
   }
-}
-
-// The outbox is processed independently of HTTP requests. Stale claims are
-// recoverable after a process crash; the storage delete operation must be idempotent.
-if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
-  const cleanupTimer = setInterval(() => {
-    void processPendingMessagingAttachmentDeletions().catch((error: any) => {
-      console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
-    });
-  }, 30_000);
-  cleanupTimer.unref?.();
-  void processPendingMessagingAttachmentDeletions().catch((error: any) => {
-    console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
-  });
 }
 
 apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
