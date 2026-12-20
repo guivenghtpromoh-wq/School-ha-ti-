@@ -506,7 +506,9 @@ async function startServer() {
         .where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId))).limit(1);
       if (!call) return;
       await db.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, currentUserId), eq(callParticipants.status, 'CONNECTED')));
-      const active = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
+      const active = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+        .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.isActive, true)))
+        .where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
       for (const participant of active) await signalingBroker.sendToUser(participant.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: currentUserId });
       if (!active.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, callId));
     };
