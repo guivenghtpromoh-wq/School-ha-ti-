@@ -43,6 +43,8 @@ const LocalTile: React.FC<{ stream: MediaStream | null; callType: CallType; name
 export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, userId, isAdmin, callType, onClose }) => {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const participantsRef = useRef<Participant[]>([]);
+  useEffect(() => { participantsRef.current = participants; }, [participants]);
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [callStatus, setCallStatus] = useState('Connexion…');
@@ -154,7 +156,7 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
             if (message.type === 'MSG_CALL_OFFER') {
               const peerId = message.fromUserId;
               if (typeof peerId !== 'string' || !message.sdp) return;
-              const pc = ensurePeer(peerId, participants.find(item => item.id === peerId)?.name || 'Participant');
+              const pc = ensurePeer(peerId, participantsRef.current.find(item => item.id === peerId)?.name || 'Participant');
               await pc.setRemoteDescription(new RTCSessionDescription(message.sdp));
               const queued = pendingIceRef.current.get(peerId) || [];
               for (const candidate of queued) await pc.addIceCandidate(new RTCIceCandidate(candidate));
