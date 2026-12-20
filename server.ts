@@ -564,7 +564,7 @@ async function startServer() {
                 if (invited.length) await db.insert(notifications).values(invited.map(({ userId }) => ({
                   id: 'ntf_' + crypto.randomUUID(), organizationId: currentOrgId, userId, type: 'MESSAGE',
                   title: 'Appel de groupe entrant', body: (participants.find(item => item.id === currentUserId)?.name || 'Un membre') + ' a démarré un appel de groupe.',
-                  link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase(),
+                  link: '/messagerie?conversation=' + encodeURIComponent(conversationId) + '&groupCall=' + String(data.callType).toLowerCase() + '&callAt=' + encodeURIComponent(new Date().toISOString()),
                   isRead: false,
                 })));
               }
