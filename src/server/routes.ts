@@ -6528,6 +6528,7 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       }
       return {
         restored: restored.length,
+        restoredUserIds: restored.map(({ userId }) => userId),
         invited: created.length,
         createdInvitations: created.map((invitation, index) => ({
           ...invitation,
@@ -6535,6 +6536,14 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
         })),
       };
     });
+    if (result.restoredUserIds.length) {
+      await sendMessagingPushToUsers(organizationId, result.restoredUserIds.map((userId) => ({
+        userId, notificationId: 'group_restored_' + group.id + '_' + userId,
+        title: 'Groupe réactivé',
+        body: 'Votre conversation de groupe a été réactivée.',
+        link: '/messagerie?conversation=' + encodeURIComponent(group.id),
+      })));
+    }
     if (result.createdInvitations.length) {
       await sendMessagingPushToUsers(organizationId, result.createdInvitations.map((invitation) => ({
         userId: invitation.inviteeId,
