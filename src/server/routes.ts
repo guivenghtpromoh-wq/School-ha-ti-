@@ -6505,9 +6505,16 @@ apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: Au
         )).returning({ conversationId: conversationInvitations.conversationId });
       if (!claimed) throw new Error('Cette invitation a déjà été traitée.');
       if (decision === 'ACCEPT') {
-        await tx.insert(conversationMembers).values({
-          id: 'cm_' + crypto.randomUUID(), conversationId: claimed.conversationId, userId: req.user!.id, memberRole: 'MEMBER',
-        }).onConflictDoNothing();
+        const [existingMembership] = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
+          .where(and(eq(conversationMembers.conversationId, claimed.conversationId), eq(conversationMembers.userId, req.user!.id))).limit(1);
+        if (existingMembership) {
+          await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+            .where(eq(conversationMembers.id, existingMembership.id));
+        } else {
+          await tx.insert(conversationMembers).values({
+            id: 'cm_' + crypto.randomUUID(), conversationId: claimed.conversationId, userId: req.user!.id, memberRole: 'MEMBER',
+          });
+        }
       }
       return claimed;
     });
