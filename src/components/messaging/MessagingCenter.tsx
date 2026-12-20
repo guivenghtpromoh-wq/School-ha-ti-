@@ -308,6 +308,37 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+          if (message.type === 'GROUP_CALL_INVITE' && typeof message.conversationId === 'string') {
+            const notificationId = typeof message.notificationId === 'string' ? message.notificationId : String(message.callId || message.conversationId);
+            const createdAt = typeof message.createdAt === 'string' ? message.createdAt : new Date().toISOString();
+            if (!dismissedGroupCallIdsRef.current.has(notificationId) && Date.now() - Date.parse(createdAt) < 5 * 60 * 1000) {
+              setIncomingGroupCall((current) => current || {
+                id: notificationId,
+                title: String(message.title || 'Appel de groupe entrant'),
+                body: String(message.body || 'Un membre a démarré un appel de groupe.'),
+                link: typeof message.link === 'string' ? message.link : '/messagerie?conversation=' + encodeURIComponent(message.conversationId),
+                createdAt,
+              });
+            }
+            if (notificationsEnabled && document.visibilityState !== 'visible' &&
+                typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
+                !notifiedIdsRef.current.has(notificationId)) {
+              try {
+                const notification = new Notification(String(message.title || 'Appel de groupe entrant'), {
+                  body: String(message.body || 'Un membre a démarré un appel de groupe.'),
+                  tag: notificationId,
+                  data: { link: typeof message.link === 'string' ? message.link : '' },
+                });
+                notifiedIdsRef.current.add(notificationId);
+                notification.onclick = () => {
+                  window.focus();
+                  if (typeof message.link === 'string') window.location.assign(message.link);
+                  notification.close();
+                };
+              } catch { /* The browser may suspend system notifications in the background. */ }
+            }
+            return;
+          }
           if (typeof message.conversationId !== 'string') return;
           if (message.type === 'MESSAGE_READ') {
             if (message.conversationId === activeConvIdRef.current) setRealtimeMessageVersion((value) => value + 1);
