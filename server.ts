@@ -11,7 +11,7 @@ import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
 import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, notifications } from './src/db/schema.ts';
-import { eq, count, isNull, and, gt, inArray, or, desc, lt } from 'drizzle-orm';
+import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
