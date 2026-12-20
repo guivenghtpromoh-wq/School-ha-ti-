@@ -32,7 +32,7 @@ describe('School messaging tenant and membership security', () => {
     ]).onConflictDoNothing();
     await db.insert(users).values([
       { id: ids.userA, organizationId: ids.orgA, institutionalId: 'MSG-A-1', email: 'msg.a@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction A', isActive: true },
-      { id: ids.outsiderA, organizationId: ids.orgA, institutionalId: 'MSG-A-2', email: 'msg.outsider@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Outsider A', isActive: true },
+      { id: ids.outsiderA, organizationId: ids.orgA, institutionalId: 'MSG-A-2', email: 'msg.outsider@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Outsider A', publicKeyE2ee: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}', isActive: true },
       { id: ids.memberA, organizationId: ids.orgA, institutionalId: 'MSG-A-3', email: 'msg.member@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Member A', isActive: true },
       { id: ids.userB, organizationId: ids.orgB, institutionalId: 'MSG-B-1', email: 'msg.b@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction B', isActive: true },
     ]).onConflictDoNothing();
