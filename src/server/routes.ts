@@ -178,7 +178,7 @@ import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { redisClient } from './redis.ts';
 import { calculateWeightedAverage } from './academic-calculations.ts';
-import { getWebPushPublicKey, sendWebPush } from './messaging-push.ts';
+import { getWebPushPublicKey, isAllowedPushEndpoint, sendWebPush } from './messaging-push.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -7008,7 +7008,7 @@ apiRouter.post('/messaging/push/subscriptions', requireAuth, messagingSendRateLi
     const auth = typeof body.keys?.auth === 'string' ? body.keys.auth : '';
     let endpointUrl: URL;
     try { endpointUrl = new URL(endpoint); } catch { return res.status(400).json({ error: 'Point de terminaison push invalide.' }); }
-    if (endpointUrl.protocol !== 'https:' || endpoint.length > 2048 ||
+    if (!isAllowedPushEndpoint(endpoint) || endpointUrl.protocol !== 'https:' || endpoint.length > 2048 ||
         !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,64}$/.test(auth)) {
       return res.status(400).json({ error: 'Abonnement push invalide.' });
     }
