@@ -332,6 +332,16 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+          if (message.type === 'CONVERSATION_PREFERENCE_UPDATED' && typeof message.conversationId === 'string') {
+            if (message.key === 'deleted' && message.value === true && activeConvIdRef.current === message.conversationId) {
+              setActiveConvId(null);
+              setMessages([]);
+              setDecryptedTextMap({});
+              setPendingAttachment(null);
+            }
+            void loadConversationsRef.current(true, true);
+            return;
+          }
           if (message.type === 'GROUP_MEMBERS_UPDATED' && typeof message.conversationId === 'string') {
             if (message.conversationId === activeConvIdRef.current) setRealtimeMessageVersion((value) => value + 1);
             void loadConversationsRef.current(true, true);
