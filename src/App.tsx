@@ -75,7 +75,7 @@ const MainRoutes: React.FC = () => {
         element={
           user && user.scope !== 'PLATFORM' ? (
             <React.Suspense fallback={<div className="min-h-screen bg-black" />}>
-              <MessagingApp />
+              <><MessagingApp /><CallModal /></>
             </React.Suspense>
           ) : (
             <Navigate to="/auth/personnel" replace />
