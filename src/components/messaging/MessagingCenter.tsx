@@ -411,10 +411,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const stickToLatestRef = useRef(true);
 
   const requestedHiddenConversationRef = useRef<string | null>(null);
+  const hiddenConversationActiveRef = useRef<string | null>(null);
   const loadConversations = async (keepSelection = true, silent = false, includeDeleted = false) => {
+    const shouldIncludeDeleted = includeDeleted || hiddenConversationActiveRef.current !== null;
     if (!silent) setLoading(true);
     try {
-      const data = await apiFetch<Conversation[]>('/conversations' + (includeDeleted ? '?includeDeleted=true' : ''));
+      const data = await apiFetch<Conversation[]>('/conversations' + (shouldIncludeDeleted ? '?includeDeleted=true' : ''));
       const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
         const peer = Array.isArray(conversation.members)
           ? conversation.members.find((member) => member.id !== user?.id)
@@ -426,7 +428,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
         };
       });
-      const visibleConversations = normalized.filter((conversation) => includeDeleted || !conversation.deletedAt);
+      const visibleConversations = normalized.filter((conversation) => shouldIncludeDeleted || !conversation.deletedAt);
       setConversations(visibleConversations);
       if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
         setActiveConvId(visibleConversations[0]?.id || null);
@@ -441,6 +443,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => { void loadConversations(); }, []);
   const loadConversationsRef = useRef(loadConversations);
   useEffect(() => { loadConversationsRef.current = loadConversations; });
+  useEffect(() => {
+    const hiddenId = hiddenConversationActiveRef.current;
+    if (hiddenId && activeConvId !== hiddenId) {
+      hiddenConversationActiveRef.current = null;
+      void loadConversationsRef.current(true, true, false);
+    }
+  }, [activeConvId]);
   useEffect(() => {
     if (!user?.id) return;
     let disposed = false;
@@ -618,6 +627,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       }
       if (requestedCall && !target.isGroup) return;
       requestedHiddenConversationRef.current = null;
+      hiddenConversationActiveRef.current = target.deletedAt ? target.id : null;
       setActiveConvId(target.id);
       setTab('MESSAGES');
       // Opening a notification never activates microphone or camera; the user must press Rejoindre.
