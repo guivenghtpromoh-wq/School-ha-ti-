@@ -253,13 +253,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
         };
       });
-      const withPreferences = await Promise.all(normalized.map(async (conversation) => {
-        try {
-          const preferences = await apiFetch<Pick<Conversation, 'pinnedAt' | 'archivedAt' | 'deletedAt' | 'lastReadAt'>>(`/conversations/${conversation.id}/preferences`);
-          return { ...conversation, ...preferences };
-        } catch { return conversation; }
-      }));
-      const visibleConversations = withPreferences.filter((conversation) => !conversation.deletedAt);
+      const visibleConversations = normalized.filter((conversation) => !conversation.deletedAt);
       setConversations(visibleConversations);
       if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
         setActiveConvId(visibleConversations[0]?.id || null);
