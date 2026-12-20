@@ -465,6 +465,18 @@ export const messagingAttachments = pgTable('messaging_attachments', {
   index('messaging_attachments_message_idx').on(table.messageId),
 ]);
 
+export const messageReadReceipts = pgTable('message_read_receipts', {
+  id: text('id').primaryKey(),
+  messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  readAt: timestamp('read_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('message_read_receipts_message_user_uq').on(table.messageId, table.userId),
+  index('message_read_receipts_conversation_user_idx').on(table.organizationId, table.conversationId, table.userId, table.readAt),
+]);
+
 export const messages = pgTable('messages', {
   id: text('id').primaryKey(),
   conversationId: text('conversation_id').references(() => conversations.id).notNull(),
