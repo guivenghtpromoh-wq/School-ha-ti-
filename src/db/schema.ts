@@ -417,6 +417,8 @@ export const conversations = pgTable('conversations', {
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   isGroup: boolean('is_group').default(false).notNull(),
   name: text('name').default(''),
+  description: text('description').default('').notNull(),
+  createdBy: text('created_by'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -424,6 +426,7 @@ export const conversationMembers = pgTable('conversation_members', {
   id: text('id').primaryKey(),
   conversationId: text('conversation_id').references(() => conversations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(),
+  memberRole: text('member_role').default('MEMBER').notNull(),
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 });
 
