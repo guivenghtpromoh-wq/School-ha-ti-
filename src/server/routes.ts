@@ -6348,9 +6348,16 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
     ));
     const existingIds = new Set(existing.map((member) => member.userId));
     const newIds = memberIds.filter((id) => !existingIds.has(id));
-    if (newIds.length) await db.insert(conversationMembers).values(newIds.map((userId) => ({
-      id: 'cm_' + crypto.randomUUID(), conversationId: group.id, userId, memberRole: 'MEMBER',
-    })));
+    if (newIds.length) {
+      await db.insert(conversationMembers).values(newIds.map((userId) => ({
+        id: 'cm_' + crypto.randomUUID(), conversationId: group.id, userId, memberRole: 'MEMBER',
+      })));
+      await db.insert(notifications).values(newIds.map((userId) => ({
+        id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
+        title: 'Ajouté à un groupe', body: 'Vous avez été ajouté à un groupe de messagerie.',
+        link: '/messagerie?conversation=' + encodeURIComponent(group.id), isRead: false,
+      })));
+    }
     return res.status(201).json({ added: newIds.length, skipped: existingIds.size });
   } catch (err: any) { return sendError(res, err, req, 'ADD_MESSAGE_GROUP_MEMBERS'); }
 });
