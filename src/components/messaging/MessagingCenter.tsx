@@ -83,7 +83,7 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
   }, [attachmentUrl, mimeType, senderPublicKey, userId]);
   if (status === 'loading') return <div className="mb-2 rounded-lg bg-black/5 px-3 py-2 text-[10px] opacity-70">Déchiffrement de la pièce jointe…</div>;
   if (status === 'error' || !blobUrl) return <div className="mb-2 rounded-lg bg-black/5 px-3 py-2 text-[10px]">Pièce jointe chiffrée — impossible à déchiffrer sur cet appareil.</div>;
-  if (mimeType.startsWith('image/')) return <a href={blobUrl} target="_blank" rel="noreferrer"><img src={blobUrl} alt={fileName} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>;
+  if (mimeType.startsWith('image/') && mimeType !== 'image/heic' && mimeType !== 'image/heif') return <a href={blobUrl} target="_blank" rel="noreferrer"><img src={blobUrl} alt={fileName} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>;
   if (mimeType.startsWith('video/')) return <video src={blobUrl} controls playsInline className="mb-2 max-h-72 max-w-full rounded-lg"/>;
   if (mimeType.startsWith('audio/')) return <audio src={blobUrl} controls className="mb-2 max-w-full"/>;
   return <a href={blobUrl} download={fileName} className="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[11px] underline"><FileText className="h-4 w-4"/>{fileName || 'Télécharger le document'}</a>;
