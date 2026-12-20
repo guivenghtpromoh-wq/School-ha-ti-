@@ -109,6 +109,8 @@ export async function sendWebPush(
       decodeBase64Url(subscription.p256dh),
       decodeBase64Url(subscription.auth),
     );
+    const requestBody = new Uint8Array(body.byteLength);
+    requestBody.set(body);
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -118,7 +120,7 @@ export async function sendWebPush(
         TTL: '60',
         Urgency: 'normal',
       },
-      body,
+      body: requestBody,
       signal: AbortSignal.timeout(10000),
     });
     if (response.status === 404 || response.status === 410) return 'expired';
