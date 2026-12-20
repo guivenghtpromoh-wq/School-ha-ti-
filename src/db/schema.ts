@@ -458,6 +458,7 @@ export const messagingAttachments = pgTable('messaging_attachments', {
   mimeType: text('mime_type').notNull(),
   fileSize: integer('file_size').notNull(),
   storageUrl: text('storage_url').notNull(),
+  storageType: text('storage_type').default('LOCAL').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   index('messaging_attachments_conversation_idx').on(table.organizationId, table.conversationId, table.createdAt),
