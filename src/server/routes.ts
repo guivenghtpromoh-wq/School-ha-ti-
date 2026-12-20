@@ -6742,9 +6742,9 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
         eq(callParticipants.callId, activeCall.id), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'),
       )).returning({ id: callParticipants.id });
       if (!removedParticipant) continue;
-      const remaining = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(
-        eq(callParticipants.callId, activeCall.id), eq(callParticipants.status, 'CONNECTED'),
-      ));
+      const remaining = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+        .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(callParticipants.callId, activeCall.id), eq(callParticipants.status, 'CONNECTED')));
       await Promise.allSettled([
         redisClient.sendSignaling(targetUserId, { type: 'MSG_CALL_KICKED', callId: activeCall.id, by: req.user!.id }),
         ...remaining.map((peer) => redisClient.sendSignaling(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId: activeCall.id, userId: targetUserId })),
