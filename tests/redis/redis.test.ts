@@ -60,17 +60,20 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
       const lockKey = 'finance:payment:invoice_998877';
 
       const firstLock = await redisClient.acquireLock(lockKey, 5);
-      expect(firstLock).toBe(true);
+      expect(firstLock).toBeTruthy();
 
       const secondLock = await redisClient.acquireLock(lockKey, 5);
-      expect(secondLock).toBe(false);
+      expect(secondLock).toBeNull();
 
-      await redisClient.releaseLock(lockKey);
+      await redisClient.releaseLock(lockKey, 'not-the-owner');
+      expect(await redisClient.acquireLock(lockKey, 5)).toBeNull();
+
+      await redisClient.releaseLock(lockKey, firstLock!);
 
       const thirdLock = await redisClient.acquireLock(lockKey, 5);
-      expect(thirdLock).toBe(true);
+      expect(thirdLock).toBeTruthy();
 
-      await redisClient.releaseLock(lockKey);
+      await redisClient.releaseLock(lockKey, thirdLock!);
     });
 
     it('5. should route WebRTC signaling messages via dedicated user channels', async () => {
