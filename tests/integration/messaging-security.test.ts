@@ -138,7 +138,7 @@ describe('School messaging tenant and membership security', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
-    await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA]));
+    await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(conversationInvitations).where(inArray(conversationInvitations.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
