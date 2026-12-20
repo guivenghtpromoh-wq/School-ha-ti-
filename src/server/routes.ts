@@ -6282,15 +6282,18 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
     const pendingIds = new Set(pending.map((row) => row.inviteeId));
     const newIds = memberIds.filter((id) => !existingIds.has(id) && !pendingIds.has(id));
     if (!newIds.length) return res.json({ invited: 0, skipped: memberIds.length });
-    await db.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
-      id: 'cinv_' + crypto.randomUUID(), organizationId, conversationId: group.id, inviterId: req.user!.id, inviteeId, status: 'PENDING',
-    })));
-    await db.insert(notifications).values(newIds.map((userId) => ({
-      id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
-      title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
-      link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false,
-    })));
-    return res.status(201).json({ invited: newIds.length, skipped: memberIds.length - newIds.length });
+    const inserted = await db.transaction(async (tx) => {
+      const created = await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
+        id: 'cinv_' + crypto.randomUUID(), organizationId, conversationId: group.id, inviterId: req.user!.id, inviteeId, status: 'PENDING',
+      }))).onConflictDoNothing().returning({ inviteeId: conversationInvitations.inviteeId });
+      if (created.length) await tx.insert(notifications).values(created.map(({ inviteeId }) => ({
+        id: 'ntf_' + crypto.randomUUID(), organizationId, userId: inviteeId, type: 'MESSAGE',
+        title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
+        link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false,
+      })));
+      return created;
+    });
+    return res.status(201).json({ invited: inserted.length, skipped: memberIds.length - inserted.length });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGE_GROUP_INVITATIONS'); }
 });
 
