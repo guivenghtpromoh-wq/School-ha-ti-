@@ -422,6 +422,24 @@ describe('School messaging tenant and membership security', () => {
       .set('Authorization', 'Bearer ' + tenantBToken);
     expect(crossTenantDownload.status).toBe(404);
 
+    // A second, still-pending upload can be deleted by its uploader only.
+    const pendingUpload = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/attachments')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-File-Name', encodeURIComponent('pending.pdf'))
+      .set('X-File-Mime', 'application/pdf')
+      .set('X-File-Encrypted', 'e2ee-v1')
+      .send(Buffer.from(JSON.stringify(container)));
+    expect(pendingUpload.status).toBe(201);
+    const pendingDelete = await request(app)
+      .delete('/api/messaging/attachments/' + pendingUpload.body.id)
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(pendingDelete.status).toBe(200);
+    expect(pendingDelete.body.deleted).toBe(true);
+    const deletedPendingRow = await db.select().from(messagingAttachments).where(eq(messagingAttachments.id, pendingUpload.body.id));
+    expect(deletedPendingRow).toHaveLength(0);
+
     const removal = await request(app)
       .delete('/api/conversations/' + ids.groupA + '/members/' + ids.memberA)
       .set('Authorization', 'Bearer ' + tenantAToken);
