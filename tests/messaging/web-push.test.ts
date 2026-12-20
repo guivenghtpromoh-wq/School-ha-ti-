@@ -1,6 +1,6 @@
 import { createDecipheriv, createECDH, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { encryptWebPush, isWebPushConfigured, isAllowedPushEndpoint } from '../../src/server/messaging-push.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { encryptWebPush, isWebPushConfigured, isAllowedPushEndpoint, sendWebPush } from '../../src/server/messaging-push.ts';
 
 describe('Web Push aes128gcm payload encryption', () => {
   it('produces an RFC 8291 aes128gcm record decryptable by the subscriber key', () => {
@@ -71,6 +71,58 @@ describe('Web Push VAPID configuration', () => {
   });
 });
 
+
+describe('Web Push delivery transport', () => {
+  it('sends an encrypted payload with VAPID authorization and removes expired endpoints', async () => {
+    const previous = {
+      publicKey: process.env.WEB_PUSH_VAPID_PUBLIC_KEY,
+      privateKey: process.env.WEB_PUSH_VAPID_PRIVATE_KEY,
+      subject: process.env.WEB_PUSH_VAPID_SUBJECT,
+    };
+    const pair = generateKeyPairSync('ec', {
+      namedCurve: 'prime256v1',
+      publicKeyEncoding: { type: 'spki', format: 'der' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    process.env.WEB_PUSH_VAPID_PUBLIC_KEY = pair.publicKey.subarray(-65).toString('base64url');
+    process.env.WEB_PUSH_VAPID_PRIVATE_KEY = pair.privateKey;
+    process.env.WEB_PUSH_VAPID_SUBJECT = 'mailto:push@example.org';
+
+    const subscriber = createECDH('prime256v1');
+    subscriber.generateKeys();
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test-subscription',
+      p256dh: subscriber.getPublicKey(undefined, 'uncompressed').toString('base64url'),
+      auth: randomBytes(16).toString('base64url'),
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 410 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const notification = { id: 'ntf_test', title: 'Nouveau message', body: 'Message chiffré reçu.', link: '/messagerie' };
+      expect(await sendWebPush(subscription, notification)).toBe('sent');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe(subscription.endpoint);
+      const headers = new Headers(init.headers);
+      expect(headers.get('authorization')).toMatch(/^vapid t=/);
+      expect(headers.get('content-encoding')).toBe('aes128gcm');
+      expect(headers.get('content-type')).toBe('application/octet-stream');
+      expect(init.body).toBeInstanceOf(Uint8Array);
+      expect(await sendWebPush(subscription, notification)).toBe('expired');
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous.publicKey === undefined) delete process.env.WEB_PUSH_VAPID_PUBLIC_KEY;
+      else process.env.WEB_PUSH_VAPID_PUBLIC_KEY = previous.publicKey;
+      if (previous.privateKey === undefined) delete process.env.WEB_PUSH_VAPID_PRIVATE_KEY;
+      else process.env.WEB_PUSH_VAPID_PRIVATE_KEY = previous.privateKey;
+      if (previous.subject === undefined) delete process.env.WEB_PUSH_VAPID_SUBJECT;
+      else process.env.WEB_PUSH_VAPID_SUBJECT = previous.subject;
+    }
+  });
+});
 
 describe('Web Push endpoint validation', () => {
   it('accepts only HTTPS endpoints hosted by supported push providers', () => {
