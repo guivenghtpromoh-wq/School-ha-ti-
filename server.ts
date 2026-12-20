@@ -435,6 +435,7 @@ async function startServer() {
         authWs.userId = user.id;
         authWs.organizationId = user.organizationId;
         authWs.role = user.role || undefined;
+        authWs.sessionTokenHash = tokenHash;
         authWs.isAlive = true;
         authWs.messagingCallIds = new Set<string>();
         wss.emit('connection', authWs, request);
@@ -453,6 +454,34 @@ async function startServer() {
 
     const currentUserId = ws.userId;
     const currentOrgId = ws.organizationId;
+    let sessionValidationInFlight = false;
+    const sessionValidationTimer = setInterval(async () => {
+      if (sessionValidationInFlight || ws.readyState !== WebSocket.OPEN) return;
+      sessionValidationInFlight = true;
+      try {
+        if (!ws.sessionTokenHash) { ws.close(4001, 'Session unavailable'); return; }
+        const [activeSession] = await db.select({
+          isRevoked: sessions.isRevoked,
+          expiresAt: sessions.expiresAt,
+          userId: sessions.userId,
+          organizationId: sessions.organizationId,
+        }).from(sessions).where(eq(sessions.tokenHash, ws.sessionTokenHash)).limit(1);
+        if (!activeSession || activeSession.isRevoked || new Date(activeSession.expiresAt).getTime() <= Date.now() ||
+            activeSession.userId !== currentUserId || activeSession.organizationId !== currentOrgId) {
+          ws.close(4001, 'Session revoked');
+          return;
+        }
+        const [activeUser] = await db.select({ isActive: users.isActive, organizationId: users.organizationId }).from(users)
+          .where(eq(users.id, currentUserId)).limit(1);
+        if (!activeUser?.isActive || activeUser.organizationId !== currentOrgId) ws.close(4003, 'Account unavailable');
+      } catch (error) {
+        console.warn('[SIGNALING_SESSION_CHECK] Session validation failed:', error);
+        ws.close(1011, 'Session validation failed');
+      } finally {
+        sessionValidationInFlight = false;
+      }
+    }, 30000);
+    sessionValidationTimer.unref?.();
     signalingBroker.registerSocket(currentUserId, ws);
     ws.virtualRoomIds = new Set<string>();
     ws.messagingCallIds = new Set<string>();
@@ -739,6 +768,7 @@ async function startServer() {
     });
 
     ws.on('close', () => {
+      clearInterval(sessionValidationTimer);
       for (const callId of [...(ws.messagingCallIds || [])]) {
         void leaveMessagingCall(callId, true).catch(err => console.warn('[MESSAGING_CALL] Leave cleanup failed:', err));
       }
