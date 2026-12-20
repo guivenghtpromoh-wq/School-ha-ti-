@@ -905,14 +905,14 @@ async function startServer() {
               fromUserId: currentUserId,
               callerName: caller?.fullName || 'Utilisateur',
             }, { ex: 120 });
+            await sendServerMessagingPush(currentOrgId, [{
+              userId: recipientId,
+              notificationId: 'incoming_call_' + data.callId,
+              title: 'Appel entrant',
+              body: (caller?.fullName || 'Un membre de votre établissement') + ' vous appelle.',
+              link: '/messagerie',
+            }]);
           }
-          await sendServerMessagingPush(currentOrgId, [{
-            userId: recipientId,
-            notificationId: 'incoming_call_' + data.callId,
-            title: 'Appel entrant',
-            body: (caller?.fullName || 'Un membre de votre établissement') + ' vous appelle.',
-            link: '/messagerie',
-          }]);
         }
 
         await signalingBroker.handleMessage(currentUserId, currentOrgId, data);
