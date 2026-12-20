@@ -61,14 +61,14 @@ function encryptWebPush(payload: Buffer, userPublicKey: Buffer, authSecret: Buff
   const serverPublicKey = ecdh.getPublicKey(undefined, 'uncompressed');
   const sharedSecret = ecdh.computeSecret(userPublicKey);
   const authInfo = Buffer.concat([
-    Buffer.from('WebPush: info\\0', 'utf8'),
+    Buffer.from('WebPush: info\0', 'utf8'),
     userPublicKey,
     serverPublicKey,
   ]);
   const ikm = Buffer.from(hkdfSync('sha256', sharedSecret, authSecret, authInfo, 32));
   const salt = randomBytes(16);
-  const cek = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: aes128gcm\\0', 16));
-  const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: nonce\\0', 12));
+  const cek = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: aes128gcm\0', 16));
+  const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: nonce\0', 12));
   const cipher = createCipheriv('aes-128-gcm', cek, nonce);
   const ciphertext = Buffer.concat([cipher.update(Buffer.concat([payload, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);
   const header = Buffer.alloc(21);
