@@ -6111,6 +6111,27 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
   }
 });
 
+// Create an organization-scoped group conversation.
+apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'La messagerie scolaire est réservée aux membres d’un établissement.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    const rawIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
+    const memberIds = Array.from(new Set(rawIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 160)));
+    if (name.length < 2 || name.length > 80 || description.length > 240 || memberIds.length < 2 || memberIds.length > 99) return res.status(400).json({ error: 'Un groupe doit avoir un nom valide et au moins deux autres membres.' });
+    if (memberIds.includes(req.user!.id)) return res.status(400).json({ error: 'Ne sélectionnez pas votre propre compte parmi les membres.' });
+    const memberRows = await db.select({ id: users.id, fullName: users.fullName, role: users.role, avatarUrl: users.avatarUrl, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true)));
+    if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs membres sont introuvables ou non autorisés dans cet établissement.' });
+    if (memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Tous les membres doivent configurer leur clé de chiffrement avant de rejoindre un groupe sécurisé.' });
+    const id = 'cnv_' + crypto.randomUUID();
+    await db.insert(conversations).values({ id, organizationId, isGroup: true, name });
+    await db.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id }, ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId }))]);
+    const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee };
+    return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdAt: new Date().toISOString(), members: [creator, ...memberRows] });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_GROUP_CONVERSATION'); }
+});
 // Send Message (Ciphertext payload for E2EE)
 const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
   try {
