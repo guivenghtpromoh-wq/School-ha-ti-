@@ -52,6 +52,7 @@ import {
   messages,
   messageReadReceipts,
   messagingAttachments,
+  messagingAttachmentDeletionJobs,
   calls,
   callParticipants,
   invoices,
@@ -7168,38 +7169,113 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
   }
 });
 
+async function processPendingMessagingAttachmentDeletions(): Promise<void> {
+  const staleLockBefore = new Date(Date.now() - 5 * 60 * 1000);
+  const candidates = await db.select({
+    id: messagingAttachmentDeletionJobs.id,
+    organizationId: messagingAttachmentDeletionJobs.organizationId,
+    storageUrl: messagingAttachmentDeletionJobs.storageUrl,
+  }).from(messagingAttachmentDeletionJobs)
+    .where(or(isNull(messagingAttachmentDeletionJobs.lockedAt), lt(messagingAttachmentDeletionJobs.lockedAt, staleLockBefore)))
+    .orderBy(asc(messagingAttachmentDeletionJobs.createdAt))
+    .limit(10);
+
+  for (const job of candidates) {
+    const [claimed] = await db.update(messagingAttachmentDeletionJobs)
+      .set({ lockedAt: new Date() })
+      .where(and(
+        eq(messagingAttachmentDeletionJobs.id, job.id),
+        or(isNull(messagingAttachmentDeletionJobs.lockedAt), lt(messagingAttachmentDeletionJobs.lockedAt, staleLockBefore)),
+      ))
+      .returning({ id: messagingAttachmentDeletionJobs.id });
+    if (!claimed) continue;
+
+    try {
+      await deleteFile(job.storageUrl, job.organizationId);
+      await db.delete(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.id, job.id));
+    } catch (error: any) {
+      const message = String(error?.message || error || 'Unknown storage deletion error').slice(0, 500);
+      await db.update(messagingAttachmentDeletionJobs).set({
+        attempts: sql`${messagingAttachmentDeletionJobs.attempts} + 1`,
+        lockedAt: null,
+        lastError: message,
+      }).where(eq(messagingAttachmentDeletionJobs.id, job.id));
+      console.error('[MESSAGING_ATTACHMENT_CLEANUP_RETRY]', {
+        jobId: job.id,
+        organizationId: job.organizationId,
+        errorName: error?.name || 'UnknownError',
+      });
+    }
+  }
+}
+
+// The outbox is processed independently of HTTP requests. Stale claims are
+// recoverable after a process crash; the storage delete operation must be idempotent.
+if (process.env.NODE_ENV === 'production' && !process.env.VITEST) {
+  const cleanupTimer = setInterval(() => {
+    void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+      console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+    });
+  }, 30_000);
+  cleanupTimer.unref?.();
+  void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+    console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+  });
+}
+
 apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     const outcome = await db.transaction(async (tx) => {
-      // Serialize deletion against the message-link transaction. A file must never
-      // be removed after another request has attached it to a committed message.
+      // Lock the attachment row so a concurrent message-link transaction cannot
+      // attach it after its storage object has been queued for deletion.
       await tx.execute(sql`SELECT id FROM messaging_attachments
         WHERE id = ${req.params.id} AND organization_id = ${organizationId}
         FOR UPDATE`);
       const [row] = await tx.select({
-        id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl,
-        uploadedBy: messagingAttachments.uploadedBy, messageId: messagingAttachments.messageId,
+        id: messagingAttachments.id,
+        storageUrl: messagingAttachments.storageUrl,
+        storageType: messagingAttachments.storageType,
+        uploadedBy: messagingAttachments.uploadedBy,
+        messageId: messagingAttachments.messageId,
       }).from(messagingAttachments)
-        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt)))
-        .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId)))
+        .innerJoin(conversationMembers, and(
+          eq(conversationMembers.conversationId, messagingAttachments.conversationId),
+          eq(conversationMembers.userId, req.user!.id),
+          isNull(conversationMembers.removedAt),
+        ))
+        .where(and(
+          eq(messagingAttachments.id, req.params.id),
+          eq(messagingAttachments.organizationId, organizationId),
+        ))
         .limit(1);
       if (!row) return { kind: 'missing' as const };
       if (row.uploadedBy !== req.user!.id || row.messageId) return { kind: 'conflict' as const };
-      await deleteFile(row.storageUrl, organizationId);
+
+      const jobId = 'madel_' + crypto.randomUUID();
+      await tx.insert(messagingAttachmentDeletionJobs).values({
+        id: jobId,
+        organizationId,
+        storageUrl: row.storageUrl,
+        storageType: row.storageType,
+      });
       const [deleted] = await tx.delete(messagingAttachments).where(and(
         eq(messagingAttachments.id, row.id),
         eq(messagingAttachments.organizationId, organizationId),
         isNull(messagingAttachments.messageId),
       )).returning({ id: messagingAttachments.id });
       if (!deleted) throw new Error('La pièce jointe a été utilisée pendant sa suppression.');
-      return { kind: 'deleted' as const, id: row.id };
+      return { kind: 'queued' as const, id: row.id };
     });
+
     if (outcome.kind === 'missing') return res.status(404).json({ error: 'Pièce jointe introuvable.' });
     if (outcome.kind === 'conflict') return res.status(409).json({ error: 'Seule une pièce jointe en attente, téléversée par vous, peut être supprimée.' });
-    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_DELETE', entity: 'MESSAGING_ATTACHMENT', entityId: outcome.id, details: 'Pièce jointe en attente supprimée.' });
-    return res.json({ deleted: true });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_DELETE', entity: 'MESSAGING_ATTACHMENT', entityId: outcome.id, details: 'Pièce jointe en attente supprimée; suppression du stockage placée en file durable.' });
+    void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+      console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
+    });
+    return res.json({ deleted: true, storageCleanupQueued: true });
   } catch (err: any) { return sendError(res, err, req, 'DELETE_PENDING_MESSAGING_ATTACHMENT'); }
 });
 
