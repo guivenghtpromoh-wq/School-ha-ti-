@@ -6607,6 +6607,27 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
   }
 });
 
+apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [row] = await db.select({
+      id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl,
+      uploadedBy: messagingAttachments.uploadedBy, messageId: messagingAttachments.messageId,
+      conversationId: messagingAttachments.conversationId, storageType: messagingAttachments.storageType,
+    }).from(messagingAttachments)
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id)))
+      .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId)))
+      .limit(1);
+    if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
+    if (row.uploadedBy !== req.user!.id || row.messageId) return res.status(409).json({ error: 'Seule une pièce jointe en attente, téléversée par vous, peut être supprimée.' });
+    await deleteFile(row.storageUrl, organizationId);
+    await db.delete(messagingAttachments).where(and(eq(messagingAttachments.id, row.id), eq(messagingAttachments.organizationId, organizationId), isNull(messagingAttachments.messageId)));
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_DELETE', entity: 'MESSAGING_ATTACHMENT', entityId: row.id, details: 'Pièce jointe en attente supprimée.' });
+    return res.json({ deleted: true });
+  } catch (err: any) { return sendError(res, err, req, 'DELETE_PENDING_MESSAGING_ATTACHMENT'); }
+});
+
 apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const organizationId = req.user?.organizationId;
