@@ -6173,7 +6173,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
           eq(conversations.id, item.conversationId),
           eq(conversations.organizationId, organizationId),
         )).limit(1);
-        if (existingConv.length > 0) {
+        if (existingConv.length > 0 && !existingConv[0].isGroup) {
           await db.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
             .where(and(eq(conversationMembers.id, item.id), eq(conversationMembers.userId, req.user!.id)));
           return res.json({
