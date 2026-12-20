@@ -108,6 +108,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [ownKeyFingerprint, setOwnKeyFingerprint] = useState('');
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const serviceWorkerRef = useRef<ServiceWorkerRegistration | null>(null);
   useEffect(() => {
     let cancelled = false;
     if (!user?.publicKeyE2ee) { setOwnKeyFingerprint(''); return () => { cancelled = true; }; }
@@ -158,8 +159,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             rememberBoundedId(notifiedIdsRef.current, item.id);
             const createdAt = Date.parse(item.createdAt || '');
             if (!Number.isFinite(createdAt) || createdAt < notificationSessionStartedAtRef.current - 60000) continue;
-            const notification = new Notification(item.title, { body: item.body, tag: item.id, data: { link: item.link || '' } });
-            notification.onclick = () => { window.focus(); if (item.link) window.location.assign(item.link); notification.close(); };
+            const notificationOptions: NotificationOptions = { body: item.body, tag: item.id, data: { link: item.link || '' }, icon: '/school-haiti.svg', badge: '/school-haiti.svg' };
+            if ('serviceWorker' in navigator) {
+              const registration = serviceWorkerRef.current || await navigator.serviceWorker.ready;
+              serviceWorkerRef.current = registration;
+              await registration.showNotification(item.title, notificationOptions);
+            } else {
+              const notification = new Notification(item.title, notificationOptions);
+              notification.onclick = () => { window.focus(); if (item.link) window.location.assign(item.link); notification.close(); };
+            }
           }
         }
       } catch { /* Notification polling must not interrupt messaging. */ }
@@ -536,6 +544,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const isKeyTrustVerified = !activeConvId || (!!activeConv && peerKeySignature === verifiedPeerKeySignature);
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
   const isGroupAdmin = !!activeConv?.isGroup && (activeConv.createdBy === user?.id || activeConv.members?.some((member) => member.id === user?.id && member.conversationRole === 'ADMIN'));
+  useEffect(() => {
+    let cancelled = false;
+    if (!('serviceWorker' in navigator)) return () => { cancelled = true; };
+    void navigator.serviceWorker.register('/messaging-sw.js', { scope: '/' }).then((registration) => {
+      if (!cancelled) serviceWorkerRef.current = registration;
+    }).catch(() => { /* In-app notifications remain available if service workers are unavailable. */ });
+    return () => { cancelled = true; };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const peers = (activeConv?.members || []).filter((member) => member.id !== user?.id && !!member.publicKeyE2ee);
