@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   Award,
@@ -219,57 +220,116 @@ const labels = {
   ht: { students: 'Elèv ki enskri', teachers: 'Pwofesè', classes: 'Klas aktif', noData: 'Done pa disponib' },
 };
 
-export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, language }) => {
+export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, language }) => {
   const content = copy[language][role];
   const words = labels[language];
+  const reduceMotion = useReducedMotion();
+  const metrics = role === 'DIRECTION' ? [
+    { label: words.students, value: stats?.studentsCount, note: language === 'fr' ? 'Effectif inscrit' : 'Kantite elèv ki enskri', icon: GraduationCap, tone: 'blue' },
+    { label: words.teachers, value: stats?.teachersCount, note: language === 'fr' ? 'Équipe pédagogique' : 'Ekip pedagojik la', icon: Users, tone: 'green' },
+    { label: words.classes, value: stats?.classesCount, note: language === 'fr' ? 'Groupes actifs' : 'Gwoup aktif yo', icon: Building2, tone: 'violet' },
+  ] : [];
+
+  const cardTones: Record<string, string> = {
+    blue: 'from-[#2563EB] to-[#1D4ED8]',
+    green: 'from-[#16A36A] to-[#087C4B]',
+    violet: 'from-[#7C3AED] to-[#5B21B6]',
+  };
 
   return (
-    <section className="mx-auto w-full max-w-[1440px] space-y-7" aria-labelledby="role-overview-title">
-      <header className="relative overflow-hidden rounded-[22px] bg-[#071C15] px-5 py-7 text-white sm:px-8 sm:py-9">
-        <span className="absolute -right-10 -top-16 h-56 w-56 rounded-full border border-white/10" aria-hidden="true" />
-        <span className="absolute -right-2 -top-8 h-36 w-36 rounded-full border border-[#F2C94C]/30" aria-hidden="true" />
-        <p className="relative flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C9E4D5]"><span className="h-2 w-2 rounded-full bg-[#F2C94C]" />{organizationName || 'SCHOOL HAÏT'}</p>
-        <h2 id="role-overview-title" className="relative mt-4 text-[27px] font-semibold leading-tight tracking-[-0.035em] sm:text-3xl">{language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}</h2>
-        <h3 className="relative mt-3 max-w-2xl text-base font-semibold text-white sm:text-lg">{content.title}</h3>
-        <p className="relative mt-1 max-w-2xl text-sm leading-6 text-[#D2DFD8]">{content.description}</p>
-        <div className="relative mt-6 h-[3px] w-14 rounded-full bg-[#F2C94C]" />
-      </header>
-      {role === 'DIRECTION' && (
-        <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-[#E1E7E3] bg-white sm:grid-cols-3">
-          {[
-            { label: words.students, value: stats?.studentsCount },
-            { label: words.teachers, value: stats?.teachersCount },
-            { label: words.classes, value: stats?.classesCount },
-          ].map((metric, index) => (
-            <div key={metric.label} className={'px-5 py-4 ' + (index ? 'border-t border-[#E8EDE9] sm:border-l sm:border-t-0' : '')}>
-              <p className="text-xs font-medium text-[#68766E]">{metric.label}</p>
-              <p className="mt-2 text-[27px] font-semibold tracking-tight tabular-nums text-[#10251B]">{typeof metric.value === 'number' ? metric.value : words.noData}</p>
-            </div>
-          ))}
-        </div>
-      )}
-      <section aria-labelledby="overview-actions-title" className="overflow-hidden rounded-xl border border-[#E1E7E3] bg-white">
-        <div className="flex items-end justify-between gap-3 border-b border-[#E8EDE9] px-5 py-4 sm:px-6">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8A968F]">{language === 'fr' ? 'Votre espace de travail' : 'Espas travay ou'}</p>
-            <h3 id="overview-actions-title" className="mt-1 text-base font-semibold tracking-tight text-[#10251B]">{language === 'fr' ? 'Accès aux rubriques' : 'Aksè ak seksyon yo'}</h3>
-          </div>
-          <span className="hidden rounded-full bg-[#EAF7EF] px-3 py-1 text-[11px] font-semibold text-[#087C4B] sm:inline-flex">{content.actions.length} {language === 'fr' ? 'rubriques' : 'seksyon'}</span>
-        </div>
-        <div className="divide-y divide-[#EDF0ED]">
-          {content.actions.map((action: Action) => {
-            const Icon = action.icon;
+    <motion.section
+      className="mx-auto w-full max-w-[1440px] space-y-6"
+      aria-labelledby="role-overview-title"
+      initial={reduceMotion ? false : { opacity: 0, y: 22 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.65, ease: 'easeOut' }}
+    >
+      <motion.header
+        className="relative isolate overflow-hidden rounded-[22px] bg-[#071C15] px-5 py-7 text-white sm:px-8 sm:py-9"
+        initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.75, ease: 'easeOut' }}
+      >
+        <motion.span className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10"
+          animate={reduceMotion ? undefined : { rotate: 360 }} transition={{ duration: 46, repeat: Infinity, ease: 'linear' }} aria-hidden="true" />
+        <motion.span className="pointer-events-none absolute -right-2 -top-10 h-40 w-40 rounded-full border border-[#F2C94C]/30"
+          animate={reduceMotion ? undefined : { scale: [1, 1.08, 1], opacity: [0.45, 0.9, 0.45] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }} aria-hidden="true" />
+        <motion.span className="pointer-events-none absolute bottom-[-90px] right-[22%] h-44 w-44 rounded-full bg-[#0B754B]/25 blur-3xl"
+          animate={reduceMotion ? undefined : { x: [0, 24, 0], y: [0, -12, 0] }} transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }} aria-hidden="true" />
+        <motion.p className="relative flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C9E4D5]"
+          initial={reduceMotion ? false : { opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.12, duration: 0.5 }}>
+          <motion.span className="h-2 w-2 rounded-full bg-[#F2C94C]" animate={reduceMotion ? undefined : { scale: [1, 1.5, 1] }} transition={{ duration: 2.2, repeat: Infinity }} />
+          {organizationName || 'SCHOOL HAÏTI'}
+        </motion.p>
+        <motion.h2 id="role-overview-title" className="relative mt-4 text-[27px] font-semibold leading-tight tracking-[-0.035em] sm:text-3xl"
+          initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.6 }}>
+          {language === 'fr' ? 'Bonjour' : 'Bonjou'}, {name}
+        </motion.h2>
+        <motion.h3 className="relative mt-3 max-w-2xl text-base font-semibold text-white sm:text-lg"
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.55 }}>{content.title}</motion.h3>
+        <motion.p className="relative mt-1 max-w-2xl text-sm leading-6 text-[#D2DFD8]"
+          initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.55 }}>{content.description}</motion.p>
+        <motion.div className="relative mt-6 h-[3px] w-14 origin-left rounded-full bg-[#F2C94C]"
+          initial={reduceMotion ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ delay: 0.55, duration: 0.8, ease: 'easeOut' }} />
+      </motion.header>
+
+      {metrics.length > 0 && (
+        <motion.div className="grid grid-cols-1 gap-4 sm:grid-cols-3" variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.12, delayChildren: 0.08 } } }} initial="hidden" animate="visible">
+          {metrics.map((metric) => {
+            const Icon = metric.icon;
             return (
-              <button key={action.tab} type="button" onClick={() => onNavigate(action.tab)} className="group flex min-h-[82px] w-full items-center gap-4 border-l-[3px] border-l-transparent px-5 py-4 text-left transition-colors hover:border-l-[#F2C94C] hover:bg-[#F7FBF8] focus:outline-none focus-visible:bg-[#F7FBF8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00A85F] sm:px-6">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B] transition-colors group-hover:bg-[#DDF3E5]"><Icon size={19} strokeWidth={1.9} aria-hidden="true" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#17251D]">{action.title}</span><span className="mt-1 block text-xs leading-5 text-[#69766F]">{action.description}</span></span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#87948C] transition-colors group-hover:bg-[#F2C94C] group-hover:text-[#10251B]" aria-hidden="true"><span className="text-xl leading-none">›</span></span>
-              </button>
+              <motion.article key={metric.label}
+                className={`relative isolate overflow-hidden rounded-2xl bg-gradient-to-br ${cardTones[metric.tone]} p-5 text-white shadow-lg shadow-[#10251B]/10`}
+                variants={{ hidden: { opacity: 0, y: 24, scale: 0.96 }, visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.6, ease: 'easeOut' } } }}
+                whileHover={reduceMotion ? undefined : { y: -5, scale: 1.015 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+              >
+                <motion.span className="pointer-events-none absolute -right-7 -top-8 h-28 w-28 rounded-full border border-white/15" animate={reduceMotion ? undefined : { rotate: 360 }} transition={{ duration: 32, repeat: Infinity, ease: 'linear' }} />
+                <div className="relative flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/75">{metric.label}</p>
+                    <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">{typeof metric.value === 'number' ? metric.value.toLocaleString(language === 'fr' ? 'fr-FR' : 'ht-HT') : words.noData}</p>
+                    <p className="mt-2 text-xs text-white/75">{metric.note}</p>
+                  </div>
+                  <motion.span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/20"
+                    whileHover={reduceMotion ? undefined : { rotate: 12, scale: 1.1 }}>
+                    <Icon size={23} strokeWidth={1.8} aria-hidden="true" />
+                  </motion.span>
+                </div>
+              </motion.article>
             );
           })}
+        </motion.div>
+      )}
+
+      <motion.div
+        className="relative overflow-hidden rounded-2xl border border-[#E1E7E3] bg-white px-5 py-5 shadow-sm sm:px-6"
+        initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.48, duration: 0.65, ease: 'easeOut' }}
+      >
+        <motion.div className="absolute inset-x-0 top-0 h-[3px] origin-left bg-gradient-to-r from-[#087C4B] via-[#F2C94C] to-[#2563EB]"
+          initial={reduceMotion ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ delay: 0.65, duration: 1.1, ease: 'easeInOut' }} />
+        <div className="flex items-start gap-4">
+          <motion.div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF7EF] text-[#087C4B]"
+            animate={reduceMotion ? undefined : { y: [0, -3, 0] }} transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}>
+            <Activity size={21} strokeWidth={1.8} />
+          </motion.div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-[#17251D]">{language === 'fr' ? 'Vue synthétique de votre espace' : 'Apèsi sou espas ou'}</h3>
+            <p className="mt-1 text-sm leading-6 text-[#69766F]">
+              {language === 'fr'
+                ? 'Les indicateurs et graphiques seront affichés ici à partir des données réelles auxquelles votre compte est autorisé à accéder.'
+                : 'Endikatè ak grafik yo ap parèt isit la apati done reyèl kont ou gen otorizasyon pou konsilte.'}
+            </p>
+          </div>
         </div>
-      </section>
-    </section>
+        <div className="mt-5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#829087]">
+          <motion.span className="h-1.5 w-1.5 rounded-full bg-[#0A9B61]" animate={reduceMotion ? undefined : { opacity: [0.35, 1, 0.35] }} transition={{ duration: 2, repeat: Infinity }} />
+          {language === 'fr' ? 'Données réelles uniquement' : 'Done reyèl sèlman'}
+        </div>
+      </motion.div>
+    </motion.section>
   );
 };
 
