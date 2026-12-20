@@ -138,6 +138,29 @@ describe('School messaging tenant and membership security', () => {
     expect(after.body.find((item: any) => item.id === ids.groupA).unreadCount).toBe(0);
   });
 
+  it('does not expose group history created before a member joined', async () => {
+    const oldMessageId = 'msg_security_before_join';
+    await db.insert(messages).values({
+      id: oldMessageId,
+      conversationId: ids.groupA,
+      senderId: ids.memberA,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MDEyMzQ1Njc4OWFi',
+      senderPublicKey: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}',
+      createdAt: new Date(Date.now() - 60_000),
+    });
+    await db.update(conversationMembers)
+      .set({ joinedAt: new Date() })
+      .where(eq(conversationMembers.id, 'cm_msg_sec_a'));
+
+    const history = await request(app)
+      .get('/api/conversations/' + ids.groupA + '/messages')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+
+    expect(history.status).toBe(200);
+    expect(history.body.some((message: any) => message.id === oldMessageId)).toBe(false);
+  });
+
   it('creates the messaging tables and uniqueness constraints through migrations', async () => {
     const [invites, attachments] = await Promise.all([
       db.select().from(conversationInvitations).limit(1),
