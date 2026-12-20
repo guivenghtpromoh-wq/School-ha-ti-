@@ -648,10 +648,9 @@ async function startServer() {
                 .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED'), eq(users.organizationId, currentOrgId), eq(users.isActive, true)));
               const peers = participants.filter(item => item.id !== currentUserId);
               if (isNewGroupCall) {
-                await db.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL WHERE cm.conversation_id = ${conversationId} AND cm.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${currentOrgId} AND u.is_active = true)`);
                 const groupMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
                   .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
-                  .where(and(eq(conversationMembers.conversationId, conversationId)));
+                  .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt)));
                 const invited = groupMembers.filter(member => member.userId !== currentUserId);
                 if (invited.length) {
                   const callAt = new Date().toISOString();
