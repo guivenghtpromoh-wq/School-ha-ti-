@@ -318,6 +318,35 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+          if (message.type === 'GROUP_INVITATION' && typeof message.conversationId === 'string' && typeof message.invitationId === 'string') {
+            const invitation = {
+              id: message.invitationId,
+              conversationId: message.conversationId,
+              groupName: String(message.groupName || 'Groupe'),
+              inviterName: String(message.inviterName || 'Un administrateur'),
+              createdAt: typeof message.createdAt === 'string' ? message.createdAt : new Date().toISOString(),
+            };
+            setGroupInvitations((items) => items.some((item) => item.id === invitation.id) ? items : [invitation, ...items].slice(0, 50));
+            setUnreadNotificationCount((value) => value + 1);
+            if (notificationsEnabled && document.visibilityState !== 'visible' &&
+                typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
+                typeof message.notificationId === 'string' && !notifiedIdsRef.current.has(message.notificationId)) {
+              try {
+                const notification = new Notification('Invitation à un groupe', {
+                  body: invitation.inviterName + ' vous invite à rejoindre « ' + invitation.groupName + ' ».',
+                  tag: message.notificationId,
+                  data: { link: '/messagerie?invitation=' + encodeURIComponent(invitation.conversationId) },
+                });
+                notifiedIdsRef.current.add(message.notificationId);
+                notification.onclick = () => {
+                  window.focus();
+                  window.location.assign('/messagerie?invitation=' + encodeURIComponent(invitation.conversationId));
+                  notification.close();
+                };
+              } catch { /* Browser system notifications may be unavailable in background. */ }
+            }
+            return;
+          }
           if (message.type === 'GROUP_CALL_INVITE' && typeof message.conversationId === 'string') {
             const notificationId = typeof message.notificationId === 'string' ? message.notificationId : String(message.callId || message.conversationId);
             const createdAt = typeof message.createdAt === 'string' ? message.createdAt : new Date().toISOString();
