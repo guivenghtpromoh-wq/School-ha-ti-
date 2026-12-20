@@ -120,7 +120,20 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
         socket.onmessage = async event => {
           try {
             const message = JSON.parse(event.data);
-            if (message.type === 'MSG_CALL_ERROR') { setCallStatus(message.code === 'CALL_FULL' ? 'Appel complet (6 participants maximum).' : 'Appel indisponible.'); return; }
+            if (message.type === 'MSG_CALL_ERROR') {
+              const errors: Record<string, string> = {
+                CALL_FULL: 'Appel complet (6 participants maximum).',
+                CALL_BUSY: 'Un appel est déjà en cours de démarrage. Réessayez.',
+                CALL_TYPE_MISMATCH: 'Un appel de type différent est déjà en cours dans ce groupe.',
+                GROUP_ACCESS_DENIED: 'Vous ne faites plus partie de ce groupe.',
+              };
+              setCallStatus(errors[message.code] || 'Appel indisponible.');
+              localStreamRef.current?.getTracks().forEach(track => track.stop());
+              localStreamRef.current = null;
+              setLocalStream(null);
+              socket?.close();
+              return;
+            }
             if (message.type === 'MSG_CALL_JOINED') {
               callIdRef.current = message.callId; setCallId(message.callId);
               const peers = Array.isArray(message.participants) ? message.participants as Participant[] : [];
