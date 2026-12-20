@@ -180,6 +180,7 @@ export class SignalingBroker {
       if (!session || session.status !== 'INITIATED' || session.receiverId !== senderId || session.organizationId !== senderOrgId) {
         return;
       }
+      await redisClient.del(`pending-call:${session.receiverId}`);
       session.status = 'ACCEPTED';
       session.lastActivityAt = Date.now();
       this.callSessions.set(message.callId, session);
@@ -229,6 +230,7 @@ export class SignalingBroker {
 
       if (session && session.organizationId === senderOrgId &&
           (session.callerId === senderId || session.receiverId === senderId)) {
+        await redisClient.del(`pending-call:${session.receiverId}`);
         this.callSessions.delete(message.callId);
         await redisClient.del(`call:${message.callId}`);
 
