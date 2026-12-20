@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, boolean, doublePrecision, numeric, jsonb, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // 1. ORGANIZATIONS (Multi-tenant Root)
@@ -515,6 +515,18 @@ export const callParticipants = pgTable('call_participants', {
 }, (table) => [
   uniqueIndex('call_participants_call_user_uq').on(table.callId, table.userId),
   index('call_participants_call_status_idx').on(table.callId, table.status),
+]);
+
+// Account-scoped messaging preferences shared across the user's authenticated devices.
+export const messagingUserPreferences = pgTable('messaging_user_preferences', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  preferences: jsonb('preferences').$type<Record<string, unknown>>().default({}).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('messaging_user_preferences_user_uq').on(table.userId),
+  index('messaging_user_preferences_org_user_idx').on(table.organizationId, table.userId),
 ]);
 
 // 27. FINANCE: CASH PAYMENTS ONLY, NUMERIC(12,2), INVOICES, REGISTERS, DOUBLE-ENTRY ACCOUNTING
