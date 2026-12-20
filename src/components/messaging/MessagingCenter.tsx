@@ -100,6 +100,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
+  const notificationSessionStartedAtRef = useRef(Date.now());
   const dismissedGroupCallIdsRef = useRef<Set<string>>(new Set());
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
@@ -124,6 +125,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           for (const item of [...(result.notifications || [])].reverse()) {
             if (notifiedIdsRef.current.has(item.id)) continue;
             notifiedIdsRef.current.add(item.id);
+            const createdAt = Date.parse(item.createdAt || '');
+            if (!Number.isFinite(createdAt) || createdAt < notificationSessionStartedAtRef.current - 60000) continue;
             const notification = new Notification(item.title, { body: item.body, tag: item.id, data: { link: item.link || '' } });
             notification.onclick = () => { window.focus(); if (item.link) window.location.assign(item.link); notification.close(); };
           }
@@ -131,7 +134,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       } catch { /* Notification polling must not interrupt messaging. */ }
     };
     void refreshNotifications();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshNotifications(); }, 20000);
+    const timer = window.setInterval(() => { void refreshNotifications(); }, 20000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [user?.id, notificationsEnabled]);
 
