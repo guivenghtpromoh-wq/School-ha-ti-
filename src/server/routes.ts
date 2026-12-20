@@ -6648,6 +6648,9 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
           iv: messages.iv,
           senderPublicKey: messages.senderPublicKey,
           attachmentUrl: messages.attachmentUrl,
+          attachmentId: messagingAttachments.id,
+          attachmentMimeType: messagingAttachments.mimeType,
+          attachmentFileName: messagingAttachments.fileName,
           isRead: messages.isRead,
           createdAt: messages.createdAt,
         })
