@@ -5976,20 +5976,25 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
       return res.json([]);
     }
 
-    const [countResult, convList] = await Promise.all([
-      db
-        .select({ count: count() })
-        .from(conversations)
+    const [countResult, convList, unreadRows] = await Promise.all([
+      db.select({ count: count() }).from(conversations)
         .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds))),
-      db
-        .select()
-        .from(conversations)
+      db.select().from(conversations)
         .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds)))
-        .orderBy(desc(conversations.createdAt))
-        .limit(limit)
-        .offset(offset),
+        .orderBy(desc(conversations.createdAt)).limit(limit).offset(offset),
+      db.select({ conversationId: messages.conversationId, unreadCount: count() }).from(messages)
+        .innerJoin(users, and(eq(users.id, messages.senderId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(
+          inArray(messages.conversationId, convIds),
+          sql`${messages.senderId} <> ${req.user!.id}`,
+          sql`${messages.createdAt} > COALESCE(
+            (SELECT cm.last_read_at FROM conversation_members cm WHERE cm.conversation_id = ${messages.conversationId} AND cm.user_id = ${req.user!.id}),
+            (SELECT cm.joined_at FROM conversation_members cm WHERE cm.conversation_id = ${messages.conversationId} AND cm.user_id = ${req.user!.id})
+          )`,
+        )).groupBy(messages.conversationId),
     ]);
 
+    const unreadCountByConversation = new Map(unreadRows.map((row) => [row.conversationId, Number(row.unreadCount || 0)]));
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
 
@@ -6012,6 +6017,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
         return {
           ...conv,
           ...(inboxStateByConversation.get(conv.id) || {}),
+          unreadCount: unreadCountByConversation.get(conv.id) || 0,
           members: mems,
         };
       })
