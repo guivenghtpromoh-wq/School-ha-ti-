@@ -6538,13 +6538,23 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
       .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
     if (!target) return res.status(404).json({ error: 'Le nouveau propriétaire doit être un membre actif du même établissement.' });
-    await db.transaction(async (tx) => {
+    const transferResult = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM conversations WHERE id = ${group.id} AND organization_id = ${organizationId} FOR UPDATE`);
+      const [freshGroup] = await tx.select({ createdBy: conversations.createdBy }).from(conversations)
+        .where(and(eq(conversations.id, group.id), eq(conversations.organizationId, organizationId), eq(conversations.isGroup, true))).limit(1);
+      if (!freshGroup || freshGroup.createdBy !== req.user!.id) return { status: 409, message: 'La propriété du groupe a déjà changé. Rechargez le groupe.' };
+      const [freshTarget] = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+      if (!freshTarget) return { status: 404, message: 'Le nouveau propriétaire ne fait plus partie du groupe.' };
       const [updated] = await tx.update(conversations).set({ createdBy: targetUserId }).where(and(
         eq(conversations.id, group.id), eq(conversations.organizationId, organizationId), eq(conversations.createdBy, req.user!.id),
       )).returning({ id: conversations.id });
-      if (!updated) throw new Error('La propriété du groupe a déjà été transférée par une autre session.');
-      await tx.update(conversationMembers).set({ memberRole: 'ADMIN' }).where(eq(conversationMembers.id, target.id));
+      if (!updated) return { status: 409, message: 'La propriété du groupe a déjà été transférée par une autre session.' };
+      await tx.update(conversationMembers).set({ memberRole: 'ADMIN' }).where(eq(conversationMembers.id, freshTarget.id));
+      return null;
     });
+    if (transferResult) return res.status(transferResult.status).json({ error: transferResult.message });
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_OWNERSHIP_TRANSFER', entity: 'CONVERSATION', entityId: group.id, details: 'Propriété du groupe transférée à un membre actif.' });
     return res.json({ transferred: true, newOwnerId: targetUserId });
   } catch (err: any) { return sendError(res, err, req, 'TRANSFER_MESSAGE_GROUP_OWNERSHIP'); }
