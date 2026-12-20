@@ -1,0 +1,378 @@
+import React, { useEffect, useState } from 'react';
+import { computeFingerprint } from '../../../api/client';
+import { useAuth } from '../../../context/AuthContext';
+import { Icon } from '../icons/Icon';
+import type { IconName } from '../icons/library';
+import { Avatar, Banner, Cell, DependencyTag, Group, ScreenHeader, Segmented, Sheet, StateView, SwitchCell, useScrolled } from '../components/primitives';
+import { useToast } from '../components/overlays';
+import { useMessagesData } from '../hooks/useMessagesData';
+import { usePrefs, type ThemePref } from '../hooks/usePrefs';
+import { useNav, type Route } from '../hooks/useNavigation';
+import { useMessagesLocale, type StringKey } from '../i18n/strings';
+import { formatBytes, safetyBlocks } from '../lib/format';
+import { palettes } from '../theme/tokens';
+
+const settingsLinks: { route: Route; icon: IconName; bg: string; label: StringKey }[] = [
+  { route: { name: 'privacy' }, icon: 'privacy', bg: '#0E7A6E', label: 'privacy' },
+  { route: { name: 'security' }, icon: 'shield', bg: '#075E54', label: 'security' },
+  { route: { name: 'notifications' }, icon: 'bell', bg: '#E8453C', label: 'notifications' },
+  { route: { name: 'appearance' }, icon: 'palette', bg: '#7E57C2', label: 'appearance' },
+  { route: { name: 'storage' }, icon: 'storage', bg: '#1FA855', label: 'storage' },
+  { route: { name: 'accessibility' }, icon: 'accessibility', bg: '#027EB5', label: 'accessibility' },
+  { route: { name: 'devices' }, icon: 'devices', bg: '#54656F', label: 'devices' },
+];
+
+/* ------------------------------------------------------------------ Vous (profil personnel) */
+
+export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
+  const { t, lang, setLanguage } = useMessagesLocale();
+  const { user, organization, logout } = useAuth();
+  const nav = useNav();
+  const data = useMessagesData();
+  const { scrolled, onScroll } = useScrolled(120);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const name = (user as { fullName?: string } | null)?.fullName || user?.name || user?.email || '';
+  const phone = (user as { phone?: string } | null)?.phone || user?.telephone;
+
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader title={t('profileTitle')} grouped scrolled={scrolled} />
+      <div className="shm-scroll shm-scroll--nav-pad" onScroll={onScroll} id="shm-main" tabIndex={-1}>
+        <div className="shm-hero">
+          <Avatar name={name} src={user?.avatarUrl} seed={user?.id} size={96} label={name} />
+          <h1 className="shm-t-section" style={{ margin: '8px 0 0' }}>{name}</h1>
+          <p className="shm-t-secondary" style={{ margin: 0 }}>{[user?.role ? t(`role${user.role}` as StringKey) : '', organization?.name].filter(Boolean).join(' · ')}</p>
+          <p className="shm-t-secondary" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="info" size="info" />{t('profileManagedBySchool')}</p>
+        </div>
+
+        <Group header={t('account')}>
+          <Cell icon="account" iconBg="#128C7E" title={t('email')} value={user?.email} />
+          <Cell icon="phone" iconBg="#1FA855" title={t('phoneLabel')} value={phone || t('notProvided')} />
+          <Cell icon="school" iconBg="#075E54" title={t('school')} value={organization?.name} />
+        </Group>
+
+        <Group>
+          <Cell icon="settings" iconBg="#54656F" title={t('settingsTitle')} chevron onClick={() => nav.push({ name: 'settings' })} />
+          {settingsLinks.slice(0, 4).map((l) => <Cell key={l.label} icon={l.icon} iconBg={l.bg} title={t(l.label)} chevron onClick={() => nav.push(l.route)} />)}
+        </Group>
+
+        <Group>
+          <Cell icon="members" iconBg="#0E7A6E" title={t('contactsTitle')} chevron onClick={() => nav.push({ name: 'contacts' })} />
+          <Cell icon="archive" iconBg="#54656F" title={t('archivedTitle')} chevron onClick={() => { nav.setTab('chats'); window.setTimeout(() => nav.push({ name: 'archived' }), 0); }} />
+          <Cell icon="search" iconBg="#027EB5" title={t('globalSearchTitle')} chevron onClick={() => nav.push({ name: 'globalSearch' })} />
+          <Cell icon="favorite" iconBg="#E5A50A" title={t('starred')} trailing={<DependencyTag />} onClick={() => undefined} />
+        </Group>
+
+        <Group header={t('language')}>
+          <div style={{ padding: '12px 0' }}>
+            <Segmented label={t('language')} value={lang} onChange={(v) => setLanguage(v)} options={[{ id: 'fr', label: 'Français' }, { id: 'ht', label: 'Kreyòl ayisyen' }]} />
+          </div>
+        </Group>
+
+        <Group>
+          <Cell icon="exitApp" iconBg="#075E54" title={t('backToSchool')} chevron onClick={onExit} />
+          <Cell icon="logout" iconBg="#D93A3A" title={t('logout')} danger onClick={() => setConfirmLogout(true)} />
+        </Group>
+        {import.meta.env.DEV && (
+          <Group header="Design Lab" footer={t('designLabNote')}>
+            <Cell icon="sparkle" iconBg="#7E57C2" title="Design Lab" chevron onClick={() => nav.push({ name: 'designLab' })} />
+          </Group>
+        )}
+        <p className="shm-t-secondary" style={{ textAlign: 'center', margin: '0 0 24px' }}>School Haïti Messages · {data.realtime === 'open' ? t('realtimeOn') : t('realtimeOff')}</p>
+      </div>
+      <Sheet open={confirmLogout} onClose={() => setConfirmLogout(false)} title={t('logout')}
+        footer={<div style={{ display: 'grid', gap: 8 }}>
+          <button type="button" className="shm-btn shm-btn--primary shm-btn--block" style={{ background: 'var(--shm-danger)', color: '#fff' }} onClick={() => void logout()}>{t('logout')}</button>
+          <button type="button" className="shm-btn shm-btn--ghost shm-btn--block" onClick={() => setConfirmLogout(false)}>{t('cancel')}</button>
+        </div>}>
+        <p className="shm-t-body" style={{ padding: '8px 20px', margin: 0 }}>{t('logoutConfirm')}</p>
+      </Sheet>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Paramètres */
+
+export const SettingsScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const nav = useNav();
+  const { user } = useAuth();
+  const { scrolled, onScroll } = useScrolled(36);
+  const name = (user as { fullName?: string } | null)?.fullName || user?.name || '';
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('settingsTitle')} large={t('settingsTitle')} grouped scrolled={scrolled} />
+      <div className="shm-scroll shm-scroll--nav-pad" onScroll={onScroll}>
+        <Group>
+          <button type="button" role="listitem" className="shm-cell" style={{ minHeight: 76 }} onClick={() => nav.setTab('you')}>
+            <Avatar name={name} src={user?.avatarUrl} seed={user?.id} size={56} />
+            <span className="shm-cell__body"><span className="shm-t-name" style={{ display: 'block' }}>{name}</span><span className="shm-t-secondary">{user?.email}</span></span>
+            <Icon name="chevronRight" size="small" style={{ color: 'var(--shm-secondary)' }} />
+          </button>
+        </Group>
+        <Group>{settingsLinks.map((l) => <Cell key={l.label} icon={l.icon} iconBg={l.bg} title={t(l.label)} chevron onClick={() => nav.push(l.route)} />)}</Group>
+        <Group footer={t('syncDependency')}>
+          <Cell icon="language" iconBg="#128C7E" title={t('language')} chevron onClick={() => nav.setTab('you')} />
+          <Cell icon="help" iconBg="#54656F" title={t('help')} subtitle={t('helpBody')} />
+        </Group>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Confidentialité */
+
+export const PrivacyScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const toast = useToast();
+  const dep = () => toast(t('needsServer'), { tone: 'warn' });
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('privacy')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <Banner kind="info" icon="school">{t('privacyScope')}</Banner>
+        <Group header={t('privacyWho')} footer={t('needsServer')}>
+          {(['privacyLastSeen', 'privacyPhoto', 'privacyGroups'] as const).map((k) => (
+            <Cell key={k} title={t(k)} value={t('everyone')} trailing={<DependencyTag />} onClick={dep} />
+          ))}
+        </Group>
+        <Group footer={t('readReceiptsFooter')}>
+          <Cell title={t('privacyReadReceipts')} trailing={<DependencyTag />} onClick={dep} />
+        </Group>
+        <Group footer={t('blockDependency')}>
+          <Cell icon="block" iconBg="#E8453C" title={t('privacyBlocked')} value="—" trailing={<DependencyTag />} onClick={() => toast(t('blockDependency'), { tone: 'warn' })} />
+        </Group>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Sécurité */
+
+export const SecurityScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const { user } = useAuth();
+  const data = useMessagesData();
+  const [fp, setFp] = useState<string | null>(null);
+  useEffect(() => { if (user?.publicKeyE2ee) void computeFingerprint(user.publicKeyE2ee).then(setFp); }, [user?.publicKeyE2ee]);
+  const ok = Boolean(user?.publicKeyE2ee) && data.hasPrivateKey !== false;
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('security')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <div className="shm-hero">
+          <span className="shm-state__art" style={ok ? undefined : { background: 'color-mix(in srgb, var(--shm-warning) 16%, transparent)', color: 'var(--shm-warning)' }}><Icon name={ok ? 'shield' : 'key'} size={40} /></span>
+          <h1 className="shm-t-headline" style={{ margin: 0 }}>{t('secE2ee')}</h1>
+          <p className="shm-t-secondary" style={{ margin: 0, maxWidth: 360 }}>{ok ? t('secE2eeOn') : t('secE2eeOff')}</p>
+        </div>
+        <Group header={t('secFingerprint')} footer={t('secKeyNotice')}>
+          <div className="shm-cell" role="listitem" style={{ display: 'block', padding: 16 }}>
+            {fp ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 17, fontWeight: 600 }} aria-label={fp}>
+                {safetyBlocks(fp).map((b, i) => <span key={i} style={{ textAlign: 'center' }}>{b}</span>)}
+              </div>
+            ) : <span className="shm-t-secondary">{t('keyMissingNotice')}</span>}
+          </div>
+        </Group>
+        <Group footer={t('secManagedBySchool')}>
+          <Cell icon="lock" iconBg="#075E54" title={t('secMfa')} value={user?.mfaEnabled ? t('secMfaOn') : t('secMfaOff')} />
+          <Cell icon="key" iconBg="#54656F" title={t('secPassword')} subtitle={t('secManagedBySchool')} />
+        </Group>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Notifications */
+
+export const NotificationsScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const { prefs, set } = usePrefs();
+  const supported = typeof window !== 'undefined' && 'Notification' in window;
+  const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>(supported ? Notification.permission : 'unsupported');
+  const ask = async () => { if (supported) setPerm(await Notification.requestPermission()); };
+  const permLabel = perm === 'granted' ? t('notifGranted') : perm === 'denied' ? t('notifDenied') : perm === 'default' ? t('notifDefault') : t('notifUnsupported');
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('notifications')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <Group header={t('notifPermission')} footer={t('pushDependency')}>
+          <Cell icon={perm === 'granted' ? 'bell' : 'bellOff'} iconBg={perm === 'granted' ? '#1FA855' : '#54656F'} title={t('notifPermission')} value={permLabel} />
+          {perm === 'default' && <Cell icon="bell" iconBg="#128C7E" title={t('notifAsk')} chevron onClick={() => void ask()} />}
+        </Group>
+        <Group header={t('savedOnDevice')}>
+          <SwitchCell icon="chats" iconBg="#1FA855" title={t('notifMessages')} checked={prefs.notifMessages} onChange={(v) => set('notifMessages', v)} />
+          <SwitchCell icon="group" iconBg="#0E7A6E" title={t('notifGroups')} checked={prefs.notifGroups} onChange={(v) => set('notifGroups', v)} />
+          <SwitchCell icon="phone" iconBg="#075E54" title={t('notifCalls')} checked={prefs.notifCalls} onChange={(v) => set('notifCalls', v)} />
+        </Group>
+        <Group footer={t('notifPreviewHint')}>
+          <SwitchCell icon="eye" iconBg="#54656F" title={t('notifShowPreview')} checked={prefs.notifPreview} onChange={(v) => set('notifPreview', v)} />
+          <SwitchCell icon="speaker" iconBg="#54656F" title={t('notifSound')} checked={prefs.notifSound} onChange={(v) => set('notifSound', v)} />
+        </Group>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Apparence et thèmes */
+
+export const AppearanceScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const { prefs, set } = usePrefs();
+  const themes: { id: ThemePref; label: StringKey; icon: IconName }[] = [
+    { id: 'system', label: 'themeSystem', icon: 'devices' },
+    { id: 'light', label: 'themeLight', icon: 'sun' },
+    { id: 'dark', label: 'themeDark', icon: 'moon' },
+    { id: 'amoled', label: 'themeAmoled', icon: 'contrast' },
+  ];
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('appearance')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <Group header={t('theme')} footer={t('themeAmoledHint')}>
+          <div role="radiogroup" aria-label={t('theme')} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, padding: 16 }}>
+            {themes.map((th) => {
+              const p = th.id === 'system' ? null : palettes[th.id];
+              const selected = prefs.theme === th.id;
+              return (
+                <button key={th.id} type="button" role="radio" aria-checked={selected} onClick={() => set('theme', th.id)}
+                  style={{ borderRadius: 16, padding: 8, border: selected ? '2px solid var(--shm-action)' : '1px solid var(--shm-separator)', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'stretch' }}>
+                  <span aria-hidden style={{ height: 86, borderRadius: 10, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 6, padding: 8, background: p ? p.chatWallpaper : 'linear-gradient(90deg, #EFEAE2 50%, #0B141A 50%)' }}>
+                    {p && <>
+                      <span style={{ alignSelf: 'flex-start', width: '62%', height: 18, borderRadius: 9, background: p.bubbleIn }} />
+                      <span style={{ alignSelf: 'flex-end', width: '54%', height: 18, borderRadius: 9, background: p.bubbleOut }} />
+                      <span style={{ alignSelf: 'flex-start', width: '40%', height: 18, borderRadius: 9, background: p.bubbleIn }} />
+                    </>}
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', fontSize: 14, fontWeight: selected ? 650 : 500 }}>
+                    <Icon name={th.icon} size="status" />{t(th.label)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Group>
+        <Group header={t('preview')} footer={t('previewNote')}>
+          <div className={prefs.wallpaper === 'pattern' ? 'shm-wallpaper-pattern' : ''} style={{ padding: '12px 0', background: prefs.wallpaper === 'plain' ? 'var(--shm-wallpaper)' : undefined }} aria-hidden>
+            <div className="shm-msg shm-msg--in shm-msg--tail"><div className="shm-bubble shm-bubble--in">{t('previewIn')}<span className="shm-bubble__meta">08:14</span></div></div>
+            <div className="shm-msg shm-msg--out shm-msg--tail shm-msg--first"><div className="shm-bubble shm-bubble--out">{t('previewOut')}<span className="shm-bubble__meta">08:15 <Icon name="check" size="info" /></span></div></div>
+          </div>
+        </Group>
+        <Group header={t('wallpaper')}>
+          <div style={{ padding: '12px 0' }}>
+            <Segmented label={t('wallpaper')} value={prefs.wallpaper} onChange={(v) => set('wallpaper', v)} options={[{ id: 'pattern', label: t('wallpaperPattern') }, { id: 'plain', label: t('wallpaperPlain') }]} />
+          </div>
+        </Group>
+        <TextSizeGroup />
+      </div>
+    </div>
+  );
+};
+
+const TextSizeGroup: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const { prefs, set } = usePrefs();
+  return (
+    <Group header={t('textSize')} footer={`${Math.round(prefs.textScale * 100)} %`}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px' }}>
+        <span aria-hidden style={{ fontSize: 13 }}>A</span>
+        <input type="range" min={0.85} max={1.4} step={0.05} value={prefs.textScale} onChange={(e) => set('textScale', Number(e.target.value))} aria-label={t('textSize')} style={{ flex: 1, accentColor: 'var(--shm-action)' }} />
+        <span aria-hidden style={{ fontSize: 22, fontWeight: 600 }}>A</span>
+      </label>
+    </Group>
+  );
+};
+
+/* ------------------------------------------------------------------ Stockage */
+
+export const StorageScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const { prefs, set, resetOrganisation } = usePrefs();
+  const toast = useToast();
+  const [est, setEst] = useState<{ usage?: number; quota?: number } | null>(null);
+  useEffect(() => { navigator.storage?.estimate?.().then((e) => setEst(e)).catch(() => setEst({})); }, []);
+  const pct = est?.usage && est?.quota ? Math.min(100, (est.usage / est.quota) * 100) : 0;
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('storage')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <Group header={t('storageUsage')} footer={t('storageUsageFooter')}>
+          <div className="shm-cell" role="listitem" style={{ display: 'block', padding: 16 }}>
+            {est === null ? <span className="shm-spinner" /> : est.usage == null ? <span className="shm-t-secondary">{t('storageUnknown')}</span> : (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span className="shm-t-name">{t('storageQuota', { used: formatBytes(est.usage), quota: formatBytes(est.quota) })}</span><span className="shm-t-secondary">{Math.max(0.1, pct).toFixed(1)} %</span></div>
+                <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label={t('storageUsage')} style={{ height: 8, borderRadius: 4, background: 'color-mix(in srgb, var(--shm-text) 8%, transparent)', overflow: 'hidden' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${Math.max(2, pct)}%`, background: 'var(--shm-action)' }} />
+                </div>
+              </>
+            )}
+          </div>
+        </Group>
+        <Group>
+          <SwitchCell icon="download" iconBg="#1FA855" title={t('storageAutoDownload')} checked={prefs.autoDownloadDocs} onChange={(v) => set('autoDownloadDocs', v)} />
+          <SwitchCell icon="waveform" iconBg="#54656F" title={t('storageDataSaver')} subtitle={t('storageDataSaverHint')} checked={prefs.dataSaver} onChange={(v) => set('dataSaver', v)} />
+        </Group>
+        <Group footer={t('storageClearPrefsHint')}>
+          <Cell icon="trash" iconBg="#D93A3A" title={t('storageClearPrefs')} danger onClick={() => { resetOrganisation(); toast(t('storageCleared')); }} />
+        </Group>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Accessibilité */
+
+export const AccessibilityScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const { prefs, set } = usePrefs();
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('accessibility')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <Group footer={t('reduceMotionHint')}>
+          <SwitchCell icon="motion" iconBg="#027EB5" title={t('reduceMotion')} checked={prefs.reduceMotion} onChange={(v) => set('reduceMotion', v)} />
+        </Group>
+        <Group footer={t('reduceTransparencyHint')}>
+          <SwitchCell icon="eyeOff" iconBg="#54656F" title={t('reduceTransparency')} checked={prefs.reduceTransparency} onChange={(v) => set('reduceTransparency', v)} />
+          <SwitchCell icon="contrast" iconBg="#111B21" title={t('increaseContrast')} checked={prefs.increaseContrast} onChange={(v) => set('increaseContrast', v)} />
+        </Group>
+        <TextSizeGroup />
+        <Group header={t('screenReader')} footer={t('screenReaderTip')}>
+          <Cell icon="accessibility" iconBg="#027EB5" title="VoiceOver · TalkBack" subtitle={t('keyboardTip')} />
+        </Group>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Appareils */
+
+function describeDevice(): { name: string; icon: IconName } {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return { name: [br, os].filter(Boolean).join(' · ') || 'Navigateur', icon: /iPhone|Android/.test(ua) ? 'phone' : 'devices' };
+}
+
+export const DevicesScreen: React.FC = () => {
+  const { t } = useMessagesLocale();
+  const data = useMessagesData();
+  const d = describeDevice();
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('devices')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        <div className="shm-hero">
+          <span className="shm-state__art"><Icon name="devices" size={40} /></span>
+          <p className="shm-t-secondary" style={{ margin: 0, maxWidth: 360 }}>{t('devicesIntro')}</p>
+        </div>
+        <Group header={t('devicesThis')}>
+          <Cell icon={d.icon} iconBg="#128C7E" title={d.name} subtitle={data.realtime === 'open' ? t('devicesActiveNow') : t('realtimeOff')} trailing={<span className="shm-avatar__presence" style={{ position: 'static', borderColor: 'transparent', display: data.realtime === 'open' ? 'inline-block' : 'none' }} />} />
+        </Group>
+        <Group header={t('devicesOthers')} footer={t('devicesDependency')}>
+          <StateView kind="dependency" compact icon="devices" title={t('devicesOthers')} body={t('devicesDependency')} />
+        </Group>
+      </div>
+    </div>
+  );
+};
