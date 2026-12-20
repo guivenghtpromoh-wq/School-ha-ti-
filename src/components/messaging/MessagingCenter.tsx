@@ -113,10 +113,18 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (cancelled) return;
         setMessages(Array.isArray(data) ? data : []);
         const privateKey = user ? await getPrivateKey(user.id) : null;
-        if (!cancelled && privateKey && activeConv?.peerPublicKey) {
+        if (!cancelled && privateKey && activeConv) {
           const decoded: Record<string, string> = {};
           for (const message of data || []) {
-            if (message.ciphertext && message.iv) {
+            if (message.ciphertext && message.iv === 'group-envelope-v1' && activeConv.isGroup) {
+              try {
+                const envelopes = JSON.parse(message.ciphertext) as Record<string, { ciphertext: string; iv: string }>;
+                const envelope = envelopes[user?.id || ''];
+                decoded[message.id] = envelope
+                  ? await decryptE2EEMessage(envelope.ciphertext, envelope.iv, privateKey, message.senderPublicKey)
+                  : '[Message de groupe non disponible pour cet appareil]';
+              } catch { decoded[message.id] = '[Message de groupe illisible]'; }
+            } else if (message.ciphertext && message.iv) {
               const peerKey = message.senderId === user?.id ? activeConv.peerPublicKey : message.senderPublicKey;
               decoded[message.id] = peerKey
                 ? await decryptE2EEMessage(message.ciphertext, message.iv, privateKey, peerKey)
@@ -220,14 +228,29 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     setSending(true);
     try {
       const privateKey = await getPrivateKey(user.id);
-      if (!privateKey || !user.publicKeyE2ee || !activeConv.peerPublicKey) {
+      if (!privateKey || !user.publicKeyE2ee) {
         throw new Error('Les clés de chiffrement ne sont pas disponibles. Le message n’a pas été envoyé.');
       }
       const plainText = inputText.trim();
-      const encrypted = await encryptE2EEMessage(plainText, privateKey, activeConv.peerPublicKey);
+      let payload: { ciphertext: string; iv: string };
+      if (activeConv.isGroup) {
+        const recipients = (activeConv.members || []).filter((member) => member.id !== user.id);
+        if (recipients.length < 2 || recipients.some((member) => !member.publicKeyE2ee)) {
+          throw new Error('Les clés de chiffrement de tous les membres du groupe ne sont pas disponibles.');
+        }
+        const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
+        for (const member of recipients) {
+          envelopes[member.id] = await encryptE2EEMessage(plainText, privateKey, member.publicKeyE2ee!);
+        }
+        payload = { ciphertext: JSON.stringify(envelopes), iv: 'group-envelope-v1' };
+      } else {
+        if (!activeConv.peerPublicKey) throw new Error('La clé de chiffrement du destinataire est indisponible.');
+        const encrypted = await encryptE2EEMessage(plainText, privateKey, activeConv.peerPublicKey);
+        payload = { ciphertext: encrypted.ciphertext, iv: encrypted.iv };
+      }
       const result = await apiFetch<any>(`/conversations/${activeConvId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ ciphertext: encrypted.ciphertext, iv: encrypted.iv, senderPublicKey: user.publicKeyE2ee }),
+        body: JSON.stringify({ ...payload, senderPublicKey: user.publicKeyE2ee }),
       });
       setMessages((current) => [...current, result]);
       setDecryptedTextMap((current) => ({ ...current, [result.id]: plainText }));
