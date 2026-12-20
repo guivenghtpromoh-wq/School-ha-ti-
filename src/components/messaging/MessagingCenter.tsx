@@ -138,6 +138,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     const timer = window.setInterval(() => { void refreshNotifications(); }, 20000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [user?.id, notificationsEnabled]);
+  useEffect(() => {
+    if (!incomingGroupCall) return;
+    const expiresIn = 5 * 60 * 1000 - (Date.now() - Date.parse(incomingGroupCall.createdAt));
+    if (expiresIn <= 0) { setIncomingGroupCall(null); return; }
+    const timer = window.setTimeout(() => setIncomingGroupCall(null), expiresIn);
+    return () => window.clearTimeout(timer);
+  }, [incomingGroupCall?.id]);
 
   const [wallpaper, setWallpaper] = useState<'plain' | 'sage' | 'sand' | 'midnight' | 'custom'>(() => { try { const value = localStorage.getItem('sh-message-wallpaper:' + (user?.id || 'guest')); return value === 'sage' || value === 'sand' || value === 'midnight' || value === 'custom' ? value : 'plain'; } catch { return 'plain'; } });
   const [wallpaperImage, setWallpaperImage] = useState<string>(() => { try { return localStorage.getItem('sh-message-wallpaper-image:' + (user?.id || 'guest')) || ''; } catch { return ''; } });
