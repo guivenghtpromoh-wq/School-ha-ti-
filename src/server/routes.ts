@@ -6505,6 +6505,7 @@ apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: Au
       return claimed;
     });
     await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND link = ${'/messagerie?invitation=' + encodeURIComponent(result.conversationId)}`);
+    if (decision === 'ACCEPT') await broadcastMessagingGroupUpdate(result.conversationId, organizationId);
     await logAudit({ organizationId, userId: req.user!.id, action: decision === 'ACCEPT' ? 'MESSAGING_GROUP_INVITATION_ACCEPT' : 'MESSAGING_GROUP_INVITATION_DECLINE', entity: 'CONVERSATION', entityId: result.conversationId, details: 'Invitation de groupe traitée.' });
     return res.json({ accepted: decision === 'ACCEPT', declined: decision === 'DECLINE' });
   } catch (err: any) { return sendError(res, err, req, 'RESPOND_MESSAGE_GROUP_INVITATION'); }
