@@ -6,6 +6,7 @@ export interface AuthenticatedSocket extends WebSocket {
   organizationId?: string;
   role?: string;
   isAlive?: boolean;
+  sessionTokenHash?: string;
   virtualRoomIds?: Set<string>;
   messagingCallIds?: Set<string>;
 }
