@@ -10,7 +10,10 @@ self.addEventListener('push', (event) => {
     icon: '/school-haiti.svg',
     badge: '/school-haiti.svg',
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    const appIsVisible = clients.some((client) => client.visibilityState === 'visible');
+    if (!appIsVisible) return self.registration.showNotification(title, options);
+  }));
 });
 
 self.addEventListener('notificationclick', (event) => {
