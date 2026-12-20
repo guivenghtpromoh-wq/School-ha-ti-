@@ -3,7 +3,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions } from '../../src/db/schema.ts';
+import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions, auditLogs } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq, inArray } from 'drizzle-orm';
 
@@ -265,6 +265,7 @@ describe('School messaging tenant and membership security', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
+    await db.delete(auditLogs).where(inArray(auditLogs.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(conversationInvitations).where(inArray(conversationInvitations.conversationId, [ids.groupA, ids.groupB]));
