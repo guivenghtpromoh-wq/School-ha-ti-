@@ -325,7 +325,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             }
             if (notificationsEnabled && document.visibilityState !== 'visible' &&
                 typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
-                !notifiedIdsRef.current.has(notificationId)) {
+                !notifiedIdsRef.current.has(notificationId) &&
+                !dismissedGroupCallIdsRef.current.has(notificationId)) {
               try {
                 const notification = new Notification(String(message.title || 'Appel de groupe entrant'), {
                   body: String(message.body || 'Un membre a démarré un appel de groupe.'),
