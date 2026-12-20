@@ -234,8 +234,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       const plainText = inputText.trim();
       let payload: { ciphertext: string; iv: string };
       if (activeConv.isGroup) {
-        const recipients = (activeConv.members || []).filter((member) => member.id !== user.id);
-        if (recipients.length < 2 || recipients.some((member) => !member.publicKeyE2ee)) {
+        const recipients = activeConv.members || [];
+        if (recipients.length < 3 || recipients.some((member) => !member.publicKeyE2ee)) {
           throw new Error('Les clés de chiffrement de tous les membres du groupe ne sont pas disponibles.');
         }
         const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
