@@ -559,7 +559,20 @@ async function startServer() {
       ws.virtualRoomIds?.delete(sessionId);
     };
 
+    let signalingTokens = 180;
+    let signalingTokenUpdatedAt = Date.now();
+    let signalingRateLimitStrikes = 0;
     ws.on('message', async (messageRaw: Buffer) => {
+      const now = Date.now();
+      signalingTokens = Math.min(180, signalingTokens + ((now - signalingTokenUpdatedAt) / 1000) * 6);
+      signalingTokenUpdatedAt = now;
+      if (signalingTokens < 1) {
+        signalingRateLimitStrikes += 1;
+        if (signalingRateLimitStrikes >= 20) ws.close(1008, 'Signaling rate limit');
+        return;
+      }
+      signalingTokens -= 1;
+      signalingRateLimitStrikes = Math.max(0, signalingRateLimitStrikes - 1);
       try {
         const data = JSON.parse(messageRaw.toString('utf8'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
