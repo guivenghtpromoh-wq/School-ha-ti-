@@ -6843,40 +6843,136 @@ apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']
 
 apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (!req.user?.organizationId) {
+    const actor = req.user;
+    if (!actor?.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
     }
-    const orgId = req.user.organizationId;
+    const orgId = actor.organizationId;
+    const role = actor.role;
+    const result: Record<string, number | string | boolean> = {};
 
-    const [studentsResult, teachersResult, classesResult, invoicesResult, paymentsResult, registersResult] = await Promise.all([
-      db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
-      db.select({ count: count() }).from(teachers).where(eq(teachers.organizationId, orgId)),
-      db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
-      db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
-      db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
-      db.select().from(cashRegisters).where(eq(cashRegisters.organizationId, orgId)),
-    ]);
+    // Every query is scoped to the authenticated user's organization. Personal
+    // roles are further restricted to records linked to the authenticated user.
+    if (['DIRECTION', 'ADMINISTRATION'].includes(role)) {
+      const [studentsResult, teachersResult, classesResult, invoicesResult, paymentsResult, admissionsResult] = await Promise.all([
+        db.select({ count: count() }).from(students).where(eq(students.organizationId, orgId)),
+        db.select({ count: count() }).from(teachers).where(eq(teachers.organizationId, orgId)),
+        db.select({ count: count() }).from(classes).where(eq(classes.organizationId, orgId)),
+        db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
+        db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
+        db.select({ count: count() }).from(admissions).where(eq(admissions.organizationId, orgId)),
+      ]);
+      Object.assign(result, {
+        studentsCount: Number(studentsResult[0]?.count || 0),
+        teachersCount: Number(teachersResult[0]?.count || 0),
+        classesCount: Number(classesResult[0]?.count || 0),
+        invoicesCount: Number(invoicesResult[0]?.count || 0),
+        paymentsCount: Number(paymentsResult[0]?.count || 0),
+        admissionsCount: Number(admissionsResult[0]?.count || 0),
+      });
+    } else if (role === 'COMPTABILITE') {
+      const [invoiceRows, paymentRows, registers] = await Promise.all([
+        db.select({ count: count() }).from(invoices).where(eq(invoices.organizationId, orgId)),
+        db.select({ count: count() }).from(payments).where(eq(payments.organizationId, orgId)),
+        db.select().from(cashRegisters).where(eq(cashRegisters.organizationId, orgId)),
+      ]);
+      Object.assign(result, {
+        invoicesCount: Number(invoiceRows[0]?.count || 0),
+        paymentsCount: Number(paymentRows[0]?.count || 0),
+        openRegistersCount: registers.filter((item: any) => item.isOpen).length,
+        totalCashBalance: registers.reduce((sum: number, item: any) => sum + Number(item.currentBalance || 0), 0).toFixed(2),
+      });
+    } else if (role === 'RH') {
+      const [employees, contracts, leaves, payroll] = await Promise.all([
+        db.select({ count: count() }).from(hrEmployees).where(eq(hrEmployees.organizationId, orgId)),
+        db.select({ count: count() }).from(hrContracts).where(eq(hrContracts.organizationId, orgId)),
+        db.select({ count: count() }).from(hrLeaves).where(eq(hrLeaves.organizationId, orgId)),
+        db.select({ count: count() }).from(hrPayroll).where(eq(hrPayroll.organizationId, orgId)),
+      ]);
+      Object.assign(result, {
+        hrEmployeesCount: Number(employees[0]?.count || 0),
+        hrContractsCount: Number(contracts[0]?.count || 0),
+        hrLeavesCount: Number(leaves[0]?.count || 0),
+        hrPayrollCount: Number(payroll[0]?.count || 0),
+      });
+    } else if (role === 'SERVICES_SCOLAIRES') {
+      const [loans, transport, maintenance, health, inventory] = await Promise.all([
+        db.select({ count: count() }).from(libraryLoans).where(eq(libraryLoans.organizationId, orgId)),
+        db.select({ count: count() }).from(transportAssignments).where(eq(transportAssignments.organizationId, orgId)),
+        db.select({ count: count() }).from(maintenanceTickets).where(eq(maintenanceTickets.organizationId, orgId)),
+        db.select({ count: count() }).from(healthRecords).where(eq(healthRecords.organizationId, orgId)),
+        db.select({ count: count() }).from(inventoryItems).where(eq(inventoryItems.organizationId, orgId)),
+      ]);
+      Object.assign(result, {
+        libraryLoansCount: Number(loans[0]?.count || 0),
+        transportAssignmentsCount: Number(transport[0]?.count || 0),
+        maintenanceTicketsCount: Number(maintenance[0]?.count || 0),
+        healthRecordsCount: Number(health[0]?.count || 0),
+        inventoryItemsCount: Number(inventory[0]?.count || 0),
+      });
+    } else if (role === 'PROFESSEUR') {
+      const teacherRows = await db.select({ id: teachers.id }).from(teachers)
+        .where(and(eq(teachers.organizationId, orgId), eq(teachers.userId, actor.id))).limit(1);
+      const teacherId = teacherRows[0]?.id;
+      if (teacherId) {
+        const [classesRows, coursesRows, assignmentsRows, sessionsRows] = await Promise.all([
+          db.select({ count: count() }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacherId))),
+          db.select({ count: count() }).from(courses).where(and(eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId))),
+          db.select({ count: count() }).from(assignments).where(and(eq(assignments.organizationId, orgId), eq(assignments.teacherId, teacherId))),
+          db.select({ count: count() }).from(attendanceSessions).where(and(eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId))),
+        ]);
+        Object.assign(result, {
+          teacherClassesCount: Number(classesRows[0]?.count || 0),
+          teacherCoursesCount: Number(coursesRows[0]?.count || 0),
+          teacherAssignmentsCount: Number(assignmentsRows[0]?.count || 0),
+          teacherAttendanceSessionsCount: Number(sessionsRows[0]?.count || 0),
+        });
+      }
+    } else if (role === 'ELEVE') {
+      const studentRows = await db.select({ id: students.id }).from(students)
+        .where(and(eq(students.organizationId, orgId), eq(students.userId, actor.id))).limit(1);
+      const studentId = studentRows[0]?.id;
+      if (studentId) {
+        const [gradeRows, reportRows, attendanceRows, submissionRows] = await Promise.all([
+          db.select({ count: count() }).from(grades).where(eq(grades.studentId, studentId)),
+          db.select({ count: count() }).from(reportCards).where(and(eq(reportCards.organizationId, orgId), eq(reportCards.studentId, studentId), eq(reportCards.status, 'PUBLISHED'))),
+          db.select({ count: count() }).from(attendanceRecords).where(eq(attendanceRecords.studentId, studentId)),
+          db.select({ count: count() }).from(assignmentSubmissions).where(eq(assignmentSubmissions.studentId, studentId)),
+        ]);
+        Object.assign(result, {
+          gradesCount: Number(gradeRows[0]?.count || 0),
+          reportCardsCount: Number(reportRows[0]?.count || 0),
+          attendanceRecordsCount: Number(attendanceRows[0]?.count || 0),
+          assignmentSubmissionsCount: Number(submissionRows[0]?.count || 0),
+        });
+      }
+    } else if (role === 'PARENT') {
+      const guardianRows = await db.select({ id: guardians.id }).from(guardians)
+        .where(and(eq(guardians.organizationId, orgId), eq(guardians.userId, actor.id))).limit(1);
+      const guardianId = guardianRows[0]?.id;
+      if (guardianId) {
+        const linked = await db.select({ studentId: studentGuardians.studentId }).from(studentGuardians)
+          .where(and(eq(studentGuardians.organizationId, orgId), eq(studentGuardians.guardianId, guardianId)));
+        const childIds = [...new Set(linked.map((row: any) => row.studentId))];
+        if (childIds.length) {
+          const [reports, attendance, childCount] = await Promise.all([
+            db.select({ count: count() }).from(reportCards).where(and(eq(reportCards.organizationId, orgId), inArray(reportCards.studentId, childIds), eq(reportCards.status, 'PUBLISHED'))),
+            db.select({ count: count() }).from(attendanceRecords).where(inArray(attendanceRecords.studentId, childIds)),
+            Promise.resolve(childIds.length),
+          ]);
+          Object.assign(result, {
+            childrenCount: childCount,
+            reportCardsCount: Number(reports[0]?.count || 0),
+            attendanceRecordsCount: Number(attendance[0]?.count || 0),
+          });
+        }
+      }
+    }
 
-    const studentsCount = Number(studentsResult[0]?.count || 0);
-    const teachersCount = Number(teachersResult[0]?.count || 0);
-    const classesCount = Number(classesResult[0]?.count || 0);
-    const invoicesCount = Number(invoicesResult[0]?.count || 0);
-    const paymentsCount = Number(paymentsResult[0]?.count || 0);
-
-    const hasOpenRegister = registersResult.some((r: any) => r.isOpen);
-    const totalCashBalance = registersResult.reduce((sum: number, r: any) => sum + parseFloat(r.currentBalance || '0'), 0);
-
-    res.json({
-      studentsCount,
-      teachersCount,
-      classesCount,
-      invoicesCount,
-      paymentsCount,
-      hasOpenRegister,
-      totalCashBalance: totalCashBalance.toFixed(2),
-    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(result);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err, req, 'GET_DASHBOARD_STATS');
   }
 });
 
