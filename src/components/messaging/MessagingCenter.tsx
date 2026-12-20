@@ -173,6 +173,19 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
+    void apiFetch<{ enabled: boolean; subscribed: boolean }>('/messaging/push/config')
+      .then((config) => {
+        if (!cancelled) setNotificationsEnabled(
+          config.enabled && config.subscribed && typeof Notification !== 'undefined' && Notification.permission === 'granted',
+        );
+      })
+      .catch(() => { if (!cancelled) setNotificationsEnabled(false); });
+    return () => { cancelled = true; };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
     const refreshNotifications = async () => {
       try {
         const result = await apiFetch<{ unreadCount: number; notifications: Array<{ id: string; title: string; body: string; link?: string; createdAt: string }> }>('/messaging/notifications');
