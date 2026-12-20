@@ -6313,14 +6313,25 @@ apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: Au
       )).limit(1);
       if (!member) return res.status(403).json({ error: 'Compte non autorisé dans cet établissement.' });
       if (!member.publicKeyE2ee) return res.status(409).json({ error: 'Configurez votre clé de chiffrement avant de rejoindre ce groupe.' });
-      const [existing] = await db.select({ id: conversationMembers.id }).from(conversationMembers).where(and(
-        eq(conversationMembers.conversationId, invitation.conversationId), eq(conversationMembers.userId, req.user!.id),
-      )).limit(1);
-      if (!existing) await db.insert(conversationMembers).values({ id: 'cm_' + crypto.randomUUID(), conversationId: invitation.conversationId, userId: req.user!.id, memberRole: 'MEMBER' });
     }
-    await db.update(conversationInvitations).set({ status: decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED', respondedAt: new Date() })
-      .where(eq(conversationInvitations.id, invitation.id));
-    await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND link = ${'/messagerie?invitation=' + encodeURIComponent(invitation.conversationId)}`);
+    const result = await db.transaction(async (tx) => {
+      const [claimed] = await tx.update(conversationInvitations)
+        .set({ status: decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED', respondedAt: new Date() })
+        .where(and(
+          eq(conversationInvitations.id, invitation.id),
+          eq(conversationInvitations.organizationId, organizationId),
+          eq(conversationInvitations.inviteeId, req.user!.id),
+          eq(conversationInvitations.status, 'PENDING'),
+        )).returning({ conversationId: conversationInvitations.conversationId });
+      if (!claimed) throw new Error('Cette invitation a déjà été traitée.');
+      if (decision === 'ACCEPT') {
+        await tx.insert(conversationMembers).values({
+          id: 'cm_' + crypto.randomUUID(), conversationId: claimed.conversationId, userId: req.user!.id, memberRole: 'MEMBER',
+        }).onConflictDoNothing();
+      }
+      return claimed;
+    });
+    await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND link = ${'/messagerie?invitation=' + encodeURIComponent(result.conversationId)}`);
     return res.json({ accepted: decision === 'ACCEPT', declined: decision === 'DECLINE' });
   } catch (err: any) { return sendError(res, err, req, 'RESPOND_MESSAGE_GROUP_INVITATION'); }
 });
