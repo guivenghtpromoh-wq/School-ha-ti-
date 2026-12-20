@@ -7172,19 +7172,33 @@ apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: Authenti
   try {
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    const [row] = await db.select({
-      id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl,
-      uploadedBy: messagingAttachments.uploadedBy, messageId: messagingAttachments.messageId,
-      conversationId: messagingAttachments.conversationId, storageType: messagingAttachments.storageType,
-    }).from(messagingAttachments)
-      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt)))
-      .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId)))
-      .limit(1);
-    if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
-    if (row.uploadedBy !== req.user!.id || row.messageId) return res.status(409).json({ error: 'Seule une pièce jointe en attente, téléversée par vous, peut être supprimée.' });
-    await deleteFile(row.storageUrl, organizationId);
-    await db.delete(messagingAttachments).where(and(eq(messagingAttachments.id, row.id), eq(messagingAttachments.organizationId, organizationId), isNull(messagingAttachments.messageId)));
-    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_DELETE', entity: 'MESSAGING_ATTACHMENT', entityId: row.id, details: 'Pièce jointe en attente supprimée.' });
+    const outcome = await db.transaction(async (tx) => {
+      // Serialize deletion against the message-link transaction. A file must never
+      // be removed after another request has attached it to a committed message.
+      await tx.execute(sql`SELECT id FROM messaging_attachments
+        WHERE id = ${req.params.id} AND organization_id = ${organizationId}
+        FOR UPDATE`);
+      const [row] = await tx.select({
+        id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl,
+        uploadedBy: messagingAttachments.uploadedBy, messageId: messagingAttachments.messageId,
+      }).from(messagingAttachments)
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt)))
+        .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId)))
+        .limit(1);
+      if (!row) return { kind: 'missing' as const };
+      if (row.uploadedBy !== req.user!.id || row.messageId) return { kind: 'conflict' as const };
+      await deleteFile(row.storageUrl, organizationId);
+      const [deleted] = await tx.delete(messagingAttachments).where(and(
+        eq(messagingAttachments.id, row.id),
+        eq(messagingAttachments.organizationId, organizationId),
+        isNull(messagingAttachments.messageId),
+      )).returning({ id: messagingAttachments.id });
+      if (!deleted) throw new Error('La pièce jointe a été utilisée pendant sa suppression.');
+      return { kind: 'deleted' as const, id: row.id };
+    });
+    if (outcome.kind === 'missing') return res.status(404).json({ error: 'Pièce jointe introuvable.' });
+    if (outcome.kind === 'conflict') return res.status(409).json({ error: 'Seule une pièce jointe en attente, téléversée par vous, peut être supprimée.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_DELETE', entity: 'MESSAGING_ATTACHMENT', entityId: outcome.id, details: 'Pièce jointe en attente supprimée.' });
     return res.json({ deleted: true });
   } catch (err: any) { return sendError(res, err, req, 'DELETE_PENDING_MESSAGING_ATTACHMENT'); }
 });
