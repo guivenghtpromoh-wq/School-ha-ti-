@@ -564,8 +564,8 @@ async function startServer() {
               .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true))).limit(1);
             if (!membership) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'GROUP_ACCESS_DENIED' }); return; }
             const lock = `messaging-call:${currentOrgId}:${conversationId}`;
-            const acquired = await redisClient.acquireLock(lock, 5);
-            if (!acquired) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_BUSY' }); return; }
+            const lockToken = await redisClient.acquireLock(lock, 15);
+            if (!lockToken) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_BUSY' }); return; }
             try {
               let [call] = await db.select().from(calls).where(and(eq(calls.organizationId, currentOrgId), eq(calls.conversationId, conversationId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).orderBy(desc(calls.startedAt)).limit(1);
               const isNewGroupCall = !call;
@@ -606,7 +606,7 @@ async function startServer() {
               }
               await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_JOINED', callId: call.id, conversationId, callType: call.callType, participants: peers });
               for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: participants.find(item => item.id === currentUserId)?.name || 'Un membre' } });
-            } finally { await redisClient.releaseLock(lock); }
+            } finally { await redisClient.releaseLock(lock, lockToken); }
             return;
           }
 
