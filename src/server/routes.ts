@@ -6698,9 +6698,13 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
       return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
-    await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
-      WHERE organization_id = ${organizationId} AND user_id = ${targetUserId} AND type = 'MESSAGE'
-      AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(group.id) + '%'}`);
+    try {
+      await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
+        WHERE organization_id = ${organizationId} AND user_id = ${targetUserId} AND type = 'MESSAGE'
+        AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(group.id) + '%'}`);
+    } catch (notificationCleanupError: any) {
+      console.warn('[MESSAGING_GROUP] Unable to clear removed-member notifications:', notificationCleanupError?.name || 'UnknownError');
+    }
     await redisClient.sendSignaling(targetUserId, {
       type: 'GROUP_MEMBER_REMOVED',
       conversationId: group.id,
