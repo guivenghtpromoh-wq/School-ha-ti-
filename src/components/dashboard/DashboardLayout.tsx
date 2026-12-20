@@ -63,11 +63,19 @@ export const DashboardLayout: React.FC = () => {
   const [menuSearch, setMenuSearch] = useState('');
 
   useEffect(() => {
-    if (role === 'DIRECTION') {
-      apiFetch('/dashboard/stats')
-        .then((data) => setStats(data))
-        .catch((err) => console.warn('Failed to load dashboard stats:', err));
-    }
+    let cancelled = false;
+    setStats(null);
+    apiFetch('/dashboard/stats')
+      .then((data) => {
+        if (!cancelled) setStats(data);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setStats(null);
+          console.warn('Failed to load dashboard stats:', err);
+        }
+      });
+    return () => { cancelled = true; };
   }, [role, activeTab]);
 
   const getMenuItems = () => {
