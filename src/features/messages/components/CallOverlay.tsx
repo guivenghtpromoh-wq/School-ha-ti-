@@ -175,7 +175,7 @@ export const CallOverlay: React.FC = () => {
           {video ? (
             <>
               <CallButton icon={call.isVideoOff ? 'videoOff' : 'videoCall'} label={t('cameraLabel')} pressed={call.isVideoOff} onClick={call.toggleVideo} />
-              <CallButton icon="flipCamera" label={t('flip')} disabled note={t('dependencyTag')} onClick={() => setNotice(t('flipDependency'))} />
+              <CallButton icon="flipCamera" label={t('flip')} disabled={!call.localStream?.getVideoTracks().length} onClick={() => { void call.flipCamera().catch(() => setNotice(t('flipDependency'))); }} />
             </>
           ) : (
             <CallButton icon="speaker" label={t('speakerLabel')} pressed={speakerOn} onClick={() => void toggleSpeaker()} />
