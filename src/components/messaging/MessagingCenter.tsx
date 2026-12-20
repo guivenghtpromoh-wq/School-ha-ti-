@@ -272,7 +272,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   );
 
   return (
-    <motion.div data-theme={theme} className="messaging-shell fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7FAF7] shadow-none" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: "easeOut" }}>
+    <motion.div data-theme={theme} className="messaging-shell fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7FAF7] pt-[env(safe-area-inset-top)] shadow-none" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: "easeOut" }}>
       <style>{`
 .messaging-shell{--msg-bg:#F7FAF7;--msg-surface:#fff;--msg-surface-soft:#F8FAF8;--msg-border:#E5ECE6;--msg-text:#263A2E;--msg-muted:#87938B;--msg-accent:#087A50;color:var(--msg-text);color-scheme:light}
 .messaging-shell[data-theme="dark"]{--msg-bg:#101512;--msg-surface:#171E19;--msg-surface-soft:#1D2721;--msg-border:#2A382F;--msg-text:#F0F5F1;--msg-muted:#A0AEA5;--msg-accent:#35C985;color-scheme:dark}
@@ -286,9 +286,22 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 .messaging-shell[data-theme="dark"] .bg-white\/10,.messaging-shell[data-theme="amoled"] .bg-white\/10{background-color:#ffffff12!important}
 .messaging-shell[data-theme="dark"] .text-white,.messaging-shell[data-theme="amoled"] .text-white{color:#fff!important}
 .messaging-shell[data-theme="dark"] .shadow-2xl,.messaging-shell[data-theme="amoled"] .shadow-2xl{box-shadow:0 18px 50px #0009}
-.messaging-shell[data-theme="amoled"]{background:#000!important}
+.messaging-shell[data-theme="amoled"]{background:#000!important}.messaging-shell[data-theme="dark"]{background:var(--msg-bg)!important}.messaging-shell[data-theme="dark"] main,.messaging-shell[data-theme="dark"] aside,.messaging-shell[data-theme="amoled"] main,.messaging-shell[data-theme="amoled"] aside{background:var(--msg-bg)!important}.messaging-shell[data-theme="dark"] header,.messaging-shell[data-theme="dark"] section,.messaging-shell[data-theme="amoled"] header,.messaging-shell[data-theme="amoled"] section{background:var(--msg-surface)!important}.messaging-shell[data-theme="amoled"]{color:#F5F7F5}
 .messaging-shell button:focus-visible,.messaging-shell input:focus-visible,.messaging-shell textarea:focus-visible{outline:2px solid #22B978;outline-offset:2px}
 `}</style>
+      <header className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#E5ECE6] bg-white px-4 lg:hidden">
+        <div className="flex min-w-0 items-center gap-3">
+          <button onClick={onExit} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5ECE6] text-[#315C48] transition hover:bg-[#F3F7F4]" aria-label="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2"><span className="text-[9px] font-bold tracking-[0.17em] text-[#16865B]">SCHOOL HAÏTI</span><span className="h-1 w-1 rounded-full bg-[#B8C7BC]"/><span className="truncate text-[9px] font-semibold tracking-[0.12em] text-[#829087]">MESSAGERIE</span></div>
+            <h1 className="mt-0.5 truncate text-[15px] font-bold text-[#20382B]">{tab === 'MESSAGES' ? (activeConv ? activeConv.peerName || 'Conversation' : 'Messages') : tab === 'CONTACTS' ? 'Contacts' : tab === 'CALLS' ? 'Appels' : 'Paramètres'}</h1>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {tab === 'MESSAGES' && <button onClick={() => setShowNewMessage(true)} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF4ED] text-[#176B4C]" aria-label="Nouveau message"><SquarePen className="h-[18px] w-[18px]"/></button>}
+          <button onClick={() => setTheme((value) => value === 'light' ? 'dark' : value === 'dark' ? 'amoled' : 'light')} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#738279] transition hover:bg-[#F3F7F4]" aria-label="Changer le thème">{theme === 'light' ? <Sun className="h-[18px] w-[18px]"/> : theme === 'dark' ? <Moon className="h-[18px] w-[18px]"/> : <Monitor className="h-[18px] w-[18px]"/>}</button>
+        </div>
+      </header>
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[320px] shrink-0 flex-col border-r border-[#E7EDE8] bg-white lg:flex">
           <div className="bg-[#082F22] px-5 pb-5 pt-5 text-white">
@@ -378,10 +391,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <p className="mt-2 text-center text-[9px] text-[#A0AAA3]">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</p>
             </form>
           </> : tab === 'MESSAGES' ? <div className="flex min-h-0 flex-1 flex-col">
-            <div className="bg-[#082F22] px-5 pb-5 pt-5 text-white lg:hidden">
-              <div className="flex items-center justify-between"><div className="flex items-center gap-2"><button onClick={onExit} className="rounded-xl p-2 text-white/80 hover:bg-white/10" aria-label="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button><div><div className="text-[10px] font-semibold tracking-[0.2em] text-[#A9C8B8]">SCHOOL HAÏTI · MESSAGERIE</div><h2 className="mt-1 text-xl font-semibold">Messages</h2></div></div><button onClick={() => setShowNewMessage(true)} className="rounded-xl bg-white/10 p-2.5"><SquarePen className="h-5 w-5"/></button></div>
-              <div className="mt-4 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5"><Search className="h-4 w-4 text-[#BBD0C5]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation…" className="w-full bg-transparent text-xs text-white outline-none placeholder:text-[#A9C0B4]"/></div>
-              <div className="mt-3 flex gap-2">{(['ALL','DIRECT','GROUP'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`rounded-full px-3 py-2 text-[10px] font-semibold ${filter === value ? 'bg-white text-[#15543B]' : 'bg-white/10 text-white'}`}>{value === 'ALL' ? 'Tous' : value === 'DIRECT' ? 'Individuels' : 'Groupes'}</button>)}</div>
+            <div className="space-y-3 border-b border-[#E7EDE8] bg-white px-4 py-3 lg:hidden">
+              <div className="flex items-center gap-2 rounded-xl border border-[#E5ECE6] bg-[#F7FAF7] px-3 py-2.5"><Search className="h-4 w-4 text-[#829087]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation…" className="w-full bg-transparent text-xs text-[#263A2E] outline-none placeholder:text-[#9AA69E]"/></div>
+              <div className="flex gap-2">{(['ALL','DIRECT','GROUP'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`rounded-lg px-3 py-2 text-[10px] font-semibold transition ${filter === value ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F4F7F4] text-[#78857D]'}`}>{value === 'ALL' ? 'Tous' : value === 'DIRECT' ? 'Individuels' : 'Groupes'}</button>)}</div>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto bg-white lg:hidden">
               {filteredConversations.length ? filteredConversations.map((conversation, index) => {
@@ -427,7 +439,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         </main>
       </div>
 
-      <div className="grid grid-cols-4 border-t border-[#E4EBE5] bg-white px-3 py-1.5 lg:hidden">
+      <div className="grid grid-cols-4 border-t border-[#E4EBE5] bg-white px-3 pt-1.5 lg:hidden" style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}>
         {tabButton('MESSAGES','Messages',MessageCircle)}{tabButton('CONTACTS','Contacts',Users)}{tabButton('CALLS','Appels',Phone)}{tabButton('SETTINGS','Réglages',Settings)}
       </div>
 
