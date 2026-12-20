@@ -198,7 +198,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         );
         if (incoming) setIncomingGroupCall(current => current || { ...incoming, link: incoming.link || '' });
         if (notificationsEnabled && document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          for (const item of [...(result.notifications || [])].reverse()) {
+          let hasPushSubscription = false;
+          if ('serviceWorker' in navigator && 'PushManager' in window) {
+            try {
+              const registration = serviceWorkerRef.current || await navigator.serviceWorker.getRegistration('/');
+              hasPushSubscription = Boolean(await registration?.pushManager.getSubscription());
+            } catch { hasPushSubscription = false; }
+          }
+          if (!hasPushSubscription) for (const item of [...(result.notifications || [])].reverse()) {
             if (notifiedIdsRef.current.has(item.id) || dismissedGroupCallIdsRef.current.has(item.id)) continue;
             rememberBoundedId(notifiedIdsRef.current, item.id);
             const createdAt = Date.parse(item.createdAt || '');
