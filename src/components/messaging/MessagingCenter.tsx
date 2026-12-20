@@ -511,6 +511,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (cancelled || sequence !== loadSequence) return;
         const rows = Array.isArray(data) ? data : [];
         setMessages(rows);
+        if (checkingPeerKeys || !isKeyTrustVerified || unverifiedPeerKeys.length) {
+          setDecryptedTextMap({});
+          return;
+        }
         const latestIncomingTimestamp = rows.reduce((latest, message) => {
           if (message.senderId === user?.id) return latest;
           const createdAt = Date.parse(message.createdAt || '');
@@ -562,10 +566,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (document.visibilityState === 'visible' && !messageSearchRef.current.trim()) void loadMessages(true);
     }, 5000);
     return () => { cancelled = true; window.clearInterval(refresh); };
-  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, activeConv?.lastReadAt, realtimeMessageVersion, user?.id]);
+  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, activeConv?.lastReadAt, realtimeMessageVersion, user?.id, isKeyTrustVerified, checkingPeerKeys, unverifiedPeerKeys.length]);
 
   const searchMessageHistory = async (query = messageSearch) => {
     if (!activeConvId || !activeConv || !user) return;
+    if (checkingPeerKeys || !isKeyTrustVerified || unverifiedPeerKeys.length) { showToast('Vérifiez les empreintes des clés avant de rechercher dans les messages.', 'error'); return; }
     setMessageSearchLoading(true);
     try {
       let rows: any[] = [];
@@ -891,6 +896,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const handleSendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     if ((!inputText.trim() && !pendingAttachment) || !activeConvId || !user || !activeConv) return;
+    if (checkingPeerKeys || !isKeyTrustVerified || unverifiedPeerKeys.length) { showToast('Comparez et confirmez les empreintes des clés des membres avant de poursuivre.', 'error'); return; }
     if (pendingAttachment && pendingAttachment.conversationId !== activeConvId) { showToast('Cette pièce jointe appartient à une autre conversation. Retirez-la avant de continuer.', 'error'); return; }
     setSending(true);
     try {
@@ -1051,7 +1057,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   const text = decryptedTextMap[message.id] ?? message.content ?? (message.attachmentUrl ? '' : (message.ciphertext ? 'Message chiffré' : ''));
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div style={{backgroundColor:mine ? bubbleColors.mine : bubbleColors.other,color:mine ? "#fff" : (theme === "light" ? "#27382E" : "#F0F5F1"),border:mine ? "none" : "1px solid " + bubbleColors.border,borderRadius:bubbleRadius,borderBottomRightRadius:mine ? "6px" : bubbleRadius,borderBottomLeftRadius:mine ? bubbleRadius : "6px"}} className="max-w-[82%] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%]">
-                      {message.attachmentUrl && message.attachmentMimeType && <SecureMessagingAttachment attachmentUrl={message.attachmentUrl} mimeType={message.attachmentMimeType} fileName={message.attachmentFileName || 'Pièce jointe'} senderPublicKey={message.senderPublicKey} userId={user!.id}/>}
+                      {message.attachmentUrl && message.attachmentMimeType && isKeyTrustVerified && <SecureMessagingAttachment attachmentUrl={message.attachmentUrl} mimeType={message.attachmentMimeType} fileName={message.attachmentFileName || 'Pièce jointe'} senderPublicKey={message.senderPublicKey} userId={user!.id}/>}
                        {text && <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>}
                       <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <span title={message.readReceiptCount > 0 ? 'Lu par ' + message.readReceiptCount + ' membre(s)' : 'Envoyé'} className={`inline-flex items-center gap-1 ${message.readReceiptCount > 0 ? 'text-[#8BE0AD]' : ''}`}><CheckCheck aria-hidden="true" className="h-3 w-3"/>{message.readReceiptCount > 0 && <span>Lu {message.readReceiptCount}</span>}</span>}</div>
                     </div>
@@ -1186,6 +1192,25 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       </div>
 
       <AnimatePresence>
+        {(checkingPeerKeys || unverifiedPeerKeys.length > 0) && <motion.div className="absolute inset-0 z-[115] flex items-center justify-center bg-[#07130D]/75 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#DCE9DF] bg-white p-5 shadow-2xl" initial={{ y: 14, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 10, scale: 0.98 }}>
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#E5F3E9] text-[#176B4C]"><ShieldCheck className="h-5 w-5"/></div>
+            <h3 className="text-sm font-bold text-[#1D382A]">Vérification des clés de chiffrement</h3>
+            {checkingPeerKeys ? <p className="mt-2 text-xs leading-5 text-[#718177]">Vérification des empreintes des membres de cette conversation…</p> : <>
+              <p className="mt-2 text-xs leading-5 text-[#718177]">Comparez chaque empreinte complète avec la personne concernée par un autre canal fiable (appel ou rencontre). N’acceptez pas une clé que vous ne pouvez pas vérifier.</p>
+              <div className="mt-4 space-y-3">{unverifiedPeerKeys.map((peer) => <div key={peer.id} className="rounded-xl border border-[#E5ECE6] bg-[#F8FAF8] p-3">
+                <div className="text-xs font-bold text-[#263A2E]">{peer.name}</div>
+                {peer.previousFingerprint && <p className="mt-2 text-[10px] font-semibold text-[#A45A35]">Clé modifiée : vérifiez soigneusement la nouvelle empreinte.</p>}
+                {peer.error ? <p className="mt-2 text-[10px] text-[#B34E48]">{peer.error}</p> : <>
+                  {peer.previousFingerprint && <><p className="mt-2 text-[9px] text-[#87938B]">Empreinte précédente</p><code className="mt-1 block break-all text-[9px] text-[#68766D]">{peer.previousFingerprint}</code></>}
+                  <p className="mt-2 text-[9px] text-[#87938B]">Nouvelle empreinte SHA-256</p>
+                  <code className="mt-1 block break-all rounded-lg bg-white p-2 text-[9px] leading-4 text-[#263A2E]">{peer.currentFingerprint}</code>
+                  <button onClick={() => void acceptPeerTrust(peer)} className="mt-3 w-full rounded-xl bg-[#08764E] px-3 py-2.5 text-[10px] font-semibold text-white">J’ai comparé et confirmé cette empreinte</button>
+                </>}
+              </div>)}</div>
+            </>}
+          </motion.div>
+        </motion.div>}
         {incomingGroupCall && <motion.div className="absolute inset-0 z-[110] flex items-center justify-center bg-[#07130D]/65 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={dismissIncomingGroupCall}>
           <motion.div className="w-full max-w-sm rounded-2xl border border-[#DCE9DF] bg-white p-5 shadow-2xl" initial={{ y: 14, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 10, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#E5F3E9] text-[#176B4C]"><Phone className="h-5 w-5"/></div>
