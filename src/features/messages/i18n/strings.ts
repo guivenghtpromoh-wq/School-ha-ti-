@@ -329,6 +329,14 @@ const dict = {
 
   devicesThis: { fr: 'Cet appareil', ht: 'Aparèy sa a' },
   devicesActiveNow: { fr: 'Actif maintenant', ht: 'Aktif kounye a' },
+  devicesThisDevice: { fr: 'Cet appareil', ht: 'Aparèy sa a' },
+  devicesNoOther: { fr: 'Aucun autre appareil connecté.', ht: 'Pa gen lòt aparèy ki konekte.' },
+  devicesConnectedOn: { fr: 'Connecté le {date}', ht: 'Konekte nan dat {date}' },
+  devicesDisconnect: { fr: 'Déconnecter', ht: 'Dekonekte' },
+  devicesDisconnectTitle: { fr: 'Déconnecter cet appareil ?', ht: 'Dekonekte aparèy sa a?' },
+  devicesDisconnectBody: { fr: 'La session sélectionnée sera révoquée sur le serveur. L’appareil devra se reconnecter.', ht: 'Sesyon ou chwazi a ap revoke sou sèvè a. Aparèy la ap bezwen rekonekte.' },
+  devicesDisconnected: { fr: 'Session déconnectée.', ht: 'Sesyon an dekonekte.' },
+  devicesDisconnectFailed: { fr: 'Impossible de déconnecter cette session.', ht: 'Nou pa ka dekonekte sesyon sa a.' },
   devicesDependency: { fr: 'La liste des autres sessions et leur déconnexion à distance nécessitent une API de sessions.', ht: 'Lis lòt sesyon yo ak dekoneksyon a distans bezwen yon API sesyon.' },
   devicesLink: { fr: 'Associer un appareil', ht: 'Asosye yon aparèy' },
 
