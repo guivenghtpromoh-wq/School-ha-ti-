@@ -7272,7 +7272,7 @@ apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: Authenti
     if (outcome.kind === 'missing') return res.status(404).json({ error: 'Pièce jointe introuvable.' });
     if (outcome.kind === 'conflict') return res.status(409).json({ error: 'Seule une pièce jointe en attente, téléversée par vous, peut être supprimée.' });
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_DELETE', entity: 'MESSAGING_ATTACHMENT', entityId: outcome.id, details: 'Pièce jointe en attente supprimée; suppression du stockage placée en file durable.' });
-    void processPendingMessagingAttachmentDeletions().catch((error: any) => {
+    await processPendingMessagingAttachmentDeletions().catch((error: any) => {
       console.error('[MESSAGING_ATTACHMENT_CLEANUP_WORKER]', error?.name || 'UnknownError');
     });
     return res.json({ deleted: true, storageCleanupQueued: true });
