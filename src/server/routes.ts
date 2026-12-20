@@ -6077,16 +6077,21 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
   try {
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    const [membership] = await db.select({ id: conversationMembers.id, joinedAt: conversationMembers.joinedAt }).from(conversationMembers)
+    const [membership] = await db.select({
+      id: conversationMembers.id,
+      joinedAt: conversationMembers.joinedAt,
+      lastReadAt: conversationMembers.lastReadAt,
+    }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
       .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
+    const readSince = membership.lastReadAt || membership.joinedAt;
     await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
     const unreadMessages = await db.select({ id: messages.id }).from(messages).where(and(
       eq(messages.conversationId, req.params.id),
       sql`${messages.senderId} <> ${req.user!.id}`,
-      sql`${messages.createdAt} >= ${membership.joinedAt}`,
+      sql`${messages.createdAt} > ${readSince}`,
     ));
     if (unreadMessages.length) {
       await db.insert(messageReadReceipts).values(unreadMessages.map(({ id }) => ({
