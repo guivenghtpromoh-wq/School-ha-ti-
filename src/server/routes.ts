@@ -6704,7 +6704,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         )).returning({ id: messagingAttachments.id });
         if (!linked) throw new Error('La pièce jointe a déjà été utilisée ou n’est plus disponible.');
       }
-      await tx.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL WHERE cm.conversation_id = ${conversationId} AND cm.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${organizationId} AND u.is_active = true)`);
+      await tx.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL, archived_at = NULL WHERE cm.conversation_id = ${conversationId} AND (cm.deleted_at IS NOT NULL OR cm.archived_at IS NOT NULL) AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${organizationId} AND u.is_active = true)`);
       const recipients = await tx.select({ userId: conversationMembers.userId })
         .from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
