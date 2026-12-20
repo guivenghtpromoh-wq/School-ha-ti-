@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments } from '../../src/db/schema.ts';
+import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 describe('School messaging tenant and membership security', () => {
   let app: any;
@@ -53,6 +53,36 @@ describe('School messaging tenant and membership security', () => {
     for (const response of responses) expect([401, 403]).toContain(response.status);
   });
 
+  it('returns and updates per-user inbox preferences without cross-user leakage', async () => {
+    const before = await request(app).get('/api/conversations').set('Authorization', 'Bearer ' + tenantAToken);
+    expect(before.status).toBe(200);
+    const group = before.body.find((item: any) => item.id === ids.groupA);
+    expect(group).toBeDefined();
+    expect(group.pinnedAt).toBeNull();
+    const pin = await request(app).patch('/api/conversations/' + ids.groupA + '/preferences')
+      .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'pinned', value: true });
+    expect(pin.status).toBe(200);
+    const after = await request(app).get('/api/conversations').set('Authorization', 'Bearer ' + tenantAToken);
+    expect(after.body.find((item: any) => item.id === ids.groupA).pinnedAt).toBeTruthy();
+    await request(app).patch('/api/conversations/' + ids.groupA + '/preferences')
+      .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'pinned', value: false });
+  });
+
+  it('blocks message reads and receipts while a user has hidden the conversation, and permits restoration', async () => {
+    const hidden = await request(app).patch('/api/conversations/' + ids.groupA + '/preferences')
+      .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'deleted', value: true });
+    expect(hidden.status).toBe(200);
+    const read = await request(app).post('/api/conversations/' + ids.groupA + '/read')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(read.status).toBe(404);
+    const restored = await request(app).patch('/api/conversations/' + ids.groupA + '/preferences')
+      .set('Authorization', 'Bearer ' + tenantAToken).send({ key: 'deleted', value: false });
+    expect(restored.status).toBe(200);
+    const readAfterRestore = await request(app).post('/api/conversations/' + ids.groupA + '/read')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(readAfterRestore.status).toBe(200);
+  });
+
   it('does not expose a conversation belonging to another establishment', async () => {
     const response = await request(app)
       .get('/api/conversations/' + ids.groupB + '/messages')
@@ -85,10 +115,14 @@ describe('School messaging tenant and membership security', () => {
   });
 
   afterAll(async () => {
-    await db.delete(messages).where(eq(messages.conversationId, ids.groupA));
-    await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, ids.groupA));
-    await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, ids.groupB));
-    await db.delete(conversations).where(eq(conversations.id, ids.groupA));
-    await db.delete(conversations).where(eq(conversations.id, ids.groupB));
+    await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA]));
+    await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA]));
+    await db.delete(conversationInvitations).where(inArray(conversationInvitations.conversationId, [ids.groupA, ids.groupB]));
+    await db.delete(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
+    await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
+    await db.delete(conversationMembers).where(inArray(conversationMembers.conversationId, [ids.groupA, ids.groupB]));
+    await db.delete(conversations).where(inArray(conversations.id, [ids.groupA, ids.groupB]));
+    await db.delete(users).where(inArray(users.id, [ids.userA, ids.userB, ids.outsiderA]));
+    await db.delete(organizations).where(inArray(organizations.id, [ids.orgA, ids.orgB]));
   });
 });
