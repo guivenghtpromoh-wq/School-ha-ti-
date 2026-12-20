@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateEnvironment } from '../../src/server/env.ts';
 
@@ -27,6 +28,9 @@ const ENV_KEYS = [
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
   'UPSTASH_BLOB_TOKEN',
+  'WEB_PUSH_VAPID_PUBLIC_KEY',
+  'WEB_PUSH_VAPID_PRIVATE_KEY',
+  'WEB_PUSH_VAPID_SUBJECT',
 ] as const;
 
 const originalEnvironment = new Map<string, string | undefined>();
@@ -46,6 +50,14 @@ function setValidProductionEnvironment(storageProvider: 's3' | 'appwrite' | 'sup
   process.env.TURN_CREDENTIAL = 'turn-provider-test-secret';
   process.env.REDIS_URL = 'redis://127.0.0.1:6379';
   process.env.STORAGE_PROVIDER = storageProvider;
+  const vapidPair = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+    publicKeyEncoding: { type: 'spki', format: 'der' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  process.env.WEB_PUSH_VAPID_PUBLIC_KEY = vapidPair.publicKey.subarray(-65).toString('base64url');
+  process.env.WEB_PUSH_VAPID_PRIVATE_KEY = vapidPair.privateKey;
+  process.env.WEB_PUSH_VAPID_SUBJECT = 'mailto:push@example.test';
 
   for (const key of [
     'S3_BUCKET', 'S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY',
