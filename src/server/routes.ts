@@ -6633,7 +6633,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
       .where(eq(conversationMembers.conversationId, req.params.id));
     const expectedRecipientIds = new Set(currentMembers.map(member => member.userId));
-    const suppliedRecipientIds = new Set(envelopeEntries.map(([recipientId]) => recipientId));
+    const suppliedRecipientIds = new Set<string>(envelopeEntries.map(([recipientId]) => String(recipientId)));
     if (expectedRecipientIds.size !== suppliedRecipientIds.size || [...expectedRecipientIds].some(id => !suppliedRecipientIds.has(id))) {
       return res.status(409).json({ error: 'La clé du fichier doit être enveloppée pour chaque membre actuel de la conversation, et uniquement pour eux.' });
     }
