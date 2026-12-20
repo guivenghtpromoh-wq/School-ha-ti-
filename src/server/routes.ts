@@ -6120,13 +6120,25 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
     await db.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
+    if (key === 'deleted' && value) {
+      await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
+        WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE'
+        AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
+    }
+    const [unreadNotifications] = await db.select({ count: count() }).from(notifications).where(and(
+      eq(notifications.organizationId, organizationId),
+      eq(notifications.userId, req.user!.id),
+      eq(notifications.type, 'MESSAGE'),
+      eq(notifications.isRead, false),
+    ));
     await redisClient.sendSignaling(req.user!.id, {
       type: 'CONVERSATION_PREFERENCE_UPDATED',
       conversationId: req.params.id,
       key,
       value,
+      unreadCount: Number(unreadNotifications?.count || 0),
     }).catch(() => {});
-    return res.json({ updated: true, key, value });
+    return res.json({ updated: true, key, value, unreadCount: Number(unreadNotifications?.count || 0) });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_PREFERENCES'); }
 });
 
