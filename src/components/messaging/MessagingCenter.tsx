@@ -286,7 +286,6 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const activeConv = conversations.find((conversation) => conversation.id === activeConvId);
   useEffect(() => {
-    if (!conversations.length) return;
     try {
       const url = new URL(window.location.href);
       const invitationId = url.searchParams.get('invitation');
