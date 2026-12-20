@@ -6398,6 +6398,9 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
+    // The UI requests the latest page but renders messages chronologically.
+    if (req.query.latest === 'true') msgList.reverse();
+
     // Never return legacy raw storage URLs or arbitrary external links to clients.
     const safeMsgList = msgList.map((message) => {
       const value = typeof message.attachmentUrl === 'string' ? message.attachmentUrl : '';
