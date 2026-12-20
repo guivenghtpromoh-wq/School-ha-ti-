@@ -6811,7 +6811,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
       return res.status(400).json({ error: 'Contenu chiffré ou taille du fichier invalide.' });
     }
     const envelopeEntries = Object.entries(envelope.envelopes as Record<string, { ciphertext: string; iv: string }>);
-    if (!envelopeEntries.length || envelopeEntries.length > 50 || envelopeEntries.some(([recipientId, value]) =>
+    if (!envelopeEntries.length || envelopeEntries.length > 100 || envelopeEntries.some(([recipientId, value]) =>
       !/^[A-Za-z0-9_-]{1,160}$/.test(recipientId) || !value || typeof value.ciphertext !== 'string' ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(value.ciphertext) || value.ciphertext.length > 20000 ||
       typeof value.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(value.iv))) {
