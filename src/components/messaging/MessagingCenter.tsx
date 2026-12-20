@@ -426,19 +426,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             if (notificationsEnabled && document.visibilityState !== 'visible' &&
                 typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
                 typeof message.notificationId === 'string' && !notifiedIdsRef.current.has(message.notificationId)) {
-              try {
-                const notification = new Notification('Invitation à un groupe', {
-                  body: invitation.inviterName + ' vous invite à rejoindre « ' + invitation.groupName + ' ».',
-                  tag: message.notificationId,
-                  data: { link: '/messagerie?invitation=' + encodeURIComponent(invitation.conversationId) },
-                });
-                rememberBoundedId(notifiedIdsRef.current, message.notificationId);
-                notification.onclick = () => {
-                  window.focus();
-                  window.location.assign('/messagerie?invitation=' + encodeURIComponent(invitation.conversationId));
-                  notification.close();
-                };
-              } catch { /* Browser system notifications may be unavailable in background. */ }
+              rememberBoundedId(notifiedIdsRef.current, message.notificationId);
+              void showMessagingSystemNotification(
+                'Invitation à un groupe',
+                invitation.inviterName + ' vous invite à rejoindre « ' + invitation.groupName + ' ».',
+                message.notificationId,
+                '/messagerie?invitation=' + encodeURIComponent(invitation.conversationId),
+              );
             }
             return;
           }
