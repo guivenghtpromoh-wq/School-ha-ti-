@@ -417,7 +417,7 @@ export const DashboardLayout: React.FC = () => {
               : item.id === 'COMPETENCIES' ? (language === 'ht' ? 'Referans' : 'Référentiel')
               : item.label;
             return (
-              <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }}
+              <button key={item.id} type="button" onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } if (item.id === 'MESSAGES') { window.location.assign('/messagerie'); return; } setActiveTab(item.id); }}
                 aria-current={selected ? 'page' : undefined}
                 className={'flex min-w-0 min-h-[64px] w-full flex-col items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center text-[11px] leading-tight font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087C4B] ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#718078] active:bg-[#F1F5F2]')}>
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center"><Icon className="h-[21px] w-[21px]" strokeWidth={selected ? 2.2 : 1.8} /></span>
