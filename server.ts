@@ -710,7 +710,7 @@ async function startServer() {
                       userId: notification.userId,
                       notificationId: notification.id,
                       title: notification.title,
-                      body: notification.body,
+                      body: 'Un membre vous invite à rejoindre un appel de groupe.',
                       link: notification.link,
                     })));
                     await Promise.allSettled(invited.map((member, index) => signalingBroker.sendToUser(member.userId, {
@@ -909,7 +909,7 @@ async function startServer() {
               userId: recipientId,
               notificationId: 'incoming_call_' + data.callId,
               title: 'Appel entrant',
-              body: (caller?.fullName || 'Un membre de votre établissement') + ' vous appelle.',
+              body: 'Un membre de votre établissement vous appelle.',
               link: '/messagerie',
             }]);
           }
