@@ -302,6 +302,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           const message = JSON.parse(event.data);
           if (message.type !== 'NEW_MESSAGE' || typeof message.conversationId !== 'string' || message.senderId === user.id) return;
           setRealtimeMessageVersion((value) => value + 1);
+          setUnreadNotificationCount((value) => value + 1);
           void loadConversationsRef.current(true, true);
         } catch { /* Ignore unrelated or malformed signaling events. */ }
       };
