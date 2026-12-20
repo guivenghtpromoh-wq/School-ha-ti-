@@ -6049,7 +6049,7 @@ apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: Authent
       lastReadAt: conversationMembers.lastReadAt,
     }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.deletedAt)))
       .limit(1);
     if (!row) return res.status(404).json({ error: 'Conversation introuvable.' });
     return res.json(row);
@@ -6264,6 +6264,7 @@ const loadMessagingGroupAccess = async (conversationId: string, organizationId: 
   }).from(conversationMembers).where(and(
     eq(conversationMembers.conversationId, conversationId),
     eq(conversationMembers.userId, userId),
+    isNull(conversationMembers.deletedAt),
   )).limit(1);
   return { group, membership: membership || null };
 };
@@ -6640,7 +6641,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     const [membership] = await db
       .select({ id: conversationMembers.id })
       .from(conversationMembers)
-      .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, req.user!.id)))
+      .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
       .limit(1);
     if (!membership) {
       return res.status(403).json({ error: 'Accès non autorisé à cette conversation.' });
@@ -6745,7 +6746,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId))).limit(1);
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.deletedAt))).limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable ou accès refusé.' });
     if (!Buffer.isBuffer(req.body) || req.body.length < 1 || req.body.length > 15 * 1024 * 1024) return res.status(413).json({ error: 'Fichier vide ou supérieur à 15 Mo.' });
     let fileName = '';
