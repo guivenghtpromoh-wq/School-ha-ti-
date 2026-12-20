@@ -254,9 +254,16 @@ export class SignalingBroker {
     }
 
     // 5. Realtime Notification & Messaging
+    // Callers must authorize the relay first (authorizeMessageRelay). The broker
+    // forwards ids only, never arbitrary client fields.
     if (type === 'NEW_MESSAGE' && message.recipientId) {
+      if (typeof message.recipientId !== 'string' || message.recipientId === senderId) return;
+      if (typeof message.conversationId !== 'string' || typeof message.messageId !== 'string') return;
       const outboundMessage = {
-        ...message,
+        type: 'NEW_MESSAGE' as const,
+        recipientId: message.recipientId,
+        conversationId: message.conversationId,
+        messageId: message.messageId,
         senderId,
       };
 

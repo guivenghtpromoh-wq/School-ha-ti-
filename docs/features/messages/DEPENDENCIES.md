@@ -1,0 +1,44 @@
+# Dépendances — fonctions réelles et fonctions non disponibles
+
+Règle appliquée : une fonction sans service réel n’est **jamais** simulée. Elle est visible (pour l’intention de design) avec l’étiquette « Service requis » / « Sèvis obligatwa », désactivée ou expliquée par un message.
+
+## Fonctions réelles branchées (API School Haïti de la plateforme complète)
+
+Le nouveau design (`src/features/messages`) remplace uniquement l’interface de l’ancien `MessagingCenter`. Toute la logique de messagerie de la plateforme complète est conservée et branchée :
+
+| Fonction | Service réel utilisé |
+|---|---|
+| Messages chiffrés de bout en bout (1:1 et groupes) | Clés E2EE School Haïti, enveloppes chiffrées, `ciphertext/iv/senderPublicKey` |
+| Vérification des clés (empreintes, changement de clé, acceptation) | Carte de confiance dans la conversation, envoi et appels bloqués tant que les clés ne sont pas vérifiées |
+| Non-lus et confirmations de lecture | `unreadCount` serveur, `POST /conversations/:id/read`, nombre de lecteurs |
+| Épingler, archiver, supprimer pour moi | Préférences de conversation serveur |
+| Groupes : création, ajout, invitations, rôles, transfert de propriété, retrait, départ | Routes groupes existantes (admin = rôle ADMIN ou créateur ; transfert réservé au créateur) |
+| Pièces jointes, photos, vidéos, vocaux | Fichiers chiffrés sur l’appareil avant envoi (`uploadEncryptedAttachment`), déchiffrés à l’ouverture |
+| Appels 1:1 | `CallProvider` + signalisation School Haïti |
+| Appels de groupe | Signalisation `MSG_CALL_*` + `GroupCallOverlay` |
+| Notifications push | `/messaging/push/config`, `/messaging/push/subscriptions`, service worker `/messaging-sw.js` (désactivées si le serveur n’a pas de clés VAPID) |
+| Temps réel | WebSocket School Haïti ; relais `NEW_MESSAGE` contrôlé par `authorizeMessageRelay` |
+
+## Dépendances restantes
+
+| ID | Fonction | État actuel | Ce qu’il faut côté serveur |
+|---|---|---|---|
+| P-1 | Synchronisation des préférences d’affichage entre appareils | Thème, taille du texte, favoris, listes, sourdine locale enregistrés par compte sur l’appareil | Route `GET/PUT /api/me/preferences` |
+| D-CALLS | Historique des appels serveur | Historique des appels passés sur cet appareil | Route `GET /api/calls` |
+| D-COMM | Communautés multiples | Communauté implicite = l’établissement + annonces | Modèle « communauté » rattaché à `organizationId` |
+| D-CLASS | Canaux de classe | Liste réelle des classes ; canal non créé | Création automatique d’un groupe par classe |
+| D-STATUS | Statuts éphémères | Visionneuse des annonces réelles ; « Mon statut » désactivé | Service de statuts avec expiration et vues |
+| D-MSG | Réactions, modification, suppression pour tous, épinglage de messages | Marqués indisponibles | Édition, suppression logique, réactions, épingles |
+| D-MOD | Bloquer / signaler | Marqués dépendances | API de modération |
+| D-SESS | Autres appareils / sessions | Cet appareil uniquement | Lecture/révocation des sessions |
+| D-PRES | Présence (« en ligne », « vu à ») | Non affichée | Événements de présence |
+| D-FLIP | Changement de caméra | Bouton désactivé | `RTCRtpSender.replaceTrack` dans `CallProvider` |
+| D-ADD | Ajouter un participant à un appel 1:1 en cours | Indisponible (passer par un appel de groupe) | Transformation d’un appel 1:1 en appel de groupe |
+| D-PRIV | Réglages de confidentialité (vu à, photo, groupes) | Visibilité limitée à l’établissement, affichée telle quelle | Champs de confidentialité par utilisateur |
+| D-STAR | Messages importants | Marqué dépendance | Stockage des messages favoris |
+
+## Observations
+
+1. **Connexion (#114)** : le formulaire envoie `identifier` et accepte « Email ou matricule ».
+2. **Relais temps réel (#115)** : porté sur cette branche. `NEW_MESSAGE` n’est relayé que si l’expéditeur et le destinataire sont membres actifs **et non retirés** (`removedAt`) de la conversation, du même établissement, et si le message appartient à l’expéditeur ; seuls des identifiants sont transmis.
+3. **Ancien `MessagingCenter.tsx`** : conservé dans le code mais plus monté par `MessagingApp`.
