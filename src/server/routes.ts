@@ -6900,7 +6900,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const membership = await db
-      .select({ id: conversationMembers.id })
+      .select({ id: conversationMembers.id, joinedAt: conversationMembers.joinedAt })
       .from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
       .limit(1);
@@ -6917,7 +6917,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
       db.select({ count: count() })
         .from(messages)
         .innerJoin(users, eq(users.id, messages.senderId))
-        .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId))),
+        .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId), sql`${messages.createdAt} >= ${membership[0].joinedAt}`)),
       db
         .select({
           id: messages.id,
@@ -6937,7 +6937,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
         .from(messages)
         .innerJoin(users, eq(users.id, messages.senderId))
         .leftJoin(messagingAttachments, eq(messages.attachmentUrl, sql`'/api/messaging/attachments/' || ${messagingAttachments.id} || '/download'`))
-        .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId)))
+        .where(and(eq(messages.conversationId, conversationId), eq(users.organizationId, organizationId), sql`${messages.createdAt} >= ${membership[0].joinedAt}`))
         .orderBy(req.query.latest === 'true' ? desc(messages.createdAt) : asc(messages.createdAt))
         .limit(limit)
         .offset(offset),
