@@ -227,6 +227,7 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
               localStreamRef.current?.getTracks().forEach(track => track.stop());
               localStreamRef.current = null;
               setLocalStream(null);
+              if (socket) { socket.onclose = null; socket.onerror = null; socket.close(); }
               return;
             }
           } catch (error) { console.warn('[MESSAGING_GROUP_CALL] Signal invalide:', error); }
