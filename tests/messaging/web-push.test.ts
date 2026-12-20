@@ -70,3 +70,23 @@ describe('Web Push VAPID configuration', () => {
     }
   });
 });
+
+
+describe('Web Push endpoint validation', () => {
+  it('accepts only HTTPS endpoints hosted by supported push providers', async () => {
+    const { isAllowedPushEndpoint } = await import('../../src/server/messaging-push.ts');
+    expect(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/example')?.hostname).toBe('fcm.googleapis.com');
+    expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/example')?.protocol).toBe('https:');
+    expect(isAllowedPushEndpoint('https://web.push.apple.com/example')?.hostname).toBe('web.push.apple.com');
+    expect(isAllowedPushEndpoint('https://example.notify.windows.com/example')?.hostname).toBe('example.notify.windows.com');
+  });
+
+  it('rejects non-HTTPS, credentials, custom ports and untrusted hosts', async () => {
+    const { isAllowedPushEndpoint } = await import('../../src/server/messaging-push.ts');
+    expect(isAllowedPushEndpoint('http://fcm.googleapis.com/send/example')).toBeNull();
+    expect(isAllowedPushEndpoint('https://user:pass@fcm.googleapis.com/send/example')).toBeNull();
+    expect(isAllowedPushEndpoint('https://fcm.googleapis.com:8443/send/example')).toBeNull();
+    expect(isAllowedPushEndpoint('https://fcm.googleapis.com.attacker.invalid/send/example')).toBeNull();
+    expect(isAllowedPushEndpoint('https://127.0.0.1/send/example')).toBeNull();
+  });
+});
