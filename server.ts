@@ -586,7 +586,7 @@ async function startServer() {
             if (typeof conversationId !== 'string' || conversationId.length > 160 || !['AUDIO', 'VIDEO'].includes(data.callType)) return;
             const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true))).limit(1);
+              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true), isNull(conversationMembers.deletedAt))).limit(1);
             if (!membership) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'GROUP_ACCESS_DENIED' }); return; }
             const lock = `messaging-call:${currentOrgId}:${conversationId}`;
             const lockToken = await redisClient.acquireLock(lock, 30);
