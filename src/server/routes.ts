@@ -6600,7 +6600,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
     const storageUrl = uploaded.storageType === 'S3' ? uploaded.storageKey : uploaded.storageType === 'LOCAL' ? uploaded.storageKey : uploaded.fileUrl;
     await db.insert(messagingAttachments).values({ id, organizationId, conversationId: req.params.id, uploadedBy: req.user!.id, fileName: safeFileName, mimeType: verifiedMime, fileSize: req.body.length, storageUrl, storageType: uploaded.storageType });
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_UPLOAD', entity: 'MESSAGING_ATTACHMENT', entityId: id, details: 'Pièce jointe de messagerie téléversée (' + verifiedMime + ', ' + req.body.length + ' octets).' });
-    return res.status(201).json({ id, fileName: safeFileName, mimeType: verifiedMime, fileSize: req.body.length, attachmentUrl: '/api/messaging/attachments/' + id + '/download' });
+    return res.status(201).json({ id, fileName: safeFileName, mimeType: verifiedMime, fileSize: envelope.fileSize, attachmentUrl: '/api/messaging/attachments/' + id + '/download' });
   } catch (err: any) {
     if (uploaded) { try { await deleteFile(uploaded.fileUrl, req.user?.organizationId || ''); } catch (cleanupError) { console.error('[MESSAGING_ATTACHMENT_ROLLBACK_FAILED]', cleanupError); } }
     return sendError(res, err, req, 'UPLOAD_MESSAGING_ATTACHMENT');
