@@ -10,7 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, messagingAttachmentDeletionJobs, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
@@ -20,7 +20,6 @@ import { redisClient } from './src/server/redis.ts';
 import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
-import { deleteFile } from './src/server/storage.ts';
 import { isWebPushConfigured, sendWebPush } from './src/server/messaging-push.ts';
 
 dotenv.config();
@@ -322,15 +321,20 @@ async function startServer() {
               lt(messagingAttachments.createdAt, cutoff),
             )).limit(1);
             if (!pending) return false;
-            // Keep the row lock until storage deletion and row removal finish. A concurrent
-            // message send must either link the upload first or observe that it was removed.
-            await deleteFile(pending.storageUrl, pending.organizationId);
-            await tx.delete(messagingAttachments).where(and(
+            // Persist cleanup intent in the same transaction as metadata removal.
+            // External storage deletion is handled by the retryable outbox worker.
+            await tx.insert(messagingAttachmentDeletionJobs).values({
+              id: 'madel_' + crypto.randomUUID(),
+              organizationId: pending.organizationId,
+              storageUrl: pending.storageUrl,
+              storageType: 'UNKNOWN',
+            });
+            const [deleted] = await tx.delete(messagingAttachments).where(and(
               eq(messagingAttachments.id, pending.id),
               eq(messagingAttachments.organizationId, pending.organizationId),
               isNull(messagingAttachments.messageId),
-            ));
-            return true;
+            )).returning({ id: messagingAttachments.id });
+            return Boolean(deleted);
           });
           if (wasRemoved) removed += 1;
         } catch (error: any) {
