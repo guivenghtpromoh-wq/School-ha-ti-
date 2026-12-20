@@ -6306,26 +6306,30 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true),
     ));
     if (targets.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs comptes ne sont pas autorisés dans cet établissement.' });
-    const existingMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+    const existingMembers = await db.select({ userId: conversationMembers.userId, deletedAt: conversationMembers.deletedAt }).from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds)));
     const existingIds = new Set(existingMembers.map((row) => row.userId));
+    const restoreIds = existingMembers.filter((row) => row.deletedAt !== null).map((row) => row.userId);
     const pending = await db.select({ inviteeId: conversationInvitations.inviteeId }).from(conversationInvitations)
       .where(and(eq(conversationInvitations.conversationId, group.id), eq(conversationInvitations.status, 'PENDING'), inArray(conversationInvitations.inviteeId, memberIds)));
     const pendingIds = new Set(pending.map((row) => row.inviteeId));
     const newIds = memberIds.filter((id) => !existingIds.has(id) && !pendingIds.has(id));
-    if (!newIds.length) return res.json({ invited: 0, skipped: memberIds.length });
-    const inserted = await db.transaction(async (tx) => {
-      const created = await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
+    if (!newIds.length && !restoreIds.length) return res.json({ invited: 0, restored: 0, skipped: memberIds.length });
+    const result = await db.transaction(async (tx) => {
+      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+        .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, restoreIds), sql`${conversationMembers.deletedAt} IS NOT NULL`))
+        .returning({ userId: conversationMembers.userId }) : [];
+      const created = newIds.length ? await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
         id: 'cinv_' + crypto.randomUUID(), organizationId, conversationId: group.id, inviterId: req.user!.id, inviteeId, status: 'PENDING',
-      }))).onConflictDoNothing().returning({ inviteeId: conversationInvitations.inviteeId });
-      if (created.length) await tx.insert(notifications).values(created.map(({ inviteeId }) => ({
-        id: 'ntf_' + crypto.randomUUID(), organizationId, userId: inviteeId, type: 'MESSAGE',
-        title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
-        link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false,
-      })));
-      return created;
+      }))).onConflictDoNothing().returning({ inviteeId: conversationInvitations.inviteeId }) : [];
+      const notificationRows = [
+        ...restored.map(({ userId }) => ({ id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE', title: 'Groupe réactivé', body: 'Votre conversation de groupe a été réactivée.', link: '/messagerie?conversation=' + encodeURIComponent(group.id), isRead: false })),
+        ...created.map(({ inviteeId }) => ({ id: 'ntf_' + crypto.randomUUID(), organizationId, userId: inviteeId, type: 'MESSAGE', title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.', link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false })),
+      ];
+      if (notificationRows.length) await tx.insert(notifications).values(notificationRows);
+      return { restored: restored.length, invited: created.length };
     });
-    return res.status(201).json({ invited: inserted.length, skipped: memberIds.length - inserted.length });
+    return res.status(201).json({ invited: result.invited, restored: result.restored, skipped: memberIds.length - result.invited - result.restored });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGE_GROUP_INVITATIONS'); }
 });
 
