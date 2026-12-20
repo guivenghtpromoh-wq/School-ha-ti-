@@ -6290,7 +6290,7 @@ apiRouter.patch('/calls/:id', requireAuth, async (req: AuthenticatedRequest, res
     if (next === 'ACCEPTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
       return res.status(409).json({ error: 'Cet appel ne peut plus être accepté.' });
     }
-    if ((next === 'REJECTED' || next === 'MISSED') && actor.id === call.callerId) {
+    if (next === 'REJECTED' && actor.id === call.callerId) {
       return res.status(403).json({ error: 'Seul le destinataire peut refuser cet appel.' });
     }
     const updatedStatus = next === 'ENDED'
@@ -6310,7 +6310,6 @@ apiRouter.patch('/calls/:id', requireAuth, async (req: AuthenticatedRequest, res
     });
     return res.json({ updated: true, status: updatedStatus });
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_CALL'); }
-  }
 });
 
 apiRouter.get('/me/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
