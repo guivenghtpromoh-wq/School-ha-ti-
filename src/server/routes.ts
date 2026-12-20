@@ -5983,6 +5983,11 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 30));
     const offset = (page - 1) * limit;
 
+    const inboxMembershipConditions: any[] = [
+      eq(conversationMembers.userId, req.user!.id),
+      isNull(conversationMembers.removedAt),
+    ];
+    if (req.query.includeDeleted !== 'true') inboxMembershipConditions.push(isNull(conversationMembers.deletedAt));
     const members = await db
       .select({
         conversationId: conversationMembers.conversationId,
@@ -5993,7 +5998,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
         joinedAt: conversationMembers.joinedAt,
       })
       .from(conversationMembers)
-      .where(and(eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt), isNull(conversationMembers.removedAt)));
+      .where(and(...inboxMembershipConditions));
 
     const convIds = members.map((m: { conversationId: string }) => m.conversationId);
     const inboxStateByConversation = new Map<string, {
