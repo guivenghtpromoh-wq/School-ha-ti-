@@ -130,6 +130,7 @@ export async function sendWebPush(
     requestBody.set(body);
     const response = await fetch(endpoint, {
       method: 'POST',
+      redirect: 'manual',
       headers: {
         Authorization: vapidAuthorization(endpoint.origin),
         'Content-Encoding': 'aes128gcm',
