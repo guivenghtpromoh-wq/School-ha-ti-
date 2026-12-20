@@ -6462,7 +6462,12 @@ apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: Aut
       eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId),
     )).limit(1);
     if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
-    await db.execute(sql`UPDATE conversation_members SET member_role = 'ADMIN' WHERE conversation_id = ${group.id} AND user_id = ${req.params.userId}`);
+    const [promoted] = await db.update(conversationMembers).set({ memberRole: 'ADMIN' }).where(and(
+      eq(conversationMembers.conversationId, group.id),
+      eq(conversationMembers.userId, req.params.userId),
+    )).returning({ id: conversationMembers.id });
+    if (!promoted) return res.status(404).json({ error: 'Ce membre ne fait plus partie du groupe.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_ADMIN_PROMOTE', entity: 'CONVERSATION_MEMBER', entityId: req.params.userId, details: 'Un membre a été promu administrateur du groupe.' });
     return res.json({ promoted: true });
   } catch (err: any) { return sendError(res, err, req, 'PROMOTE_MESSAGE_GROUP_ADMIN'); }
 });
