@@ -150,6 +150,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const acceptIncomingGroupCall = () => {
     if (!incomingGroupCall) return;
     try {
+      const callAge = Date.now() - Date.parse(incomingGroupCall.createdAt);
+      if (!Number.isFinite(callAge) || callAge < 0 || callAge > 5 * 60 * 1000) throw new Error('Cet appel de groupe a expiré.');
       const url = new URL(incomingGroupCall.link, window.location.origin);
       const conversationId = url.searchParams.get('conversation');
       const callType = url.searchParams.get('groupCall');
