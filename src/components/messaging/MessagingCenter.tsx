@@ -98,6 +98,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) === 'true'; } catch { return false; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [realtimeMessageVersion, setRealtimeMessageVersion] = useState(0);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const notificationSessionStartedAtRef = useRef(Date.now());
@@ -283,6 +284,42 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   };
 
   useEffect(() => { void loadConversations(); }, []);
+  const loadConversationsRef = useRef(loadConversations);
+  useEffect(() => { loadConversationsRef.current = loadConversations; });
+  useEffect(() => {
+    if (!user?.id) return;
+    let disposed = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | undefined;
+    let attempts = 0;
+    const connect = () => {
+      if (disposed) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(protocol + '//' + window.location.host + '/ws/signaling');
+      socket.onopen = () => { attempts = 0; };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.type !== 'NEW_MESSAGE' || typeof message.conversationId !== 'string' || message.senderId === user.id) return;
+          setRealtimeMessageVersion((value) => value + 1);
+          void loadConversationsRef.current(true, true);
+        } catch { /* Ignore unrelated or malformed signaling events. */ }
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        const delay = Math.min(30000, 1000 * (2 ** Math.min(attempts, 5)));
+        attempts += 1;
+        retryTimer = window.setTimeout(connect, delay);
+      };
+      socket.onerror = () => socket?.close();
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      socket?.close();
+    };
+  }, [user?.id]);
   useEffect(() => () => {
     if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
     recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -390,7 +427,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (document.visibilityState === 'visible' && !messageSearchRef.current.trim()) void loadMessages(true);
     }, 5000);
     return () => { cancelled = true; window.clearInterval(refresh); };
-  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, activeConv?.lastReadAt, user?.id]);
+  }, [activeConvId, activeConv?.peerPublicKey, activeConv?.isGroup, activeConv?.lastReadAt, realtimeMessageVersion, user?.id]);
 
   const searchMessageHistory = async (query = messageSearch) => {
     if (!activeConvId || !activeConv || !user) return;
