@@ -6674,7 +6674,7 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
     if (!targetUserId || targetUserId === req.user!.id || targetUserId.length > 160) return res.status(400).json({ error: 'Choisissez un autre membre du groupe.' });
     const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
+      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId), isNull(conversationMembers.deletedAt))).limit(1);
     if (!target) return res.status(404).json({ error: 'Le nouveau propriétaire doit être un membre actif du même établissement.' });
     const transferResult = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT id FROM conversations WHERE id = ${group.id} AND organization_id = ${organizationId} FOR UPDATE`);
