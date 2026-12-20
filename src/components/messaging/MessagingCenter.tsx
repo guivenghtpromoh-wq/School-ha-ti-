@@ -1302,7 +1302,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                     <button type="button" title="Supprimer" aria-label="Supprimer" onClick={(event) => { event.stopPropagation(); if (window.confirm('Supprimer cette conversation de votre boîte de réception ?')) void updateConversationPreference(conversation, 'deleted', true); }} className="rounded-md p-1.5 text-[#B35B54] hover:bg-[#FCEEEE]"><span className="text-[11px]">×</span></button>
                   </span>
                 </div>;
-              })}</div>{hasMoreConversations && <button onClick={() => void loadMoreConversations()} disabled={loadingMoreConversations} className="w-full border-t border-[#EDF1ED] px-3 py-3 text-[10px] font-semibold text-[#176B4C] disabled:opacity-50">{loadingMoreConversations ? 'Chargement…' : 'Charger plus de conversations'}</button>}</div>
+              })}</div>}{hasMoreConversations && <button onClick={() => void loadMoreConversations()} disabled={loadingMoreConversations || loading} className="w-full border-t border-[#EDF1ED] px-3 py-3 text-[10px] font-semibold text-[#176B4C] disabled:opacity-50">{loadingMoreConversations ? 'Chargement…' : 'Charger plus de conversations'}</button>}</div>
           <div className="grid grid-cols-4 border-t border-[#E9EFEA] px-2 py-2">
             {tabButton('MESSAGES',tr('Messages','Mesaj'),MessageCircle)}{tabButton('CONTACTS',tr('Contacts','Kontak'),Users)}{tabButton('CALLS',tr('Appels','Apèl'),Phone)}{tabButton('SETTINGS',tr('Réglages','Paramèt'),Settings)}
           </div>
