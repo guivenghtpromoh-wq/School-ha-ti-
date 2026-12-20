@@ -1452,3 +1452,17 @@ export const studentRiskRules = pgTable('student_risk_rules', {
   check('student_risk_rules_threshold_check', sql`${table.threshold} > 0`),
   check('student_risk_rules_window_days_check', sql`${table.windowDays} BETWEEN 1 AND 365`),
 ]);
+
+export const messagingAttachmentDeletionJobs = pgTable('messaging_attachment_deletion_jobs', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  storageUrl: text('storage_url').notNull(),
+  storageType: text('storage_type').notNull(),
+  attempts: integer('attempts').default(0).notNull(),
+  lockedAt: timestamp('locked_at'),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_attachment_deletion_jobs_created_idx').on(table.createdAt),
+  index('messaging_attachment_deletion_jobs_lock_idx').on(table.lockedAt, table.createdAt),
+]);
