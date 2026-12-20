@@ -10,8 +10,8 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers } from './src/db/schema.ts';
-import { eq, count, isNull, and, gt, inArray, or } from 'drizzle-orm';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants } from './src/db/schema.ts';
+import { eq, count, isNull, and, gt, inArray, or, desc } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
@@ -399,6 +399,7 @@ async function startServer() {
         authWs.organizationId = user.organizationId;
         authWs.role = user.role || undefined;
         authWs.isAlive = true;
+        authWs.messagingCallIds = new Set<string>();
         wss.emit('connection', authWs, request);
       });
     } catch {
@@ -417,6 +418,20 @@ async function startServer() {
     const currentOrgId = ws.organizationId;
     signalingBroker.registerSocket(currentUserId, ws);
     ws.virtualRoomIds = new Set<string>();
+    ws.messagingCallIds = new Set<string>();
+
+    const leaveMessagingCall = async (callId: string) => {
+      if (!ws.messagingCallIds?.has(callId)) return;
+      ws.messagingCallIds.delete(callId);
+      const [call] = await db.select({ id: calls.id, conversationId: calls.conversationId }).from(calls)
+        .where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId))).limit(1);
+      if (!call) return;
+      await db.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, currentUserId), eq(callParticipants.status, 'CONNECTED')));
+      const active = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
+      for (const participant of active) await signalingBroker.sendToUser(participant.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: currentUserId });
+      if (!active.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, callId));
+    };
+
 
     const roomKey = (sessionId: string) => `virtual-room:${currentOrgId}:${sessionId}`;
     const getAuthorizedRoom = async (sessionId: string) => {
@@ -470,8 +485,76 @@ async function startServer() {
         const data = JSON.parse(messageRaw.toString('utf8'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
-        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT', 'CAMPUS_NEW_MESSAGE']);
+        const allowedTypes = new Set(['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP', 'NEW_MESSAGE', 'ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE', 'CAMPUS_CALL_OFFER', 'CAMPUS_CALL_ANSWER', 'CAMPUS_CALL_ICE', 'CAMPUS_CALL_HANGUP', 'CAMPUS_CALL_REJECT', 'CAMPUS_NEW_MESSAGE', 'MSG_CALL_JOIN', 'MSG_CALL_LEAVE', 'MSG_CALL_OFFER', 'MSG_CALL_ANSWER', 'MSG_CALL_ICE', 'MSG_CALL_KICK']);
         if (typeof data.type !== 'string' || !allowedTypes.has(data.type)) return;
+
+        if (['MSG_CALL_JOIN', 'MSG_CALL_LEAVE', 'MSG_CALL_OFFER', 'MSG_CALL_ANSWER', 'MSG_CALL_ICE', 'MSG_CALL_KICK'].includes(data.type)) {
+          if (data.type === 'MSG_CALL_JOIN') {
+            const conversationId = data.conversationId;
+            if (typeof conversationId !== 'string' || conversationId.length > 160 || !['AUDIO', 'VIDEO'].includes(data.callType)) return;
+            const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+              .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+              .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), eq(conversations.isGroup, true))).limit(1);
+            if (!membership) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'GROUP_ACCESS_DENIED' }); return; }
+            const lock = `messaging-call:${currentOrgId}:${conversationId}`;
+            const acquired = await redisClient.acquireLock(lock, 5);
+            if (!acquired) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_BUSY' }); return; }
+            try {
+              let [call] = await db.select().from(calls).where(and(eq(calls.organizationId, currentOrgId), eq(calls.conversationId, conversationId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).orderBy(desc(calls.startedAt)).limit(1);
+              if (call && call.callType !== data.callType) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_TYPE_MISMATCH' }); return; }
+              if (!call) {
+                const id = crypto.randomUUID();
+                await db.insert(calls).values({ id, organizationId: currentOrgId, conversationId, callerId: currentUserId, callType: data.callType, status: 'INITIATED' });
+                [call] = await db.select().from(calls).where(eq(calls.id, id)).limit(1);
+              }
+              const [existing] = await db.select({ id: callParticipants.id }).from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, currentUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
+              const active = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
+              if (!existing && active.length >= 6) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_FULL', maxParticipants: 6 }); return; }
+              if (!existing) await db.insert(callParticipants).values({ id: crypto.randomUUID(), callId: call.id, userId: currentUserId, status: 'CONNECTED' });
+              ws.messagingCallIds?.add(call.id);
+              await db.update(calls).set({ status: 'ACCEPTED' }).where(eq(calls.id, call.id));
+              const participants = await db.select({ id: users.id, name: users.fullName }).from(callParticipants)
+                .innerJoin(users, eq(users.id, callParticipants.userId))
+                .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED'), eq(users.organizationId, currentOrgId)));
+              const peers = participants.filter(item => item.id !== currentUserId);
+              await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_JOINED', callId: call.id, conversationId, callType: call.callType, participants: peers });
+              for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: user.fullName } });
+            } finally { await redisClient.releaseLock(lock); }
+            return;
+          }
+
+          const callId = data.callId;
+          if (typeof callId !== 'string' || !ws.messagingCallIds?.has(callId)) return;
+          const [call] = await db.select().from(calls).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId), inArray(calls.status, ['INITIATED', 'ACCEPTED']))).limit(1);
+          if (!call) return;
+          if (data.type === 'MSG_CALL_LEAVE') { await leaveMessagingCall(callId); return; }
+          if (data.type === 'MSG_CALL_KICK') {
+            const targetUserId = data.targetUserId;
+            if (typeof targetUserId !== 'string' || targetUserId === currentUserId) return;
+            const [admin] = await db.select({ role: conversationMembers.memberRole, creator: conversations.createdBy }).from(conversationMembers)
+              .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+              .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId))).limit(1);
+            if (!admin || (admin.role !== 'ADMIN' && admin.creator !== currentUserId)) return;
+            const [target] = await db.select({ id: callParticipants.id }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
+            if (!target) return;
+            await db.update(callParticipants).set({ status: 'LEFT' }).where(eq(callParticipants.id, target.id));
+            signalingBroker.getSocket(targetUserId)?.messagingCallIds?.delete(callId);
+            await signalingBroker.sendToUser(targetUserId, { type: 'MSG_CALL_KICKED', callId, by: currentUserId });
+            const peers = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
+            for (const peer of peers) await signalingBroker.sendToUser(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: targetUserId });
+            return;
+          }
+          const targetUserId = data.targetUserId;
+          if (typeof targetUserId !== 'string' || targetUserId === currentUserId) return;
+          const pair = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED'), inArray(callParticipants.userId, [currentUserId, targetUserId])));
+          const pairIds = new Set(pair.map(item => item.userId));
+          if (!pairIds.has(currentUserId) || !pairIds.has(targetUserId)) return;
+          if (data.type === 'MSG_CALL_OFFER' && (!data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000)) return;
+          if (data.type === 'MSG_CALL_ANSWER' && (!data.sdp || data.sdp.type !== 'answer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50000)) return;
+          if (data.type === 'MSG_CALL_ICE' && (!data.candidate || typeof data.candidate !== 'object')) return;
+          await signalingBroker.sendToUser(targetUserId, { ...data, fromUserId: currentUserId });
+          return;
+        }
 
         if (['ROOM_JOIN', 'ROOM_HEARTBEAT', 'ROOM_LEAVE', 'ROOM_OFFER', 'ROOM_ANSWER', 'ROOM_ICE'].includes(data.type)) {
           const sessionId = data.roomId;
@@ -591,6 +674,9 @@ async function startServer() {
     });
 
     ws.on('close', () => {
+      for (const callId of [...(ws.messagingCallIds || [])]) {
+        void leaveMessagingCall(callId).catch(err => console.warn('[MESSAGING_CALL] Leave cleanup failed:', err));
+      }
       for (const sessionId of [...(ws.virtualRoomIds || [])]) {
         void leaveVirtualRoom(sessionId).catch(err => console.warn('[VIRTUAL_ROOM] Leave cleanup failed:', err));
       }
