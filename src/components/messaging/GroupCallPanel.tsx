@@ -128,6 +128,8 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
                 GROUP_ACCESS_DENIED: 'Vous ne faites plus partie de ce groupe.',
               };
               setCallStatus(errors[message.code] || 'Appel indisponible.');
+              for (const peerId of [...peersRef.current.keys()]) closePeer(peerId);
+              callIdRef.current = '';
               localStreamRef.current?.getTracks().forEach(track => track.stop());
               localStreamRef.current = null;
               setLocalStream(null);
