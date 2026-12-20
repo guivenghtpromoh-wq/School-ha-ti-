@@ -209,7 +209,7 @@ const dict = {
 
   callsTitle: { fr: 'Appels', ht: 'Apèl' },
   callsHistory: { fr: 'Récents', ht: 'Resan' },
-  callsHistoryDependency: { fr: 'L’historique des appels est enregistré par le serveur mais aucune API ne permet encore de le consulter.', ht: 'Sèvè a anrejistre istorik apèl yo men poko gen API pou konsilte l.' },
+  callsHistoryDependency: { fr: 'Les appels individuels sont synchronisés avec votre compte. La synchronisation des appels de groupe reste à compléter.', ht: 'Apèl endividyèl yo senkronize ak kont ou. Senkronizasyon apèl gwoup yo rete pou fèt.' },
   favoritesCalls: { fr: 'Favoris', ht: 'Favori' },
   startCall: { fr: 'Lancer un appel', ht: 'Lanse yon apèl' },
   callAudio: { fr: 'Appel audio', ht: 'Apèl odyo' },
@@ -237,7 +237,7 @@ const dict = {
   callErrorTitle: { fr: 'Appel impossible', ht: 'Apèl la pa posib' },
   signalingOffline: { fr: 'Service d’appel non connecté', ht: 'Sèvis apèl la pa konekte' },
   speakerUnsupported: { fr: 'Le choix de sortie audio n’est pas pris en charge par ce navigateur.', ht: 'Navigatè sa a pa sipòte chwa sòti odyo.' },
-  groupCallDependency: { fr: 'Les appels de groupe nécessitent un serveur multipoint (SFU) non disponible.', ht: 'Apèl gwoup yo bezwen yon sèvè miltipwen (SFU) ki pa disponib.' },
+  groupCallDependency: { fr: 'L’ajout d’un participant à un appel individuel nécessite de convertir cet appel en appel de groupe.', ht: 'Pou ajoute yon moun nan yon apèl endividyèl, fòk apèl la tounen yon apèl gwoup.' },
 
   contactsTitle: { fr: 'Contacts', ht: 'Kontak' },
   contactsIntro: { fr: 'Membres actifs de votre établissement School Haïti.', ht: 'Manm aktif lekòl School Haïti ou.' },
@@ -337,7 +337,7 @@ const dict = {
   devicesDisconnectBody: { fr: 'La session sélectionnée sera révoquée sur le serveur. L’appareil devra se reconnecter.', ht: 'Sesyon ou chwazi a ap revoke sou sèvè a. Aparèy la ap bezwen rekonekte.' },
   devicesDisconnected: { fr: 'Session déconnectée.', ht: 'Sesyon an dekonekte.' },
   devicesDisconnectFailed: { fr: 'Impossible de déconnecter cette session.', ht: 'Nou pa ka dekonekte sesyon sa a.' },
-  devicesDependency: { fr: 'La liste des autres sessions et leur déconnexion à distance nécessitent une API de sessions.', ht: 'Lis lòt sesyon yo ak dekoneksyon a distans bezwen yon API sesyon.' },
+  devicesDependency: { fr: 'Les autres sessions sont chargées depuis votre compte School Haïti et peuvent être révoquées à distance.', ht: 'Lòt sesyon yo chaje nan kont School Haïti ou epi ou ka revoke yo a distans.' },
   devicesLink: { fr: 'Associer un appareil', ht: 'Asosye yon aparèy' },
 
   globalSearchTitle: { fr: 'Recherche', ht: 'Rechèch' },
@@ -361,7 +361,7 @@ const dict = {
   detailEmpty: { fr: 'Sélectionnez une discussion pour l’ouvrir ici. Vos échanges restent dans School Haïti, avec les comptes et permissions de votre établissement.', ht: 'Chwazi yon diskisyon pou louvri l isit la. Echanj ou yo rete nan School Haïti, ak kont ak pèmisyon lekòl ou a.' },
   e2eeFooter: { fr: 'Messages personnels chiffrés de bout en bout', ht: 'Mesaj pèsonèl chifre de bout an bout' },
   contactInfo: { fr: 'Informations', ht: 'Enfòmasyon' },
-  flipDependency: { fr: 'Le changement de caméra n’est pas encore pris en charge par le service d’appel (remplacement de piste).', ht: 'Chanje kamera poko disponib nan sèvis apèl la.' },
+  flipDependency: { fr: 'Impossible de basculer la caméra sur cet appareil. Vérifiez les permissions et les caméras disponibles.', ht: 'Nou pa ka chanje kamera sou aparèy sa a. Verifye pèmisyon yo ak kamera ki disponib yo.' },
   recentContacts: { fr: 'Contacts récents', ht: 'Kontak resan' },
   callIncoming: { fr: 'Entrant', ht: 'Antran' },
   callOutgoing: { fr: 'Sortant', ht: 'Sòtan' },
