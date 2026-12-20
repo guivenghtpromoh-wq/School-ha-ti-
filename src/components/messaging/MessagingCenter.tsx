@@ -52,15 +52,15 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
         if (!response.ok) throw new Error('Téléchargement protégé indisponible.');
         const encryptedContainer = JSON.parse(await response.text());
         const envelope = encryptedContainer?.envelopes?.[userId];
-        if (encryptedContainer?.v !== 1 || !envelope?.ciphertext || !envelope?.iv) throw new Error('Aucune clé de déchiffrement pour ce compte.');
+        if (encryptedContainer?.v !== 2 || !envelope?.ciphertext || !envelope?.iv || !encryptedContainer?.payload?.ciphertext || !encryptedContainer?.payload?.iv) throw new Error('Aucune clé de déchiffrement pour ce compte.');
         const privateKey = await getPrivateKey(userId);
         if (!privateKey) throw new Error('Clé privée de chiffrement indisponible.');
-        const base64 = await decryptE2EEMessage(envelope.ciphertext, envelope.iv, privateKey, senderPublicKey);
-        if (!base64 || base64 === '[Message chiffré illisible]') throw new Error('Déchiffrement du média impossible.');
-        const binary = atob(base64);
-        const bytes = new Uint8Array(binary.length);
-        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-        createdUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+        const keyBase64 = await decryptE2EEMessage(envelope.ciphertext, envelope.iv, privateKey, senderPublicKey);
+        if (!keyBase64 || keyBase64 === '[Message chiffré illisible]') throw new Error('Déchiffrement de la clé média impossible.');
+        const decodeBase64 = (value: string) => { const binary = atob(value); const bytes = new Uint8Array(binary.length); for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index); return bytes; };
+        const aesKey = await window.crypto.subtle.importKey('raw', decodeBase64(keyBase64), { name: 'AES-GCM' }, false, ['decrypt']);
+        const plainBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: decodeBase64(encryptedContainer.payload.iv) }, aesKey, decodeBase64(encryptedContainer.payload.ciphertext));
+        createdUrl = URL.createObjectURL(new Blob([plainBytes], { type: mimeType }));
         if (!cancelled) { setBlobUrl(createdUrl); setStatus('ready'); }
       } catch { if (!cancelled) setStatus('error'); }
     };
@@ -536,29 +536,36 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const handleAttachmentSelected = async (file?: File) => {
     if (!file || !activeConvId || !activeConv || !user) return;
-    if (file.size > 10 * 1024 * 1024) { showToast('La taille maximale autorisée est de 10 Mo pour conserver le chiffrement de bout en bout.', 'error'); return; }
+    if (file.size > 10 * 1024 * 1024) { showToast('La taille maximale autorisée est de 10 Mo.', 'error'); return; }
     setUploadingAttachment(true);
     try {
       const privateKey = await getPrivateKey(user.id);
       if (!privateKey || !user.publicKeyE2ee) throw new Error('Votre clé privée de chiffrement est indisponible.');
+      const mimeByExtension: Record<string, string> = { '.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.doc':'application/msword','.xls':'application/vnd.ms-excel','.txt':'text/plain','.csv':'text/csv','.mp4':'video/mp4','.mov':'video/quicktime','.webm':file.type.startsWith('video/') ? 'video/webm' : 'audio/webm','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4' };
+      const extension = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
+      const mimeType = file.type || mimeByExtension[extension] || '';
+      if (!mimeType) throw new Error('Type de fichier non pris en charge.');
       const raw = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      const chunkSize = 0x8000;
-      for (let offset = 0; offset < raw.length; offset += chunkSize) binary += String.fromCharCode(...raw.subarray(offset, Math.min(offset + chunkSize, raw.length)));
-      const base64 = btoa(binary);
+      const aesKey = await window.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      const payloadIv = window.crypto.getRandomValues(new Uint8Array(12));
+      const encryptedBytes = new Uint8Array(await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: payloadIv }, aesKey, raw));
+      const rawKey = new Uint8Array(await window.crypto.subtle.exportKey('raw', aesKey));
+      const toBase64 = (bytes: Uint8Array) => {
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+        return btoa(binary);
+      };
+      const keyBase64 = toBase64(rawKey);
       const recipients = activeConv.isGroup ? (activeConv.members || []) : [{ id: activeConv.peerId || '', publicKeyE2ee: activeConv.peerPublicKey }];
       const allRecipients = [...recipients.filter((member) => member.id && member.publicKeyE2ee), { id: user.id, publicKeyE2ee: user.publicKeyE2ee }];
       if (activeConv.isGroup && (recipients.length < 3 || recipients.some((member) => !member.publicKeyE2ee))) throw new Error('Les clés de chiffrement de tous les membres du groupe ne sont pas disponibles.');
       if (!activeConv.isGroup && !activeConv.peerPublicKey) throw new Error('La clé de chiffrement du destinataire est indisponible.');
       const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
-      for (const recipient of allRecipients) {
-        if (!envelopes[recipient.id]) envelopes[recipient.id] = await encryptE2EEMessage(base64, privateKey, recipient.publicKeyE2ee!);
-      }
-      const encryptedContainer = JSON.stringify({ v: 1, fileName: file.name, mimeType: file.type || 'application/octet-stream', fileSize: file.size, envelopes });
-      const extension = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
+      for (const recipient of allRecipients) if (!envelopes[recipient.id]) envelopes[recipient.id] = await encryptE2EEMessage(keyBase64, privateKey, recipient.publicKeyE2ee!);
+      const encryptedContainer = JSON.stringify({ v: 2, fileName: file.name, mimeType, fileSize: file.size, payload: { ciphertext: toBase64(encryptedBytes), iv: toBase64(payloadIv) }, envelopes });
       const result = await apiFetch<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string }>(`/conversations/${activeConvId}/attachments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': file.type || 'application/octet-stream', 'X-File-Encrypted': 'e2ee-v1' },
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': mimeType, 'X-File-Encrypted': 'e2ee-v1' },
         body: new Blob([encryptedContainer], { type: 'application/octet-stream' }),
       });
       setPendingAttachment(result);
