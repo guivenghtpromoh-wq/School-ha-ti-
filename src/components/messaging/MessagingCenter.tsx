@@ -446,18 +446,35 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   };
 
   const handleAttachmentSelected = async (file?: File) => {
-    if (!file || !activeConvId) return;
-    if (file.size > 15 * 1024 * 1024) { showToast('La taille maximale autorisée est de 15 Mo.', 'error'); return; }
+    if (!file || !activeConvId || !activeConv || !user) return;
+    if (file.size > 10 * 1024 * 1024) { showToast('La taille maximale autorisée est de 10 Mo pour conserver le chiffrement de bout en bout.', 'error'); return; }
     setUploadingAttachment(true);
     try {
+      const privateKey = await getPrivateKey(user.id);
+      if (!privateKey || !user.publicKeyE2ee) throw new Error('Votre clé privée de chiffrement est indisponible.');
+      const raw = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let offset = 0; offset < raw.length; offset += chunkSize) binary += String.fromCharCode(...raw.subarray(offset, Math.min(offset + chunkSize, raw.length)));
+      const base64 = btoa(binary);
+      const recipients = activeConv.isGroup ? (activeConv.members || []) : [{ id: activeConv.peerId || '', publicKeyE2ee: activeConv.peerPublicKey }];
+      const allRecipients = [...recipients.filter((member) => member.id && member.publicKeyE2ee), { id: user.id, publicKeyE2ee: user.publicKeyE2ee }];
+      if (activeConv.isGroup && (recipients.length < 3 || recipients.some((member) => !member.publicKeyE2ee))) throw new Error('Les clés de chiffrement de tous les membres du groupe ne sont pas disponibles.');
+      if (!activeConv.isGroup && !activeConv.peerPublicKey) throw new Error('La clé de chiffrement du destinataire est indisponible.');
+      const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
+      for (const recipient of allRecipients) {
+        if (!envelopes[recipient.id]) envelopes[recipient.id] = await encryptE2EEMessage(base64, privateKey, recipient.publicKeyE2ee!);
+      }
+      const encryptedContainer = JSON.stringify({ v: 1, fileName: file.name, mimeType: file.type || 'application/octet-stream', fileSize: file.size, envelopes });
+      const extension = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
       const result = await apiFetch<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string }>(`/conversations/${activeConvId}/attachments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': file.type || 'application/octet-stream' },
-        body: file,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': file.type || 'application/octet-stream', 'X-File-Encrypted': 'e2ee-v1' },
+        body: new Blob([encryptedContainer], { type: 'application/octet-stream' }),
       });
       setPendingAttachment(result);
-      showToast('Fichier prêt à être envoyé.', 'success');
-    } catch (err: any) { showToast(err.message || 'Impossible de téléverser ce fichier.', 'error'); }
+      showToast('Fichier chiffré et prêt à être envoyé.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de chiffrer ou téléverser ce fichier.', 'error'); }
     finally { setUploadingAttachment(false); }
   };
 
@@ -466,8 +483,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { showToast('Les messages vocaux ne sont pas pris en charge par ce navigateur.', 'error'); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recordingStreamRef.current = stream;
-      recordingChunksRef.current = [];
+      recordingStreamRef.current = stream; recordingChunksRef.current = [];
       const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       mediaRecorderRef.current = recorder;
@@ -476,16 +492,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
         recordingStreamRef.current = null; mediaRecorderRef.current = null;
-        if (blob.size) {
-          const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
-          void handleAttachmentSelected(new File([blob], 'message-vocal-' + Date.now() + '.' + ext, { type: blob.type.split(';')[0] || 'audio/webm' }));
-        }
+        if (blob.size) { const ext = blob.type.includes('ogg') ? 'ogg' : 'webm'; void handleAttachmentSelected(new File([blob], 'message-vocal-' + Date.now() + '.' + ext, { type: blob.type.split(';')[0] || 'audio/webm' })); }
       };
       recorder.start(250); setIsRecordingVoice(true);
-    } catch (err: any) {
-      recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); recordingStreamRef.current = null;
-      showToast(err.message || 'Impossible d’accéder au microphone.', 'error');
-    }
+    } catch (err: any) { recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); recordingStreamRef.current = null; showToast(err.message || 'Impossible d’accéder au microphone.', 'error'); }
   };
 
   const handleSendMessage = async (event: React.FormEvent) => {
