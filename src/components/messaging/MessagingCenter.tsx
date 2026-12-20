@@ -79,7 +79,7 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
           if (nameIv.byteLength !== 12 || encryptedName.byteLength > 1024) throw new Error('Nom de fichier chiffré invalide.');
           const nameBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: nameIv }, aesKey, encryptedName);
           const decryptedName = new TextDecoder().decode(nameBytes).split(/[\\/]/).pop()?.replace(/[\\u0000-\\u001F\\u007F]/g, '').slice(0, 180);
-          if (decryptedName) setDisplayFileName(decryptedName);
+          if (!cancelled && decryptedName) setDisplayFileName(decryptedName);
         }
         if (cancelled) return;
         createdUrl = URL.createObjectURL(new Blob([plainBytes], { type: mimeType }));
