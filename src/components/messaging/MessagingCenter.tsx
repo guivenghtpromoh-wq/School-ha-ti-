@@ -331,6 +331,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           decoded[message.id] = peerKey ? await decryptE2EEMessage(message.ciphertext, message.iv, privateKey, peerKey) : '[Clé de chiffrement indisponible]';
         } else decoded[message.id] = message.content || '';
       }
+      rows.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       if (query.trim()) {
         const needle = query.trim().toLocaleLowerCase();
         const matching = rows.filter(message => (decoded[message.id] || '').toLocaleLowerCase().includes(needle) || String(message.attachmentFileName || '').toLocaleLowerCase().includes(needle));
