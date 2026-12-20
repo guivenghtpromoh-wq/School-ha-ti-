@@ -41,11 +41,12 @@ const Avatar: React.FC<{ name?: string; url?: string; size?: 'sm' | 'md' | 'lg';
 
 const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: string; fileName: string; senderPublicKey: string; userId: string }> = ({ attachmentUrl, mimeType, fileName, senderPublicKey, userId }) => {
   const [blobUrl, setBlobUrl] = useState('');
+  const [displayFileName, setDisplayFileName] = useState(fileName);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   useEffect(() => {
     let cancelled = false;
     let createdUrl = '';
-    setStatus('loading'); setBlobUrl('');
+    setStatus('loading'); setBlobUrl(''); setDisplayFileName(fileName);
     const load = async () => {
       try {
         const response = await fetch(attachmentUrl, { credentials: 'include' });
@@ -72,6 +73,14 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
         if (payloadIv.byteLength !== 12 || payloadCiphertext.byteLength !== encryptedContainer.fileSize + 16) throw new Error('Contenu chiffré incomplet ou invalide.');
         const aesKey = await window.crypto.subtle.importKey('raw', decodeBase64(keyBase64), { name: 'AES-GCM' }, false, ['decrypt']);
         const plainBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: payloadIv }, aesKey, payloadCiphertext);
+        if (encryptedContainer.fileName && typeof encryptedContainer.fileName.ciphertext === 'string' && typeof encryptedContainer.fileName.iv === 'string') {
+          const encryptedName = decodeBase64(encryptedContainer.fileName.ciphertext);
+          const nameIv = decodeBase64(encryptedContainer.fileName.iv);
+          if (nameIv.byteLength !== 12 || encryptedName.byteLength > 1024) throw new Error('Nom de fichier chiffré invalide.');
+          const nameBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: nameIv }, aesKey, encryptedName);
+          const decryptedName = new TextDecoder().decode(nameBytes).split(/[\\/]/).pop()?.replace(/[\\u0000-\\u001F\\u007F]/g, '').slice(0, 180);
+          if (decryptedName) setDisplayFileName(decryptedName);
+        }
         if (cancelled) return;
         createdUrl = URL.createObjectURL(new Blob([plainBytes], { type: mimeType }));
         setBlobUrl(createdUrl);
@@ -83,10 +92,10 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
   }, [attachmentUrl, mimeType, senderPublicKey, userId]);
   if (status === 'loading') return <div className="mb-2 rounded-lg bg-black/5 px-3 py-2 text-[10px] opacity-70">Déchiffrement de la pièce jointe…</div>;
   if (status === 'error' || !blobUrl) return <div className="mb-2 rounded-lg bg-black/5 px-3 py-2 text-[10px]">Pièce jointe chiffrée — impossible à déchiffrer sur cet appareil.</div>;
-  if (mimeType.startsWith('image/') && mimeType !== 'image/heic' && mimeType !== 'image/heif') return <a href={blobUrl} target="_blank" rel="noreferrer"><img src={blobUrl} alt={fileName} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>;
+  if (mimeType.startsWith('image/') && mimeType !== 'image/heic' && mimeType !== 'image/heif') return <a href={blobUrl} target="_blank" rel="noreferrer"><img src={blobUrl} alt={displayFileName} loading="lazy" className="mb-2 max-h-72 max-w-full rounded-lg object-contain"/></a>;
   if (mimeType.startsWith('video/')) return <video src={blobUrl} controls playsInline className="mb-2 max-h-72 max-w-full rounded-lg"/>;
   if (mimeType.startsWith('audio/')) return <audio src={blobUrl} controls className="mb-2 max-w-full"/>;
-  return <a href={blobUrl} download={fileName} className="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[11px] underline"><FileText className="h-4 w-4"/>{fileName || 'Télécharger le document'}</a>;
+  return <a href={blobUrl} download={displayFileName} className="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[11px] underline"><FileText className="h-4 w-4"/>{displayFileName || 'Télécharger le document'}</a>;
 };
 
 export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
@@ -923,24 +932,26 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         return btoa(binary);
       };
       const keyBase64 = toBase64(rawKey);
+      const fileNameIv = window.crypto.getRandomValues(new Uint8Array(12));
+      const encryptedFileName = new Uint8Array(await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: fileNameIv }, aesKey, new TextEncoder().encode(file.name)));
       const recipients = activeConv.isGroup ? (activeConv.members || []) : [{ id: activeConv.peerId || '', publicKeyE2ee: activeConv.peerPublicKey }];
       const allRecipients = [...recipients.filter((member) => member.id && member.publicKeyE2ee), { id: user.id, publicKeyE2ee: user.publicKeyE2ee }];
       if (activeConv.isGroup && (recipients.length < 3 || recipients.some((member) => !member.publicKeyE2ee))) throw new Error('Les clés de chiffrement de tous les membres du groupe ne sont pas disponibles.');
       if (!activeConv.isGroup && !activeConv.peerPublicKey) throw new Error('La clé de chiffrement du destinataire est indisponible.');
       const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
       for (const recipient of allRecipients) if (!envelopes[recipient.id]) envelopes[recipient.id] = await encryptE2EEMessage(keyBase64, privateKey, recipient.publicKeyE2ee!);
-      const encryptedContainer = JSON.stringify({ v: 2, fileName: file.name, mimeType, fileSize: file.size, payload: { ciphertext: toBase64(encryptedBytes), iv: toBase64(payloadIv) }, envelopes });
+      const encryptedContainer = JSON.stringify({ v: 2, mimeType, fileSize: file.size, fileName: { ciphertext: toBase64(encryptedFileName), iv: toBase64(fileNameIv) }, payload: { ciphertext: toBase64(encryptedBytes), iv: toBase64(payloadIv) }, envelopes });
       if (activeConversationIdRef.current !== targetConversationId || user.id !== targetUserId) throw new Error('La conversation ou la session a changé. Le téléversement a été annulé.');
       const result = await apiFetch<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string }>(`/conversations/${activeConvId}/attachments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': mimeType, 'X-File-Encrypted': 'e2ee-v1' },
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent('piece-jointe' + extension), 'X-File-Mime': mimeType, 'X-File-Encrypted': 'e2ee-v1' },
         body: new Blob([encryptedContainer], { type: 'application/octet-stream' }),
       });
       if (activeConversationIdRef.current !== targetConversationId || user.id !== targetUserId) {
         await apiFetch(`/messaging/attachments/${result.id}`, { method: 'DELETE' }).catch(() => undefined);
         throw new Error('La conversation a changé. Le fichier téléversé a été annulé.');
       }
-      setPendingAttachment({ ...result, conversationId: targetConversationId });
+      setPendingAttachment({ ...result, fileName: file.name, conversationId: targetConversationId });
       showToast('Fichier chiffré et prêt à être envoyé.', 'success');
     } catch (err: any) { showToast(err.message || 'Impossible de chiffrer ou téléverser ce fichier.', 'error'); }
     finally { setUploadingAttachment(false); }
