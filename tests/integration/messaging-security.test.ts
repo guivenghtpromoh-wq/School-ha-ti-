@@ -3,7 +3,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions, auditLogs } from '../../src/db/schema.ts';
+import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions, auditLogs, messageReadReceipts } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq, inArray } from 'drizzle-orm';
 
@@ -166,6 +166,44 @@ describe('School messaging tenant and membership security', () => {
       .send(Buffer.from('not-an-upload'));
     expect([403, 404]).toContain(read.status);
     expect([403, 404]).toContain(upload.status);
+  });
+
+  it('does not count stale read receipts from before a member rejoined', async () => {
+    await db.update(conversationMembers)
+      .set({ joinedAt: new Date(Date.now() - 300_000) })
+      .where(eq(conversationMembers.id, 'cm_msg_sec_a'));
+    const messageId = 'msg_security_stale_receipt';
+    const messageCreatedAt = new Date(Date.now() - 120_000);
+    const memberRejoinedAt = new Date(Date.now() - 60_000);
+    const staleReadAt = new Date(Date.now() - 90_000);
+    await db.update(conversationMembers)
+      .set({ deletedAt: null, joinedAt: memberRejoinedAt, memberRole: 'MEMBER' })
+      .where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
+    await db.insert(messages).values({
+      id: messageId,
+      conversationId: ids.groupA,
+      senderId: ids.memberA,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MDEyMzQ1Njc4OWFi',
+      senderPublicKey: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}',
+      createdAt: messageCreatedAt,
+    });
+    await db.insert(messageReadReceipts).values({
+      id: 'mrr_security_stale_receipt',
+      messageId,
+      conversationId: ids.groupA,
+      organizationId: ids.orgA,
+      userId: ids.outsiderA,
+      readAt: staleReadAt,
+    });
+    const response = await request(app)
+      .get('/api/conversations/' + ids.groupA + '/messages')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(response.status).toBe(200);
+    expect(response.body.find((message: any) => message.id === messageId)?.readReceiptCount).toBe(0);
+    await db.update(conversationMembers)
+      .set({ deletedAt: new Date(), memberRole: 'ADMIN' })
+      .where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
   });
 
   it('requires explicit acceptance for removed members to rejoin and resets former admin privileges', async () => {
