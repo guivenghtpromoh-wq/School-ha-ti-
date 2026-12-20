@@ -10,8 +10,8 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants } from './src/db/schema.ts';
-import { eq, count, isNull, and, gt, inArray, or, desc } from 'drizzle-orm';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments } from './src/db/schema.ts';
+import { eq, count, isNull, and, gt, inArray, or, desc, lt } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
@@ -20,6 +20,7 @@ import { redisClient } from './src/server/redis.ts';
 import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
+import { deleteFile } from './src/server/storage.ts';
 
 dotenv.config();
 
@@ -256,6 +257,42 @@ async function startServer() {
 
     // 2. Initialize PostgreSQL database and apply versioned migrations
     await initDatabase();
+
+    // Remove abandoned, unattached messaging uploads after 24 hours.
+    const cleanupExpiredMessagingUploads = async () => {
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const expired = await db.select({
+        id: messagingAttachments.id,
+        organizationId: messagingAttachments.organizationId,
+        storageUrl: messagingAttachments.storageUrl,
+      }).from(messagingAttachments).where(and(
+        isNull(messagingAttachments.messageId),
+        lt(messagingAttachments.createdAt, cutoff),
+      )).limit(200);
+      let removed = 0;
+      for (const attachment of expired) {
+        try {
+          await deleteFile(attachment.storageUrl, attachment.organizationId);
+          await db.delete(messagingAttachments).where(and(
+            eq(messagingAttachments.id, attachment.id),
+            eq(messagingAttachments.organizationId, attachment.organizationId),
+            isNull(messagingAttachments.messageId),
+          ));
+          removed += 1;
+        } catch (error: any) {
+          console.warn('[MESSAGING_UPLOAD_CLEANUP] Failed to remove expired upload:', {
+            attachmentId: attachment.id,
+            errorName: error?.name || 'UnknownError',
+          });
+        }
+      }
+      if (removed > 0) console.info('[MESSAGING_UPLOAD_CLEANUP] Removed expired unattached uploads:', removed);
+    };
+    void cleanupExpiredMessagingUploads().catch((error) => console.warn('[MESSAGING_UPLOAD_CLEANUP] Initial cleanup failed:', error));
+    const messagingUploadCleanupTimer = setInterval(() => {
+      void cleanupExpiredMessagingUploads().catch((error) => console.warn('[MESSAGING_UPLOAD_CLEANUP] Scheduled cleanup failed:', error));
+    }, 6 * 60 * 60 * 1000);
+    messagingUploadCleanupTimer.unref?.();
 
     // 3. Auto-generate Platform Admin bootstrap link on first startup (Directive 13)
     const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
