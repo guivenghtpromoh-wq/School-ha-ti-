@@ -49,6 +49,29 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
   useEffect(() => { try { localStorage.setItem(`school-haiti-messages-theme:${user?.id || 'guest'}`, theme); } catch {} }, [theme, user?.id]);
+  useEffect(() => { try { localStorage.setItem('sh-message-notifications:' + (user?.id || 'guest'), String(notificationsEnabled)); } catch {} }, [notificationsEnabled, user?.id]);
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    const refreshNotifications = async () => {
+      try {
+        const result = await apiFetch<{ unreadCount: number; notifications: Array<{ id: string; title: string; body: string }> }>('/messaging/notifications');
+        if (cancelled) return;
+        setUnreadNotificationCount(result.unreadCount || 0);
+        if (notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          for (const item of [...(result.notifications || [])].reverse()) {
+            if (notifiedIdsRef.current.has(item.id)) continue;
+            notifiedIdsRef.current.add(item.id);
+            new Notification(item.title, { body: item.body, tag: item.id });
+          }
+        }
+      } catch { /* Notification polling must not interrupt messaging. */ }
+    };
+    void refreshNotifications();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshNotifications(); }, 20000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [user?.id, notificationsEnabled]);
+
   const [wallpaper, setWallpaper] = useState<'plain' | 'sage' | 'sand' | 'midnight' | 'custom'>(() => { try { const value = localStorage.getItem('sh-message-wallpaper:' + (user?.id || 'guest')); return value === 'sage' || value === 'sand' || value === 'midnight' || value === 'custom' ? value : 'plain'; } catch { return 'plain'; } });
   const [wallpaperImage, setWallpaperImage] = useState<string>(() => { try { return localStorage.getItem('sh-message-wallpaper-image:' + (user?.id || 'guest')) || ''; } catch { return ''; } });
   const [bubblePalette, setBubblePalette] = useState<'emerald' | 'ocean' | 'violet' | 'slate'>(() => { try { return (localStorage.getItem('sh-message-bubbles:' + (user?.id || 'guest')) as any) || 'emerald'; } catch { return 'emerald'; } });
@@ -118,7 +141,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [newMessageContacts, setNewMessageContacts] = useState<Contact[]>([]);
   const [searchingContacts, setSearchingContacts] = useState(false);
   const [showConversationInfo, setShowConversationInfo] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) !== 'false'; } catch { return true; } });
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const notifiedIdsRef = useRef<Set<string>>(new Set());
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const stickToLatestRef = useRef(true);
@@ -607,7 +632,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
-              <button onClick={() => setNotificationsEnabled((value) => !value)} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">Préférence locale de cette interface</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
+              <button onClick={async () => {
+                if (notificationsEnabled) { setNotificationsEnabled(false); return; }
+                if (typeof Notification === 'undefined') { showToast('Les notifications système ne sont pas prises en charge par ce navigateur.', 'error'); return; }
+                const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+                if (permission === 'granted') setNotificationsEnabled(true);
+                else showToast('Autorisez les notifications dans les réglages du navigateur.', 'error');
+              }} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">{unreadNotificationCount} non lue(s) · notifications système si autorisées</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
               <button onClick={() => setLanguage(language === 'fr' ? 'ht' : 'fr')} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left transition hover:bg-[#F7FAF7]"><div className="rounded-xl bg-[#E7EDF8] p-2.5 text-[#536C9A]"><Globe className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">{tr('Langue','Lang')}</div><div className="mt-1 text-[10px] text-[#87938B]">{language === 'fr' ? 'Français · Kreyòl ayisyen' : 'Kreyòl ayisyen · Français'}</div></div><span className="rounded-lg bg-[#F0F4F1] px-2.5 py-1 text-[10px] font-bold text-[#315C48]">{language.toUpperCase()}</span></button>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#F0EAF6] p-2.5 text-[#76599A]"><CircleHelp className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Aide et assistance</div><div className="mt-1 text-[10px] text-[#87938B]">Centre d'aide School Haïti</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
             </div>
