@@ -13,7 +13,7 @@ import {
   Paperclip, Smile, Mic, Users, MessageCircle, Settings, ShieldCheck, X,
   UserRound, CheckCheck, Plus, ChevronRight, FileText, Image as ImageIcon,
   Bell, Globe, CircleHelp, SlidersHorizontal,
-} from 'lucide-react';
+} from './MessagingIcons';
 
 type MessageTab = 'MESSAGES' | 'CONTACTS' | 'CALLS' | 'SETTINGS';
 type Contact = { id: string; fullName: string; role: string; avatarUrl?: string; publicKeyE2ee?: string; conversationRole?: 'ADMIN' | 'MEMBER' };
