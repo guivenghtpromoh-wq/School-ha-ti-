@@ -354,9 +354,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const promoteGroupMember = async (member: Contact) => {
     if (!activeConv || !isGroupAdmin) return;
+    const role = member.conversationRole === 'ADMIN' ? 'MEMBER' : 'ADMIN';
     try {
-      await apiFetch(`/conversations/${activeConv.id}/admins/${member.id}`, { method: 'POST' });
-      showToast(`${member.fullName} est maintenant administrateur.`, 'success');
+      await apiFetch(`/conversations/${activeConv.id}/members/${member.id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      showToast(role === 'ADMIN' ? `${member.fullName} est maintenant administrateur.` : `${member.fullName} est redevenu membre.`, 'success');
       await loadConversations();
     } catch (err: any) { showToast(err.message || 'Impossible de modifier ce rôle.', 'error'); }
   };
@@ -703,7 +704,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-semibold text-[#263A2E]">{member.fullName}{member.id === user?.id ? ' (Vous)' : ''}</div><div className="mt-0.5 text-[9px] text-[#87938B]">{member.conversationRole === 'ADMIN' ? 'Administrateur du groupe' : (roleLabels[member.role] || member.role)}</div></div>
                 {member.id === user?.id && <span className="text-[9px] font-semibold text-[#16865B]">Vous</span>}
                 {isGroupAdmin && member.id !== user?.id && member.id !== activeConv.createdBy && <div className="flex items-center gap-1">
-                  {member.conversationRole !== 'ADMIN' && <button onClick={() => void promoteGroupMember(member)} className="rounded-lg p-1.5 text-[#087A50]" title="Nommer administrateur" aria-label="Nommer administrateur"><ShieldCheck className="h-4 w-4"/></button>}
+                  <button onClick={() => void promoteGroupMember(member)} className="rounded-lg p-1.5 text-[#087A50]" title={member.conversationRole === 'ADMIN' ? 'Rétrograder en membre' : 'Nommer administrateur'} aria-label={member.conversationRole === 'ADMIN' ? 'Rétrograder en membre' : 'Nommer administrateur'}><ShieldCheck className="h-4 w-4"/></button>
                   <button onClick={() => void removeGroupMember(member)} className="rounded-lg p-1.5 text-[#B35B54]" title="Retirer du groupe" aria-label="Retirer du groupe"><X className="h-4 w-4"/></button>
                 </div>}
               </div>)}</div>
