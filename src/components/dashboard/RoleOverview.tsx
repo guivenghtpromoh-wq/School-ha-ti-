@@ -24,6 +24,26 @@ type DashboardStats = {
   paymentsCount?: number;
   hasOpenRegister?: boolean;
   totalCashBalance?: string;
+  admissionsCount?: number;
+  openRegistersCount?: number;
+  hrEmployeesCount?: number;
+  hrContractsCount?: number;
+  hrLeavesCount?: number;
+  hrPayrollCount?: number;
+  libraryLoansCount?: number;
+  transportAssignmentsCount?: number;
+  maintenanceTicketsCount?: number;
+  healthRecordsCount?: number;
+  inventoryItemsCount?: number;
+  teacherClassesCount?: number;
+  teacherCoursesCount?: number;
+  teacherAssignmentsCount?: number;
+  teacherAttendanceSessionsCount?: number;
+  gradesCount?: number;
+  reportCardsCount?: number;
+  attendanceRecordsCount?: number;
+  assignmentSubmissionsCount?: number;
+  childrenCount?: number;
 };
 
 type Props = {
