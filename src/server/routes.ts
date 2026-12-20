@@ -5970,6 +5970,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
             role: users.role,
             avatarUrl: users.avatarUrl,
             publicKeyE2ee: users.publicKeyE2ee,
+            conversationRole: conversationMembers.memberRole,
           })
           .from(conversationMembers)
           .innerJoin(users, eq(users.id, conversationMembers.userId))
@@ -6128,8 +6129,8 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs membres sont introuvables ou non autorisés dans cet établissement.' });
     if (!req.user!.publicKeyE2ee || memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Tous les membres, y compris le créateur, doivent configurer leur clé de chiffrement avant de rejoindre un groupe sécurisé.' });
     const id = 'cnv_' + crypto.randomUUID();
-    await db.insert(conversations).values({ id, organizationId, isGroup: true, name });
-    await db.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id }, ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId }))]);
+    await db.insert(conversations).values({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id });
+    await db.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId: req.user!.id, memberRole: 'ADMIN' }, ...memberIds.map((userId: string) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: id, userId, memberRole: 'MEMBER' }))]);
     const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee };
     return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdAt: new Date().toISOString(), members: [creator, ...memberRows] });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_GROUP_CONVERSATION'); }
