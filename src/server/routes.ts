@@ -55,6 +55,7 @@ import {
   messagingAttachmentDeletionJobs,
   calls,
   callParticipants,
+  messagingUserPreferences,
   invoices,
   cashRegisters,
   cashSessions,
@@ -6146,6 +6147,101 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
 
 apiRouter.get('/conversations', requireAuth, handleGetConversations);
 apiRouter.get('/messaging/conversations', requireAuth, handleGetConversations);
+
+// Messaging preferences are account-scoped, tenant-bound and synchronized across devices.
+const messagingPreferencesSchema = z.object({
+  v: z.literal(1),
+  theme: z.enum(['system', 'light', 'dark', 'amoled']),
+  textScale: z.number().min(0.85).max(1.4),
+  reduceMotion: z.boolean(),
+  reduceTransparency: z.boolean(),
+  increaseContrast: z.boolean(),
+  wallpaper: z.enum(['pattern', 'plain']),
+  notifMessages: z.boolean(),
+  notifGroups: z.boolean(),
+  notifCalls: z.boolean(),
+  notifPreview: z.boolean(),
+  notifSound: z.boolean(),
+  dataSaver: z.boolean(),
+  autoDownloadDocs: z.boolean(),
+  pinned: z.array(z.string().min(1).max(160)).max(500),
+  favorites: z.array(z.string().min(1).max(160)).max(500),
+  archived: z.array(z.string().min(1).max(160)).max(500),
+  muted: z.array(z.string().min(1).max(160)).max(500),
+  manualUnread: z.array(z.string().min(1).max(160)).max(500),
+  lists: z.array(z.object({
+    id: z.string().min(1).max(80),
+    name: z.string().trim().min(1).max(48),
+    ids: z.array(z.string().min(1).max(160)).max(500),
+  }).strict()).max(50),
+  lastRead: z.record(z.string().min(1).max(160), z.string().max(40)).optional().default({}),
+}).strict();
+
+apiRouter.get('/me/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const [row] = await db.select({ preferences: messagingUserPreferences.preferences })
+      .from(messagingUserPreferences)
+      .where(and(eq(messagingUserPreferences.userId, actor.id), eq(messagingUserPreferences.organizationId, organizationId)))
+      .limit(1);
+    return res.json({ preferences: row?.preferences ?? null });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_USER_PREFERENCES'); }
+});
+
+apiRouter.put('/me/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({ preferences: messagingPreferencesSchema }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Préférences de messagerie invalides.', details: parsed.error.flatten() });
+
+    const supplied = parsed.data.preferences;
+    const requestedIds = [...new Set([
+      ...supplied.pinned, ...supplied.favorites, ...supplied.archived, ...supplied.muted,
+      ...supplied.manualUnread, ...supplied.lists.flatMap((list) => list.ids),
+      ...Object.keys(supplied.lastRead || {}),
+    ])];
+    const allowedIds = new Set<string>();
+    if (requestedIds.length) {
+      const memberships = await db.select({ id: conversations.id }).from(conversationMembers)
+        .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+        .where(and(
+          eq(conversationMembers.userId, actor.id),
+          eq(conversations.organizationId, organizationId),
+          isNull(conversationMembers.removedAt),
+          inArray(conversations.id, requestedIds),
+        ));
+      memberships.forEach((item) => allowedIds.add(item.id));
+    }
+    const safePreferences = {
+      ...supplied,
+      pinned: supplied.pinned.filter((id) => allowedIds.has(id)),
+      favorites: supplied.favorites.filter((id) => allowedIds.has(id)),
+      archived: supplied.archived.filter((id) => allowedIds.has(id)),
+      muted: supplied.muted.filter((id) => allowedIds.has(id)),
+      manualUnread: supplied.manualUnread.filter((id) => allowedIds.has(id)),
+      lists: supplied.lists.map((list) => ({ ...list, ids: list.ids.filter((id) => allowedIds.has(id)) })),
+      lastRead: Object.fromEntries(Object.entries(supplied.lastRead || {}).filter(([id]) => allowedIds.has(id))),
+    };
+    const now = new Date();
+    await db.insert(messagingUserPreferences).values({
+      id: 'msgprefs_' + actor.id,
+      organizationId,
+      userId: actor.id,
+      preferences: safePreferences,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: messagingUserPreferences.userId,
+      set: { organizationId, preferences: safePreferences, updatedAt: now },
+    });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ preferences: safePreferences, updatedAt: now.toISOString() });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_USER_PREFERENCES'); }
+});
 
 apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
