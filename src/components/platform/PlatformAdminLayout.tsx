@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
@@ -62,6 +63,7 @@ const platformPermissionOptions = [
 
 
 export const PlatformAdminLayout: React.FC = () => {
+  const reduceMotion = useReducedMotion();
   const { user, logout, reauthenticate } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -566,6 +568,59 @@ export const PlatformAdminLayout: React.FC = () => {
                 ['Personnel', stats?.totalPersonnel, 'Personnel scolaire'],
               ].map(([label, value, hint]) => <div key={String(label)} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{value == null ? '—' : Number(value).toLocaleString('fr-FR')}</p><p className="mt-1 text-[10px] text-[#87918A]">{hint}</p></div>)}
             </div>
+            <motion.section
+              className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.15 }}
+              aria-label="Graphiques de la plateforme"
+            >
+              <article className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+                <h3 className="text-sm font-bold text-[#14251C]">Indicateurs du réseau</h3>
+                <p className="mt-1 text-[11px] text-[#69736D]">Comparaison des volumes réels disponibles.</p>
+                <div className="mt-5 flex h-36 items-end gap-3">
+                  {[
+                    ['Écoles', stats?.totalSchools],
+                    ['Actives', stats?.activeSchools],
+                    ['Demandes', stats?.pendingRequests],
+                    ['Comptes', stats?.totalUsers],
+                    ['Personnel', stats?.totalPersonnel],
+                  ].filter(([, value]) => typeof value === 'number').map(([label, value]: any, index) => {
+                    const max = Math.max(1, stats?.totalSchools || 0, stats?.activeSchools || 0, stats?.pendingRequests || 0, stats?.totalUsers || 0, stats?.totalPersonnel || 0);
+                    const height = Math.max(4, (Number(value) / max) * 100);
+                    return (
+                      <div key={label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+                        <motion.div className="w-full max-w-12 rounded-t-md bg-gradient-to-t from-[#0B3D2E] to-[#36A878]"
+                          initial={reduceMotion ? false : { height: 0 }}
+                          animate={{ height: `${height}%` }}
+                          transition={{ duration: 0.8, delay: index * 0.08, ease: 'easeOut' }}
+                          title={`${label}: ${value}`}
+                        />
+                        <span className="max-w-full truncate text-[9px] text-[#69736D]">{label}</span>
+                        <span className="text-[10px] font-bold tabular-nums text-[#14251C]">{Number(value).toLocaleString('fr-FR')}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </article>
+              <article className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+                <h3 className="text-sm font-bold text-[#14251C]">État des établissements</h3>
+                <p className="mt-1 text-[11px] text-[#69736D]">Répartition calculée à partir des statuts enregistrés.</p>
+                {typeof stats?.totalSchools === 'number' && typeof stats?.activeSchools === 'number' ? (
+                  <>
+                    <div className="mt-6 h-3 overflow-hidden rounded-full bg-[#EEF2EF]">
+                      <motion.div className="h-full rounded-full bg-[#15945D]" initial={reduceMotion ? false : { width: 0 }}
+                        animate={{ width: `${stats.totalSchools > 0 ? Math.min(100, (stats.activeSchools / stats.totalSchools) * 100) : 0}%` }}
+                        transition={{ duration: 0.9, ease: 'easeOut' }} />
+                    </div>
+                    <div className="mt-4 grid grid-cols-2 gap-3">
+                      <div className="rounded-lg bg-[#EFF8F2] p-3"><p className="text-[10px] font-semibold text-[#47705B]">Actifs</p><p className="mt-1 text-xl font-bold tabular-nums text-[#0B3D2E]">{stats.activeSchools.toLocaleString('fr-FR')}</p></div>
+                      <div className="rounded-lg bg-[#F5F6F5] p-3"><p className="text-[10px] font-semibold text-[#69736D]">Autres statuts</p><p className="mt-1 text-xl font-bold tabular-nums text-[#14251C]">{Math.max(0, stats.totalSchools - stats.activeSchools).toLocaleString('fr-FR')}</p></div>
+                    </div>
+                  </>
+                ) : <p className="mt-6 rounded-lg bg-[#F7F9F7] p-5 text-center text-xs text-[#69736D]">Données de statut non disponibles.</p>}
+              </article>
+            </motion.section>
             <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#14251C]">Activité administrative récente</h3><p className="mt-1 text-[11px] text-[#69736D]">Événements fournis par le journal de la plateforme.</p></div><button type="button" onClick={()=>setActiveTab('AUDIT')} className="shrink-0 text-xs font-semibold text-[#0B3D2E]">Consulter le journal →</button></div>{(stats?.recentAuditLogs||[]).length===0?<p className="mt-5 rounded-lg bg-[#F7F9F7] p-5 text-center text-xs text-[#69736D]">Aucune activité récente disponible.</p>:<div className="mt-3 space-y-2">{(stats.recentAuditLogs||[]).slice(0,6).map((log:any)=><div key={log.id} className="flex flex-col gap-1 border-t border-[#EDF1ED] py-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words text-xs font-bold text-[#14251C]">{log.action}</p><p className="mt-0.5 text-[11px] text-[#69736D]">{log.entity||'Événement plateforme'}</p></div><time className="shrink-0 text-[10px] text-[#87918A]">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</time></div>)}</div>}</div>
           </section>
         )}
