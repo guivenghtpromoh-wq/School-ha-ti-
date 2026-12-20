@@ -315,8 +315,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           void loadConversationsRef.current(true, true);
         } catch { /* Ignore unrelated or malformed signaling events. */ }
       };
-      socket.onclose = () => {
-        if (disposed) return;
+      socket.onclose = (event) => {
+        if (disposed || event.code === 4001 || event.code === 4003) return;
         const delay = Math.min(30000, 1000 * (2 ** Math.min(attempts, 5)));
         attempts += 1;
         retryTimer = window.setTimeout(connect, delay);
