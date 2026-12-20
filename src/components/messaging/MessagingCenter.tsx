@@ -96,7 +96,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const { startCall } = useCall();
   const { showToast } = useToast();
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
-  const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) !== 'false'; } catch { return true; } });
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) === 'true'; } catch { return false; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
@@ -957,8 +957,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
               <button onClick={async () => {
-                if (notificationsEnabled) { setNotificationsEnabled(false); return; }
                 if (typeof Notification === 'undefined') { showToast('Les notifications système ne sont pas prises en charge par ce navigateur.', 'error'); return; }
+                if (notificationsEnabled && Notification.permission === 'granted') { setNotificationsEnabled(false); return; }
+                if (Notification.permission === 'denied') { showToast('Les notifications sont bloquées. Autorisez-les dans les réglages du navigateur.', 'error'); return; }
                 const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
                 if (permission === 'granted') setNotificationsEnabled(true);
                 else showToast('Autorisez les notifications dans les réglages du navigateur.', 'error');
