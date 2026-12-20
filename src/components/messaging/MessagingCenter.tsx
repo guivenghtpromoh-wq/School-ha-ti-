@@ -124,7 +124,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (incoming) setIncomingGroupCall(current => current || { ...incoming, link: incoming.link || '' });
         if (notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           for (const item of [...(result.notifications || [])].reverse()) {
-            if (notifiedIdsRef.current.has(item.id)) continue;
+            if (notifiedIdsRef.current.has(item.id) || dismissedGroupCallIdsRef.current.has(item.id)) continue;
             notifiedIdsRef.current.add(item.id);
             const createdAt = Date.parse(item.createdAt || '');
             if (!Number.isFinite(createdAt) || createdAt < notificationSessionStartedAtRef.current - 60000) continue;
