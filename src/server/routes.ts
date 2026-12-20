@@ -6018,7 +6018,7 @@ apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: Authent
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
       .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
       .limit(1);
-    if (!row || row.deletedAt) return res.status(404).json({ error: 'Conversation introuvable.' });
+    if (!row) return res.status(404).json({ error: 'Conversation introuvable.' });
     return res.json(row);
   } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGE_PREFERENCES'); }
 });
