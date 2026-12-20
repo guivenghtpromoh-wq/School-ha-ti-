@@ -457,9 +457,10 @@ async function startServer() {
     ws.virtualRoomIds = new Set<string>();
     ws.messagingCallIds = new Set<string>();
 
-    const leaveMessagingCall = async (callId: string) => {
+    const leaveMessagingCall = async (callId: string, onlyIfLastSocket = false) => {
       if (!ws.messagingCallIds?.has(callId)) return;
       ws.messagingCallIds.delete(callId);
+      if (onlyIfLastSocket && signalingBroker.hasOtherSocketInMessagingCall(currentUserId, callId, ws)) return;
       const [call] = await db.select({ id: calls.id, conversationId: calls.conversationId }).from(calls)
         .where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId))).limit(1);
       if (!call) return;
@@ -733,7 +734,7 @@ async function startServer() {
 
     ws.on('close', () => {
       for (const callId of [...(ws.messagingCallIds || [])]) {
-        void leaveMessagingCall(callId).catch(err => console.warn('[MESSAGING_CALL] Leave cleanup failed:', err));
+        void leaveMessagingCall(callId, true).catch(err => console.warn('[MESSAGING_CALL] Leave cleanup failed:', err));
       }
       for (const sessionId of [...(ws.virtualRoomIds || [])]) {
         void leaveVirtualRoom(sessionId).catch(err => console.warn('[VIRTUAL_ROOM] Leave cleanup failed:', err));
