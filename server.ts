@@ -27,6 +27,15 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function isValidIceCandidate(candidate: any): boolean {
+  return Boolean(candidate && typeof candidate === 'object' && !Array.isArray(candidate) &&
+    typeof candidate.candidate === 'string' && candidate.candidate.length <= 4096 &&
+    (candidate.sdpMid === undefined || candidate.sdpMid === null ||
+      (typeof candidate.sdpMid === 'string' && candidate.sdpMid.length <= 256)) &&
+    (candidate.sdpMLineIndex === undefined || candidate.sdpMLineIndex === null ||
+      (Number.isInteger(candidate.sdpMLineIndex) && candidate.sdpMLineIndex >= 0 && candidate.sdpMLineIndex <= 65535)));
+}
+
 function parseCookies(cookieHeader?: string): Record<string, string> {
   const list: Record<string, string> = {};
   if (!cookieHeader) return list;
@@ -856,7 +865,7 @@ async function startServer() {
           if (!members.some(item => item.userId === currentUserId) || !members.some(item => item.userId === targetUserId)) return;
           if (data.type === 'ROOM_OFFER' && (!data.sdp || data.sdp.type !== 'offer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50_000)) return;
           if (data.type === 'ROOM_ANSWER' && (!data.sdp || data.sdp.type !== 'answer' || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 50_000)) return;
-          if (data.type === 'ROOM_ICE' && (!data.candidate || typeof data.candidate !== 'object')) return;
+          if (data.type === 'ROOM_ICE' && !isValidIceCandidate(data.candidate)) return;
           await signalingBroker.handleMessage(currentUserId, currentOrgId, {
             type: data.type, roomId: sessionId, targetUserId,
             ...(data.sdp ? { sdp: data.sdp } : {}),
@@ -868,6 +877,7 @@ async function startServer() {
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
+        if (data.type === 'ICE_CANDIDATE' && !isValidIceCandidate(data.candidate)) return;
         if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
           if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160 || recipientId === currentUserId) return;
           const [recipient] = await db
