@@ -6,6 +6,7 @@ import { db, initDatabase } from '../../src/db/index.ts';
 import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingPushSubscriptions, auditLogs, messageReadReceipts } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq, inArray } from 'drizzle-orm';
+import { deleteFile } from '../../src/server/storage.ts';
 
 describe('School messaging tenant and membership security', () => {
   let app: any;
@@ -449,6 +450,11 @@ describe('School messaging tenant and membership security', () => {
   });
 
   afterAll(async () => {
+    const attachmentRows = await db.select({
+      storageUrl: messagingAttachments.storageUrl,
+      organizationId: messagingAttachments.organizationId,
+    }).from(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
+    await Promise.allSettled(attachmentRows.map((row) => deleteFile(row.storageUrl, row.organizationId)));
     await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(auditLogs).where(inArray(auditLogs.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
