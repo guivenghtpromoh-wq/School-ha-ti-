@@ -676,18 +676,22 @@ async function startServer() {
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
               .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), isNull(conversationMembers.deletedAt))).limit(1);
             if (!admin || (admin.role !== 'ADMIN' && admin.creator !== currentUserId)) return;
-            const [target] = await db.select({ id: callParticipants.id }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
+            const [target] = await db.select({ id: callParticipants.id }).from(callParticipants)
+              .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+              .where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
             if (!target) return;
             await db.update(callParticipants).set({ status: 'LEFT' }).where(eq(callParticipants.id, target.id));
             signalingBroker.removeMessagingCallFromUser(targetUserId, callId);
             await signalingBroker.sendToUser(targetUserId, { type: 'MSG_CALL_KICKED', callId, by: currentUserId });
-            const peers = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
-            for (const peer of peers) await signalingBroker.sendToUser(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: targetUserId });
+            const peers = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+              .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+              .where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
+            await Promise.allSettled(peers.map((peer) => signalingBroker.sendToUser(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: targetUserId })));
             if (!peers.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId)));
             return;
           }
           const targetUserId = data.targetUserId;
-          if (typeof targetUserId !== 'string' || targetUserId === currentUserId) return;
+          if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
           const pair = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED'), inArray(callParticipants.userId, [currentUserId, targetUserId])));
           const pairIds = new Set(pair.map(item => item.userId));
           if (!pairIds.has(currentUserId) || !pairIds.has(targetUserId)) return;
