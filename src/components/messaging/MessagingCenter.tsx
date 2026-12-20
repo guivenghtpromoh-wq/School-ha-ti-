@@ -351,8 +351,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           initialReadSync = true;
           readSyncPending = true;
           try {
-            const receipt = await apiFetch<{ at?: string }>(`/conversations/${activeConvId}/read`, { method: 'POST' });
+            const receipt = await apiFetch<{ at?: string; unreadCount?: number }>(`/conversations/${activeConvId}/read`, { method: 'POST' });
             lastReadTimestamp = Date.parse(receipt?.at || '') || Date.now();
+            if (typeof receipt?.unreadCount === 'number') setUnreadNotificationCount(receipt.unreadCount);
           } catch {
             initialReadSync = false;
           } finally {
