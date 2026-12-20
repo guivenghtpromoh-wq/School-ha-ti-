@@ -113,6 +113,12 @@ export class SignalingBroker {
     );
   }
 
+  public removeMessagingCallFromUser(userId: string, callId: string): void {
+    const sockets = this.localSockets.get(userId);
+    if (!sockets) return;
+    for (const socket of sockets) socket.messagingCallIds?.delete(callId);
+  }
+
   public getLocalSocketCount(): number {
     let count = 0;
     for (const sockets of this.localSockets.values()) count += sockets.size;
