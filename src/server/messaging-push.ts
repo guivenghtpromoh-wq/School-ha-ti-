@@ -52,7 +52,7 @@ function vapidAuthorization(audience: string): string {
   return 'vapid t=' + unsigned + '.' + b64url(signature) + ', k=' + publicKey;
 }
 
-function encryptWebPush(payload: Buffer, userPublicKey: Buffer, authSecret: Buffer): Buffer {
+export function encryptWebPush(payload: Buffer, userPublicKey: Buffer, authSecret: Buffer): Buffer {
   if (userPublicKey.length !== 65 || authSecret.length < 16 || authSecret.length > 32) {
     throw new Error('Invalid Web Push subscription key material');
   }
