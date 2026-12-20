@@ -675,6 +675,10 @@ apiRouter.post('/auth/reauthenticate', requireAuth, async (req: AuthenticatedReq
 // Logout endpoint with session revocation
 apiRouter.post('/auth/logout', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (req.user?.id) {
+      // Revoke every device subscription on logout so this browser/account cannot keep receiving private alerts.
+      await db.delete(messagingPushSubscriptions).where(eq(messagingPushSubscriptions.userId, req.user.id));
+    }
     const authHeader = req.headers.authorization;
     const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : (req.cookies?.sh_session as string);
     if (token) {
