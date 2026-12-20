@@ -833,7 +833,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <div className="mt-auto space-y-3">
                 {messages.filter((message) => !messageSearch || (decryptedTextMap[message.id] || message.content || '').toLocaleLowerCase().includes(messageSearch.toLocaleLowerCase())).map((message) => {
                   const mine = message.senderId === user?.id;
-                  const text = decryptedTextMap[message.id] || message.content || (message.ciphertext ? 'Message chiffré' : '');
+                  const text = decryptedTextMap[message.id] ?? message.content ?? (message.attachmentUrl ? '' : (message.ciphertext ? 'Message chiffré' : ''));
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div style={{backgroundColor:mine ? bubbleColors.mine : bubbleColors.other,color:mine ? "#fff" : (theme === "light" ? "#27382E" : "#F0F5F1"),border:mine ? "none" : "1px solid " + bubbleColors.border,borderRadius:bubbleRadius,borderBottomRightRadius:mine ? "6px" : bubbleRadius,borderBottomLeftRadius:mine ? bubbleRadius : "6px"}} className="max-w-[82%] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%]">
                       {message.attachmentUrl && message.attachmentMimeType && <SecureMessagingAttachment attachmentUrl={message.attachmentUrl} mimeType={message.attachmentMimeType} fileName={message.attachmentFileName || 'Pièce jointe'} senderPublicKey={message.senderPublicKey} userId={user!.id}/>}
