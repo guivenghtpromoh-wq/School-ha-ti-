@@ -6951,7 +6951,7 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
       if (guardianId) {
         const linked = await db.select({ studentId: studentGuardians.studentId }).from(studentGuardians)
           .where(and(eq(studentGuardians.organizationId, orgId), eq(studentGuardians.guardianId, guardianId)));
-        const childIds = [...new Set(linked.map((row: any) => row.studentId))];
+        const childIds: string[] = [...new Set<string>(linked.map((row: any) => String(row.studentId)))];
         if (childIds.length) {
           const [reports, attendance, childCount] = await Promise.all([
             db.select({ count: count() }).from(reportCards).where(and(eq(reportCards.organizationId, orgId), inArray(reportCards.studentId, childIds), eq(reportCards.status, 'PUBLISHED'))),
