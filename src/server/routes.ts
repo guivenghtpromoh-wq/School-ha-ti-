@@ -6043,7 +6043,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
         )).groupBy(messages.conversationId),
     ]);
 
-    const unreadCountByConversation = new Map(unreadRows.map((row) => [row.conversationId, Number(row.unreadCount || 0)]));
+    const unreadCountByConversation = new Map<string, number>(unreadRows.map((row) => [row.conversationId, Number(row.unreadCount || 0)] as const));
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
 
