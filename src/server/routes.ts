@@ -6785,6 +6785,7 @@ apiRouter.get('/messaging/notifications', requireAuth, async (req: Authenticated
 // Private media upload. The raw parser is scoped to this binary endpoint.
 apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRateLimiter, express.raw({ type: 'application/octet-stream', limit: '16mb' }), async (req: AuthenticatedRequest, res: Response) => {
   let uploaded: Awaited<ReturnType<typeof uploadFile>> | null = null;
+  let createdAttachmentId: string | null = null;
   try {
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
@@ -6840,9 +6841,14 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
     const id = 'matt_' + crypto.randomUUID();
     const storageUrl = uploaded.storageType === 'S3' ? uploaded.storageKey : uploaded.storageType === 'LOCAL' ? uploaded.storageKey : uploaded.fileUrl;
     await db.insert(messagingAttachments).values({ id, organizationId, conversationId: req.params.id, uploadedBy: req.user!.id, fileName: safeFileName, mimeType: verifiedMime, fileSize: envelope.fileSize, storageUrl, storageType: uploaded.storageType });
+    createdAttachmentId = id;
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_UPLOAD', entity: 'MESSAGING_ATTACHMENT', entityId: id, details: 'Pièce jointe de messagerie téléversée (' + verifiedMime + ', ' + envelope.fileSize + ' octets en clair).'  });
     return res.status(201).json({ id, fileName: safeFileName, mimeType: verifiedMime, fileSize: envelope.fileSize, attachmentUrl: '/api/messaging/attachments/' + id + '/download' });
   } catch (err: any) {
+    if (createdAttachmentId && req.user?.organizationId) {
+      try { await db.delete(messagingAttachments).where(and(eq(messagingAttachments.id, createdAttachmentId), eq(messagingAttachments.organizationId, req.user.organizationId))); }
+      catch (cleanupError) { console.error('[MESSAGING_ATTACHMENT_ROW_ROLLBACK_FAILED]', cleanupError); }
+    }
     if (uploaded) { try { await deleteFile(uploaded.fileUrl, req.user?.organizationId || ''); } catch (cleanupError) { console.error('[MESSAGING_ATTACHMENT_ROLLBACK_FAILED]', cleanupError); } }
     return sendError(res, err, req, 'UPLOAD_MESSAGING_ATTACHMENT');
   }
