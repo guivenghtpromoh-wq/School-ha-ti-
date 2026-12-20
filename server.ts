@@ -553,7 +553,8 @@ async function startServer() {
       const pending = await redisClient.get<any>(`pending-call:${currentUserId}`);
       if (!pending || pending.type !== 'CALL_OFFER' || typeof pending.callId !== 'string') return;
       const session = await redisClient.get<any>(`call:${pending.callId}`);
-      if (!session || session.status !== 'INITIATED' || session.receiverId !== currentUserId || session.organizationId !== currentOrgId) {
+      if (!session) return;
+      if (session.status !== 'INITIATED' || session.receiverId !== currentUserId || session.organizationId !== currentOrgId) {
         await redisClient.del(`pending-call:${currentUserId}`);
         return;
       }
@@ -915,6 +916,12 @@ async function startServer() {
         }
 
         await signalingBroker.handleMessage(currentUserId, currentOrgId, data);
+        if (data.type === 'CALL_OFFER') {
+          const createdSession = await redisClient.get<any>(`call:${data.callId}`);
+          if (!createdSession || createdSession.receiverId !== recipientId || createdSession.organizationId !== currentOrgId) {
+            await redisClient.del(`pending-call:${recipientId}`);
+          }
+        }
       } catch (err) {
         console.error('WS message processing error:', err);
       }
