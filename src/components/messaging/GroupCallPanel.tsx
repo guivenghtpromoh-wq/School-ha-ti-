@@ -104,9 +104,8 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
             await pc.setLocalDescription(offer);
             send({ type: 'MSG_CALL_OFFER', targetUserId: peerId, sdp: pc.localDescription });
           } catch {
-            setCallStatus('Reconnexion impossible avec un participant.');
-          } finally {
             restartingPeersRef.current.delete(peerId);
+            setCallStatus('Reconnexion impossible avec un participant.');
           }
         })();
         return;
