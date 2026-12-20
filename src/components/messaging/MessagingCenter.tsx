@@ -257,6 +257,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     if (!conversations.length) return;
     try {
       const url = new URL(window.location.href);
+      const invitationId = url.searchParams.get('invitation');
+      if (invitationId) {
+        setShowInvitations(true);
+        setTab('MESSAGES');
+        url.searchParams.delete('invitation');
+        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
+        return;
+      }
       const requestedConversation = url.searchParams.get('conversation');
       const requestedCall = url.searchParams.get('groupCall');
       if (!requestedConversation) return;
