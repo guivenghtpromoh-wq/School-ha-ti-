@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createECDH, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
+import { processPendingMessagingAttachmentDeletions } from '../../src/server/routes.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingAttachmentDeletionJobs, messagingPushSubscriptions, auditLogs, messageReadReceipts } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
@@ -472,6 +473,7 @@ describe('School messaging tenant and membership security', () => {
     expect(pendingDelete.status).toBe(200);
     expect(pendingDelete.body.deleted).toBe(true);
     expect(pendingDelete.body.storageCleanupQueued).toBe(true);
+    await processPendingMessagingAttachmentDeletions();
     const pendingDeletionJobs = await db.select().from(messagingAttachmentDeletionJobs).where(eq(messagingAttachmentDeletionJobs.organizationId, ids.orgA));
     expect(pendingDeletionJobs).toHaveLength(0);
     const deletedPendingRow = await db.select().from(messagingAttachments).where(eq(messagingAttachments.id, pendingUpload.body.id));
