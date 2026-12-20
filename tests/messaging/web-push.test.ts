@@ -105,7 +105,7 @@ describe('Web Push delivery transport', () => {
       expect(await sendWebPush(subscription, notification)).toBe('sent');
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-      expect(url).toBe(subscription.endpoint);
+      expect(url.toString()).toBe(subscription.endpoint);
       const headers = new Headers(init.headers);
       expect(headers.get('authorization')).toMatch(/^vapid t=/);
       expect(headers.get('content-encoding')).toBe('aes128gcm');
