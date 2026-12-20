@@ -23,7 +23,7 @@ Ne jamais enregistrer la clé privée dans GitHub, dans les variables publiques 
 1. L'utilisateur autorise les notifications dans son navigateur.
 2. Le navigateur crée un abonnement Push lié à l'appareil et au service worker `/messaging-sw.js`.
 3. L'API authentifiée enregistre l'endpoint et les clés de chiffrement dans `messaging_push_subscriptions`, avec l'identifiant de l'établissement et du compte.
-4. À l'arrivée d'un message, l'API envoie une notification générique chiffrée au format Web Push.
+4. À l'arrivée d'un message, d'une invitation ou d'un changement de groupe, l'API envoie une notification générique chiffrée au format Web Push. Les appels audio et vidéo entrants déclenchent également une alerte.
 5. Les endpoints expirés (HTTP 404/410) sont supprimés automatiquement.
 6. La désactivation retire l'abonnement du serveur puis du navigateur.
 
