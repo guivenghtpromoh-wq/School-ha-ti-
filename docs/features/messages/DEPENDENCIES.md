@@ -24,7 +24,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 | ID | Fonction | État actuel | Ce qu’il faut côté serveur |
 |---|---|---|---|
 | P-1 | Synchronisation des préférences d’affichage entre appareils | API `GET/PUT /api/me/preferences` ajoutée ; le hook charge depuis le serveur et conserve un cache local hors ligne | Valider les tests multi-appareils, la reprise réseau et la cohérence des préférences de conversation |
-| D-CALLS | Historique des appels serveur | `GET /api/calls`, `POST /api/calls`, `PATCH /api/calls/:id` ajoutés pour les appels directs ; démarrage, acceptation, refus, échec et fin persistés ; écran connecté à l’API | Ajouter la persistance des appels de groupe, puis valider appels réels entrant/sortant, multi-appareils et cas réseau |
+| D-CALLS | Historique des appels serveur | `GET /api/calls` expose les appels directs et de groupe persistés ; `POST/PATCH /api/calls` enregistrent le cycle de vie des appels directs ; l’écran permet de rappeler un correspondant ou un groupe | Valider appels réels entrant/sortant, fin d’appel, appels de groupe, multi-appareils et cas réseau |
 | D-COMM | Communautés multiples | Communauté implicite = l’établissement + annonces | Modèle « communauté » rattaché à `organizationId` |
 | D-CLASS | Canaux de classe | Liste réelle des classes ; canal non créé | Création automatique d’un groupe par classe |
 | D-STATUS | Statuts éphémères | Visionneuse des annonces réelles ; « Mon statut » désactivé | Service de statuts avec expiration et vues |
@@ -41,7 +41,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 
 - **P-1** : migration `0069_messaging_user_preferences.sql`, table JSONB liée à l’utilisateur et à l’établissement, routes `GET/PUT /api/me/preferences`, validation Zod stricte et filtrage des identifiants de conversation selon les appartenances actives. Le frontend utilise le serveur comme source de synchronisation et conserve un cache local pour le démarrage hors ligne.
 - **D-FLIP** : changement de caméra côté WebRTC implémenté ; aucune API métier supplémentaire n’est nécessaire pour cette action locale.
-- **D-CALLS** : routes d’historique et de cycle de vie ajoutées ; `CallProvider` enregistre les appels directs et l’écran Appels lit désormais l’historique serveur.
+- **D-CALLS** : l’historique serveur rassemble désormais les appels directs et les appels de groupe ; les rappels de groupe utilisent la conversation existante.
 - **D-SESS** : routes `GET/DELETE /api/auth/sessions` déjà présentes dans le backend ; l’écran Appareils est maintenant relié à ces routes.
 - **Sécurité** : `PATCH /api/conversations/:id/preferences` refuse désormais les membres retirés (`removedAt IS NULL`).
 
