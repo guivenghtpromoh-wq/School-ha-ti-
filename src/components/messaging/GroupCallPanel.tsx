@@ -176,6 +176,9 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
               setCallStatus('Vous avez été retiré de cet appel.');
               for (const peerId of [...peersRef.current.keys()]) closePeer(peerId);
               callIdRef.current = '';
+              localStreamRef.current?.getTracks().forEach(track => track.stop());
+              localStreamRef.current = null;
+              setLocalStream(null);
               return;
             }
           } catch (error) { console.warn('[MESSAGING_GROUP_CALL] Signal invalide:', error); }
