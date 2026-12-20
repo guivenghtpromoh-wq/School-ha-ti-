@@ -32,7 +32,7 @@ const TimetableManager = React.lazy(() => import('../academic/TimetableManager')
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
-const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
+const MessagesApp = React.lazy(() => import('../../features/messages/MessagesApp'));
 const SocialFeed = React.lazy(() => import('../social/SocialFeed'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 
@@ -308,7 +308,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'BULLETINS' && <ReportCardsManager />}
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
-            {activeTab === 'MESSAGES' && <MessagingCenter />}
+            {activeTab === 'MESSAGES' && <MessagesApp onExit={() => setActiveTab('OVERVIEW')} />}
             {activeTab === 'SOCIAL' && <SocialFeed />}
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
