@@ -6459,10 +6459,10 @@ apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: Aut
     if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
     if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent nommer un administrateur.' });
     const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers).where(and(
-      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId), isNull(conversationMembers.deletedAt),
+      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId),
     )).limit(1);
     if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
-    await db.execute(sql`UPDATE conversation_members SET member_role = 'ADMIN' WHERE conversation_id = ${group.id} AND user_id = ${req.params.userId} AND deleted_at IS NULL`);
+    await db.execute(sql`UPDATE conversation_members SET member_role = 'ADMIN' WHERE conversation_id = ${group.id} AND user_id = ${req.params.userId}`);
     return res.json({ promoted: true });
   } catch (err: any) { return sendError(res, err, req, 'PROMOTE_MESSAGE_GROUP_ADMIN'); }
 });
@@ -6495,7 +6495,7 @@ apiRouter.patch('/conversations/:id/members/:userId/role', requireAuth, async (r
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN' && role === 'MEMBER') {
         const admins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
-          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'), isNull(conversationMembers.deletedAt)));
+          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
         if (admins.length <= 1) return { status: 409, message: 'Le groupe doit conserver au moins un administrateur.' };
       }
       await tx.update(conversationMembers).set({ memberRole: role }).where(eq(conversationMembers.id, target.id));
@@ -6518,7 +6518,7 @@ apiRouter.post('/conversations/:id/transfer-ownership', requireAuth, async (req:
     if (!targetUserId || targetUserId === req.user!.id || targetUserId.length > 160) return res.status(400).json({ error: 'Choisissez un autre membre du groupe.' });
     const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId), isNull(conversationMembers.deletedAt))).limit(1);
+      .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, targetUserId))).limit(1);
     if (!target) return res.status(404).json({ error: 'Le nouveau propriétaire doit être un membre actif du même établissement.' });
     await db.transaction(async (tx) => {
       const [updated] = await tx.update(conversations).set({ createdBy: targetUserId }).where(and(
@@ -6562,7 +6562,7 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
           .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'), isNull(conversationMembers.deletedAt)));
         if (otherAdmins.length <= 1) return { status: 409, message: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' };
       }
-      await tx.update(conversationMembers).set({ deletedAt: new Date(), archivedAt: null }).where(and(eq(conversationMembers.id, target.id), isNull(conversationMembers.deletedAt)));
+      await tx.delete(conversationMembers).where(eq(conversationMembers.id, target.id));
       return null;
     });
     if (rejection) return res.status(rejection.status).json({ error: rejection.message });
@@ -6667,7 +6667,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       if (!envelopes || typeof envelopes !== 'object' || Array.isArray(envelopes)) return res.status(400).json({ error: 'Enveloppes de chiffrement de groupe invalides.' });
       const members = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
         .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-        .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.deletedAt)));
+        .where(and(eq(conversationMembers.conversationId, conversationId)));
       const expectedIds = new Set(members.map(member => member.userId));
       const suppliedIds = Object.keys(envelopes);
       if (expectedIds.size !== suppliedIds.length || suppliedIds.some(id => !expectedIds.has(id)) ||
@@ -6823,7 +6823,7 @@ apiRouter.delete('/messaging/attachments/:id', requireAuth, async (req: Authenti
       uploadedBy: messagingAttachments.uploadedBy, messageId: messagingAttachments.messageId,
       conversationId: messagingAttachments.conversationId, storageType: messagingAttachments.storageType,
     }).from(messagingAttachments)
-      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id)))
       .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId)))
       .limit(1);
     if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
@@ -6906,7 +6906,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
           attachmentId: messagingAttachments.id,
           attachmentMimeType: messagingAttachments.mimeType,
           attachmentFileName: messagingAttachments.fileName,
-          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id INNER JOIN users ur ON ur.id = mr.user_id AND ur.organization_id = ${organizationId} AND ur.is_active = true WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND cmr.deleted_at IS NULL AND mr.user_id <> ${messages.senderId})`,
+          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id INNER JOIN users ur ON ur.id = mr.user_id AND ur.organization_id = ${organizationId} AND ur.is_active = true WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND mr.user_id <> ${messages.senderId})`,
           isRead: messages.isRead,
           createdAt: messages.createdAt,
         })
