@@ -434,6 +434,20 @@ export const conversationMembers = pgTable('conversation_members', {
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 });
 
+export const conversationInvitations = pgTable('conversation_invitations', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  inviterId: text('inviter_id').references(() => users.id).notNull(),
+  inviteeId: text('invitee_id').references(() => users.id).notNull(),
+  status: text('status').default('PENDING').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  respondedAt: timestamp('responded_at'),
+}, (table) => [
+  index('conversation_invitations_invitee_status_idx').on(table.inviteeId, table.status, table.createdAt),
+  index('conversation_invitations_conversation_idx').on(table.conversationId, table.status),
+]);
+
 export const messages = pgTable('messages', {
   id: text('id').primaryKey(),
   conversationId: text('conversation_id').references(() => conversations.id).notNull(),
