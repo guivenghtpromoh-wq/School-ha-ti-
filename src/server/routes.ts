@@ -178,7 +178,7 @@ import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { redisClient } from './redis.ts';
 import { calculateWeightedAverage } from './academic-calculations.ts';
-import { getWebPushPublicKey, isAllowedPushEndpoint, sendWebPush } from './messaging-push.ts';
+import { getWebPushPublicKey, isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './messaging-push.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -274,8 +274,7 @@ async function sendMessagingPushToUsers(
   organizationId: string,
   targets: Array<{ userId: string; notificationId: string; title: string; body: string; link: string }>,
 ): Promise<void> {
-  if (!targets.length || !getWebPushPublicKey() ||
-      !process.env.WEB_PUSH_VAPID_PRIVATE_KEY || !process.env.WEB_PUSH_VAPID_SUBJECT) return;
+  if (!targets.length || !isWebPushConfigured()) return;
   try {
     const notificationByUser = new Map(targets.map((target) => [target.userId, target]));
     const subscriptions = await db.select({
@@ -7037,7 +7036,7 @@ apiRouter.get('/messaging/push/config', requireAuth, async (req: AuthenticatedRe
     eq(messagingPushSubscriptions.userId, req.user.id),
   )).limit(1);
   return res.json({
-    enabled: Boolean(publicKey && process.env.WEB_PUSH_VAPID_PRIVATE_KEY && process.env.WEB_PUSH_VAPID_SUBJECT),
+    enabled: isWebPushConfigured(),
     publicKey,
     subscribed: Boolean(subscription),
   });
