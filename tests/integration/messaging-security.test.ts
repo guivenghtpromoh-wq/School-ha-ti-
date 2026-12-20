@@ -33,7 +33,7 @@ describe('School messaging tenant and membership security', () => {
     await db.insert(users).values([
       { id: ids.userA, organizationId: ids.orgA, institutionalId: 'MSG-A-1', email: 'msg.a@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction A', isActive: true },
       { id: ids.outsiderA, organizationId: ids.orgA, institutionalId: 'MSG-A-2', email: 'msg.outsider@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Outsider A', publicKeyE2ee: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}', isActive: true },
-      { id: ids.memberA, organizationId: ids.orgA, institutionalId: 'MSG-A-3', email: 'msg.member@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Member A', isActive: true },
+      { id: ids.memberA, organizationId: ids.orgA, institutionalId: 'MSG-A-3', email: 'msg.member@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Member A', publicKeyE2ee: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}', isActive: true },
       { id: ids.userB, organizationId: ids.orgB, institutionalId: 'MSG-B-1', email: 'msg.b@test.ht', passwordHash: 'test', role: 'DIRECTION', fullName: 'Direction B', isActive: true },
     ]).onConflictDoNothing();
     const [user] = await db.select().from(users).where(eq(users.id, ids.userA)).limit(1);
@@ -257,6 +257,51 @@ describe('School messaging tenant and membership security', () => {
     const [directlyRejoined] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_removed_admin'));
     expect(directlyRejoined.removedAt).toBeNull();
     expect(directlyRejoined.memberRole).toBe('MEMBER');
+  });
+
+  it('removes a member without hiding the chat state and prevents old-history access after re-add', async () => {
+    const [member] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    if (!member) throw new Error('Group member fixture was not found.');
+    const memberToken = await createSession(member);
+    await db.update(conversationMembers)
+      .set({ joinedAt: new Date(Date.now() - 300_000) })
+      .where(eq(conversationMembers.id, 'cm_msg_sec_member'));
+    const oldMessageId = 'msg_security_before_removal';
+    await db.insert(messages).values({
+      id: oldMessageId,
+      conversationId: ids.groupA,
+      senderId: ids.userA,
+      ciphertext: 'Y2lwaGVydGV4dA==',
+      iv: 'MDEyMzQ1Njc4OWFi',
+      senderPublicKey: '{"kty":"EC","crv":"P-256","x":"test","y":"test"}',
+      createdAt: new Date(Date.now() - 120_000),
+    });
+    const removal = await request(app)
+      .delete('/api/conversations/' + ids.groupA + '/members/' + ids.memberA)
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(removal.status).toBe(200);
+    const [removed] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_member'));
+    expect(removed.removedAt).not.toBeNull();
+    expect(removed.deletedAt).toBeNull();
+    const denied = await request(app)
+      .get('/api/conversations/' + ids.groupA + '/messages')
+      .set('Authorization', 'Bearer ' + memberToken);
+    expect(denied.status).toBe(404);
+
+    const reAdd = await request(app)
+      .post('/api/conversations/' + ids.groupA + '/members')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ memberIds: [ids.memberA] });
+    expect(reAdd.status).toBe(201);
+    const [rejoined] = await db.select().from(conversationMembers).where(eq(conversationMembers.id, 'cm_msg_sec_member'));
+    expect(rejoined.removedAt).toBeNull();
+    expect(rejoined.memberRole).toBe('MEMBER');
+    expect(rejoined.joinedAt.getTime()).toBeGreaterThan(new Date(Date.now() - 120_000).getTime());
+    const afterRejoin = await request(app)
+      .get('/api/conversations/' + ids.groupA + '/messages')
+      .set('Authorization', 'Bearer ' + memberToken);
+    expect(afterRejoin.status).toBe(200);
+    expect(afterRejoin.body.some((message: any) => message.id === oldMessageId)).toBe(false);
   });
 
   it('updates per-conversation unread counts and individual read receipts', async () => {
