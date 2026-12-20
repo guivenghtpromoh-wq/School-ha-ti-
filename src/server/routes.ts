@@ -6119,17 +6119,15 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
-    await db.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
-    if (key === 'deleted' && value) {
-      await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
-      try {
-        await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
+      if (key === 'deleted' && value) {
+        await tx.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
+        await tx.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
           WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE'
           AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
-      } catch (notificationCleanupError: any) {
-        console.warn('[MESSAGING] Unable to clear deleted-conversation notifications:', notificationCleanupError?.name || 'UnknownError');
       }
-    }
+    });
     const [unreadNotifications] = await db.select({ count: count() }).from(notifications).where(and(
       eq(notifications.organizationId, organizationId),
       eq(notifications.userId, req.user!.id),
