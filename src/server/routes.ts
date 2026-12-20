@@ -6005,6 +6005,57 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
 apiRouter.get('/conversations', requireAuth, handleGetConversations);
 apiRouter.get('/messaging/conversations', requireAuth, handleGetConversations);
 
+apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [row] = await db.select({
+      pinnedAt: conversationMembers.pinnedAt,
+      archivedAt: conversationMembers.archivedAt,
+      deletedAt: conversationMembers.deletedAt,
+      lastReadAt: conversationMembers.lastReadAt,
+    }).from(conversationMembers)
+      .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .limit(1);
+    if (!row || row.deletedAt) return res.status(404).json({ error: 'Conversation introuvable.' });
+    return res.json(row);
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGE_PREFERENCES'); }
+});
+
+apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const allowed = ['pinned', 'archived', 'deleted'] as const;
+    const key = req.body?.key;
+    const value = req.body?.value;
+    if (!allowed.includes(key) || typeof value !== 'boolean') return res.status(400).json({ error: 'Préférence invalide.' });
+    const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+      .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .limit(1);
+    if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
+    const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
+    await db.execute(sql.raw('UPDATE conversation_members SET ' + column + ' = ' + (value ? 'NOW()' : 'NULL') + ' WHERE id = ' + "'" + membership.id.replace(/'/g, "''") + "'"));
+    return res.json({ updated: true, key, value });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGE_PREFERENCES'); }
+});
+
+apiRouter.post('/conversations/:id/read', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+      .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .limit(1);
+    if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
+    await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
+    return res.json({ read: true, at: new Date().toISOString() });
+  } catch (err: any) { return sendError(res, err, req, 'MARK_MESSAGE_CONVERSATION_READ'); }
+});
+
 // Create or get 1-on-1 Conversation
 apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
