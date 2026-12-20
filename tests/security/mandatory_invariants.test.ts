@@ -441,7 +441,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .send({
         ciphertext: 'Y2lwaGVydGV4dA==',
         iv: 'MTIzNDU2Nzg5MDEy',
-        senderPublicKey: messagingTestPublicKey,
+        senderPublicKey: '{"kty":"EC","crv":"P-256"}',
       });
 
     expect(res.status).toBe(404);
@@ -472,7 +472,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       senderId: dirUserA.id,
       ciphertext: 'Y2lwaGVydGV4dA==',
       iv: 'MTIzNDU2Nzg5MDEy',
-      senderPublicKey: messagingTestPublicKey,
+      senderPublicKey: '{"kty":"EC","crv":"P-256"}',
       attachmentUrl: 'https://legacy-storage.example/private/student-record.pdf',
       isRead: false,
     });
@@ -482,7 +482,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       senderId: dirUserB.id,
       ciphertext: 'Y2lwaGVydGV4dA==',
       iv: 'MTIzNDU2Nzg5MDEy',
-      senderPublicKey: messagingTestPublicKey,
+      senderPublicKey: '{"kty":"EC","crv":"P-256"}',
       attachmentUrl: '',
       isRead: false,
     });
