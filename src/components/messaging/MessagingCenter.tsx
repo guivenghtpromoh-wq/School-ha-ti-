@@ -126,6 +126,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const notificationSessionStartedAtRef = useRef(Date.now());
   const dismissedGroupCallIdsRef = useRef<Set<string>>(new Set());
+  const rememberBoundedId = (collection: Set<string>, value: string, limit = 500) => {
+    collection.add(value);
+    if (collection.size > limit) {
+      const oldest = collection.values().next().value;
+      if (oldest) collection.delete(oldest);
+    }
+  };
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
@@ -148,7 +155,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (notificationsEnabled && document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           for (const item of [...(result.notifications || [])].reverse()) {
             if (notifiedIdsRef.current.has(item.id) || dismissedGroupCallIdsRef.current.has(item.id)) continue;
-            notifiedIdsRef.current.add(item.id);
+            rememberBoundedId(notifiedIdsRef.current, item.id);
             const createdAt = Date.parse(item.createdAt || '');
             if (!Number.isFinite(createdAt) || createdAt < notificationSessionStartedAtRef.current - 60000) continue;
             const notification = new Notification(item.title, { body: item.body, tag: item.id, data: { link: item.link || '' } });
@@ -191,16 +198,16 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       setActiveConvId(conversation.id);
       setTab('MESSAGES');
       setGroupCallType(callType === 'audio' ? 'AUDIO' : 'VIDEO');
-      dismissedGroupCallIdsRef.current.add(incomingGroupCall.id);
+      rememberBoundedId(dismissedGroupCallIdsRef.current, incomingGroupCall.id, 100);
       setIncomingGroupCall(null);
     } catch (error: any) {
       showToast(error.message || 'Impossible de rejoindre cet appel.', 'error');
-      dismissedGroupCallIdsRef.current.add(incomingGroupCall.id);
+      rememberBoundedId(dismissedGroupCallIdsRef.current, incomingGroupCall.id, 100);
       setIncomingGroupCall(null);
     }
   };
   const dismissIncomingGroupCall = () => {
-    if (incomingGroupCall) dismissedGroupCallIdsRef.current.add(incomingGroupCall.id);
+    if (incomingGroupCall) rememberBoundedId(dismissedGroupCallIdsRef.current, incomingGroupCall.id, 100);
     setIncomingGroupCall(null);
   };
 
@@ -387,7 +394,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   tag: message.notificationId,
                   data: { link: '/messagerie?invitation=' + encodeURIComponent(invitation.conversationId) },
                 });
-                notifiedIdsRef.current.add(message.notificationId);
+                rememberBoundedId(notifiedIdsRef.current, message.notificationId);
                 notification.onclick = () => {
                   window.focus();
                   window.location.assign('/messagerie?invitation=' + encodeURIComponent(invitation.conversationId));
@@ -419,7 +426,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   tag: notificationId,
                   data: { link: typeof message.link === 'string' ? message.link : '' },
                 });
-                notifiedIdsRef.current.add(notificationId);
+                rememberBoundedId(notifiedIdsRef.current, notificationId);
                 notification.onclick = () => {
                   window.focus();
                   if (typeof message.link === 'string') window.location.assign(message.link);
@@ -441,14 +448,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             if (notificationsEnabled && document.visibilityState !== 'visible' &&
                 typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
                 typeof message.messageId === 'string' && !notifiedIdsRef.current.has(message.messageId)) {
-              notifiedIdsRef.current.add(message.messageId);
+              rememberBoundedId(notifiedIdsRef.current, message.messageId);
               try {
                 const notification = new Notification('Nouveau message', {
                   body: 'Vous avez reçu un nouveau message chiffré.',
                   tag: typeof message.notificationId === 'string' ? message.notificationId : message.messageId,
                   data: { link: '/messagerie?conversation=' + encodeURIComponent(message.conversationId) },
                 });
-                if (typeof message.notificationId === 'string') notifiedIdsRef.current.add(message.notificationId);
+                if (typeof message.notificationId === 'string') rememberBoundedId(notifiedIdsRef.current, message.notificationId);
                 notification.onclick = () => {
                   window.focus();
                   window.location.assign('/messagerie?conversation=' + encodeURIComponent(message.conversationId));
