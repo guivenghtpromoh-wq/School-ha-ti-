@@ -569,7 +569,7 @@ async function startServer() {
                 })));
               }
               await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_JOINED', callId: call.id, conversationId, callType: call.callType, participants: peers });
-              for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: user.fullName } });
+              for (const peer of peers) await signalingBroker.sendToUser(peer.id, { type: 'MSG_CALL_PEER_JOINED', callId: call.id, participant: { id: currentUserId, name: participants.find(item => item.id === currentUserId)?.name || 'Un membre' } });
             } finally { await redisClient.releaseLock(lock); }
             return;
           }
