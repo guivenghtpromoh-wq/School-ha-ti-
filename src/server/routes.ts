@@ -291,7 +291,9 @@ async function sendMessagingPushToUsers(
     const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
       const notification = notificationByUser.get(subscription.userId);
       if (!notification) return { id: subscription.id, result: 'failed' as const };
-      const result = await sendWebPush(subscription, notification);
+      const result = await sendWebPush(subscription, {
+        id: notification.notificationId, title: notification.title, body: notification.body, link: notification.link,
+      });
       return { id: subscription.id, result };
     }));
     const expiredIds = deliveries.filter((delivery) => delivery.result === 'expired').map((delivery) => delivery.id);
