@@ -6574,9 +6574,25 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type
     if (envelope?.v !== 2 || envelope?.mimeType !== declaredMime || typeof envelope?.fileName !== 'string' || !envelope.envelopes || typeof envelope.envelopes !== 'object' || Array.isArray(envelope.envelopes) || typeof envelope?.payload?.ciphertext !== 'string' || envelope.payload.ciphertext.length > 19000000 || typeof envelope?.payload?.iv !== 'string' || envelope.payload.iv.length > 128) {
       return res.status(400).json({ error: 'Enveloppe de chiffrement invalide.' });
     }
+    if (!Number.isSafeInteger(envelope.fileSize) || envelope.fileSize < 1 || envelope.fileSize > 10 * 1024 * 1024 ||
+        typeof envelope.payload.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.payload.ciphertext) ||
+        typeof envelope.payload.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.payload.iv)) {
+      return res.status(400).json({ error: 'Contenu chiffré ou taille du fichier invalide.' });
+    }
     const envelopeEntries = Object.entries(envelope.envelopes);
-    if (!envelopeEntries.length || envelopeEntries.length > 50 || envelopeEntries.some(([, value]: any) => !value || typeof value.ciphertext !== 'string' || value.ciphertext.length > 18000000 || typeof value.iv !== 'string' || value.iv.length > 128)) {
+    if (!envelopeEntries.length || envelopeEntries.length > 50 || envelopeEntries.some(([recipientId, value]: any) =>
+      !/^[A-Za-z0-9_-]{1,160}$/.test(recipientId) || !value || typeof value.ciphertext !== 'string' ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(value.ciphertext) || value.ciphertext.length > 20000 ||
+      typeof value.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(value.iv))) {
       return res.status(400).json({ error: 'Clés de chiffrement des destinataires invalides.' });
+    }
+    const currentMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+      .where(eq(conversationMembers.conversationId, req.params.id));
+    const expectedRecipientIds = new Set(currentMembers.map(member => member.userId));
+    const suppliedRecipientIds = new Set(envelopeEntries.map(([recipientId]) => recipientId));
+    if (expectedRecipientIds.size !== suppliedRecipientIds.size || [...expectedRecipientIds].some(id => !suppliedRecipientIds.has(id))) {
+      return res.status(409).json({ error: 'La clé du fichier doit être enveloppée pour chaque membre actuel de la conversation, et uniquement pour eux.' });
     }
     const verifiedMime = declaredMime;
     uploaded = await uploadFile({ fileName: safeFileName, buffer: req.body, contentType: 'application/octet-stream', organizationId, category: 'MESSAGING' });
@@ -6662,6 +6678,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
           attachmentId: messagingAttachments.id,
           attachmentMimeType: messagingAttachments.mimeType,
           attachmentFileName: messagingAttachments.fileName,
+          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND mr.user_id <> ${messages.senderId})`,
           isRead: messages.isRead,
           createdAt: messages.createdAt,
         })
