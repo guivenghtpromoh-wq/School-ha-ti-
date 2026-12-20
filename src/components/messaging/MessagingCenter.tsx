@@ -6,7 +6,7 @@ import { useCall } from '../CallModal';
 import { GroupCallPanel } from './GroupCallPanel';
 import { useToast } from '../../context/ToastContext';
 import {
-  apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint,
+  apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint, computeFingerprint,
 } from '../../api/client';
 import {
   ArrowLeft, Search, SquarePen, MoreVertical, LockKeyhole, Send, Phone, Video, Sun, Moon, Monitor,
@@ -96,8 +96,22 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const { startCall } = useCall();
   const { showToast } = useToast();
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
+  const [ownKeyFingerprint, setOwnKeyFingerprint] = useState('');
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.publicKeyE2ee) { setOwnKeyFingerprint(''); return () => { cancelled = true; }; }
+    void computeFingerprint(user.publicKeyE2ee).then((fingerprint) => {
+      if (!cancelled) setOwnKeyFingerprint(fingerprint);
+    }).catch(() => { if (!cancelled) setOwnKeyFingerprint(''); });
+    return () => { cancelled = true; };
+  }, [user?.publicKeyE2ee]);
+  const copyOwnKeyFingerprint = async () => {
+    if (!ownKeyFingerprint) return;
+    try { await navigator.clipboard.writeText(ownKeyFingerprint); showToast('Empreinte copiée.', 'success'); }
+    catch { showToast('Copie indisponible sur cet appareil.', 'error'); }
+  };
   const [realtimeMessageVersion, setRealtimeMessageVersion] = useState(0);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
@@ -1193,6 +1207,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   <div className="flex justify-start"><span className="rounded-xl border px-3 py-2 text-[10px]" style={{backgroundColor:bubbleColors.other,borderColor:bubbleColors.border,borderRadius:bubbleRadius}}>Message reçu</span></div>
                   <div className="flex justify-end"><span className="px-3 py-2 text-[10px] text-white" style={{backgroundColor:bubbleColors.mine,borderRadius:bubbleRadius}}>Votre message</span></div>
                 </div>
+              </div>
+              <div className="rounded-xl border border-[#E8EEE9] p-4">
+                <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-bold text-[#263A2E]">Empreinte de votre clé</div><div className="mt-1 text-[10px] text-[#87938B]">À partager pour vérifier votre identité de chiffrement.</div></div><button onClick={() => void copyOwnKeyFingerprint()} disabled={!ownKeyFingerprint} className="rounded-lg border border-[#DDE7E0] px-3 py-2 text-[10px] font-semibold text-[#176B4C] disabled:opacity-40">Copier</button></div>
+                <code className="mt-3 block break-all text-[9px] leading-4 text-[#607268]">{ownKeyFingerprint || 'Empreinte indisponible'}</code>
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
               <button onClick={async () => {
