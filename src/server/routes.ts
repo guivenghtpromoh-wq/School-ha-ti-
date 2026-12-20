@@ -7197,7 +7197,9 @@ export async function processPendingMessagingAttachmentDeletions(): Promise<void
       const message = String(error?.message || error || 'Unknown storage deletion error').slice(0, 500);
       await db.update(messagingAttachmentDeletionJobs).set({
         attempts: sql`${messagingAttachmentDeletionJobs.attempts} + 1`,
-        lockedAt: null,
+        // Keep the claim timestamp so persistent provider failures are retried
+        // after the five-minute stale-lock window instead of every worker tick.
+        lockedAt: new Date(),
         lastError: message,
       }).where(eq(messagingAttachmentDeletionJobs.id, job.id));
       console.error('[MESSAGING_ATTACHMENT_CLEANUP_RETRY]', {
