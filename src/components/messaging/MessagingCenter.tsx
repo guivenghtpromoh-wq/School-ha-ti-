@@ -457,7 +457,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         setConversations(visibleConversations);
       }
       setHasMoreConversations(silent && previouslyLoadedPage > 1 ? previouslyLoadedPage < (result.pagination?.totalPages || 0) : result.pagination?.hasMore === true);
-      if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
+      if (!silent && (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId))) {
         setActiveConvId(visibleConversations[0]?.id || null);
       }
     } catch (err: any) {
