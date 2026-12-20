@@ -6175,7 +6175,7 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
     if (!allowed.includes(key) || typeof value !== 'boolean') return res.status(400).json({ error: 'Préférence invalide.' });
     const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.removedAt)))
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
