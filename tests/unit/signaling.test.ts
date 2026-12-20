@@ -162,3 +162,25 @@ describe('WebRTC signaling session authorization', () => {
     );
   });
 });
+
+describe('NEW_MESSAGE relay payload', () => {
+  let broker: SignalingBroker;
+  beforeEach(() => { vi.clearAllMocks(); broker = new SignalingBroker(); });
+  afterEach(() => broker.destroy());
+
+  it('forwards ids only and stamps the authenticated sender', async () => {
+    await broker.handleMessage('sender-a', 'school-a', {
+      type: 'NEW_MESSAGE', recipientId: 'recipient-a', conversationId: 'conv-1', messageId: 'msg-1',
+      senderId: 'spoofed', ciphertext: 'should-not-pass', html: '<b>x</b>',
+    });
+    expect(redisClient.sendSignaling).toHaveBeenCalledWith('recipient-a', {
+      type: 'NEW_MESSAGE', recipientId: 'recipient-a', conversationId: 'conv-1', messageId: 'msg-1', senderId: 'sender-a',
+    });
+  });
+
+  it('drops self-relays and payloads without conversation or message ids', async () => {
+    await broker.handleMessage('sender-a', 'school-a', { type: 'NEW_MESSAGE', recipientId: 'sender-a', conversationId: 'c', messageId: 'm' });
+    await broker.handleMessage('sender-a', 'school-a', { type: 'NEW_MESSAGE', recipientId: 'recipient-a' });
+    expect(redisClient.sendSignaling).not.toHaveBeenCalled();
+  });
+});
