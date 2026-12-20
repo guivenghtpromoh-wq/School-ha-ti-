@@ -58,6 +58,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
   const [showNewMessage, setShowNewMessage] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [groupDescription, setGroupDescription] = useState('');
+  const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
+  const [groupContacts, setGroupContacts] = useState<Contact[]>([]);
+  const [groupSearch, setGroupSearch] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const [newMessageSearch, setNewMessageSearch] = useState('');
   const [newMessageContacts, setNewMessageContacts] = useState<Contact[]>([]);
   const [searchingContacts, setSearchingContacts] = useState(false);
@@ -159,6 +166,38 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     }, 220);
     return () => window.clearTimeout(timer);
   }, [newMessageSearch, showNewMessage]);
+
+
+  const createGroup = async () => {
+    const name = groupName.trim();
+    if (name.length < 2 || selectedGroupMembers.length < 2) {
+      showToast('Donnez un nom au groupe et sélectionnez au moins deux autres membres.', 'error');
+      return;
+    }
+    setCreatingGroup(true);
+    try {
+      const conversation = await apiFetch<Conversation>('/conversations/groups', {
+        method: 'POST',
+        body: JSON.stringify({ name, description: groupDescription.trim(), memberIds: selectedGroupMembers }),
+      });
+      const members = conversation.members || [];
+      const normalized: Conversation = { ...conversation, isGroup: true, name, peerName: name, members };
+      setConversations((current) => [normalized, ...current.filter((item) => item.id !== normalized.id)]);
+      setActiveConvId(normalized.id);
+      setShowCreateGroup(false);
+      setShowNewMessage(false);
+      setGroupName('');
+      setGroupDescription('');
+      setGroupSearch('');
+      setSelectedGroupMembers([]);
+      showToast('Groupe créé.', 'success');
+      void loadConversations();
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de créer le groupe.', 'error');
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
 
   const openConversation = async (contact: Contact) => {
     try {
@@ -372,12 +411,31 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         {showNewMessage && <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-[#092D20]/45 p-3 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowNewMessage(false)}>
           <motion.div className="flex max-h-[min(650px,90%)] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Nouveau message</h3><p className="mt-1 text-[10px] text-[#87938B]">Choisissez un membre de votre établissement</p></div><button onClick={() => setShowNewMessage(false)} className="rounded-lg p-2 text-[#77867D] hover:bg-[#F1F5F1]"><X className="h-4 w-4"/></button></div>
+            <div className="px-4 pt-3"><button onClick={() => { setShowNewMessage(false); setShowCreateGroup(true); void searchUsers('', setGroupContacts); }} className="flex w-full items-center gap-3 rounded-xl border border-[#DDE9E0] bg-[#F4F9F5] p-3 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDEFE3] text-[#087A50]"><Users className="h-5 w-5"/></span><span className="min-w-0 flex-1"><span className="block text-xs font-bold text-[#1D382A]">Créer un groupe</span><span className="mt-1 block text-[10px] text-[#87938B]">Discuter à plusieurs dans votre établissement</span></span><ChevronRight className="h-4 w-4 text-[#87938B]"/></button></div>
             <div className="m-4 flex items-center gap-2 rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#87958B]"/><input autoFocus value={newMessageSearch} onChange={(event) => setNewMessageSearch(event.target.value)} placeholder="Nom du contact…" className="w-full bg-transparent text-xs outline-none"/></div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{searchingContacts ? <div className="p-6 text-center text-xs text-[#87938B]">Recherche…</div> : newMessageContacts.map((contact, index) => <button key={contact.id} onClick={() => void openConversation(contact)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-[#F2F7F3]"><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#24372C]">{contact.fullName}</span><span className="mt-1 block text-[10px] text-[#87938B]">{roleLabels[contact.role] || contact.role}</span></span><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></button>)}
               {!searchingContacts && newMessageContacts.length === 0 && <div className="p-8 text-center text-xs text-[#87938B]">Aucun contact correspondant.</div>}
             </div>
           </motion.div>
         </motion.div>}
+
+        {showCreateGroup && <motion.div className="absolute inset-0 z-40 flex items-center justify-center bg-[#092D20]/55 p-3 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowCreateGroup(false)}>
+          <motion.div className="flex max-h-[min(720px,94%)] w-full max-w-lg flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 18, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Nouveau groupe</h3><p className="mt-1 text-[10px] text-[#87938B]">Créez un espace de discussion</p></div><button onClick={() => setShowCreateGroup(false)} className="rounded-lg p-2 text-[#77867D]"><X className="h-4 w-4"/></button></div>
+            <div className="space-y-3 p-4">
+              <input value={groupName} onChange={(event) => setGroupName(event.target.value)} maxLength={80} placeholder="Nom du groupe" className="w-full rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-3 text-xs text-[#263A2E] outline-none"/>
+              <textarea value={groupDescription} onChange={(event) => setGroupDescription(event.target.value)} maxLength={240} placeholder="Description (facultative)" rows={2} className="w-full resize-none rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-3 text-xs text-[#263A2E] outline-none"/>
+              <div className="flex items-center justify-between"><div className="text-xs font-bold text-[#263A2E]">Ajouter des membres</div><span className="text-[10px] text-[#87938B]">{selectedGroupMembers.length} sélectionné(s)</span></div>
+              <div className="flex items-center gap-2 rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-2"><Search className="h-4 w-4 text-[#87958B]"/><input value={groupSearch} onChange={(event) => { const value = event.target.value; setGroupSearch(value); void searchUsers(value, setGroupContacts); }} placeholder="Rechercher dans l’établissement…" className="w-full bg-transparent py-1 text-xs text-[#263A2E] outline-none"/></div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+              {groupContacts.filter((contact) => !groupSearch || contact.fullName.toLowerCase().includes(groupSearch.toLowerCase())).map((contact,index) => { const selected = selectedGroupMembers.includes(contact.id); return <button key={contact.id} onClick={() => setSelectedGroupMembers((current) => selected ? current.filter((id) => id !== contact.id) : [...current, contact.id])} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${selected ? 'bg-[#EAF5EE]' : 'hover:bg-[#F5F8F5]'}`}><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#24372C]">{contact.fullName}</span><span className="mt-1 block text-[10px] text-[#87938B]">{roleLabels[contact.role] || contact.role}</span></span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-[#087A50] bg-[#087A50] text-white' : 'border-[#C8D2CA]'}`}>{selected ? <CheckCheck className="h-3 w-3"/> : null}</span></button>; })}
+              {groupContacts.length === 0 && <div className="p-6 text-center text-xs text-[#87938B]">Recherchez les membres à ajouter.</div>}
+            </div>
+            <div className="border-t border-[#E8EEE9] p-4"><button disabled={creatingGroup || groupName.trim().length < 2 || selectedGroupMembers.length < 2} onClick={() => void createGroup()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A6847] px-4 py-3 text-xs font-semibold text-white disabled:opacity-45">{creatingGroup ? 'Création…' : 'Créer le groupe'}<ChevronRight className="h-4 w-4"/></button><p className="mt-2 text-center text-[10px] text-[#87938B]">Vous serez ajouté automatiquement comme créateur.</p></div>
+          </motion.div>
+        </motion.div>}
+
       </AnimatePresence>
     </motion.div>
   );
