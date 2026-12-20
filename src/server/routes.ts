@@ -5999,7 +5999,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
           INNER JOIN conversation_members cm
             ON cm.conversation_id = m.conversation_id
            AND cm.user_id = ${req.user!.id}
-          WHERE m.conversation_id = ${conversations.id}
+          WHERE m.conversation_id = conversations.id
             AND m.created_at >= cm.joined_at
           ORDER BY m.created_at DESC
           LIMIT 1
@@ -6010,7 +6010,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
           INNER JOIN conversation_members cm
             ON cm.conversation_id = m.conversation_id
            AND cm.user_id = ${req.user!.id}
-          WHERE m.conversation_id = ${conversations.id}
+          WHERE m.conversation_id = conversations.id
             AND m.created_at >= cm.joined_at
           ORDER BY m.created_at DESC
           LIMIT 1
@@ -6025,7 +6025,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
             INNER JOIN conversation_members cm
               ON cm.conversation_id = m.conversation_id
              AND cm.user_id = ${req.user!.id}
-            WHERE m.conversation_id = ${conversations.id}
+            WHERE m.conversation_id = conversations.id
               AND m.created_at >= cm.joined_at
             ORDER BY m.created_at DESC
             LIMIT 1
