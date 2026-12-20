@@ -204,6 +204,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const activeConvIdRef = useRef<string | null>(null);
+  useEffect(() => { activeConvIdRef.current = activeConvId; }, [activeConvId]);
   const [messages, setMessages] = useState<any[]>([]);
   const [decryptedTextMap, setDecryptedTextMap] = useState<Record<string, string>>({});
   const [inputText, setInputText] = useState('');
@@ -306,11 +308,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           const message = JSON.parse(event.data);
           if (typeof message.conversationId !== 'string') return;
           if (message.type === 'MESSAGE_READ') {
-            setRealtimeMessageVersion((value) => value + 1);
+            if (message.conversationId === activeConvIdRef.current) setRealtimeMessageVersion((value) => value + 1);
             return;
           }
           if (message.type !== 'NEW_MESSAGE') return;
-          setRealtimeMessageVersion((value) => value + 1);
+          if (message.conversationId === activeConvIdRef.current) setRealtimeMessageVersion((value) => value + 1);
           if (message.senderId !== user.id) setUnreadNotificationCount((value) => value + 1);
           void loadConversationsRef.current(true, true);
         } catch { /* Ignore unrelated or malformed signaling events. */ }
