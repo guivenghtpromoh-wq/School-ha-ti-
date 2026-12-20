@@ -14,7 +14,7 @@ const Reveal: React.FC<{ children: React.ReactNode; className?: string; delay?: 
 };
 
 const staggerContainer = { hidden: {}, visible: { transition: { staggerChildren: 0.07, delayChildren: 0.06 } } };
-const staggerItem = { hidden: { opacity: 0, y: 22, scale: 0.97 }, visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.55, ease: 'easeOut' } } };
+const staggerItem = { hidden: { opacity: 0, y: 22, scale: 0.97 }, visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.55, ease: 'easeOut' } } } as const;
 
 const spaces = [
   { title: 'Direction', detail: 'Pilotage de l’établissement et suivi des activités.', icon: Building2 },
