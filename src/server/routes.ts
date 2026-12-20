@@ -6052,6 +6052,7 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
+    await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE' AND link = ${'/messagerie?conversation=' + encodeURIComponent(req.params.id)}`);
     return res.json({ read: true, at: new Date().toISOString() });
   } catch (err: any) { return sendError(res, err, req, 'MARK_MESSAGE_CONVERSATION_READ'); }
 });
@@ -6378,11 +6379,44 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       isRead: false,
     });
 
+    const recipients = await db.select({ userId: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
+    if (recipients.length) {
+      await db.insert(notifications).values(recipients.map(({ userId }) => ({
+        id: 'ntf_' + crypto.randomUUID(),
+        organizationId,
+        userId,
+        type: 'MESSAGE',
+        title: 'Nouveau message',
+        body: 'Vous avez reçu un nouveau message chiffré.',
+        link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
+        isRead: false,
+      })));
+    }
+
     return res.status(201).json({ id, conversationId, senderId: req.user!.id, createdAt: new Date().toISOString() });
   } catch (err: any) {
     return sendError(res, err, req, 'SEND_MESSAGE');
   }
 };
+
+apiRouter.get('/messaging/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({
+      id: notifications.id, title: notifications.title, body: notifications.body,
+      link: notifications.link, isRead: notifications.isRead, createdAt: notifications.createdAt,
+    }).from(notifications).where(and(
+      eq(notifications.organizationId, organizationId),
+      eq(notifications.userId, req.user!.id),
+      eq(notifications.type, 'MESSAGE'),
+      eq(notifications.isRead, false),
+    )).orderBy(desc(notifications.createdAt)).limit(30);
+    return res.json({ unreadCount: rows.length, notifications: rows });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_NOTIFICATIONS'); }
+});
 
 apiRouter.post('/messages', requireAuth, handleSendMessage);
 apiRouter.post('/messaging/messages', requireAuth, handleSendMessage);
