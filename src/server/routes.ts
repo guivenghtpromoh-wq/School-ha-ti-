@@ -6447,16 +6447,20 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       };
     });
     if (result.createdInvitations.length) {
-      const [inviter] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, req.user!.id)).limit(1);
-      await Promise.allSettled(result.createdInvitations.map((invitation) => redisClient.sendSignaling(invitation.inviteeId, {
-        type: 'GROUP_INVITATION',
-        invitationId: invitation.id,
-        notificationId: invitation.notificationId,
-        conversationId: group.id,
-        groupName: group.name || 'Groupe',
-        inviterName: inviter?.fullName || 'Un administrateur',
-        createdAt: new Date().toISOString(),
-      })));
+      try {
+        const [inviter] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+        await Promise.allSettled(result.createdInvitations.map((invitation) => redisClient.sendSignaling(invitation.inviteeId, {
+          type: 'GROUP_INVITATION',
+          invitationId: invitation.id,
+          notificationId: invitation.notificationId,
+          conversationId: group.id,
+          groupName: group.name || 'Groupe',
+          inviterName: inviter?.fullName || 'Un administrateur',
+          createdAt: new Date().toISOString(),
+        })));
+      } catch (broadcastError: any) {
+        console.warn('[MESSAGING_GROUP] Invitation broadcast failed:', broadcastError?.name || 'UnknownError');
+      }
     }
     if (result.invited || result.restored) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_INVITATIONS_CREATE', entity: 'CONVERSATION', entityId: group.id, details: result.invited + ' invitation(s) et ' + result.restored + ' réactivation(s).' });
     return res.status(201).json({ invited: result.invited, restored: result.restored, skipped: memberIds.length - result.invited - result.restored });
