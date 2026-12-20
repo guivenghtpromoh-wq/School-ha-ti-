@@ -558,70 +558,33 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'OVERVIEW' && (
           <section className="space-y-5">
-            <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Administration centrale</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Vue générale de SCHOOL HAÏTI</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Suivez l’état du réseau scolaire, les comptes et les opérations de la plateforme à partir des données disponibles.</p><button type="button" onClick={loadData} disabled={loading} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser les indicateurs</button></header>
+            <header className="relative isolate overflow-hidden border-b-[5px] border-[#D9B64B] bg-[#071C15] p-5 text-white sm:p-7">
+              <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#C9E4D5]">Administration centrale · Centre de pilotage</p>
+              <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Vue générale de SCHOOL HAÏTI</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Surveillance du réseau scolaire, des comptes et des opérations globales de la plateforme.</p>
+              <button type="button" onClick={loadData} disabled={loading} className="mt-5 inline-flex min-h-10 items-center gap-2 border border-white/30 px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser les indicateurs</button>
+            </header>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {[
-                ['Établissements', stats?.totalSchools, 'Réseau enregistré'],
-                ['Établissements actifs', stats?.activeSchools, 'Instances actives'],
-                ['Demandes en attente', stats?.pendingRequests, 'À examiner'],
-                ['Comptes utilisateurs', stats?.totalUsers, 'Tous rôles confondus'],
-                ['Personnel', stats?.totalPersonnel, 'Personnel scolaire'],
-              ].map(([label, value, hint]) => <div key={String(label)} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{value == null ? '—' : Number(value).toLocaleString('fr-FR')}</p><p className="mt-1 text-[10px] text-[#87918A]">{hint}</p></div>)}
+                {label:'Établissements',value:stats?.totalSchools,hint:'Réseau enregistré',tab:'INSTITUTIONS',color:'#2563EB'},
+                {label:'Établissements actifs',value:stats?.activeSchools,hint:'Instances actives',tab:'INSTITUTIONS',color:'#16A36A'},
+                {label:'Demandes en attente',value:stats?.pendingRequests,hint:'À examiner',tab:'REQUESTS',color:'#D69E21'},
+                {label:'Comptes utilisateurs',value:stats?.totalUsers,hint:'Tous rôles confondus',tab:'USERS',color:'#8B5CF6'},
+                {label:'Personnel',value:stats?.totalPersonnel,hint:'Personnel plateforme',tab:'PERSONNEL',color:'#0891B2'},
+              ].map((item,index)=><motion.button key={item.label} type="button" onClick={()=>setActiveTab(item.tab as typeof activeTab)} initial={reduceMotion?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{delay:index*.06}} whileHover={reduceMotion?undefined:{y:-3}} className="border border-[#E1E8E3] border-t-[3px] bg-white p-4 text-left shadow-[0_2px_10px_rgba(20,45,30,.035)] transition hover:shadow-md" style={{borderTopColor:item.color}}><span className="text-[10px] font-bold uppercase tracking-wide text-[#69766F]">{item.label}</span><strong className="mt-2 block text-2xl font-bold tabular-nums text-[#14251C]">{item.value==null?'—':Number(item.value).toLocaleString('fr-FR')}</strong><span className="mt-1 block text-[10px] text-[#87918A]">{item.hint}</span><span className="mt-3 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide" style={{color:item.color}}>Ouvrir <span aria-hidden="true">↗</span></span></motion.button>)}
             </div>
-            <motion.section
-              className="grid grid-cols-1 gap-4 lg:grid-cols-2"
-              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.15 }}
-              aria-label="Graphiques de la plateforme"
-            >
-              <article className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
-                <h3 className="text-sm font-bold text-[#14251C]">Indicateurs du réseau</h3>
-                <p className="mt-1 text-[11px] text-[#69736D]">Comparaison des volumes réels disponibles.</p>
-                <div className="mt-5 flex h-36 items-end gap-3">
-                  {[
-                    ['Écoles', stats?.totalSchools],
-                    ['Actives', stats?.activeSchools],
-                    ['Demandes', stats?.pendingRequests],
-                    ['Comptes', stats?.totalUsers],
-                    ['Personnel', stats?.totalPersonnel],
-                  ].filter(([, value]) => typeof value === 'number').map(([label, value]: any, index) => {
-                    const max = Math.max(1, stats?.totalSchools || 0, stats?.activeSchools || 0, stats?.pendingRequests || 0, stats?.totalUsers || 0, stats?.totalPersonnel || 0);
-                    const height = Math.max(4, (Number(value) / max) * 100);
-                    return (
-                      <div key={label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                        <motion.div className="w-full max-w-12 rounded-t-md bg-gradient-to-t from-[#0B3D2E] to-[#36A878]"
-                          initial={reduceMotion ? false : { height: 0 }}
-                          animate={{ height: `${height}%` }}
-                          transition={{ duration: 0.8, delay: index * 0.08, ease: 'easeOut' }}
-                          title={`${label}: ${value}`}
-                        />
-                        <span className="max-w-full truncate text-[9px] text-[#69736D]">{label}</span>
-                        <span className="text-[10px] font-bold tabular-nums text-[#14251C]">{Number(value).toLocaleString('fr-FR')}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+            <section className="grid grid-cols-1 gap-4 xl:grid-cols-5" aria-label="Analyses de la plateforme">
+              <article className="border border-[#E1E8E3] bg-white p-5 xl:col-span-3">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#EDF1EE] pb-4"><div><h3 className="text-sm font-bold text-[#14251C]">Répartition du réseau</h3><p className="mt-1 text-[11px] text-[#69736D]">Lecture comparative des volumes mesurés sur la plateforme.</p></div><span className="text-[10px] font-bold uppercase tracking-wider text-[#0B754B]">Données réelles</span></div>
+                {typeof stats?.totalSchools==='number'&&typeof stats?.activeSchools==='number'?(()=>{
+                  const total=Math.max(0,stats.totalSchools),active=Math.min(total,Math.max(0,stats.activeSchools)),other=Math.max(0,total-active);
+                  const circumference=276.46,activePct=total?active/total:0;
+                  return <div className="flex flex-col items-center gap-5 pt-5 sm:flex-row"><div className="relative h-48 w-48 shrink-0"><svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" role="img" aria-label="Répartition établissements actifs et autres statuts"><circle cx="60" cy="60" r="44" fill="none" stroke="#E7ECE8" strokeWidth="16"/><circle cx="60" cy="60" r="44" fill="none" stroke="#16A36A" strokeWidth="16" strokeDasharray={`${activePct*circumference} ${circumference}`} strokeLinecap="butt" className="transition-all duration-1000"/><circle cx="60" cy="60" r="44" fill="none" stroke="#D69E21" strokeWidth="16" strokeDasharray={`${(1-activePct)*circumference} ${circumference}`} strokeDashoffset={-activePct*circumference} className="transition-all duration-1000"/></svg><div className="absolute inset-0 flex flex-col items-center justify-center"><strong className="text-3xl font-bold text-[#14251C]">{total.toLocaleString('fr-FR')}</strong><span className="text-[10px] font-semibold uppercase tracking-wide text-[#87918A]">Établissements</span></div></div><div className="w-full space-y-3"><div className="flex items-center gap-3 border-b border-[#EDF1EE] pb-3"><span className="h-3 w-3 bg-[#16A36A]"/><div className="flex-1"><p className="text-xs font-semibold text-[#46534B]">Actifs</p><p className="text-[10px] text-[#87918A]">{total?Math.round(activePct*100):0}% du réseau</p></div><strong className="text-sm tabular-nums text-[#14251C]">{active.toLocaleString('fr-FR')}</strong><button type="button" onClick={()=>setActiveTab('INSTITUTIONS')} className="text-[10px] font-bold text-[#087C4B]">Voir</button></div><div className="flex items-center gap-3"><span className="h-3 w-3 bg-[#D69E21]"/><div className="flex-1"><p className="text-xs font-semibold text-[#46534B]">Autres statuts</p><p className="text-[10px] text-[#87918A]">{total?Math.round(other/total*100):0}% du réseau</p></div><strong className="text-sm tabular-nums text-[#14251C]">{other.toLocaleString('fr-FR')}</strong><button type="button" onClick={()=>setActiveTab('INSTITUTIONS')} className="text-[10px] font-bold text-[#087C4B]">Voir</button></div></div></div>
+                })():<p className="py-10 text-center text-xs text-[#69736D]">Données de statut non disponibles.</p>}
               </article>
-              <article className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
-                <h3 className="text-sm font-bold text-[#14251C]">État des établissements</h3>
-                <p className="mt-1 text-[11px] text-[#69736D]">Répartition calculée à partir des statuts enregistrés.</p>
-                {typeof stats?.totalSchools === 'number' && typeof stats?.activeSchools === 'number' ? (
-                  <>
-                    <div className="mt-6 h-3 overflow-hidden rounded-full bg-[#EEF2EF]">
-                      <motion.div className="h-full rounded-full bg-[#15945D]" initial={reduceMotion ? false : { width: 0 }}
-                        animate={{ width: `${stats.totalSchools > 0 ? Math.min(100, (stats.activeSchools / stats.totalSchools) * 100) : 0}%` }}
-                        transition={{ duration: 0.9, ease: 'easeOut' }} />
-                    </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3">
-                      <div className="rounded-lg bg-[#EFF8F2] p-3"><p className="text-[10px] font-semibold text-[#47705B]">Actifs</p><p className="mt-1 text-xl font-bold tabular-nums text-[#0B3D2E]">{stats.activeSchools.toLocaleString('fr-FR')}</p></div>
-                      <div className="rounded-lg bg-[#F5F6F5] p-3"><p className="text-[10px] font-semibold text-[#69736D]">Autres statuts</p><p className="mt-1 text-xl font-bold tabular-nums text-[#14251C]">{Math.max(0, stats.totalSchools - stats.activeSchools).toLocaleString('fr-FR')}</p></div>
-                    </div>
-                  </>
-                ) : <p className="mt-6 rounded-lg bg-[#F7F9F7] p-5 text-center text-xs text-[#69736D]">Données de statut non disponibles.</p>}
-              </article>
-            </motion.section>
-            <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#14251C]">Activité administrative récente</h3><p className="mt-1 text-[11px] text-[#69736D]">Événements fournis par le journal de la plateforme.</p></div><button type="button" onClick={()=>setActiveTab('AUDIT')} className="shrink-0 text-xs font-semibold text-[#0B3D2E]">Consulter le journal →</button></div>{(stats?.recentAuditLogs||[]).length===0?<p className="mt-5 rounded-lg bg-[#F7F9F7] p-5 text-center text-xs text-[#69736D]">Aucune activité récente disponible.</p>:<div className="mt-3 space-y-2">{(stats.recentAuditLogs||[]).slice(0,6).map((log:any)=><div key={log.id} className="flex flex-col gap-1 border-t border-[#EDF1ED] py-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words text-xs font-bold text-[#14251C]">{log.action}</p><p className="mt-0.5 text-[11px] text-[#69736D]">{log.entity||'Événement plateforme'}</p></div><time className="shrink-0 text-[10px] text-[#87918A]">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</time></div>)}</div>}</div>
+              <article className="border border-[#E1E8E3] bg-white p-5 xl:col-span-2"><div className="border-b border-[#EDF1EE] pb-4"><h3 className="text-sm font-bold text-[#14251C]">Comparaison des indicateurs</h3><p className="mt-1 text-[11px] text-[#69736D]">Volumes chargés depuis les services plateforme.</p></div><div className="mt-5 space-y-4">{[{label:'Établissements',value:stats?.totalSchools,color:'#2563EB',tab:'INSTITUTIONS'},{label:'Actifs',value:stats?.activeSchools,color:'#16A36A',tab:'INSTITUTIONS'},{label:'Demandes en attente',value:stats?.pendingRequests,color:'#D69E21',tab:'REQUESTS'},{label:'Comptes utilisateurs',value:stats?.totalUsers,color:'#8B5CF6',tab:'USERS'},{label:'Personnel',value:stats?.totalPersonnel,color:'#0891B2',tab:'PERSONNEL'}].filter(x=>typeof x.value==='number').map(item=>{const max=Math.max(1,...[stats?.totalSchools,stats?.activeSchools,stats?.pendingRequests,stats?.totalUsers,stats?.totalPersonnel].map(x=>Number(x)||0));return <button type="button" key={item.label} onClick={()=>setActiveTab(item.tab as typeof activeTab)} className="block w-full text-left"><div className="mb-1.5 flex justify-between gap-2"><span className="text-xs font-medium text-[#46534B]">{item.label}</span><strong className="text-xs tabular-nums text-[#14251C]">{Number(item.value).toLocaleString('fr-FR')}</strong></div><div className="h-3 bg-[#EEF2EF]"><motion.div className="h-full" style={{background:item.color}} initial={reduceMotion?false:{width:0}} animate={{width:`${Number(item.value)/max*100}%`}} transition={{duration:.9,ease:'easeOut'}}/></div></button>})}</div><p className="mt-5 border-t border-[#EDF1EE] pt-3 text-[10px] leading-5 text-[#7A877F]">Les indicateurs représentent l’état actuel. Aucun historique mensuel ou filtre temporel fictif n’est affiché.</p></article>
+            </section>
+            <div className="border border-[#E3EAE5] bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#14251C]">Activité administrative récente</h3><p className="mt-1 text-[11px] text-[#69736D]">Événements fournis par le journal de la plateforme.</p></div><button type="button" onClick={()=>setActiveTab('AUDIT')} className="shrink-0 text-xs font-semibold text-[#0B3D2E]">Consulter le journal ↗</button></div>{(stats?.recentAuditLogs||[]).length===0?<p className="mt-5 bg-[#F7F9F7] p-5 text-center text-xs text-[#69736D]">Aucune activité récente disponible.</p>:<div className="mt-3 space-y-2">{(stats.recentAuditLogs||[]).slice(0,6).map((log:any)=><div key={log.id} className="flex flex-col gap-1 border-t border-[#EDF1ED] py-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words text-xs font-bold text-[#14251C]">{log.action}</p><p className="mt-0.5 text-[11px] text-[#69736D]">{log.entity||'Événement plateforme'}</p></div><time className="shrink-0 text-[10px] text-[#87918A]">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</time></div>)}</div>}</div>
           </section>
         )}
 
