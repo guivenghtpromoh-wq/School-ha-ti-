@@ -549,6 +549,16 @@ async function startServer() {
     }, 30000);
     sessionValidationTimer.unref?.();
     signalingBroker.registerSocket(currentUserId, ws);
+    void (async () => {
+      const pending = await redisClient.get<any>(`pending-call:${currentUserId}`);
+      if (!pending || pending.type !== 'CALL_OFFER' || typeof pending.callId !== 'string') return;
+      const session = await redisClient.get<any>(`call:${pending.callId}`);
+      if (!session || session.status !== 'INITIATED' || session.receiverId !== currentUserId || session.organizationId !== currentOrgId) {
+        await redisClient.del(`pending-call:${currentUserId}`);
+        return;
+      }
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(pending));
+    })().catch((error: any) => console.warn('[SIGNALING] Pending call replay failed:', error?.name || 'UnknownError'));
     ws.virtualRoomIds = new Set<string>();
     ws.messagingCallIds = new Set<string>();
 
@@ -887,6 +897,14 @@ async function startServer() {
           const [caller] = await db.select({ fullName: users.fullName }).from(users).where(and(
             eq(users.id, currentUserId), eq(users.organizationId, currentOrgId), eq(users.isActive, true),
           )).limit(1);
+          const existingCallSession = await redisClient.get<any>(`call:${data.callId}`);
+          if (!existingCallSession) {
+            await redisClient.set(`pending-call:${recipientId}`, {
+              ...data,
+              fromUserId: currentUserId,
+              callerName: caller?.fullName || 'Utilisateur',
+            }, { ex: 120 });
+          }
           await sendServerMessagingPush(currentOrgId, [{
             userId: recipientId,
             notificationId: 'incoming_call_' + data.callId,
