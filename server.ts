@@ -768,7 +768,7 @@ async function startServer() {
               const members = await getRoomMembers(sessionId);
               const updated = members.map(item => item.userId === currentUserId ? { ...item, lastSeen: Date.now() } : item);
               if (updated.some(item => item.userId === currentUserId)) await redisClient.set(roomKey(sessionId), updated, { ex: 120 });
-            } finally { await redisClient.releaseLock(key); }
+            } finally { await redisClient.releaseLock(key, lockToken); }
             return;
           }
 
