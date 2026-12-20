@@ -6214,7 +6214,7 @@ apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Resp
       const outcome = row.status === 'REJECTED' ? 'declined'
         : row.status === 'MISSED' ? 'missed'
         : row.status === 'FAILED' ? 'failed'
-        : row.status === 'CANCELLED' ? 'cancelled'
+        : row.status === 'CANCELLED' ? (direction === 'in' ? 'missed' : 'cancelled')
         : accepted ? 'answered'
         : direction === 'in' ? 'missed' : 'cancelled';
       const end = row.endedAt || (accepted ? new Date() : row.startedAt);
