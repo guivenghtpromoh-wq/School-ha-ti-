@@ -6121,9 +6121,13 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
     await db.execute(sql`UPDATE conversation_members SET ${sql.raw(column)} = ${value ? sql`NOW()` : sql`NULL`} WHERE id = ${membership.id}`);
     if (key === 'deleted' && value) {
-      await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
-        WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE'
-        AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
+      try {
+        await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW()
+          WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE'
+          AND link LIKE ${'/messagerie?conversation=' + encodeURIComponent(req.params.id) + '%'}`);
+      } catch (notificationCleanupError: any) {
+        console.warn('[MESSAGING] Unable to clear deleted-conversation notifications:', notificationCleanupError?.name || 'UnknownError');
+      }
     }
     const [unreadNotifications] = await db.select({ count: count() }).from(notifications).where(and(
       eq(notifications.organizationId, organizationId),
