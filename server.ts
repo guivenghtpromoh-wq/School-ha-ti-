@@ -660,7 +660,7 @@ async function startServer() {
             if (typeof targetUserId !== 'string' || targetUserId.length > 160 || targetUserId === currentUserId) return;
             const [admin] = await db.select({ role: conversationMembers.memberRole, creator: conversations.createdBy }).from(conversationMembers)
               .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-              .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId))).limit(1);
+              .where(and(eq(conversationMembers.conversationId, call.conversationId), eq(conversationMembers.userId, currentUserId), eq(conversations.organizationId, currentOrgId), isNull(conversationMembers.deletedAt))).limit(1);
             if (!admin || (admin.role !== 'ADMIN' && admin.creator !== currentUserId)) return;
             const [target] = await db.select({ id: callParticipants.id }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, targetUserId), eq(callParticipants.status, 'CONNECTED'))).limit(1);
             if (!target) return;
