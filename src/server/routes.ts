@@ -6504,6 +6504,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
 
     const recipients = await db.select({ userId: conversationMembers.userId })
       .from(conversationMembers)
+      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
       .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
     if (recipients.length) {
       await db.insert(notifications).values(recipients.map(({ userId }) => ({
@@ -6528,16 +6529,20 @@ apiRouter.get('/messaging/notifications', requireAuth, async (req: Authenticated
   try {
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
-    const rows = await db.select({
-      id: notifications.id, title: notifications.title, body: notifications.body,
-      link: notifications.link, isRead: notifications.isRead, createdAt: notifications.createdAt,
-    }).from(notifications).where(and(
+    const notificationFilter = and(
       eq(notifications.organizationId, organizationId),
       eq(notifications.userId, req.user!.id),
       eq(notifications.type, 'MESSAGE'),
       eq(notifications.isRead, false),
-    )).orderBy(desc(notifications.createdAt)).limit(30);
-    return res.json({ unreadCount: rows.length, notifications: rows });
+    );
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: count() }).from(notifications).where(notificationFilter),
+      db.select({
+        id: notifications.id, title: notifications.title, body: notifications.body,
+        link: notifications.link, isRead: notifications.isRead, createdAt: notifications.createdAt,
+      }).from(notifications).where(notificationFilter).orderBy(desc(notifications.createdAt)).limit(30),
+    ]);
+    return res.json({ unreadCount: Number(countResult[0]?.count || 0), notifications: rows });
   } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_NOTIFICATIONS'); }
 });
 
