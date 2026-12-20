@@ -48,7 +48,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
   useEffect(() => { try { localStorage.setItem(`school-haiti-messages-theme:${user?.id || 'guest'}`, theme); } catch {} }, [theme, user?.id]);
-  const [wallpaper, setWallpaper] = useState<'plain' | 'sage' | 'sand' | 'midnight' | 'custom'>(() => { try { return (localStorage.getItem('sh-message-wallpaper:' + (user?.id || 'guest')) as any) || 'plain'; } catch { return 'plain'; } });
+  const [wallpaper, setWallpaper] = useState<'plain' | 'sage' | 'sand' | 'midnight' | 'custom'>(() => { try { const value = localStorage.getItem('sh-message-wallpaper:' + (user?.id || 'guest')); return value === 'sage' || value === 'sand' || value === 'midnight' || value === 'custom' ? value : 'plain'; } catch { return 'plain'; } });
   const [wallpaperImage, setWallpaperImage] = useState<string>(() => { try { return localStorage.getItem('sh-message-wallpaper-image:' + (user?.id || 'guest')) || ''; } catch { return ''; } });
   const [bubblePalette, setBubblePalette] = useState<'emerald' | 'ocean' | 'violet' | 'slate'>(() => { try { return (localStorage.getItem('sh-message-bubbles:' + (user?.id || 'guest')) as any) || 'emerald'; } catch { return 'emerald'; } });
   const [bubbleShape, setBubbleShape] = useState<'soft' | 'round' | 'square'>(() => { try { return (localStorage.getItem('sh-message-shape:' + (user?.id || 'guest')) as any) || 'soft'; } catch { return 'soft'; } });
@@ -58,8 +58,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const bubbleRadius = bubbleShape === 'round' ? '26px' : bubbleShape === 'square' ? '8px' : '18px';
   const handleWallpaperUpload = (file?: File) => {
     if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
-      showToast('Choisissez une image de 10 Mo maximum.', 'error');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+      showToast('Choisissez une image JPG, PNG ou WebP de 10 Mo maximum.', 'error');
       return;
     }
     const reader = new FileReader();
