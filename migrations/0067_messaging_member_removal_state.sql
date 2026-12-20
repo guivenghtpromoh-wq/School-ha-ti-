@@ -1,6 +1,6 @@
 -- Separate inbox hiding from group membership removal.
 ALTER TABLE conversation_members
-  ADD COLUMN IF NOT EXISTS removed_at timestamptz;
+  ADD COLUMN IF NOT EXISTS removed_at timestamp;
 
 -- Older group removals used deleted_at and cleared last_read_at.
 -- Preserve ordinary hidden conversations (which set last_read_at) as active memberships.
