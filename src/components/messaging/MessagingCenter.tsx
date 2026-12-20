@@ -412,11 +412,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const requestedHiddenConversationRef = useRef<string | null>(null);
   const hiddenConversationActiveRef = useRef<string | null>(null);
-  const loadConversations = async (keepSelection = true, silent = false, includeDeleted = false) => {
-    const shouldIncludeDeleted = includeDeleted || hiddenConversationActiveRef.current !== null;
+  const loadConversations = async (keepSelection = true, silent = false, includeDeleted = false, includeDeletedId?: string) => {
+    const requestedHiddenId = includeDeletedId || hiddenConversationActiveRef.current || undefined;
+    const shouldIncludeDeleted = includeDeleted || !!requestedHiddenId;
     if (!silent) setLoading(true);
     try {
-      const data = await apiFetch<Conversation[]>('/conversations' + (shouldIncludeDeleted ? '?includeDeleted=true' : ''));
+      const query = requestedHiddenId
+        ? '?includeDeletedId=' + encodeURIComponent(requestedHiddenId)
+        : shouldIncludeDeleted ? '?includeDeleted=true' : '';
+      const data = await apiFetch<Conversation[]>('/conversations' + query);
       const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
         const peer = Array.isArray(conversation.members)
           ? conversation.members.find((member) => member.id !== user?.id)
@@ -428,7 +432,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
         };
       });
-      const visibleConversations = normalized.filter((conversation) => shouldIncludeDeleted || !conversation.deletedAt);
+      const visibleConversations = normalized.filter((conversation) => !conversation.deletedAt || includeDeleted || conversation.id === requestedHiddenId);
       setConversations(visibleConversations);
       if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
         setActiveConvId(visibleConversations[0]?.id || null);
@@ -621,7 +625,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       if (!target) {
         if (requestedHiddenConversationRef.current !== requestedConversation) {
           requestedHiddenConversationRef.current = requestedConversation;
-          void loadConversations(true, true, true);
+          void loadConversations(true, true, true, requestedConversation);
         }
         return;
       }
