@@ -20,6 +20,7 @@ type Conversation = {
   id: string; members?: Contact[]; peerId?: string; peerName?: string;
   peerPublicKey?: string; isGroup?: boolean; name?: string; description?: string; createdBy?: string; lastMessage?: string;
   createdAt?: string; updatedAt?: string;
+  pinnedAt?: string | null; archivedAt?: string | null; deletedAt?: string | null; lastReadAt?: string | null;
 };
 const roleLabels: Record<string, string> = {
   DIRECTION: 'Direction', ADMINISTRATION: 'Administration', COMPTABILITE: 'Comptabilité',
@@ -95,6 +96,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [search, setSearch] = useState('');
   const [contactSearch, setContactSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'DIRECT' | 'GROUP'>('ALL');
+  const [viewFilter, setViewFilter] = useState<'INBOX' | 'ARCHIVED'>('INBOX');
   const [loading, setLoading] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
@@ -136,7 +138,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
         };
       });
-      setConversations(normalized);
+      const withPreferences = await Promise.all(normalized.map(async (conversation) => {
+        try {
+          const preferences = await apiFetch<Pick<Conversation, 'pinnedAt' | 'archivedAt' | 'deletedAt' | 'lastReadAt'>>(`/conversations/${conversation.id}/preferences`);
+          return { ...conversation, ...preferences };
+        } catch { return conversation; }
+      }));
+      setConversations(withPreferences.filter((conversation) => !conversation.deletedAt));
       if (!keepSelection || !normalized.some((item) => item.id === activeConvId)) {
         setActiveConvId(normalized[0]?.id || null);
       }
@@ -169,6 +177,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (cancelled) return;
         const rows = Array.isArray(data) ? data : [];
         setMessages(rows);
+        void apiFetch(`/conversations/${activeConvId}/read`, { method: 'POST' }).catch(() => {});
         const privateKey = user ? await getPrivateKey(user.id) : null;
         if (!cancelled && privateKey && activeConv) {
           const decoded: Record<string, string> = {};
@@ -206,11 +215,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   }, [messages.length, decryptedTextMap]);
 
   const filteredConversations = useMemo(() => conversations.filter((conversation) => {
+    if (viewFilter === 'ARCHIVED' ? !conversation.archivedAt : !!conversation.archivedAt) return false;
     const name = conversation.peerName || conversation.name || '';
     const matchesSearch = name.toLowerCase().includes(search.toLowerCase());
     const matchesFilter = filter === 'ALL' || (filter === 'GROUP' ? !!conversation.isGroup : !conversation.isGroup);
     return matchesSearch && matchesFilter;
-  }), [conversations, search, filter]);
+  }).sort((a, b) => Number(!!b.pinnedAt) - Number(!!a.pinnedAt) || new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime()), [conversations, search, filter, viewFilter]);
 
   const searchUsers = async (query: string, setter: (items: Contact[]) => void) => {
     try {
@@ -328,6 +338,20 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } catch (err: any) { showToast(err.message || 'Impossible de retirer ce membre.', 'error'); }
   };
 
+  const updateConversationPreference = async (conversation: Conversation, key: 'pinned' | 'archived' | 'deleted', value: boolean) => {
+    try {
+      await apiFetch(`/conversations/${conversation.id}/preferences`, { method: 'PATCH', body: JSON.stringify({ key, value }) });
+      if (key === 'deleted' && value) {
+        setConversations((items) => items.filter((item) => item.id !== conversation.id));
+        if (activeConvId === conversation.id) setActiveConvId(null);
+      } else {
+        const field = key === 'pinned' ? 'pinnedAt' : 'archivedAt';
+        setConversations((items) => items.map((item) => item.id === conversation.id ? { ...item, [field]: value ? new Date().toISOString() : null } : item));
+      }
+      showToast(key === 'pinned' ? (value ? 'Conversation épinglée.' : 'Épinglage retiré.') : key === 'archived' ? (value ? 'Conversation archivée.' : 'Conversation restaurée.') : 'Conversation supprimée.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de modifier cette conversation.', 'error'); }
+  };
+
   const openConversation = async (contact: Contact) => {
     try {
       const conversation = await apiFetch<Conversation>('/conversations', {
@@ -439,6 +463,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <Search className="h-4 w-4 text-[#BBD0C5]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation" className="w-full bg-transparent text-xs text-white outline-none placeholder:text-[#A9C0B4]"/>
             </div>
           </div>
+          <div className="flex gap-1 border-b border-[#EDF1ED] px-3 pt-3">
+            {(['INBOX','ARCHIVED'] as const).map((value) => <button key={value} onClick={() => setViewFilter(value)} className={`flex-1 rounded-full px-2 py-2 text-[10px] font-semibold ${viewFilter === value ? 'bg-[#E3F2E9] text-[#176B4C]' : 'text-[#78857D]'}`}>{value === 'INBOX' ? 'Boîte de réception' : 'Archivées'}</button>)}
+          </div>
           <div className="flex gap-1 border-b border-[#EDF1ED] px-3 py-3">
             {(['ALL','DIRECT','GROUP'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`flex-1 rounded-full px-2 py-2 text-[10px] font-semibold transition ${filter === value ? 'bg-[#E3F2E9] text-[#176B4C]' : 'text-[#78857D] hover:bg-[#F4F7F4]'}`}>{value === 'ALL' ? 'Tous' : value === 'DIRECT' ? 'Individuels' : 'Groupes'}</button>)}
           </div>
@@ -458,6 +485,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="shrink-0 text-[9px] text-[#9AA49D]">{formatTime(conversation.updatedAt || conversation.createdAt)}</span></span>
                     <span className="mt-1 block truncate text-[10px] text-[#849087]">{conversation.lastMessage || (conversation.isGroup ? 'Groupe de discussion' : 'Conversation chiffrée')}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col gap-1">
+                    <button type="button" title={conversation.pinnedAt ? 'Désépingler' : 'Épingler'} aria-label={conversation.pinnedAt ? 'Désépingler' : 'Épingler'} onClick={(event) => { event.stopPropagation(); void updateConversationPreference(conversation, 'pinned', !conversation.pinnedAt); }} className="rounded-md p-1.5 text-[#718078] hover:bg-[#EAF3ED]"><span className="text-[11px]">{conversation.pinnedAt ? '★' : '☆'}</span></button>
+                    <button type="button" title={viewFilter === 'ARCHIVED' ? 'Restaurer' : 'Archiver'} aria-label={viewFilter === 'ARCHIVED' ? 'Restaurer' : 'Archiver'} onClick={(event) => { event.stopPropagation(); void updateConversationPreference(conversation, 'archived', !conversation.archivedAt); }} className="rounded-md p-1.5 text-[#718078] hover:bg-[#EAF3ED]"><span className="text-[11px]">▣</span></button>
+                    <button type="button" title="Supprimer" aria-label="Supprimer" onClick={(event) => { event.stopPropagation(); if (window.confirm('Supprimer cette conversation de votre boîte de réception ?')) void updateConversationPreference(conversation, 'deleted', true); }} className="rounded-md p-1.5 text-[#B35B54] hover:bg-[#FCEEEE]"><span className="text-[11px]">×</span></button>
                   </span>
                 </button>;
               })}</div>}
