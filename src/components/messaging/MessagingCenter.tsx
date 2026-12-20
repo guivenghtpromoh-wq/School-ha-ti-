@@ -382,14 +382,16 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => {
     if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
     let cancelled = false;
+    let loadSequence = 0;
     let initialReadSync = false;
     let readSyncPending = false;
     let lastReadTimestamp = Date.parse(activeConv?.lastReadAt || '') || 0;
     async function loadMessages(silent = false) {
+      const sequence = ++loadSequence;
       if (!silent) setLoadingMessages(true);
       try {
         const data = await apiFetch<any[]>(`/conversations/${activeConvId}/messages?latest=true&limit=100`);
-        if (cancelled) return;
+        if (cancelled || sequence !== loadSequence) return;
         const rows = Array.isArray(data) ? data : [];
         setMessages(rows);
         const latestIncomingTimestamp = rows.reduce((latest, message) => {
@@ -402,6 +404,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           readSyncPending = true;
           try {
             const receipt = await apiFetch<{ at?: string; unreadCount?: number }>(`/conversations/${activeConvId}/read`, { method: 'POST' });
+            if (cancelled || sequence !== loadSequence) return;
             lastReadTimestamp = Date.parse(receipt?.at || '') || Date.now();
             setConversations((items) => items.map((item) => item.id === activeConvId ? { ...item, unreadCount: 0, lastReadAt: receipt?.at || new Date().toISOString() } : item));
             if (typeof receipt?.unreadCount === 'number') setUnreadNotificationCount(receipt.unreadCount);
@@ -415,6 +418,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         if (!cancelled && privateKey && activeConv) {
           const decoded: Record<string, string> = {};
           for (const message of rows) {
+            if (cancelled || sequence !== loadSequence) break;
             if (message.ciphertext && message.iv === 'group-envelope-v1' && activeConv.isGroup) {
               try {
                 const envelopes = JSON.parse(message.ciphertext) as Record<string, { ciphertext: string; iv: string }>;
@@ -430,11 +434,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 : '[Clé de chiffrement indisponible]';
             } else decoded[message.id] = message.content || '[Message chiffré]';
           }
-          if (!cancelled) setDecryptedTextMap(decoded);
+          if (!cancelled && sequence === loadSequence) setDecryptedTextMap(decoded);
         }
       } catch (err: any) {
-        if (!cancelled && !silent) showToast(err.message || 'Erreur de chargement des messages.', 'error');
-      } finally { if (!cancelled && !silent) setLoadingMessages(false); }
+        if (!cancelled && sequence === loadSequence && !silent) showToast(err.message || 'Erreur de chargement des messages.', 'error');
+      } finally { if (!cancelled && sequence === loadSequence && !silent) setLoadingMessages(false); }
     }
     void loadMessages();
     const refresh = window.setInterval(() => {
