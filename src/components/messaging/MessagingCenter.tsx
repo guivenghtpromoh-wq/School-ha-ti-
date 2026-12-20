@@ -6,7 +6,7 @@ import { useCall } from '../CallModal';
 import { GroupCallPanel } from './GroupCallPanel';
 import { useToast } from '../../context/ToastContext';
 import {
-  apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage,
+  apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage, checkPeerKeyFingerprint, acceptPeerKeyFingerprint,
 } from '../../api/client';
 import {
   ArrowLeft, Search, SquarePen, MoreVertical, LockKeyhole, Send, Phone, Video, Sun, Moon, Monitor,
@@ -210,6 +210,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   useEffect(() => { activeConvIdRef.current = activeConvId; }, [activeConvId]);
   const [messages, setMessages] = useState<any[]>([]);
   const [decryptedTextMap, setDecryptedTextMap] = useState<Record<string, string>>({});
+  const [unverifiedPeerKeys, setUnverifiedPeerKeys] = useState<Array<{ id: string; name: string; publicKey: string; currentFingerprint: string; previousFingerprint?: string; error?: string }>>([]);
+  const [checkingPeerKeys, setCheckingPeerKeys] = useState(false);
+  const [verifiedPeerKeySignature, setVerifiedPeerKeySignature] = useState('');
   const [inputText, setInputText] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<{ id: string; conversationId: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string } | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
@@ -429,6 +432,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
     } catch { /* Ignore malformed notification deep links. */ }
   }, [conversations]);
+  const peerKeySignature = (activeConv?.members || [])
+    .filter((member) => member.id !== user?.id && !!member.publicKeyE2ee)
+    .map((member) => member.id + ':' + member.publicKeyE2ee)
+    .sort()
+    .join('|');
+  const peerKeySignatureRef = useRef(peerKeySignature);
+  peerKeySignatureRef.current = peerKeySignature;
+  const isKeyTrustVerified = peerKeySignature === (activeConvId ? peerKeySignatureRef.current && verifiedPeerKeySignature : '');
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
   const isGroupAdmin = !!activeConv?.isGroup && (activeConv.createdBy === user?.id || activeConv.members?.some((member) => member.id === user?.id && member.conversationRole === 'ADMIN'));
 
