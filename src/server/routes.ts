@@ -6500,36 +6500,23 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
     if (targets.some((target) => !target.publicKeyE2ee)) return res.status(409).json({ error: 'Chaque personne invitée doit configurer sa clé de chiffrement avant de rejoindre ce groupe.' });
     const existingMembers = await db.select({ userId: conversationMembers.userId, deletedAt: conversationMembers.deletedAt }).from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds)));
-    const existingIds = new Set(existingMembers.map((row) => row.userId));
-    const restoreIds = existingMembers.filter((row) => row.deletedAt !== null).map((row) => row.userId);
+    const activeIds = new Set(existingMembers.filter((row) => row.deletedAt === null).map((row) => row.userId));
     const pending = await db.select({ inviteeId: conversationInvitations.inviteeId }).from(conversationInvitations)
       .where(and(eq(conversationInvitations.conversationId, group.id), eq(conversationInvitations.status, 'PENDING'), inArray(conversationInvitations.inviteeId, memberIds)));
     const pendingIds = new Set(pending.map((row) => row.inviteeId));
-    const newIds = memberIds.filter((id) => !existingIds.has(id) && !pendingIds.has(id));
-    if (!newIds.length && !restoreIds.length) return res.json({ invited: 0, restored: 0, skipped: memberIds.length });
+    const newIds = memberIds.filter((id) => !activeIds.has(id) && !pendingIds.has(id));
+    if (!newIds.length) return res.json({ invited: 0, skipped: memberIds.length });
     const result = await db.transaction(async (tx) => {
-      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null })
-        .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, restoreIds), sql`${conversationMembers.deletedAt} IS NOT NULL`))
-        .returning({ userId: conversationMembers.userId }) : [];
-      const created = newIds.length ? await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
+      const created = await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
         id: 'cinv_' + crypto.randomUUID(), organizationId, conversationId: group.id, inviterId: req.user!.id, inviteeId, status: 'PENDING',
-      }))).onConflictDoNothing().returning({ id: conversationInvitations.id, inviteeId: conversationInvitations.inviteeId }) : [];
+      }))).onConflictDoNothing().returning({ id: conversationInvitations.id, inviteeId: conversationInvitations.inviteeId });
       const createdNotifications = created.map(({ inviteeId }) => ({
         id: 'ntf_' + crypto.randomUUID(), organizationId, userId: inviteeId, type: 'MESSAGE',
         title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
         link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false,
       }));
-      const restoredNotifications = restored.map(({ userId }) => ({
-        id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
-        title: 'Groupe réactivé', body: 'Votre conversation de groupe a été réactivée.',
-        link: '/messagerie?conversation=' + encodeURIComponent(group.id), isRead: false,
-      }));
-      if (createdNotifications.length || restoredNotifications.length) {
-        await tx.insert(notifications).values([...restoredNotifications, ...createdNotifications]);
-      }
+      if (createdNotifications.length) await tx.insert(notifications).values(createdNotifications);
       return {
-        restored: restored.length,
-        restoredUserIds: restored.map(({ userId }) => userId),
         invited: created.length,
         createdInvitations: created.map((invitation, index) => ({
           ...invitation,
@@ -6537,14 +6524,6 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
         })),
       };
     });
-    if (result.restoredUserIds.length) {
-      void sendMessagingPushToUsers(organizationId, result.restoredUserIds.map((userId) => ({
-        userId, notificationId: 'group_restored_' + group.id + '_' + userId,
-        title: 'Groupe réactivé',
-        body: 'Votre conversation de groupe a été réactivée.',
-        link: '/messagerie?conversation=' + encodeURIComponent(group.id),
-      })));
-    }
     if (result.createdInvitations.length) {
       void sendMessagingPushToUsers(organizationId, result.createdInvitations.map((invitation) => ({
         userId: invitation.inviteeId,
@@ -6568,8 +6547,8 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
         console.warn('[MESSAGING_GROUP] Invitation broadcast failed:', broadcastError?.name || 'UnknownError');
       }
     }
-    if (result.invited || result.restored) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_INVITATIONS_CREATE', entity: 'CONVERSATION', entityId: group.id, details: result.invited + ' invitation(s) et ' + result.restored + ' réactivation(s).' });
-    return res.status(201).json({ invited: result.invited, restored: result.restored, skipped: memberIds.length - result.invited - result.restored });
+    if (result.invited) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_INVITATIONS_CREATE', entity: 'CONVERSATION', entityId: group.id, details: result.invited + ' invitation(s) créée(s).' });
+    return res.status(201).json({ invited: result.invited, skipped: memberIds.length - result.invited });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGE_GROUP_INVITATIONS'); }
 });
 
@@ -6607,7 +6586,7 @@ apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: Au
         await tx.insert(conversationMembers).values({
           id: 'cm_' + crypto.randomUUID(), conversationId: claimed.conversationId, userId: req.user!.id, memberRole: 'MEMBER',
         }).onConflictDoNothing();
-        await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null })
+        await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null, memberRole: 'MEMBER' })
           .where(and(eq(conversationMembers.conversationId, claimed.conversationId), eq(conversationMembers.userId, req.user!.id)));
       }
       return claimed;
@@ -6647,7 +6626,7 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
     const restoreIds = existing.filter((member) => member.deletedAt !== null).map((member) => member.userId);
     const newIds = memberIds.filter((id) => !existingIds.has(id));
     const changed = restoreIds.length || newIds.length ? await db.transaction(async (tx) => {
-      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null })
+      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null, memberRole: 'MEMBER' })
         .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, restoreIds)))
         .returning({ userId: conversationMembers.userId }) : [];
       const created = newIds.length ? await tx.insert(conversationMembers).values(newIds.map((userId) => ({
@@ -6684,12 +6663,13 @@ apiRouter.post('/conversations/:id/admins/:userId', requireAuth, async (req: Aut
     if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
     if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent nommer un administrateur.' });
     const [target] = await db.select({ id: conversationMembers.id }).from(conversationMembers).where(and(
-      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId),
+      eq(conversationMembers.conversationId, group.id), eq(conversationMembers.userId, req.params.userId), isNull(conversationMembers.deletedAt),
     )).limit(1);
     if (!target) return res.status(404).json({ error: 'Ce membre ne fait pas partie du groupe.' });
     const [promoted] = await db.update(conversationMembers).set({ memberRole: 'ADMIN' }).where(and(
       eq(conversationMembers.conversationId, group.id),
       eq(conversationMembers.userId, req.params.userId),
+      isNull(conversationMembers.deletedAt),
     )).returning({ id: conversationMembers.id });
     if (!promoted) return res.status(404).json({ error: 'Ce membre ne fait plus partie du groupe.' });
     await broadcastMessagingGroupUpdate(group.id, organizationId);
@@ -6802,7 +6782,7 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
       if (!target) return { status: 404, message: 'Ce membre ne fait pas partie du groupe.' };
       if (target.memberRole === 'ADMIN') {
         const otherAdmins = await tx.select({ id: conversationMembers.id }).from(conversationMembers)
-          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN')));
+          .where(and(eq(conversationMembers.conversationId, group.id), eq(conversationMembers.memberRole, 'ADMIN'), isNull(conversationMembers.deletedAt)));
         if (otherAdmins.length <= 1) return { status: 409, message: 'Nommez un autre administrateur avant de retirer ce dernier administrateur.' };
       }
       await tx.update(conversationMembers).set({ deletedAt: new Date(), archivedAt: null, lastReadAt: null }).where(eq(conversationMembers.id, target.id));
