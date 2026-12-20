@@ -467,13 +467,14 @@ describe('School messaging tenant and membership security', () => {
   });
 
   it('creates the messaging tables and uniqueness constraints through migrations', async () => {
-    const [invites, attachments] = await Promise.all([
+    const [invites, attachments, deletionJobs] = await Promise.all([
       db.select().from(conversationInvitations).limit(1),
       db.select().from(messagingAttachments).limit(1),
       db.select().from(messagingAttachmentDeletionJobs).limit(1),
     ]);
     expect(Array.isArray(invites)).toBe(true);
     expect(Array.isArray(attachments)).toBe(true);
+    expect(Array.isArray(deletionJobs)).toBe(true);
   });
 
   afterAll(async () => {
