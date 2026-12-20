@@ -522,13 +522,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
   const acceptPeerTrust = async (peer: (typeof unverifiedPeerKeys)[number]) => {
     if (peer.error) return;
+    const signatureAtStart = peerKeySignatureRef.current;
     try {
       await acceptPeerKeyFingerprint(peer.id, peer.publicKey);
-      setUnverifiedPeerKeys((items) => {
-        const remaining = items.filter((item) => item.id !== peer.id);
-        if (!remaining.length) setVerifiedPeerKeySignature(peerKeySignatureRef.current);
-        return remaining;
-      });
+      if (peerKeySignatureRef.current !== signatureAtStart) return;
+      const remaining = unverifiedPeerKeys.filter((item) => item.id !== peer.id);
+      setUnverifiedPeerKeys(remaining);
+      if (!remaining.length) setVerifiedPeerKeySignature(signatureAtStart);
     } catch (error: any) {
       showToast(error.message || 'Impossible d’enregistrer cette empreinte.', 'error');
     }
