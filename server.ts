@@ -509,7 +509,7 @@ async function startServer() {
       const active = await db.select({ userId: callParticipants.userId }).from(callParticipants)
         .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.isActive, true)))
         .where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
-      for (const participant of active) await signalingBroker.sendToUser(participant.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: currentUserId });
+      await Promise.allSettled(active.map((participant) => signalingBroker.sendToUser(participant.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: currentUserId })));
       if (!active.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(eq(calls.id, callId));
     };
 
