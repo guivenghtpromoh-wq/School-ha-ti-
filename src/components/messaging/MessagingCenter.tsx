@@ -325,6 +325,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               setMessages([]);
               setDecryptedTextMap({});
               setPendingAttachment(null);
+              setGroupCallType(null);
             }
             return;
           }
