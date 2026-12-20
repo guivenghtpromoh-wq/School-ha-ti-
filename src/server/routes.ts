@@ -5943,11 +5943,23 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
     const members = await db
       .select({
         conversationId: conversationMembers.conversationId,
+        pinnedAt: conversationMembers.pinnedAt,
+        archivedAt: conversationMembers.archivedAt,
+        deletedAt: conversationMembers.deletedAt,
+        lastReadAt: conversationMembers.lastReadAt,
+        joinedAt: conversationMembers.joinedAt,
       })
       .from(conversationMembers)
       .where(eq(conversationMembers.userId, req.user!.id));
 
     const convIds = members.map((m: { conversationId: string }) => m.conversationId);
+    const inboxStateByConversation = new Map(members.map((member) => [member.conversationId, {
+      pinnedAt: member.pinnedAt,
+      archivedAt: member.archivedAt,
+      deletedAt: member.deletedAt,
+      lastReadAt: member.lastReadAt,
+      joinedAt: member.joinedAt,
+    }]));
     if (convIds.length === 0) {
       res.setHeader('X-Total-Count', 0);
       res.setHeader('X-Page', page);
@@ -5997,6 +6009,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
 
         return {
           ...conv,
+          ...(inboxStateByConversation.get(conv.id) || {}),
           members: mems,
         };
       })
