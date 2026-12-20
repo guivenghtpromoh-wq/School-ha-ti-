@@ -144,9 +144,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           return { ...conversation, ...preferences };
         } catch { return conversation; }
       }));
-      setConversations(withPreferences.filter((conversation) => !conversation.deletedAt));
-      if (!keepSelection || !normalized.some((item) => item.id === activeConvId)) {
-        setActiveConvId(normalized[0]?.id || null);
+      const visibleConversations = withPreferences.filter((conversation) => !conversation.deletedAt);
+      setConversations(visibleConversations);
+      if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
+        setActiveConvId(visibleConversations[0]?.id || null);
       }
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les conversations.', 'error');
