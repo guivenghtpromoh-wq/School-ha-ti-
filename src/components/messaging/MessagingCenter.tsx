@@ -439,9 +439,62 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     .join('|');
   const peerKeySignatureRef = useRef(peerKeySignature);
   peerKeySignatureRef.current = peerKeySignature;
-  const isKeyTrustVerified = peerKeySignature === (activeConvId ? peerKeySignatureRef.current && verifiedPeerKeySignature : '');
+  const isKeyTrustVerified = !activeConvId || peerKeySignature === verifiedPeerKeySignature;
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
   const isGroupAdmin = !!activeConv?.isGroup && (activeConv.createdBy === user?.id || activeConv.members?.some((member) => member.id === user?.id && member.conversationRole === 'ADMIN'));
+  useEffect(() => {
+    let cancelled = false;
+    const peers = (activeConv?.members || []).filter((member) => member.id !== user?.id && !!member.publicKeyE2ee);
+    const signature = peers.map((member) => member.id + ':' + member.publicKeyE2ee).sort().join('|');
+    setUnverifiedPeerKeys([]);
+    setVerifiedPeerKeySignature('');
+    if (!activeConvId || !peers.length) {
+      setVerifiedPeerKeySignature(signature);
+      setCheckingPeerKeys(false);
+      return () => { cancelled = true; };
+    }
+    setCheckingPeerKeys(true);
+    void Promise.all(peers.map(async (member) => {
+      try {
+        const result = await checkPeerKeyFingerprint(member.id, member.publicKeyE2ee!);
+        return result.changed ? {
+          id: member.id,
+          name: member.fullName,
+          publicKey: member.publicKeyE2ee!,
+          currentFingerprint: result.currentFingerprint,
+          previousFingerprint: result.previousFingerprint,
+        } : null;
+      } catch (error: any) {
+        return {
+          id: member.id,
+          name: member.fullName,
+          publicKey: member.publicKeyE2ee!,
+          currentFingerprint: '',
+          error: error?.message || 'Clé publique invalide.',
+        };
+      }
+    })).then((results) => {
+      if (cancelled) return;
+      const pending = results.filter((item): item is NonNullable<typeof item> => item !== null);
+      setUnverifiedPeerKeys(pending);
+      if (!pending.length) setVerifiedPeerKeySignature(signature);
+    }).finally(() => { if (!cancelled) setCheckingPeerKeys(false); });
+    return () => { cancelled = true; };
+  }, [activeConvId, peerKeySignature, user?.id]);
+
+  const acceptPeerTrust = async (peer: (typeof unverifiedPeerKeys)[number]) => {
+    if (peer.error) return;
+    try {
+      await acceptPeerKeyFingerprint(peer.id, peer.publicKey);
+      setUnverifiedPeerKeys((items) => {
+        const remaining = items.filter((item) => item.id !== peer.id);
+        if (!remaining.length) setVerifiedPeerKeySignature(peerKeySignatureRef.current);
+        return remaining;
+      });
+    } catch (error: any) {
+      showToast(error.message || 'Impossible d’enregistrer cette empreinte.', 'error');
+    }
+  };
 
   useEffect(() => {
     if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
