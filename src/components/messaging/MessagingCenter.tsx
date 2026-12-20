@@ -156,7 +156,20 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
   useEffect(() => { try { localStorage.setItem(`school-haiti-messages-theme:${user?.id || 'guest'}`, theme); } catch {} }, [theme, user?.id]);
-  useEffect(() => { try { localStorage.setItem('sh-message-notifications:' + (user?.id || 'guest'), String(notificationsEnabled)); } catch {} }, [notificationsEnabled, user?.id]);
+  const notificationPreferenceLoadedForUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user?.id) return;
+    if (notificationPreferenceLoadedForUserRef.current !== user.id) {
+      notificationPreferenceLoadedForUserRef.current = user.id;
+      try {
+        const enabled = localStorage.getItem('sh-message-notifications:' + user.id) === 'true' &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted';
+        setNotificationsEnabled(enabled);
+      } catch { setNotificationsEnabled(false); }
+      return;
+    }
+    try { localStorage.setItem('sh-message-notifications:' + user.id, String(notificationsEnabled)); } catch {}
+  }, [notificationsEnabled, user?.id]);
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
