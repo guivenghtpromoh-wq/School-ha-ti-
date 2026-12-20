@@ -24,7 +24,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 | ID | Fonction | État actuel | Ce qu’il faut côté serveur |
 |---|---|---|---|
 | P-1 | Synchronisation des préférences d’affichage entre appareils | API `GET/PUT /api/me/preferences` ajoutée ; le hook charge depuis le serveur et conserve un cache local hors ligne | Valider les tests multi-appareils, la reprise réseau et la cohérence des préférences de conversation |
-| D-CALLS | Historique des appels serveur | `GET /api/calls`, `POST /api/calls`, `PATCH /api/calls/:id` ajoutés ; démarrage, acceptation, refus, échec et fin des appels directs enregistrés côté serveur ; écran connecté à l’API | Valider appels réels entrant/sortant, appels interrompus, multi-appareils et cas réseau avant production |
+| D-CALLS | Historique des appels serveur | `GET /api/calls`, `POST /api/calls`, `PATCH /api/calls/:id` ajoutés pour les appels directs ; démarrage, acceptation, refus, échec et fin persistés ; écran connecté à l’API | Ajouter la persistance des appels de groupe, puis valider appels réels entrant/sortant, multi-appareils et cas réseau |
 | D-COMM | Communautés multiples | Communauté implicite = l’établissement + annonces | Modèle « communauté » rattaché à `organizationId` |
 | D-CLASS | Canaux de classe | Liste réelle des classes ; canal non créé | Création automatique d’un groupe par classe |
 | D-STATUS | Statuts éphémères | Visionneuse des annonces réelles ; « Mon statut » désactivé | Service de statuts avec expiration et vues |
@@ -32,7 +32,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 | D-MOD | Bloquer / signaler | Marqués dépendances | API de modération |
 | D-SESS | Autres appareils / sessions | API existante `GET/DELETE /api/auth/sessions`; écran désormais relié à la liste et à la révocation | Vérifier les parcours multi-appareils et l'invalidation effective des sessions révoquées |
 | D-PRES | Présence (« en ligne », « vu à ») | Non affichée | Événements de présence |
-| D-FLIP | Changement de caméra | Bouton désactivé | `RTCRtpSender.replaceTrack` dans `CallProvider` |
+| D-FLIP | Changement de caméra | Bascule caméra ajoutée au `CallProvider` via `getUserMedia` et `RTCRtpSender.replaceTrack` ; commande activée dans l’overlay | Vérifier les caméras avant/arrière sur Android et iOS, les permissions et les appareils à caméra unique |
 | D-ADD | Ajouter un participant à un appel 1:1 en cours | Indisponible (passer par un appel de groupe) | Transformation d’un appel 1:1 en appel de groupe |
 | D-PRIV | Réglages de confidentialité (vu à, photo, groupes) | Visibilité limitée à l’établissement, affichée telle quelle | Champs de confidentialité par utilisateur |
 | D-STAR | Messages importants | Marqué dépendance | Stockage des messages favoris |
@@ -40,6 +40,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 ## Mise en œuvre en cours
 
 - **P-1** : migration `0069_messaging_user_preferences.sql`, table JSONB liée à l’utilisateur et à l’établissement, routes `GET/PUT /api/me/preferences`, validation Zod stricte et filtrage des identifiants de conversation selon les appartenances actives. Le frontend utilise le serveur comme source de synchronisation et conserve un cache local pour le démarrage hors ligne.
+- **D-FLIP** : changement de caméra côté WebRTC implémenté ; aucune API métier supplémentaire n’est nécessaire pour cette action locale.
 - **D-CALLS** : routes d’historique et de cycle de vie ajoutées ; `CallProvider` enregistre les appels directs et l’écran Appels lit désormais l’historique serveur.
 - **D-SESS** : routes `GET/DELETE /api/auth/sessions` déjà présentes dans le backend ; l’écran Appareils est maintenant relié à ces routes.
 - **Sécurité** : `PATCH /api/conversations/:id/preferences` refuse désormais les membres retirés (`removedAt IS NULL`).
