@@ -296,6 +296,7 @@ async function startServer() {
         id: messagingAttachments.id,
         organizationId: messagingAttachments.organizationId,
         storageUrl: messagingAttachments.storageUrl,
+        storageType: messagingAttachments.storageType,
       }).from(messagingAttachments).where(and(
         isNull(messagingAttachments.messageId),
         lt(messagingAttachments.createdAt, cutoff),
@@ -314,6 +315,7 @@ async function startServer() {
               id: messagingAttachments.id,
               organizationId: messagingAttachments.organizationId,
               storageUrl: messagingAttachments.storageUrl,
+              storageType: messagingAttachments.storageType,
             }).from(messagingAttachments).where(and(
               eq(messagingAttachments.id, attachment.id),
               eq(messagingAttachments.organizationId, attachment.organizationId),
@@ -327,7 +329,7 @@ async function startServer() {
               id: 'madel_' + crypto.randomUUID(),
               organizationId: pending.organizationId,
               storageUrl: pending.storageUrl,
-              storageType: 'UNKNOWN',
+              storageType: pending.storageType,
             });
             const [deleted] = await tx.delete(messagingAttachments).where(and(
               eq(messagingAttachments.id, pending.id),
