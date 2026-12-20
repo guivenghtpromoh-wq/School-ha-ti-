@@ -410,10 +410,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const stickToLatestRef = useRef(true);
 
-  const loadConversations = async (keepSelection = true, silent = false) => {
+  const requestedHiddenConversationRef = useRef<string | null>(null);
+  const loadConversations = async (keepSelection = true, silent = false, includeDeleted = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await apiFetch<Conversation[]>('/conversations');
+      const data = await apiFetch<Conversation[]>('/conversations' + (includeDeleted ? '?includeDeleted=true' : ''));
       const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
         const peer = Array.isArray(conversation.members)
           ? conversation.members.find((member) => member.id !== user?.id)
@@ -425,7 +426,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
         };
       });
-      const visibleConversations = normalized.filter((conversation) => !conversation.deletedAt);
+      const visibleConversations = normalized.filter((conversation) => includeDeleted || !conversation.deletedAt);
       setConversations(visibleConversations);
       if (!keepSelection || !visibleConversations.some((item) => item.id === activeConvId)) {
         setActiveConvId(visibleConversations[0]?.id || null);
@@ -608,7 +609,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       const requestedCall = url.searchParams.get('groupCall');
       if (!requestedConversation) return;
       const target = conversations.find((item) => item.id === requestedConversation);
-      if (!target || (requestedCall && !target.isGroup)) return;
+      if (!target) {
+        if (requestedHiddenConversationRef.current !== requestedConversation) {
+          requestedHiddenConversationRef.current = requestedConversation;
+          void loadConversations(true, true, true);
+        }
+        return;
+      }
+      if (requestedCall && !target.isGroup) return;
+      requestedHiddenConversationRef.current = null;
       setActiveConvId(target.id);
       setTab('MESSAGES');
       // Opening a notification never activates microphone or camera; the user must press Rejoindre.
