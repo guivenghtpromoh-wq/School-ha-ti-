@@ -6460,7 +6460,7 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
     const newIds = memberIds.filter((id) => !existingIds.has(id) && !pendingIds.has(id));
     if (!newIds.length && !restoreIds.length) return res.json({ invited: 0, restored: 0, skipped: memberIds.length });
     const result = await db.transaction(async (tx) => {
-      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+      const restored = restoreIds.length ? await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null })
         .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, restoreIds), sql`${conversationMembers.deletedAt} IS NOT NULL`))
         .returning({ userId: conversationMembers.userId }) : [];
       const created = newIds.length ? await tx.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
@@ -6543,7 +6543,7 @@ apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: Au
         await tx.insert(conversationMembers).values({
           id: 'cm_' + crypto.randomUUID(), conversationId: claimed.conversationId, userId: req.user!.id, memberRole: 'MEMBER',
         }).onConflictDoNothing();
-        await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+        await tx.update(conversationMembers).set({ deletedAt: null, archivedAt: null, joinedAt: new Date(), lastReadAt: null })
           .where(and(eq(conversationMembers.conversationId, claimed.conversationId), eq(conversationMembers.userId, req.user!.id)));
       }
       return claimed;
