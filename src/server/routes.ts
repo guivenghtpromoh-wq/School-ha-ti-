@@ -6177,6 +6177,142 @@ const messagingPreferencesSchema = z.object({
   lastRead: z.record(z.string().min(1).max(160), z.string().max(40)).optional().default({}),
 }).strict();
 
+// Durable call history. Call participants and the direct conversation are resolved server-side.
+apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const memberships = await db.select({ callId: callParticipants.callId }).from(callParticipants).where(eq(callParticipants.userId, actor.id));
+    const participantCallIds = [...new Set(memberships.map((row) => row.callId))];
+    const scope = participantCallIds.length
+      ? or(eq(calls.callerId, actor.id), inArray(calls.id, participantCallIds))
+      : eq(calls.callerId, actor.id);
+    const rows = await db.select({
+      id: calls.id, conversationId: calls.conversationId, callerId: calls.callerId,
+      callType: calls.callType, status: calls.status, startedAt: calls.startedAt, endedAt: calls.endedAt,
+    }).from(calls).where(and(eq(calls.organizationId, organizationId), scope))
+      .orderBy(desc(calls.startedAt)).limit(100);
+    const ids = rows.map((row) => row.id);
+    const participants = ids.length ? await db.select({
+      callId: callParticipants.callId, userId: callParticipants.userId,
+      status: callParticipants.status, fullName: users.fullName,
+    }).from(callParticipants).innerJoin(users, and(
+      eq(users.id, callParticipants.userId), eq(users.organizationId, organizationId),
+    )).where(inArray(callParticipants.callId, ids)) : [];
+    const byCall = new Map<string, typeof participants>();
+    for (const participant of participants) {
+      const list = byCall.get(participant.callId) || [];
+      list.push(participant);
+      byCall.set(participant.callId, list);
+    }
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ items: rows.map((row) => {
+      const peer = (byCall.get(row.id) || []).find((participant) => participant.userId !== actor.id);
+      const direction = row.callerId === actor.id ? 'out' : 'in';
+      const accepted = row.status === 'ACCEPTED';
+      const outcome = row.status === 'REJECTED' ? 'declined'
+        : row.status === 'MISSED' ? 'missed'
+        : row.status === 'FAILED' ? 'failed'
+        : row.status === 'CANCELLED' ? 'cancelled'
+        : accepted ? 'answered'
+        : direction === 'in' ? 'missed' : 'cancelled';
+      const end = row.endedAt || (accepted ? new Date() : row.startedAt);
+      return {
+        id: row.id, peerId: peer?.userId || null, peerName: peer?.fullName || 'Utilisateur',
+        type: row.callType, direction, outcome,
+        at: row.startedAt.toISOString(),
+        durationSec: accepted ? Math.max(0, Math.floor((end.getTime() - row.startedAt.getTime()) / 1000)) : 0,
+      };
+    }) });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_CALL_HISTORY'); }
+});
+
+apiRouter.post('/calls', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({
+      callId: z.string().uuid(),
+      targetUserId: z.string().min(1).max(128),
+      callType: z.enum(['AUDIO', 'VIDEO']),
+    }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Paramètres d’appel invalides.' });
+    if (parsed.data.targetUserId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous appeler vous-même.' });
+    const [target] = await db.select({ id: users.id }).from(users)
+      .where(and(eq(users.id, parsed.data.targetUserId), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Correspondant introuvable dans votre établissement.' });
+    const match = await db.execute(sql`SELECT c.id
+      FROM conversations c
+      INNER JOIN conversation_members caller ON caller.conversation_id = c.id
+        AND caller.user_id = ${actor.id} AND caller.removed_at IS NULL
+      INNER JOIN conversation_members recipient ON recipient.conversation_id = c.id
+        AND recipient.user_id = ${target.id} AND recipient.removed_at IS NULL
+      WHERE c.id IS NOT NULL AND c.organization_id = ${organizationId} AND c.is_group = false
+      LIMIT 1`);
+    const matchedRows = (match as any).rows || match;
+    const conversationId = matchedRows?.[0]?.id;
+    if (!conversationId) return res.status(403).json({ error: 'Un appel direct nécessite une conversation active entre ces deux membres.' });
+    const [existing] = await db.select({ id: calls.id, callerId: calls.callerId }).from(calls)
+      .where(eq(calls.id, parsed.data.callId)).limit(1);
+    if (existing) {
+      if (existing.callerId !== actor.id) return res.status(409).json({ error: 'Identifiant d’appel déjà utilisé.' });
+      return res.status(200).json({ id: existing.id, created: false });
+    }
+    await db.transaction(async (tx) => {
+      await tx.insert(calls).values({
+        id: parsed.data.callId, organizationId, conversationId, callerId: actor.id,
+        callType: parsed.data.callType, status: 'INITIATED',
+      });
+      await tx.insert(callParticipants).values([
+        { id: 'callp_' + crypto.randomUUID(), callId: parsed.data.callId, userId: actor.id, status: 'CONNECTED' },
+        { id: 'callp_' + crypto.randomUUID(), callId: parsed.data.callId, userId: target.id, status: 'INVITED' },
+      ]);
+    });
+    return res.status(201).json({ id: parsed.data.callId, created: true });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGING_CALL'); }
+});
+
+apiRouter.patch('/calls/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({ status: z.enum(['ACCEPTED', 'REJECTED', 'ENDED', 'FAILED', 'CANCELLED']) }).strict().safeParse(req.body);
+    if (!parsed.success || !req.params.id || req.params.id.length > 128) return res.status(400).json({ error: 'Mise à jour d’appel invalide.' });
+    const [call] = await db.select().from(calls).where(and(eq(calls.id, req.params.id), eq(calls.organizationId, organizationId))).limit(1);
+    if (!call) return res.status(404).json({ error: 'Appel introuvable.' });
+    const [membership] = await db.select({ id: callParticipants.id, status: callParticipants.status })
+      .from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous ne participez pas à cet appel.' });
+    const next = parsed.data.status;
+    if (next === 'ACCEPTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
+      return res.status(409).json({ error: 'Cet appel ne peut plus être accepté.' });
+    }
+    if ((next === 'REJECTED' || next === 'MISSED') && actor.id === call.callerId) {
+      return res.status(403).json({ error: 'Seul le destinataire peut refuser cet appel.' });
+    }
+    const updatedStatus = next === 'ENDED'
+      ? (call.status === 'INITIATED' ? (actor.id === call.callerId ? 'CANCELLED' : 'MISSED') : call.status)
+      : next;
+    const ended = ['REJECTED', 'FAILED', 'CANCELLED', 'MISSED'].includes(updatedStatus) || next === 'ENDED';
+    await db.transaction(async (tx) => {
+      await tx.update(calls).set({
+        status: updatedStatus,
+        ...(ended ? { endedAt: new Date() } : {}),
+      }).where(and(eq(calls.id, call.id), eq(calls.organizationId, organizationId)));
+      if (next === 'ACCEPTED') {
+        await tx.update(callParticipants).set({ status: 'CONNECTED' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id)));
+      } else if (ended) {
+        await tx.update(callParticipants).set({ status: 'LEFT' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id)));
+      }
+    });
+    return res.json({ updated: true, status: updatedStatus });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_CALL'); }
+  }
+});
+
 apiRouter.get('/me/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.user!;
