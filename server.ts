@@ -610,7 +610,9 @@ async function startServer() {
                 [call] = await db.select().from(calls).where(eq(calls.id, id)).limit(1);
               }
               const [existing] = await db.select({ id: callParticipants.id, status: callParticipants.status }).from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, currentUserId))).limit(1);
-              const active = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
+              const active = await db.select({ userId: callParticipants.userId }).from(callParticipants)
+                .innerJoin(users, and(eq(users.id, callParticipants.userId), eq(users.organizationId, currentOrgId), eq(users.isActive, true)))
+                .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.status, 'CONNECTED')));
               if ((!existing || existing.status !== 'CONNECTED') && active.length >= 6) { await signalingBroker.sendToUser(currentUserId, { type: 'MSG_CALL_ERROR', code: 'CALL_FULL', maxParticipants: 6 }); return; }
               if (existing) await db.update(callParticipants).set({ status: 'CONNECTED', joinedAt: new Date() }).where(eq(callParticipants.id, existing.id));
               else await db.insert(callParticipants).values({ id: crypto.randomUUID(), callId: call.id, userId: currentUserId, status: 'CONNECTED' });
