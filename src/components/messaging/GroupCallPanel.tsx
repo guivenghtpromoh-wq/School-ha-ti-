@@ -196,7 +196,15 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
             }
           } catch (error) { console.warn('[MESSAGING_GROUP_CALL] Signal invalide:', error); }
         };
-        socket.onclose = () => { if (!disposed) setCallStatus('Connexion à l’appel interrompue.'); };
+        socket.onclose = () => {
+          if (disposed) return;
+          setCallStatus('Connexion à l’appel interrompue. Micro et caméra arrêtés.');
+          for (const peerId of [...peersRef.current.keys()]) closePeer(peerId);
+          localStreamRef.current?.getTracks().forEach(track => track.stop());
+          localStreamRef.current = null;
+          setLocalStream(null);
+          callIdRef.current = '';
+        };
         socket.onerror = () => { if (!disposed) setCallStatus('Connexion de signalisation indisponible.'); };
       } catch (error: any) {
         setCallStatus(error?.message || 'Impossible de démarrer l’appel.');
