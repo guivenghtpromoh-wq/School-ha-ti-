@@ -6710,6 +6710,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
 
     const id = 'msg_' + crypto.randomUUID();
     let realtimeRecipientIds: string[] = [];
+    const realtimeNotificationIds: Record<string, string> = {};
     await db.transaction(async (tx) => {
       await tx.insert(messages).values({
         id,
@@ -6738,21 +6739,26 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
       realtimeRecipientIds = [...new Set([...recipients.map(({ userId }) => userId), req.user!.id])];
       if (recipients.length) {
-        await tx.insert(notifications).values(recipients.map(({ userId }) => ({
-          id: 'ntf_' + crypto.randomUUID(),
-          organizationId,
-          userId,
-          type: 'MESSAGE',
-          title: 'Nouveau message',
-          body: 'Vous avez reçu un nouveau message chiffré.',
-          link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
-          isRead: false,
-        })));
+        const notificationRows = recipients.map(({ userId }) => {
+          const notificationId = 'ntf_' + crypto.randomUUID();
+          realtimeNotificationIds[userId] = notificationId;
+          return {
+            id: notificationId,
+            organizationId,
+            userId,
+            type: 'MESSAGE',
+            title: 'Nouveau message',
+            body: 'Vous avez reçu un nouveau message chiffré.',
+            link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
+            isRead: false,
+          };
+        });
+        await tx.insert(notifications).values(notificationRows);
       }
     });
 
     await Promise.allSettled(realtimeRecipientIds.map((recipientId) => redisClient.sendSignaling(recipientId, {
-      type: 'NEW_MESSAGE', conversationId, messageId: id, senderId: req.user!.id,
+      type: 'NEW_MESSAGE', conversationId, messageId: id, notificationId: realtimeNotificationIds[recipientId], senderId: req.user!.id,
     })));
 
     return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: new Date().toISOString() });
