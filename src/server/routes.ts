@@ -48,6 +48,7 @@ import {
   quizAttempts,
   conversations,
   conversationMembers,
+  conversationInvitations,
   messages,
   calls,
   callParticipants,
@@ -6225,6 +6226,96 @@ apiRouter.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequ
 });
 
 // Add active same-school users to a group after verifying that each member has an E2EE key.
+apiRouter.get('/messaging/invitations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({
+      id: conversationInvitations.id,
+      conversationId: conversationInvitations.conversationId,
+      groupName: conversations.name,
+      groupDescription: conversations.description,
+      inviterId: users.id,
+      inviterName: users.fullName,
+      createdAt: conversationInvitations.createdAt,
+    }).from(conversationInvitations)
+      .innerJoin(conversations, eq(conversations.id, conversationInvitations.conversationId))
+      .innerJoin(users, eq(users.id, conversationInvitations.inviterId))
+      .where(and(
+        eq(conversationInvitations.organizationId, organizationId),
+        eq(conversationInvitations.inviteeId, req.user!.id),
+        eq(conversationInvitations.status, 'PENDING'),
+        eq(conversations.organizationId, organizationId),
+      )).orderBy(desc(conversationInvitations.createdAt)).limit(50);
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGE_GROUP_INVITATIONS'); }
+});
+
+apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const { group, membership } = await loadMessagingGroupAccess(req.params.id, organizationId, req.user!.id);
+    if (!group || !membership) return res.status(404).json({ error: 'Groupe introuvable ou accès refusé.' });
+    if (membership.memberRole !== 'ADMIN' && group.createdBy !== req.user!.id) return res.status(403).json({ error: 'Seuls les administrateurs peuvent inviter des membres.' });
+    const rawIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
+    const memberIds = Array.from(new Set<string>(rawIds.map((id: unknown) => typeof id === 'string' ? id : '').filter((id: string) => id && id.length <= 160)));
+    if (!memberIds.length || memberIds.length > 30 || memberIds.includes(req.user!.id)) return res.status(400).json({ error: 'Sélectionnez entre 1 et 30 personnes à inviter.' });
+    const targets = await db.select({ id: users.id, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(
+      inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true),
+    ));
+    if (targets.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs comptes ne sont pas autorisés dans cet établissement.' });
+    const existingMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds)));
+    const existingIds = new Set(existingMembers.map((row) => row.userId));
+    const pending = await db.select({ inviteeId: conversationInvitations.inviteeId }).from(conversationInvitations)
+      .where(and(eq(conversationInvitations.conversationId, group.id), eq(conversationInvitations.status, 'PENDING'), inArray(conversationInvitations.inviteeId, memberIds)));
+    const pendingIds = new Set(pending.map((row) => row.inviteeId));
+    const newIds = memberIds.filter((id) => !existingIds.has(id) && !pendingIds.has(id));
+    if (!newIds.length) return res.json({ invited: 0, skipped: memberIds.length });
+    await db.insert(conversationInvitations).values(newIds.map((inviteeId) => ({
+      id: 'cinv_' + crypto.randomUUID(), organizationId, conversationId: group.id, inviterId: req.user!.id, inviteeId, status: 'PENDING',
+    })));
+    await db.insert(notifications).values(newIds.map((userId) => ({
+      id: 'ntf_' + crypto.randomUUID(), organizationId, userId, type: 'MESSAGE',
+      title: 'Invitation à un groupe', body: 'Vous avez reçu une invitation à rejoindre un groupe de messagerie.',
+      link: '/messagerie?invitation=' + encodeURIComponent(group.id), isRead: false,
+    })));
+    return res.status(201).json({ invited: newIds.length, skipped: memberIds.length - newIds.length });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGE_GROUP_INVITATIONS'); }
+});
+
+apiRouter.post('/messaging/invitations/:id/respond', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    const decision = req.body?.decision;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (decision !== 'ACCEPT' && decision !== 'DECLINE') return res.status(400).json({ error: 'Réponse invalide.' });
+    const [invitation] = await db.select().from(conversationInvitations).where(and(
+      eq(conversationInvitations.id, req.params.id),
+      eq(conversationInvitations.organizationId, organizationId),
+      eq(conversationInvitations.inviteeId, req.user!.id),
+      eq(conversationInvitations.status, 'PENDING'),
+    )).limit(1);
+    if (!invitation) return res.status(404).json({ error: 'Invitation introuvable ou déjà traitée.' });
+    if (decision === 'ACCEPT') {
+      const [member] = await db.select({ id: users.id, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(
+        eq(users.id, req.user!.id), eq(users.organizationId, organizationId), eq(users.isActive, true),
+      )).limit(1);
+      if (!member) return res.status(403).json({ error: 'Compte non autorisé dans cet établissement.' });
+      if (!member.publicKeyE2ee) return res.status(409).json({ error: 'Configurez votre clé de chiffrement avant de rejoindre ce groupe.' });
+      const [existing] = await db.select({ id: conversationMembers.id }).from(conversationMembers).where(and(
+        eq(conversationMembers.conversationId, invitation.conversationId), eq(conversationMembers.userId, req.user!.id),
+      )).limit(1);
+      if (!existing) await db.insert(conversationMembers).values({ id: 'cm_' + crypto.randomUUID(), conversationId: invitation.conversationId, userId: req.user!.id, memberRole: 'MEMBER' });
+    }
+    await db.update(conversationInvitations).set({ status: decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED', respondedAt: new Date() })
+      .where(eq(conversationInvitations.id, invitation.id));
+    await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND link = ${'/messagerie?invitation=' + encodeURIComponent(invitation.conversationId)}`);
+    return res.json({ accepted: decision === 'ACCEPT', declined: decision === 'DECLINE' });
+  } catch (err: any) { return sendError(res, err, req, 'RESPOND_MESSAGE_GROUP_INVITATION'); }
+});
+
 apiRouter.post('/conversations/:id/members', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const organizationId = req.user?.organizationId;
