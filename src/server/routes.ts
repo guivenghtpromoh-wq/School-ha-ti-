@@ -50,6 +50,7 @@ import {
   conversationMembers,
   conversationInvitations,
   messages,
+  messageReadReceipts,
   messagingAttachments,
   calls,
   callParticipants,
@@ -6054,8 +6055,17 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     await db.execute(sql`UPDATE conversation_members SET last_read_at = NOW() WHERE id = ${membership.id}`);
+    const unreadMessages = await db.select({ id: messages.id }).from(messages).where(and(
+      eq(messages.conversationId, req.params.id), sql`${messages.senderId} <> ${req.user!.id}`,
+    ));
+    if (unreadMessages.length) {
+      await db.insert(messageReadReceipts).values(unreadMessages.map(({ id }) => ({
+        id: 'mrr_' + crypto.randomUUID(), messageId: id, conversationId: req.params.id,
+        organizationId, userId: req.user!.id,
+      }))).onConflictDoNothing();
+    }
     await db.execute(sql`UPDATE notifications SET is_read = true, read_at = NOW() WHERE organization_id = ${organizationId} AND user_id = ${req.user!.id} AND type = 'MESSAGE' AND link = ${'/messagerie?conversation=' + encodeURIComponent(req.params.id)}`);
-    return res.json({ read: true, at: new Date().toISOString() });
+    return res.json({ read: true, at: new Date().toISOString(), receiptsCreated: unreadMessages.length });
   } catch (err: any) { return sendError(res, err, req, 'MARK_MESSAGE_CONVERSATION_READ'); }
 });
 
