@@ -6061,7 +6061,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
           })
           .from(conversationMembers)
           .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-          .where(eq(conversationMembers.conversationId, conv.id));
+          .where(and(eq(conversationMembers.conversationId, conv.id), isNull(conversationMembers.deletedAt)));
 
         return {
           ...conv,
