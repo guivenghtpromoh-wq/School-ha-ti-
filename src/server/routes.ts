@@ -6703,24 +6703,23 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         if (!linked) throw new Error('La pièce jointe a déjà été utilisée ou n’est plus disponible.');
       }
       await tx.execute(sql`UPDATE conversation_members cm SET deleted_at = NULL WHERE cm.conversation_id = ${conversationId} AND cm.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.organization_id = ${organizationId} AND u.is_active = true)`);
+      const recipients = await tx.select({ userId: conversationMembers.userId })
+        .from(conversationMembers)
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
+      if (recipients.length) {
+        await tx.insert(notifications).values(recipients.map(({ userId }) => ({
+          id: 'ntf_' + crypto.randomUUID(),
+          organizationId,
+          userId,
+          type: 'MESSAGE',
+          title: 'Nouveau message',
+          body: 'Vous avez reçu un nouveau message chiffré.',
+          link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
+          isRead: false,
+        })));
+      }
     });
-
-    const recipients = await db.select({ userId: conversationMembers.userId })
-      .from(conversationMembers)
-      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`));
-    if (recipients.length) {
-      await db.insert(notifications).values(recipients.map(({ userId }) => ({
-        id: 'ntf_' + crypto.randomUUID(),
-        organizationId,
-        userId,
-        type: 'MESSAGE',
-        title: 'Nouveau message',
-        body: 'Vous avez reçu un nouveau message chiffré.',
-        link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
-        isRead: false,
-      })));
-    }
 
     return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: new Date().toISOString() });
   } catch (err: any) {
