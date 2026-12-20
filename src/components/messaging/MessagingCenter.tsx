@@ -84,7 +84,9 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) !== 'false'; } catch { return true; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
+  const dismissedGroupCallIdsRef = useRef<Set<string>>(new Set());
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     try { const saved = localStorage.getItem(`school-haiti-messages-theme:${user?.id || 'guest'}`); return saved === 'dark' || saved === 'amoled' ? saved : 'light'; } catch { return 'light'; }
   });
@@ -95,9 +97,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     let cancelled = false;
     const refreshNotifications = async () => {
       try {
-        const result = await apiFetch<{ unreadCount: number; notifications: Array<{ id: string; title: string; body: string; link?: string }> }>('/messaging/notifications');
+        const result = await apiFetch<{ unreadCount: number; notifications: Array<{ id: string; title: string; body: string; link?: string; createdAt: string }> }>('/messaging/notifications');
         if (cancelled) return;
         setUnreadNotificationCount(result.unreadCount || 0);
+        const incoming = [...(result.notifications || [])].reverse().find((item) =>
+          Boolean(item.link?.includes('groupCall=')) &&
+          Date.now() - new Date(item.createdAt).getTime() < 5 * 60 * 1000 &&
+          !dismissedGroupCallIdsRef.current.has(item.id)
+        );
+        if (incoming) setIncomingGroupCall(current => current || { ...incoming, link: incoming.link || '' });
         if (notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           for (const item of [...(result.notifications || [])].reverse()) {
             if (notifiedIdsRef.current.has(item.id)) continue;
@@ -121,6 +129,30 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const wallpaperStyles: Record<typeof wallpaper, React.CSSProperties> = { plain: { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' }, sage: { backgroundColor: theme === 'light' ? '#E8F1E9' : theme === 'amoled' ? '#000' : '#121A15', backgroundImage: 'radial-gradient(circle,' + (theme === 'light' ? '#9ABBA522' : '#7FAF8B18') + ' 1px,transparent 2px)', backgroundSize: '22px 22px' }, sand: { backgroundColor: theme === 'light' ? '#F3EDE2' : theme === 'amoled' ? '#000' : '#191713', backgroundImage: 'repeating-linear-gradient(135deg,' + (theme === 'light' ? '#E7DCCB' : '#B9A98B16') + ' 0 7px,transparent 7px 14px)' }, midnight: { backgroundColor: '#07131B', backgroundImage: 'radial-gradient(circle at 20% 20%,#2D607044,transparent 40%),radial-gradient(circle at 80% 75%,#244C6544,transparent 42%)' }, custom: wallpaperImage ? { backgroundColor: '#101512', backgroundImage: 'linear-gradient(#0002,#0002),url(' + wallpaperImage + ')', backgroundPosition: 'center', backgroundSize: 'cover' } : { backgroundColor: theme === 'amoled' ? '#000' : theme === 'dark' ? '#101512' : '#F4F7F4' } };
   const bubbleColors = { emerald: { mine: '#0B6747', other: theme === 'light' ? '#FFFFFF' : '#202B23', border: theme === 'light' ? '#E4EBE5' : '#334238' }, ocean: { mine: '#1766A5', other: theme === 'light' ? '#FFFFFF' : '#202E3A', border: theme === 'light' ? '#DCE8F0' : '#30495C' }, violet: { mine: '#6846A5', other: theme === 'light' ? '#FFFFFF' : '#30263D', border: theme === 'light' ? '#E7DFF0' : '#49365E' }, slate: { mine: '#46545F', other: theme === 'light' ? '#FFFFFF' : '#2A2E32', border: theme === 'light' ? '#E1E5E8' : '#3B4146' } }[bubblePalette];
   const bubbleRadius = bubbleShape === 'round' ? '26px' : bubbleShape === 'square' ? '8px' : '18px';
+  const acceptIncomingGroupCall = () => {
+    if (!incomingGroupCall) return;
+    try {
+      const url = new URL(incomingGroupCall.link, window.location.origin);
+      const conversationId = url.searchParams.get('conversation');
+      const callType = url.searchParams.get('groupCall');
+      const conversation = conversations.find(item => item.id === conversationId && item.isGroup);
+      if (!conversation || (callType !== 'audio' && callType !== 'video')) throw new Error('Cet appel n’est plus disponible.');
+      setActiveConvId(conversation.id);
+      setTab('MESSAGES');
+      setGroupCallType(callType === 'audio' ? 'AUDIO' : 'VIDEO');
+      dismissedGroupCallIdsRef.current.add(incomingGroupCall.id);
+      setIncomingGroupCall(null);
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de rejoindre cet appel.', 'error');
+      dismissedGroupCallIdsRef.current.add(incomingGroupCall.id);
+      setIncomingGroupCall(null);
+    }
+  };
+  const dismissIncomingGroupCall = () => {
+    if (incomingGroupCall) dismissedGroupCallIdsRef.current.add(incomingGroupCall.id);
+    setIncomingGroupCall(null);
+  };
+
   const handleWallpaperUpload = (file?: File) => {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
@@ -928,6 +960,14 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       </div>
 
       <AnimatePresence>
+        {incomingGroupCall && <motion.div className="absolute inset-0 z-[110] flex items-center justify-center bg-[#07130D]/65 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={dismissIncomingGroupCall}>
+          <motion.div className="w-full max-w-sm rounded-2xl border border-[#DCE9DF] bg-white p-5 shadow-2xl" initial={{ y: 14, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 10, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#E5F3E9] text-[#176B4C]"><Phone className="h-5 w-5"/></div>
+            <h3 className="text-sm font-bold text-[#1D382A]">{incomingGroupCall.title}</h3>
+            <p className="mt-2 text-xs leading-5 text-[#718177]">{incomingGroupCall.body}</p>
+            <div className="mt-5 grid grid-cols-2 gap-2"><button onClick={dismissIncomingGroupCall} className="rounded-xl border border-[#E1E8E2] px-3 py-2.5 text-xs font-semibold text-[#65736A]">Plus tard</button><button onClick={acceptIncomingGroupCall} className="rounded-xl bg-[#08764E] px-3 py-2.5 text-xs font-semibold text-white">Rejoindre</button></div>
+          </motion.div>
+        </motion.div>}
         {showInvitations && <motion.div className="absolute inset-0 z-[60] flex items-center justify-center bg-[#092D20]/55 p-3 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowInvitations(false)}>
           <motion.div className="flex max-h-[min(620px,92%)] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Invitations de groupe</h3><p className="mt-1 text-[10px] text-[#87938B]">{groupInvitations.length} invitation(s) en attente</p></div><button onClick={() => setShowInvitations(false)} className="rounded-lg p-2 text-[#77867D]"><X className="h-4 w-4"/></button></div>
