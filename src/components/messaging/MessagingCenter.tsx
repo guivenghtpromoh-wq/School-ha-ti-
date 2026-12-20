@@ -92,14 +92,15 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     let cancelled = false;
     const refreshNotifications = async () => {
       try {
-        const result = await apiFetch<{ unreadCount: number; notifications: Array<{ id: string; title: string; body: string }> }>('/messaging/notifications');
+        const result = await apiFetch<{ unreadCount: number; notifications: Array<{ id: string; title: string; body: string; link?: string }> }>('/messaging/notifications');
         if (cancelled) return;
         setUnreadNotificationCount(result.unreadCount || 0);
         if (notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           for (const item of [...(result.notifications || [])].reverse()) {
             if (notifiedIdsRef.current.has(item.id)) continue;
             notifiedIdsRef.current.add(item.id);
-            new Notification(item.title, { body: item.body, tag: item.id });
+            const notification = new Notification(item.title, { body: item.body, tag: item.id, data: { link: item.link || '' } });
+            notification.onclick = () => { window.focus(); if (item.link) window.location.assign(item.link); notification.close(); };
           }
         }
       } catch { /* Notification polling must not interrupt messaging. */ }
@@ -252,6 +253,24 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   }, [user?.id]);
 
   const activeConv = conversations.find((conversation) => conversation.id === activeConvId);
+  useEffect(() => {
+    if (!conversations.length) return;
+    try {
+      const url = new URL(window.location.href);
+      const requestedConversation = url.searchParams.get('conversation');
+      const requestedCall = url.searchParams.get('groupCall');
+      if (!requestedConversation) return;
+      const target = conversations.find((item) => item.id === requestedConversation && item.isGroup);
+      if (!target) return;
+      setActiveConvId(target.id);
+      setTab('MESSAGES');
+      if (requestedCall === 'audio') setGroupCallType('AUDIO');
+      if (requestedCall === 'video') setGroupCallType('VIDEO');
+      url.searchParams.delete('conversation');
+      url.searchParams.delete('groupCall');
+      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
+    } catch { /* Ignore malformed notification deep links. */ }
+  }, [conversations]);
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
   const isGroupAdmin = !!activeConv?.isGroup && (activeConv.createdBy === user?.id || activeConv.members?.some((member) => member.id === user?.id && member.conversationRole === 'ADMIN'));
 
