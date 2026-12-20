@@ -96,7 +96,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const { startCall } = useCall();
   const { showToast } = useToast();
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
-  const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) === 'true'; } catch { return false; } });
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [realtimeMessageVersion, setRealtimeMessageVersion] = useState(0);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
