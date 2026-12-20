@@ -593,6 +593,7 @@ async function startServer() {
             await signalingBroker.sendToUser(targetUserId, { type: 'MSG_CALL_KICKED', callId, by: currentUserId });
             const peers = await db.select({ userId: callParticipants.userId }).from(callParticipants).where(and(eq(callParticipants.callId, callId), eq(callParticipants.status, 'CONNECTED')));
             for (const peer of peers) await signalingBroker.sendToUser(peer.userId, { type: 'MSG_CALL_PEER_LEFT', callId, userId: targetUserId });
+            if (!peers.length) await db.update(calls).set({ status: 'ENDED', endedAt: new Date() }).where(and(eq(calls.id, callId), eq(calls.organizationId, currentOrgId)));
             return;
           }
           const targetUserId = data.targetUserId;
