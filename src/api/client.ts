@@ -238,14 +238,20 @@ export async function checkPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: 
 
 export async function acceptPeerKeyFingerprint(peerId: string, peerPublicKeyJwk: string): Promise<string> {
   const fp = await computeFingerprint(peerPublicKeyJwk);
-  memFingerprints.set(peerId, fp);
   const db = await getIndexedDB();
-  if (db) {
+  if (!db) throw new Error('Le stockage sécurisé des empreintes est indisponible sur cet appareil.');
+  await new Promise<void>((resolve, reject) => {
     try {
       const tx = db.transaction(STORE_FINGERPRINTS, 'readwrite');
       tx.objectStore(STORE_FINGERPRINTS).put(fp, peerId);
-    } catch {}
-  }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(new Error('Impossible d’enregistrer l’empreinte de ce membre.'));
+      tx.onabort = () => reject(new Error('Enregistrement de l’empreinte interrompu.'));
+    } catch {
+      reject(new Error('Impossible d’accéder au stockage sécurisé des empreintes.'));
+    }
+  });
+  memFingerprints.set(peerId, fp);
   return fp;
 }
 
