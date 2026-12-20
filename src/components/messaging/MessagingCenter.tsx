@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useCall } from '../CallModal';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -38,6 +39,8 @@ const Avatar: React.FC<{ name?: string; url?: string; size?: 'sm' | 'md' | 'lg';
 
 export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) => {
   const { user, organization } = useAuth();
+  const { language, setLanguage } = useLanguage();
+  const tr = (fr: string, ht: string) => language === 'ht' ? ht : fr;
   const { startCall } = useCall();
   const { showToast } = useToast();
   const [tab, setTab] = useState<MessageTab>('MESSAGES');
@@ -367,7 +370,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
           <button onClick={onExit} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5ECE6] text-[#315C48] transition hover:bg-[#F3F7F4]" aria-label="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button>
           <div className="min-w-0">
             <div className="flex items-center gap-2"><span className="text-[9px] font-bold tracking-[0.17em] text-[#16865B]">SCHOOL HAÏTI</span><span className="h-1 w-1 rounded-full bg-[#B8C7BC]"/><span className="truncate text-[9px] font-semibold tracking-[0.12em] text-[#829087]">MESSAGERIE</span></div>
-            <h1 className="mt-0.5 truncate text-[15px] font-bold text-[#20382B]">{tab === 'MESSAGES' ? (activeConv ? activeConv.peerName || 'Conversation' : 'Messages') : tab === 'CONTACTS' ? 'Contacts' : tab === 'CALLS' ? 'Appels' : 'Paramètres'}</h1>
+            <h1 className="mt-0.5 truncate text-[15px] font-bold text-[#20382B]">{tab === 'MESSAGES' ? (activeConv ? activeConv.peerName || tr('Conversation', 'Konvèsasyon') : tr('Messages', 'Mesaj')) : tab === 'CONTACTS' ? tr('Contacts', 'Kontak') : tab === 'CALLS' ? tr('Appels', 'Apèl') : tr('Paramètres', 'Paramèt')}</h1>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -415,7 +418,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               })}</div>}
           </div>
           <div className="grid grid-cols-4 border-t border-[#E9EFEA] px-2 py-2">
-            {tabButton('MESSAGES','Messages',MessageCircle)}{tabButton('CONTACTS','Contacts',Users)}{tabButton('CALLS','Appels',Phone)}{tabButton('SETTINGS','Réglages',Settings)}
+            {tabButton('MESSAGES',tr('Messages','Mesaj'),MessageCircle)}{tabButton('CONTACTS',tr('Contacts','Kontak'),Users)}{tabButton('CALLS',tr('Appels','Apèl'),Phone)}{tabButton('SETTINGS',tr('Réglages','Paramèt'),Settings)}
           </div>
         </aside>
 
@@ -437,8 +440,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               {loadingMessages && <div className="py-5 text-center text-xs text-[#89958D]">Chargement des messages…</div>}
               {!loadingMessages && messages.length === 0 && <div className="m-auto flex max-w-xs flex-col items-center text-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-[22px] bg-[#E5F1E9] text-[#267B56]"><MessageCircle className="h-7 w-7"/></div>
-                <h3 className="mt-4 text-sm font-bold text-[#263A2E]">Aucun message pour le moment</h3>
-                <p className="mt-1 text-xs leading-5 text-[#87938B]">Envoyez le premier message pour commencer votre échange.</p>
+                <h3 className="mt-4 text-sm font-bold text-[#263A2E]" >{tr('Aucun message pour le moment','Pa gen mesaj pou kounye a')}</h3>
+                <p className="mt-1 text-xs leading-5 text-[#87938B]" >{tr('Envoyez le premier message pour commencer votre échange.','Voye premye mesaj la pou kòmanse pale.')}</p>
               </div>}
               <div className="mt-auto space-y-3">
                 {messages.map((message) => {
@@ -457,7 +460,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             <form onSubmit={handleSendMessage} className="border-t border-[#E6ECE7] bg-white p-3 md:px-6 md:py-4">
               <div className="flex items-end gap-2 rounded-2xl border border-[#E2EAE3] bg-[#F9FBF9] p-2 focus-within:border-[#78B696]">
                 <button type="button" disabled title="Les pièces jointes seront activées avec le module de partage sécurisé" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Paperclip className="h-[18px] w-[18px]"/></button>
-                <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder="Écrire un message…" className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
+                <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder={tr('Écrire un message…','Ekri yon mesaj…')} className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
                 <button type="button" disabled title="Réactions bientôt disponibles" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Smile className="h-[18px] w-[18px]"/></button>
                 <button type="submit" disabled={sending || !inputText.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08764E] text-white transition hover:bg-[#075A3C] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer"><Send className="h-4 w-4"/></button>
               </div>
@@ -479,27 +482,27 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             </div>
             <div className="hidden flex-1 items-center justify-center lg:flex"><div className="max-w-sm px-8 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[26px] bg-[#E6F2EA] text-[#277B56]"><MessageCircle className="h-9 w-9"/></div><h3 className="mt-5 text-base font-bold text-[#21392B]">Votre espace de communication</h3><p className="mt-2 text-xs leading-6 text-[#87938B]">Sélectionnez une conversation ou démarrez un nouvel échange sécurisé.</p><button onClick={() => setShowNewMessage(true)} className="mt-5 rounded-xl bg-[#0A6847] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#075638]"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button></div></div>
           </div> : tab === 'CONTACTS' ? <section className="flex min-h-0 flex-1 flex-col bg-white">
-            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Contacts</h2><p className="mt-1 text-xs text-[#87938B]">Membres actifs de votre établissement</p><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E5ECE6] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#829087]"/><input value={contactSearch} onChange={(event) => { setContactSearch(event.target.value); }} placeholder="Rechercher un contact…" className="w-full bg-transparent text-xs outline-none"/></div></div>
+            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]" >{tr('Contacts','Kontak')}</h2><p className="mt-1 text-xs text-[#87938B]">Membres actifs de votre établissement</p><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E5ECE6] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#829087]"/><input value={contactSearch} onChange={(event) => { setContactSearch(event.target.value); }} placeholder="Rechercher un contact…" className="w-full bg-transparent text-xs outline-none"/></div></div>
             <div className="min-h-0 flex-1 overflow-y-auto">{contacts.filter((contact) => contact.fullName.toLowerCase().includes(contactSearch.toLowerCase())).map((contact, index) => <div key={contact.id} className="flex items-center gap-3 border-b border-[#F0F3F0] px-5 py-3.5"><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-[#263A2E]">{contact.fullName}</div><div className="mt-1 text-[10px] text-[#8A968E]">{roleLabels[contact.role] || contact.role}</div></div><button onClick={() => void openConversation(contact)} className="rounded-lg bg-[#E7F3EA] px-3 py-2 text-[10px] font-semibold text-[#176B4C]">Message</button><button onClick={() => startContactCall(contact, 'AUDIO')} className="rounded-lg p-2 text-[#47765D] hover:bg-[#F0F6F1]" aria-label="Appeler"><Phone className="h-4 w-4"/></button></div>)}</div>
           </section> : tab === 'CALLS' ? <section className="flex min-h-0 flex-1 flex-col bg-white">
-            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Appels</h2><p className="mt-1 text-xs text-[#87938B]">Démarrez un appel audio ou vidéo avec un contact.</p></div>
+            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]" >{tr('Appels','Apèl')}</h2><p className="mt-1 text-xs text-[#87938B]">Démarrez un appel audio ou vidéo avec un contact.</p></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-5">{conversations.filter((conversation) => !conversation.isGroup && conversation.peerId).map((conversation, index) => <div key={conversation.id} className="flex items-center gap-3 border-b border-[#F0F3F0] py-3"><Avatar name={conversation.peerName} tone={index}/><div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-[#263A2E]">{conversation.peerName}</div><div className="mt-1 text-[10px] text-[#8A968E]">Appel via School Haïti</div></div><button onClick={() => startCall(conversation.peerId!, conversation.peerName || 'Contact', 'AUDIO')} className="rounded-xl bg-[#E8F3EB] p-2.5 text-[#176B4C]" aria-label="Appel audio"><Phone className="h-4 w-4"/></button><button onClick={() => startCall(conversation.peerId!, conversation.peerName || 'Contact', 'VIDEO')} className="rounded-xl bg-[#E8F3EB] p-2.5 text-[#176B4C]" aria-label="Appel vidéo"><Video className="h-4 w-4"/></button></div>)}
               {conversations.filter((conversation) => !conversation.isGroup && conversation.peerId).length === 0 && <div className="flex h-full flex-col items-center justify-center text-center"><Phone className="h-8 w-8 text-[#8BAF99]"/><p className="mt-3 text-sm font-semibold text-[#263A2E]">Aucun contact disponible pour appeler</p><p className="mt-1 text-xs text-[#87938B]">Vos conversations individuelles apparaîtront ici.</p></div>}
             </div>
           </section> : <section className="flex min-h-0 flex-1 flex-col bg-white">
-            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Paramètres</h2><p className="mt-1 text-xs text-[#87938B]">Préférences de votre messagerie</p></div>
+            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]" >{tr('Paramètres','Paramèt')}</h2><p className="mt-1 text-xs text-[#87938B]" >{tr('Préférences de votre messagerie','Preferans mesajri ou')}</p></div>
             <div className="space-y-3 p-5">
               <div className="rounded-2xl border border-[#E8EEE9] p-4">
-                <div className="mb-3 flex items-center justify-between"><div><div className="text-xs font-bold text-[#263A2E]">Apparence</div><div className="mt-1 text-[10px] text-[#87938B]">Thème de votre messagerie</div></div><SlidersHorizontal className="h-4 w-4 text-[#16865B]"/></div>
+                <div className="mb-3 flex items-center justify-between"><div><div className="text-xs font-bold text-[#263A2E]" >{tr('Apparence','Aparans')}</div><div className="mt-1 text-[10px] text-[#87938B]" >{tr('Thème de votre messagerie','Tèm mesajri ou')}</div></div><SlidersHorizontal className="h-4 w-4 text-[#16865B]"/></div>
                 <div className="grid grid-cols-3 gap-2">
-                  <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'light' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Sun className="h-5 w-5"/>Clair</button>
-                  <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'dark' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Moon className="h-5 w-5"/>Sombre</button>
-                  <button onClick={() => setTheme('amoled')} aria-pressed={theme === 'amoled'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'amoled' ? 'border-[#16865B] bg-[#090D0A] text-[#22D27D]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Monitor className="h-5 w-5"/>Noir pur</button>
+                  <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'light' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Sun className="h-5 w-5"/ >{tr('Clair','Klè')}</button>
+                  <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'dark' ? 'border-[#16865B] bg-[#EAF3ED] text-[#176B4C]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Moon className="h-5 w-5"/ >{tr('Sombre','Fè nwa')}</button>
+                  <button onClick={() => setTheme('amoled')} aria-pressed={theme === 'amoled'} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-[10px] font-semibold ${theme === 'amoled' ? 'border-[#16865B] bg-[#090D0A] text-[#22D27D]' : 'border-[#E8EEE9] text-[#78857D]'}`}><Monitor className="h-5 w-5"/ >{tr('Noir pur','Nwa nèt')}</button>
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
               <button onClick={() => setNotificationsEnabled((value) => !value)} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">Préférence locale de cette interface</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
-              <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7EDF8] p-2.5 text-[#536C9A]"><Globe className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Langue</div><div className="mt-1 text-[10px] text-[#87938B]">Français et kreyòl ayisyen</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
+              <button onClick={() => setLanguage(language === 'fr' ? 'ht' : 'fr')} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left transition hover:bg-[#F7FAF7]"><div className="rounded-xl bg-[#E7EDF8] p-2.5 text-[#536C9A]"><Globe className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">{tr('Langue','Lang')}</div><div className="mt-1 text-[10px] text-[#87938B]">{language === 'fr' ? 'Français · Kreyòl ayisyen' : 'Kreyòl ayisyen · Français'}</div></div><span className="rounded-lg bg-[#F0F4F1] px-2.5 py-1 text-[10px] font-bold text-[#315C48]">{language.toUpperCase()}</span></button>
               <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#F0EAF6] p-2.5 text-[#76599A]"><CircleHelp className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Aide et assistance</div><div className="mt-1 text-[10px] text-[#87938B]">Centre d'aide School Haïti</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
             </div>
           </section>}
@@ -536,7 +539,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       </div>
 
       <div className="grid grid-cols-4 border-t border-[#E4EBE5] bg-white px-3 pt-1.5 lg:hidden" style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}>
-        {tabButton('MESSAGES','Messages',MessageCircle)}{tabButton('CONTACTS','Contacts',Users)}{tabButton('CALLS','Appels',Phone)}{tabButton('SETTINGS','Réglages',Settings)}
+        {tabButton('MESSAGES',tr('Messages','Mesaj'),MessageCircle)}{tabButton('CONTACTS',tr('Contacts','Kontak'),Users)}{tabButton('CALLS',tr('Appels','Apèl'),Phone)}{tabButton('SETTINGS',tr('Réglages','Paramèt'),Settings)}
       </div>
 
       <AnimatePresence>
