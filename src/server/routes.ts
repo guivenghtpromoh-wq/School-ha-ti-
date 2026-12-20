@@ -6906,7 +6906,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
           attachmentId: messagingAttachments.id,
           attachmentMimeType: messagingAttachments.mimeType,
           attachmentFileName: messagingAttachments.fileName,
-          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id INNER JOIN users ur ON ur.id = mr.user_id AND ur.organization_id = ${organizationId} AND ur.is_active = true WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND mr.user_id <> ${messages.senderId})`,
+          readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id INNER JOIN users ur ON ur.id = mr.user_id AND ur.organization_id = ${organizationId} AND ur.is_active = true WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND cmr.deleted_at IS NULL AND mr.user_id <> ${messages.senderId})`,
           isRead: messages.isRead,
           createdAt: messages.createdAt,
         })
