@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../api/client';
 
 export type CallType = 'AUDIO' | 'VIDEO';
 
@@ -266,6 +267,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const callId = crypto.randomUUID();
+      await apiFetch('/calls', {
+        method: 'POST',
+        body: JSON.stringify({ callId, targetUserId, callType: type }),
+      });
       callIdRef.current = callId;
       activePeerRef.current = { id: targetUserId, name: targetName };
       pendingLocalIceRef.current = [];
@@ -312,6 +317,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
+      await apiFetch(`/calls/${encodeURIComponent(callIdRef.current)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'ACCEPTED' }),
+      });
       setIsReceivingCall(false);
       setCallType(incomingCaller.type);
       setCallError(null);
@@ -351,13 +360,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const rejectCall = () => {
     const callId = callIdRef.current;
-    if (callId) sendSignaling({ type: 'CALL_HANGUP', callId });
+    if (callId) {
+      sendSignaling({ type: 'CALL_HANGUP', callId });
+      void apiFetch(`/calls/${encodeURIComponent(callId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'REJECTED' }),
+      }).catch((err) => console.warn('Unable to persist rejected call:', err));
+    }
     cleanupCall();
   };
 
   const endCall = () => {
     const callId = callIdRef.current;
-    if (callId) sendSignaling({ type: 'CALL_HANGUP', callId });
+    if (callId) {
+      sendSignaling({ type: 'CALL_HANGUP', callId });
+      void apiFetch(`/calls/${encodeURIComponent(callId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'ENDED' }),
+      }).catch((err) => console.warn('Unable to persist call completion:', err));
+    }
     cleanupCall();
   };
 
