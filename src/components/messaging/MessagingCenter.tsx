@@ -318,6 +318,16 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+          if (message.type === 'GROUP_MEMBER_REMOVED' && typeof message.conversationId === 'string') {
+            setConversations((items) => items.filter((item) => item.id !== message.conversationId));
+            if (activeConvIdRef.current === message.conversationId) {
+              setActiveConvId(null);
+              setMessages([]);
+              setDecryptedTextMap({});
+              setPendingAttachment(null);
+            }
+            return;
+          }
           if (message.type === 'GROUP_INVITATION' && typeof message.conversationId === 'string' && typeof message.invitationId === 'string') {
             const invitation = {
               id: message.invitationId,
