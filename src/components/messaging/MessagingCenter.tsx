@@ -1,279 +1,356 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
 import { useCall } from '../CallModal';
 import { useToast } from '../../context/ToastContext';
 import {
-  apiFetch,
-  getPrivateKey,
-  encryptE2EEMessage,
-  decryptE2EEMessage,
+  apiFetch, getPrivateKey, encryptE2EEMessage, decryptE2EEMessage,
 } from '../../api/client';
-import { ShieldCheck, Send, Phone, Video, Lock, ChevronLeft } from 'lucide-react';
+import {
+  ArrowLeft, Search, SquarePen, MoreVertical, LockKeyhole, Send, Phone, Video,
+  Paperclip, Smile, Mic, Users, MessageCircle, Settings, ShieldCheck, X,
+  UserRound, CheckCheck, Plus, ChevronRight, FileText, Image as ImageIcon,
+  Bell, Globe, CircleHelp, SlidersHorizontal,
+} from 'lucide-react';
+
+type MessageTab = 'MESSAGES' | 'CONTACTS' | 'CALLS' | 'SETTINGS';
+type Contact = { id: string; fullName: string; role: string; avatarUrl?: string; publicKeyE2ee?: string };
+type Conversation = {
+  id: string; members?: Contact[]; peerId?: string; peerName?: string;
+  peerPublicKey?: string; isGroup?: boolean; name?: string; lastMessage?: string;
+  createdAt?: string; updatedAt?: string;
+};
+const roleLabels: Record<string, string> = {
+  DIRECTION: 'Direction', ADMINISTRATION: 'Administration', COMPTABILITE: 'Comptabilité',
+  RH: 'Ressources humaines', SERVICES_SCOLAIRES: 'Services scolaires',
+  PROFESSEUR: 'Professeur', ELEVE: 'Élève', PARENT: 'Parent',
+};
+const initials = (value?: string) => (value || 'SH').trim().split(/\\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+const formatTime = (value?: string) => value ? new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+
+const Avatar: React.FC<{ name?: string; url?: string; size?: 'sm' | 'md' | 'lg'; tone?: number }> = ({ name, url, size = 'md', tone = 0 }) => {
+  const sizes = { sm: 'h-9 w-9 text-[11px]', md: 'h-11 w-11 text-xs', lg: 'h-14 w-14 text-sm' };
+  const tones = ['bg-[#DCEFE5] text-[#176B4C]', 'bg-[#E7EAF8] text-[#4C6099]', 'bg-[#F8EBDD] text-[#98632D]', 'bg-[#EDE5F5] text-[#75519A]'];
+  return <div className={`relative ${sizes[size]} shrink-0 overflow-hidden rounded-full ${tones[tone % tones.length]} flex items-center justify-center font-bold`}>
+    {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : initials(name)}
+  </div>;
+};
 
 export const MessagingCenter: React.FC = () => {
-  const { user } = useAuth();
+  const { user, organization } = useAuth();
   const { startCall } = useCall();
   const { showToast } = useToast();
-
-  const [conversations, setConversations] = useState<any[]>([]);
+  const [tab, setTab] = useState<MessageTab>('MESSAGES');
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [decryptedTextMap, setDecryptedTextMap] = useState<Record<string, string>>({});
   const [inputText, setInputText] = useState('');
+  const [search, setSearch] = useState('');
+  const [contactSearch, setContactSearch] = useState('');
+  const [filter, setFilter] = useState<'ALL' | 'DIRECT' | 'GROUP'>('ALL');
   const [loading, setLoading] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
-
+  const [showNewMessage, setShowNewMessage] = useState(false);
+  const [newMessageSearch, setNewMessageSearch] = useState('');
+  const [newMessageContacts, setNewMessageContacts] = useState<Contact[]>([]);
+  const [searchingContacts, setSearchingContacts] = useState(false);
+  const [showConversationInfo, setShowConversationInfo] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    async function loadConversations() {
-      setLoading(true);
-      try {
-        const data = await apiFetch<any[]>('/conversations');
-        const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
-          const peer = Array.isArray(conversation.members)
-            ? conversation.members.find((member: any) => member.id !== user?.id)
-            : null;
-          return {
-            ...conversation,
-            peerId: peer?.id || conversation.peerId,
-            peerName: peer?.fullName || conversation.peerName,
-            peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
-          };
-        });
-        setConversations(normalized);
-        if (normalized.length > 0 && !activeConvId) {
-          setActiveConvId(normalized[0].id);
-        }
-      } catch (err: any) {
-        showToast(err.message || 'Erreur lors du chargement des conversations.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadConversations();
-  }, []);
-
-  const activeConv = conversations.find((c) => c.id === activeConvId);
-
-  useEffect(() => {
-    if (!activeConvId) return;
-    async function loadMessages() {
-      try {
-        const data = await apiFetch<any[]>(`/conversations/${activeConvId}/messages`);
-        setMessages(data || []);
-
-        if (user) {
-          const privKey = await getPrivateKey(user.id);
-          if (privKey && activeConv?.peerPublicKey) {
-            const decMap: Record<string, string> = {};
-            for (const m of data || []) {
-              if (m.ciphertext && m.iv) {
-                const keyForThisMessage = m.senderId === user.id
-                  ? activeConv.peerPublicKey
-                  : m.senderPublicKey;
-                if (!keyForThisMessage) {
-                  decMap[m.id] = '[Clé de chiffrement indisponible]';
-                  continue;
-                }
-                decMap[m.id] = await decryptE2EEMessage(
-                  m.ciphertext,
-                  m.iv,
-                  privKey,
-                  keyForThisMessage
-                );
-              } else {
-                decMap[m.id] = m.content || '[Message chiffré]';
-              }
-            }
-            setDecryptedTextMap(decMap);
-          }
-        }
-      } catch (err: any) {
-        showToast(err.message || 'Erreur de chargement des messages.', 'error');
-      }
-    }
-    loadMessages();
-  }, [activeConvId, activeConv]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, decryptedTextMap]);
-
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || !activeConvId || !user) return;
-
-    setSending(true);
+  const loadConversations = async (keepSelection = true) => {
+    setLoading(true);
     try {
-      const privKey = await getPrivateKey(user.id);
-      if (!privKey || !user.publicKeyE2ee || !activeConv?.peerPublicKey) {
-        throw new Error('Les clés de chiffrement de ce compte ou du destinataire ne sont pas disponibles. Le message n’a pas été envoyé.');
-      }
-
-      const encrypted = await encryptE2EEMessage(
-        inputText,
-        privKey,
-        activeConv.peerPublicKey
-      );
-
-      const res = await apiFetch<any>(`/conversations/${activeConvId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({
-          ciphertext: encrypted.ciphertext,
-          iv: encrypted.iv,
-          senderPublicKey: user.publicKeyE2ee,
-        }),
+      const data = await apiFetch<Conversation[]>('/conversations');
+      const normalized = (Array.isArray(data) ? data : []).map((conversation) => {
+        const peer = Array.isArray(conversation.members)
+          ? conversation.members.find((member) => member.id !== user?.id)
+          : undefined;
+        return {
+          ...conversation,
+          peerId: peer?.id || conversation.peerId,
+          peerName: conversation.isGroup ? (conversation.name || 'Groupe') : (peer?.fullName || conversation.peerName),
+          peerPublicKey: peer?.publicKeyE2ee || conversation.peerPublicKey,
+        };
       });
-
-      setMessages((prev) => [...prev, res]);
-      setDecryptedTextMap((prev) => ({ ...prev, [res.id]: inputText }));
-      setInputText('');
+      setConversations(normalized);
+      if (!keepSelection || !normalized.some((item) => item.id === activeConvId)) {
+        setActiveConvId(normalized[0]?.id || null);
+      }
     } catch (err: any) {
-      showToast(err.message || 'Erreur lors de l’envoi.', 'error');
+      showToast(err.message || 'Impossible de charger les conversations.', 'error');
     } finally {
-      setSending(false);
+      setLoading(false);
     }
   };
 
-  return (
-    <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-none md:h-[calc(100vh-190px)] md:flex-row">
-      {/* Conversations sidebar */}
-      <div className={`w-full shrink-0 flex-col border-r border-[#E8ECEA] bg-[#F7F8F7]/30 md:flex md:w-80 ${activeConv ? "hidden" : "flex"}`}>
-        <div className="p-4 border-b border-[#E8ECEA] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#18A66A]" />
-            <h3 className="text-xs font-bold text-[#0A0A0A] uppercase tracking-wider">
-              Messagerie E2EE
-            </h3>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#18A66A]/15 text-[#0B3D2E] font-bold">
-            P-256
-          </span>
-        </div>
+  useEffect(() => { void loadConversations(); }, []);
 
-        <div className="flex-1 overflow-y-auto divide-y divide-[#E8ECEA]">
-          {conversations.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#69736D]">
-              {loading ? 'Chargement...' : 'Aucune conversation.'}
+  const activeConv = conversations.find((conversation) => conversation.id === activeConvId);
+  const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
+
+  useEffect(() => {
+    if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
+    let cancelled = false;
+    async function loadMessages() {
+      setLoadingMessages(true);
+      try {
+        const data = await apiFetch<any[]>(`/conversations/${activeConvId}/messages`);
+        if (cancelled) return;
+        setMessages(Array.isArray(data) ? data : []);
+        const privateKey = user ? await getPrivateKey(user.id) : null;
+        if (!cancelled && privateKey && activeConv?.peerPublicKey) {
+          const decoded: Record<string, string> = {};
+          for (const message of data || []) {
+            if (message.ciphertext && message.iv) {
+              const peerKey = message.senderId === user?.id ? activeConv.peerPublicKey : message.senderPublicKey;
+              decoded[message.id] = peerKey
+                ? await decryptE2EEMessage(message.ciphertext, message.iv, privateKey, peerKey)
+                : '[Clé de chiffrement indisponible]';
+            } else decoded[message.id] = message.content || '[Message chiffré]';
+          }
+          if (!cancelled) setDecryptedTextMap(decoded);
+        }
+      } catch (err: any) {
+        if (!cancelled) showToast(err.message || 'Erreur de chargement des messages.', 'error');
+      } finally { if (!cancelled) setLoadingMessages(false); }
+    }
+    void loadMessages();
+    return () => { cancelled = true; };
+  }, [activeConvId, activeConv?.peerPublicKey, user?.id]);
+
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, decryptedTextMap]);
+
+  const filteredConversations = useMemo(() => conversations.filter((conversation) => {
+    const name = conversation.peerName || conversation.name || '';
+    const matchesSearch = name.toLowerCase().includes(search.toLowerCase());
+    const matchesFilter = filter === 'ALL' || (filter === 'GROUP' ? !!conversation.isGroup : !conversation.isGroup);
+    return matchesSearch && matchesFilter;
+  }), [conversations, search, filter]);
+
+  const searchUsers = async (query: string, setter: (items: Contact[]) => void) => {
+    try {
+      const result = await apiFetch<Contact[]>(`/users/search?q=${encodeURIComponent(query)}`);
+      setter(Array.isArray(result) ? result : []);
+    } catch (err: any) { showToast(err.message || 'Recherche des contacts impossible.', 'error'); }
+  };
+
+  useEffect(() => {
+    if (tab !== 'CONTACTS') return;
+    let cancelled = false;
+    apiFetch<Contact[]>('/users/search?q=')
+      .then((result) => { if (!cancelled) setContacts(Array.isArray(result) ? result : []); })
+      .catch((err: any) => { if (!cancelled) showToast(err.message || 'Impossible de charger les contacts.', 'error'); });
+    return () => { cancelled = true; };
+  }, [tab]);
+
+  useEffect(() => {
+    if (!showNewMessage) return;
+    const timer = window.setTimeout(() => {
+      setSearchingContacts(true);
+      searchUsers(newMessageSearch, setNewMessageContacts).finally(() => setSearchingContacts(false));
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [newMessageSearch, showNewMessage]);
+
+  const openConversation = async (contact: Contact) => {
+    try {
+      const conversation = await apiFetch<Conversation>('/conversations', {
+        method: 'POST', body: JSON.stringify({ recipientId: contact.id }),
+      });
+      const peer = conversation.members?.find((member) => member.id !== user?.id) || contact;
+      const normalized = { ...conversation, peerId: peer.id, peerName: peer.fullName, peerPublicKey: peer.publicKeyE2ee };
+      setConversations((current) => [normalized, ...current.filter((item) => item.id !== normalized.id)]);
+      setActiveConvId(normalized.id);
+      setTab('MESSAGES');
+      setShowNewMessage(false);
+      setNewMessageSearch('');
+    } catch (err: any) { showToast(err.message || 'Impossible de démarrer cette conversation.', 'error'); }
+  };
+
+  const handleSendMessage = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!inputText.trim() || !activeConvId || !user || !activeConv) return;
+    setSending(true);
+    try {
+      const privateKey = await getPrivateKey(user.id);
+      if (!privateKey || !user.publicKeyE2ee || !activeConv.peerPublicKey) {
+        throw new Error('Les clés de chiffrement ne sont pas disponibles. Le message n’a pas été envoyé.');
+      }
+      const plainText = inputText.trim();
+      const encrypted = await encryptE2EEMessage(plainText, privateKey, activeConv.peerPublicKey);
+      const result = await apiFetch<any>(`/conversations/${activeConvId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ ciphertext: encrypted.ciphertext, iv: encrypted.iv, senderPublicKey: user.publicKeyE2ee }),
+      });
+      setMessages((current) => [...current, result]);
+      setDecryptedTextMap((current) => ({ ...current, [result.id]: plainText }));
+      setInputText('');
+      setConversations((current) => current.map((item) => item.id === activeConvId ? { ...item, lastMessage: plainText } : item));
+    } catch (err: any) { showToast(err.message || 'Erreur lors de l’envoi.', 'error'); }
+    finally { setSending(false); }
+  };
+
+  const startContactCall = (contact: Contact, type: 'AUDIO' | 'VIDEO') => {
+    void startCall(contact.id, contact.fullName, type).catch((err: any) => showToast(err.message || 'Impossible de démarrer l’appel.', 'error'));
+  };
+
+  const tabButton = (value: MessageTab, label: string, Icon: React.ElementType) => (
+    <button key={value} onClick={() => { setTab(value); setActiveConvId(null); }} className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 py-2 text-[10px] font-semibold transition ${tab === value ? 'text-[#087A50]' : 'text-[#839088] hover:text-[#315C48]'}`}>
+      <span className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${tab === value ? 'bg-[#E2F2E9]' : ''}`}><Icon className="h-[19px] w-[19px]" strokeWidth={1.8}/></span>
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="messaging-shell flex h-[calc(100dvh-172px)] min-h-[560px] flex-col overflow-hidden rounded-[24px] border border-[#E1E9E3] bg-[#F7FAF7] shadow-[0_12px_40px_rgba(16,48,34,0.07)] md:h-[calc(100vh-174px)]">
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-[320px] shrink-0 flex-col border-r border-[#E7EDE8] bg-white lg:flex">
+          <div className="bg-[#082F22] px-5 pb-5 pt-5 text-white">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10"><MessageCircle className="h-[18px] w-[18px]"/></div>
+                <div><div className="text-sm font-bold tracking-tight">School Haïti</div><div className="text-[9px] font-semibold tracking-[0.22em] text-[#A9C8B8]">MESSAGERIE</div></div>
+              </div>
+              <button onClick={() => setShowNewMessage(true)} className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white" aria-label="Nouveau message"><SquarePen className="h-5 w-5"/></button>
             </div>
-          ) : (
-            conversations.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setActiveConvId(c.id)}
-                className={`w-full p-4 text-left transition flex items-center gap-3 cursor-pointer ${
-                  activeConvId === c.id ? 'bg-white shadow-2xs font-semibold' : 'hover:bg-white/60'
-                }`}
-              >
-                <div className="w-9 h-9 rounded-xl bg-[#0B3D2E] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                  {c.peerName ? c.peerName.charAt(0) : 'U'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-[#0A0A0A] truncate">
-                    {c.peerName || 'Contact'}
-                  </div>
-                  <div className="text-[11px] text-[#69736D] truncate">
-                    {c.lastMessage || 'Chiffrement de bout en bout'}
-                  </div>
-                </div>
-              </button>
-            ))
-          )}
-        </div>
+            <div className="mt-5 text-[11px] text-[#BBD0C5]">{organization?.name || 'Votre établissement'}</div>
+            <h2 className="mt-1 text-[21px] font-semibold tracking-tight">Messages</h2>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-3 py-2.5">
+              <Search className="h-4 w-4 text-[#BBD0C5]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation" className="w-full bg-transparent text-xs text-white outline-none placeholder:text-[#A9C0B4]"/>
+            </div>
+          </div>
+          <div className="flex gap-1 border-b border-[#EDF1ED] px-3 py-3">
+            {(['ALL','DIRECT','GROUP'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`flex-1 rounded-full px-2 py-2 text-[10px] font-semibold transition ${filter === value ? 'bg-[#E3F2E9] text-[#176B4C]' : 'text-[#78857D] hover:bg-[#F4F7F4]'}`}>{value === 'ALL' ? 'Tous' : value === 'DIRECT' ? 'Individuels' : 'Groupes'}</button>)}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {loading ? <div className="p-6 text-center text-xs text-[#8A968E]">Chargement des conversations…</div> :
+              filteredConversations.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3ED] text-[#32835F]"><MessageCircle className="h-6 w-6"/></div>
+                <p className="mt-4 text-sm font-semibold text-[#24372C]">Votre messagerie commence ici</p>
+                <p className="mt-1 text-xs leading-5 text-[#89958D]">Démarrez une conversation avec un membre autorisé de votre établissement.</p>
+                <button onClick={() => setShowNewMessage(true)} className="mt-4 rounded-xl bg-[#0A6847] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#075638]"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button>
+              </div> :
+              <div className="divide-y divide-[#F0F3F0]">{filteredConversations.map((conversation, index) => {
+                const peer = conversation.members?.find((member) => member.id !== user?.id);
+                const selected = activeConvId === conversation.id;
+                return <button key={conversation.id} onClick={() => { setActiveConvId(conversation.id); setTab('MESSAGES'); }} className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition ${selected ? 'bg-[#F0F7F2]' : 'hover:bg-[#F8FAF8]'}`}>
+                  <Avatar name={conversation.peerName} url={peer?.avatarUrl} tone={index}/>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2"><span className="truncate text-[12px] font-bold text-[#1D3025]">{conversation.peerName || 'Contact'}</span><span className="shrink-0 text-[9px] text-[#9AA49D]">{formatTime(conversation.updatedAt || conversation.createdAt)}</span></span>
+                    <span className="mt-1 block truncate text-[10px] text-[#849087]">{conversation.lastMessage || (conversation.isGroup ? 'Groupe de discussion' : 'Conversation chiffrée')}</span>
+                  </span>
+                </button>;
+              })}</div>}
+          </div>
+          <div className="grid grid-cols-4 border-t border-[#E9EFEA] px-2 py-2">
+            {tabButton('MESSAGES','Messages',MessageCircle)}{tabButton('CONTACTS','Contacts',Users)}{tabButton('CALLS','Appels',Phone)}{tabButton('SETTINGS','Réglages',Settings)}
+          </div>
+        </aside>
+
+        <main className="relative flex min-w-0 flex-1 flex-col bg-[#F7FAF7]">
+          {tab === 'MESSAGES' && activeConv ? <>
+            <header className="flex items-center justify-between border-b border-[#E7EDE8] bg-white px-4 py-3.5 md:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <button onClick={() => setActiveConvId(null)} className="rounded-lg p-1.5 text-[#547262] hover:bg-[#F0F5F1] lg:hidden" aria-label="Retour"><ArrowLeft className="h-5 w-5"/></button>
+                <Avatar name={activeConv.peerName} url={activePeer?.avatarUrl}/>
+                <div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#193629]">{activeConv.peerName || 'Conversation'}</h3><div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#16865B]"><LockKeyhole className="h-3 w-3"/>{activeConv.isGroup ? 'Conversation de groupe' : 'Chiffrement de bout en bout'}</div></div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {!activeConv.isGroup && <><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel audio"><Phone className="h-[18px] w-[18px]"/></button><button onClick={() => activeConv.peerId && startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'VIDEO')} className="rounded-xl p-2.5 text-[#28634A] transition hover:bg-[#EAF3ED]" aria-label="Appel vidéo"><Video className="h-[18px] w-[18px]"/></button></>}
+                <button onClick={() => setShowConversationInfo((value) => !value)} className="rounded-xl p-2.5 text-[#718078] transition hover:bg-[#F0F5F1]" aria-label="Informations"><MoreVertical className="h-[18px] w-[18px]"/></button>
+              </div>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 md:px-8">
+              <div className="mx-auto mb-5 flex items-center gap-2 rounded-full border border-[#E6ECE7] bg-white px-3 py-1.5 text-[9px] font-medium text-[#849087]"><LockKeyhole className="h-3 w-3 text-[#16865B]"/> Les messages sont protégés par chiffrement</div>
+              {loadingMessages && <div className="py-5 text-center text-xs text-[#89958D]">Chargement des messages…</div>}
+              {!loadingMessages && messages.length === 0 && <div className="m-auto flex max-w-xs flex-col items-center text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-[22px] bg-[#E5F1E9] text-[#267B56]"><MessageCircle className="h-7 w-7"/></div>
+                <h3 className="mt-4 text-sm font-bold text-[#263A2E]">Aucun message pour le moment</h3>
+                <p className="mt-1 text-xs leading-5 text-[#87938B]">Envoyez le premier message pour commencer votre échange.</p>
+              </div>}
+              <div className="mt-auto space-y-3">
+                {messages.map((message) => {
+                  const mine = message.senderId === user?.id;
+                  const text = decryptedTextMap[message.id] || message.content || (message.ciphertext ? 'Message chiffré' : '');
+                  return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                    <div className={`max-w-[82%] rounded-[18px] px-4 py-3 shadow-[0_2px_8px_rgba(24,50,35,0.04)] md:max-w-[68%] ${mine ? 'rounded-br-md bg-[#0B6747] text-white' : 'rounded-bl-md border border-[#E8EEE9] bg-white text-[#27382E]'}`}>
+                      <p className="whitespace-pre-wrap break-words text-[12px] leading-5">{text}</p>
+                      <div className={`mt-1.5 flex items-center justify-end gap-1 text-[9px] ${mine ? 'text-white/65' : 'text-[#9AA49D]'}`}>{formatTime(message.createdAt)}{mine && <CheckCheck className="h-3 w-3"/>}</div>
+                    </div>
+                  </div>;
+                })}
+              </div>
+              <div ref={messagesEndRef}/>
+            </div>
+            <form onSubmit={handleSendMessage} className="border-t border-[#E6ECE7] bg-white p-3 md:px-6 md:py-4">
+              <div className="flex items-end gap-2 rounded-2xl border border-[#E2EAE3] bg-[#F9FBF9] p-2 focus-within:border-[#78B696]">
+                <button type="button" disabled title="Les pièces jointes seront activées avec le module de partage sécurisé" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Paperclip className="h-[18px] w-[18px]"/></button>
+                <textarea rows={1} value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSendMessage(event as any); } }} placeholder="Écrire un message…" className="max-h-28 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-xs text-[#20352A] outline-none placeholder:text-[#A1AAA4]" />
+                <button type="button" disabled title="Réactions bientôt disponibles" className="rounded-xl p-2 text-[#9AA69E] disabled:cursor-not-allowed"><Smile className="h-[18px] w-[18px]"/></button>
+                <button type="submit" disabled={sending || !inputText.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08764E] text-white transition hover:bg-[#075A3C] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer"><Send className="h-4 w-4"/></button>
+              </div>
+              <p className="mt-2 text-center text-[9px] text-[#A0AAA3]">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</p>
+            </form>
+          </> : tab === 'MESSAGES' ? <div className="flex min-h-0 flex-1 flex-col">
+            <div className="bg-[#082F22] px-5 pb-5 pt-5 text-white lg:hidden">
+              <div className="flex items-center justify-between"><div><div className="text-[10px] font-semibold tracking-[0.2em] text-[#A9C8B8]">SCHOOL HAÏTI · MESSAGERIE</div><h2 className="mt-1 text-xl font-semibold">Messages</h2></div><button onClick={() => setShowNewMessage(true)} className="rounded-xl bg-white/10 p-2.5"><SquarePen className="h-5 w-5"/></button></div>
+              <div className="mt-4 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5"><Search className="h-4 w-4 text-[#BBD0C5]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation…" className="w-full bg-transparent text-xs text-white outline-none placeholder:text-[#A9C0B4]"/></div>
+              <div className="mt-3 flex gap-2">{(['ALL','DIRECT','GROUP'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} className={`rounded-full px-3 py-2 text-[10px] font-semibold ${filter === value ? 'bg-white text-[#15543B]' : 'bg-white/10 text-white'}`}>{value === 'ALL' ? 'Tous' : value === 'DIRECT' ? 'Individuels' : 'Groupes'}</button>)}</div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto bg-white lg:hidden">
+              {filteredConversations.length ? filteredConversations.map((conversation, index) => {
+                const peer = conversation.members?.find((member) => member.id !== user?.id);
+                return <button key={conversation.id} onClick={() => setActiveConvId(conversation.id)} className="flex w-full items-center gap-3 border-b border-[#F0F3F0] px-4 py-4 text-left">
+                  <Avatar name={conversation.peerName} url={peer?.avatarUrl} tone={index}/>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#1D3025]">{conversation.peerName}</span><span className="mt-1 block truncate text-[10px] text-[#87938B]">{conversation.lastMessage || 'Conversation chiffrée'}</span></span><ChevronRight className="h-4 w-4 text-[#A0AAA3]"/>
+                </button>;
+              }) : <div className="flex h-full flex-col items-center justify-center px-8 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E6F2EA] text-[#277B56]"><MessageCircle className="h-7 w-7"/></div><h3 className="mt-4 text-sm font-bold text-[#24372C]">{loading ? 'Chargement…' : 'Aucune conversation'}</h3><p className="mt-1 max-w-xs text-xs leading-5 text-[#87938B]">Échangez avec les membres autorisés de votre établissement.</p><button onClick={() => setShowNewMessage(true)} className="mt-4 rounded-xl bg-[#0A6847] px-4 py-2.5 text-xs font-semibold text-white"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button></div>}
+            </div>
+            <div className="hidden flex-1 items-center justify-center lg:flex"><div className="max-w-sm px-8 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[26px] bg-[#E6F2EA] text-[#277B56]"><MessageCircle className="h-9 w-9"/></div><h3 className="mt-5 text-base font-bold text-[#21392B]">Votre espace de communication</h3><p className="mt-2 text-xs leading-6 text-[#87938B]">Sélectionnez une conversation ou démarrez un nouvel échange sécurisé.</p><button onClick={() => setShowNewMessage(true)} className="mt-5 rounded-xl bg-[#0A6847] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#075638]"><Plus className="mr-1 inline h-4 w-4"/> Nouveau message</button></div></div>
+          </div> : tab === 'CONTACTS' ? <section className="flex min-h-0 flex-1 flex-col bg-white">
+            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Contacts</h2><p className="mt-1 text-xs text-[#87938B]">Membres actifs de votre établissement</p><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E5ECE6] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#829087]"/><input value={contactSearch} onChange={(event) => { setContactSearch(event.target.value); }} placeholder="Rechercher un contact…" className="w-full bg-transparent text-xs outline-none"/></div></div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{contacts.filter((contact) => contact.fullName.toLowerCase().includes(contactSearch.toLowerCase())).map((contact, index) => <div key={contact.id} className="flex items-center gap-3 border-b border-[#F0F3F0] px-5 py-3.5"><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-[#263A2E]">{contact.fullName}</div><div className="mt-1 text-[10px] text-[#8A968E]">{roleLabels[contact.role] || contact.role}</div></div><button onClick={() => void openConversation(contact)} className="rounded-lg bg-[#E7F3EA] px-3 py-2 text-[10px] font-semibold text-[#176B4C]">Message</button><button onClick={() => startContactCall(contact, 'AUDIO')} className="rounded-lg p-2 text-[#47765D] hover:bg-[#F0F6F1]" aria-label="Appeler"><Phone className="h-4 w-4"/></button></div>)}</div>
+          </section> : tab === 'CALLS' ? <section className="flex min-h-0 flex-1 flex-col bg-white">
+            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Appels</h2><p className="mt-1 text-xs text-[#87938B]">Démarrez un appel audio ou vidéo avec un contact.</p></div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">{conversations.filter((conversation) => !conversation.isGroup && conversation.peerId).map((conversation, index) => <div key={conversation.id} className="flex items-center gap-3 border-b border-[#F0F3F0] py-3"><Avatar name={conversation.peerName} tone={index}/><div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-[#263A2E]">{conversation.peerName}</div><div className="mt-1 text-[10px] text-[#8A968E]">Appel via School Haïti</div></div><button onClick={() => startCall(conversation.peerId!, conversation.peerName || 'Contact', 'AUDIO')} className="rounded-xl bg-[#E8F3EB] p-2.5 text-[#176B4C]" aria-label="Appel audio"><Phone className="h-4 w-4"/></button><button onClick={() => startCall(conversation.peerId!, conversation.peerName || 'Contact', 'VIDEO')} className="rounded-xl bg-[#E8F3EB] p-2.5 text-[#176B4C]" aria-label="Appel vidéo"><Video className="h-4 w-4"/></button></div>)}
+              {conversations.filter((conversation) => !conversation.isGroup && conversation.peerId).length === 0 && <div className="flex h-full flex-col items-center justify-center text-center"><Phone className="h-8 w-8 text-[#8BAF99]"/><p className="mt-3 text-sm font-semibold text-[#263A2E]">Aucun contact disponible pour appeler</p><p className="mt-1 text-xs text-[#87938B]">Vos conversations individuelles apparaîtront ici.</p></div>}
+            </div>
+          </section> : <section className="flex min-h-0 flex-1 flex-col bg-white">
+            <div className="border-b border-[#E8EEE9] px-5 py-5"><h2 className="text-lg font-bold text-[#183629]">Paramètres</h2><p className="mt-1 text-xs text-[#87938B]">Préférences de votre messagerie</p></div>
+            <div className="space-y-2 p-5">
+              <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7F3EA] p-2.5 text-[#267B56]"><LockKeyhole className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Confidentialité</div><div className="mt-1 text-[10px] text-[#87938B]">Protection des conversations par chiffrement</div></div><ShieldCheck className="h-5 w-5 text-[#17865B]"/></div>
+              <button onClick={() => setNotificationsEnabled((value) => !value)} className="flex w-full items-center gap-3 rounded-xl border border-[#E8EEE9] p-4 text-left"><div className="rounded-xl bg-[#F5F0DE] p-2.5 text-[#9B7A2B]"><Bell className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Notifications</div><div className="mt-1 text-[10px] text-[#87938B]">Préférence locale de cette interface</div></div><span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${notificationsEnabled ? 'bg-[#E3F2E9] text-[#176B4C]' : 'bg-[#F0F1F0] text-[#7F8982]'}`}>{notificationsEnabled ? 'Activées' : 'Désactivées'}</span></button>
+              <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#E7EDF8] p-2.5 text-[#536C9A]"><Globe className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Langue</div><div className="mt-1 text-[10px] text-[#87938B]">Français et kreyòl ayisyen</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
+              <div className="flex items-center gap-3 rounded-xl border border-[#E8EEE9] p-4"><div className="rounded-xl bg-[#F0EAF6] p-2.5 text-[#76599A]"><CircleHelp className="h-5 w-5"/></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-[#263A2E]">Aide et assistance</div><div className="mt-1 text-[10px] text-[#87938B]">Centre d'aide School Haïti</div></div><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></div>
+            </div>
+          </section>}
+          {showConversationInfo && activeConv && <div className="absolute inset-y-0 right-0 z-20 flex w-full max-w-[310px] flex-col border-l border-[#E5ECE6] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E8EEE9] p-4"><span className="text-sm font-bold text-[#20382B]">Informations</span><button onClick={() => setShowConversationInfo(false)} className="rounded-lg p-2 text-[#78877D] hover:bg-[#F1F5F1]"><X className="h-4 w-4"/></button></div>
+            <div className="flex flex-col items-center border-b border-[#EDF1ED] p-6"><Avatar name={activeConv.peerName} url={activePeer?.avatarUrl} size="lg"/><h3 className="mt-3 text-sm font-bold text-[#20382B]">{activeConv.peerName}</h3><p className="mt-1 text-[10px] text-[#849087]">{activeConv.isGroup ? 'Groupe' : roleLabels[activePeer?.role || ''] || 'Membre de l’établissement'}</p></div>
+            <div className="p-4"><div className="flex items-center gap-3 rounded-xl bg-[#F5F8F5] p-3"><LockKeyhole className="h-4 w-4 text-[#16865B]"/><span className="text-[11px] text-[#53645A]">Conversation protégée par chiffrement</span></div></div>
+          </div>}
+        </main>
       </div>
 
-      {/* Chat pane */}
-      {activeConv ? (
-        <div className={`h-full min-w-0 flex-1 flex-col justify-between bg-white ${activeConv ? "flex" : "hidden md:flex"}`}>
-          <div className="flex items-center justify-between gap-2 border-b border-[#E8ECEA] p-3.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button type="button" onClick={() => setActiveConvId(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E3EAE5] text-[#315C48] md:hidden" aria-label="Retour aux conversations"><ChevronLeft className="h-5 w-5" /></button>
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#18A66A]/20 text-[#0B3D2E] flex items-center justify-center font-bold text-xs">
-                {activeConv.peerName ? activeConv.peerName.charAt(0) : 'C'}
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-[#0A0A0A]">{activeConv.peerName || 'Contact'}</h4>
-                <div className="flex items-center gap-1 text-[10px] text-[#18A66A]">
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>Chiffré de bout en bout</span>
-                </div>
-              </div>
-            </div>
-            </div>
+      <div className="grid grid-cols-4 border-t border-[#E4EBE5] bg-white px-3 py-1.5 lg:hidden">
+        {tabButton('MESSAGES','Messages',MessageCircle)}{tabButton('CONTACTS','Contacts',Users)}{tabButton('CALLS','Appels',Phone)}{tabButton('SETTINGS','Réglages',Settings)}
+      </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                onClick={() => startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'AUDIO')}
-                className="p-2 rounded-xl border border-[#E8ECEA] hover:bg-[#F7F8F7] text-[#0B3D2E] cursor-pointer"
-                title="Appel audio WebRTC"
-              >
-                <Phone className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => startCall(activeConv.peerId, activeConv.peerName || 'Contact', 'VIDEO')}
-                className="p-2 rounded-xl border border-[#E8ECEA] hover:bg-[#F7F8F7] text-[#0B3D2E] cursor-pointer"
-                title="Appel vidéo WebRTC"
-              >
-                <Video className="w-4 h-4" />
-              </button>
+      <AnimatePresence>
+        {showNewMessage && <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-[#092D20]/45 p-3 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowNewMessage(false)}>
+          <motion.div className="flex max-h-[min(650px,90%)] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Nouveau message</h3><p className="mt-1 text-[10px] text-[#87938B]">Choisissez un membre de votre établissement</p></div><button onClick={() => setShowNewMessage(false)} className="rounded-lg p-2 text-[#77867D] hover:bg-[#F1F5F1]"><X className="h-4 w-4"/></button></div>
+            <div className="m-4 flex items-center gap-2 rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#87958B]"/><input autoFocus value={newMessageSearch} onChange={(event) => setNewMessageSearch(event.target.value)} placeholder="Nom du contact…" className="w-full bg-transparent text-xs outline-none"/></div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{searchingContacts ? <div className="p-6 text-center text-xs text-[#87938B]">Recherche…</div> : newMessageContacts.map((contact, index) => <button key={contact.id} onClick={() => void openConversation(contact)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-[#F2F7F3]"><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#24372C]">{contact.fullName}</span><span className="mt-1 block text-[10px] text-[#87938B]">{roleLabels[contact.role] || contact.role}</span></span><ChevronRight className="h-4 w-4 text-[#9AA49D]"/></button>)}
+              {!searchingContacts && newMessageContacts.length === 0 && <div className="p-8 text-center text-xs text-[#87938B]">Aucun contact correspondant.</div>}
             </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F7F8F7]/30">
-            {messages.map((m) => {
-              const isMine = m.senderId === user?.id;
-              const text = decryptedTextMap[m.id] || m.content || '[Chiffré]';
-              return (
-                <div
-                  key={m.id}
-                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-sm rounded-2xl px-4 py-2.5 text-xs shadow-2xs ${
-                      isMine
-                        ? 'bg-[#0B3D2E] text-white rounded-br-xs'
-                        : 'bg-white border border-[#E8ECEA] text-[#0A0A0A] rounded-bl-xs'
-                    }`}
-                  >
-                    <p className="leading-relaxed">{text}</p>
-                    <span
-                      className={`text-[9px] mt-1 block ${
-                        isMine ? 'text-white/60' : 'text-[#69736D]'
-                      }`}
-                    >
-                      {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <form onSubmit={handleSendMessage} className="p-3 border-t border-[#E8ECEA] flex gap-2">
-            <input
-              type="text"
-              placeholder="Écrivez un message chiffré..."
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              className="flex-1 px-4 py-2.5 rounded-xl border border-[#E8ECEA] text-xs focus:border-[#18A66A] focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={sending || !inputText.trim()}
-              className="p-2.5 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white transition disabled:opacity-50 cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
-        </div>
-      ) : (
-        <div className="flex-1 flex items-center justify-center text-xs text-[#69736D] p-8">
-          Sélectionnez une conversation pour échanger en toute confidentialité.
-        </div>
-      )}
+          </motion.div>
+        </motion.div>}
+      </AnimatePresence>
     </div>
   );
 };
