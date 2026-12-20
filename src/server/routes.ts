@@ -6145,7 +6145,7 @@ apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: Authent
       lastReadAt: conversationMembers.lastReadAt,
     }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.removedAt)))
       .limit(1);
     if (!row) return res.status(404).json({ error: 'Conversation introuvable.' });
     return res.json(row);
