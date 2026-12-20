@@ -6414,6 +6414,7 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
       inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true),
     ));
     if (targets.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs comptes ne sont pas autorisés dans cet établissement.' });
+    if (targets.some((target) => !target.publicKeyE2ee)) return res.status(409).json({ error: 'Chaque personne invitée doit configurer sa clé de chiffrement avant de rejoindre ce groupe.' });
     const existingMembers = await db.select({ userId: conversationMembers.userId, deletedAt: conversationMembers.deletedAt }).from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds)));
     const existingIds = new Set(existingMembers.map((row) => row.userId));
