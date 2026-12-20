@@ -454,6 +454,18 @@ async function startServer() {
 
     const currentUserId = ws.userId;
     const currentOrgId = ws.organizationId;
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    const heartbeatTimer = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (ws.isAlive === false) {
+        ws.terminate();
+        return;
+      }
+      ws.isAlive = false;
+      ws.ping();
+    }, 30000);
+    heartbeatTimer.unref?.();
     let sessionValidationInFlight = false;
     const sessionValidationTimer = setInterval(async () => {
       if (sessionValidationInFlight || ws.readyState !== WebSocket.OPEN) return;
@@ -768,6 +780,7 @@ async function startServer() {
     });
 
     ws.on('close', () => {
+      clearInterval(heartbeatTimer);
       clearInterval(sessionValidationTimer);
       for (const callId of [...(ws.messagingCallIds || [])]) {
         void leaveMessagingCall(callId, true).catch(err => console.warn('[MESSAGING_CALL] Leave cleanup failed:', err));
