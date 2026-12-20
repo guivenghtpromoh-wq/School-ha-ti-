@@ -6157,7 +6157,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
 
     // Check if direct conversation already exists between these 2 users
     const myConvs = await db
-      .select({ conversationId: conversationMembers.conversationId })
+      .select({ id: conversationMembers.id, conversationId: conversationMembers.conversationId })
       .from(conversationMembers)
       .where(eq(conversationMembers.userId, req.user!.id));
 
@@ -6174,6 +6174,8 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
           eq(conversations.organizationId, organizationId),
         )).limit(1);
         if (existingConv.length > 0) {
+          await db.update(conversationMembers).set({ deletedAt: null, archivedAt: null })
+            .where(and(eq(conversationMembers.id, item.id), eq(conversationMembers.userId, req.user!.id)));
           return res.json({
             ...existingConv[0],
             members: [
