@@ -142,6 +142,11 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [newMessageSearch, setNewMessageSearch] = useState('');
   const [newMessageContacts, setNewMessageContacts] = useState<Contact[]>([]);
   const [searchingContacts, setSearchingContacts] = useState(false);
+  const [groupInvitations, setGroupInvitations] = useState<Array<{ id: string; conversationId: string; groupName: string; inviterName: string; createdAt: string }>>([]);
+  const [showInvitations, setShowInvitations] = useState(false);
+  const [sendingInvitations, setSendingInvitations] = useState(false);
+  const [invitationMode, setInvitationMode] = useState<'ADD' | 'INVITE'>('ADD');
+
   const [showConversationInfo, setShowConversationInfo] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => { try { return localStorage.getItem('sh-message-notifications:' + (user?.id || 'guest')) !== 'false'; } catch { return true; } });
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -256,6 +261,13 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       setter(Array.isArray(result) ? result : []);
     } catch (err: any) { showToast(err.message || 'Recherche des contacts impossible.', 'error'); }
   };
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void loadGroupInvitations();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadGroupInvitations(); }, 45000);
+    return () => window.clearInterval(timer);
+  }, [user?.id]);
 
   useEffect(() => {
     if (tab !== 'CONTACTS') return;
@@ -380,6 +392,29 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } catch (err: any) { showToast(err.message || 'Impossible de modifier cette conversation.', 'error'); }
   };
 
+  const loadGroupInvitations = async () => {
+    try { const rows = await apiFetch<typeof groupInvitations>('/messaging/invitations'); setGroupInvitations(Array.isArray(rows) ? rows : []); }
+    catch { /* Non-blocking invitation refresh. */ }
+  };
+  const respondToGroupInvitation = async (invitationId: string, decision: 'ACCEPT' | 'DECLINE') => {
+    try {
+      await apiFetch(`/messaging/invitations/${invitationId}/respond`, { method: 'POST', body: JSON.stringify({ decision }) });
+      setGroupInvitations((items) => items.filter((item) => item.id !== invitationId));
+      if (decision === 'ACCEPT') { await loadConversations(); showToast('Vous avez rejoint le groupe.', 'success'); }
+      else showToast('Invitation refusée.', 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible de traiter cette invitation.', 'error'); }
+  };
+  const sendGroupInvitations = async () => {
+    if (!activeConv || !isGroupAdmin || !selectedGroupMembers.length) return;
+    setSendingInvitations(true);
+    try {
+      const result = await apiFetch<{ invited: number; skipped: number }>(`/conversations/${activeConv.id}/invitations`, { method: 'POST', body: JSON.stringify({ memberIds: selectedGroupMembers }) });
+      setShowAddGroupMembers(false); setSelectedGroupMembers([]); setGroupSearch('');
+      showToast(`${result.invited} invitation(s) envoyée(s).${result.skipped ? ` ${result.skipped} ignorée(s).` : ''}`, 'success');
+    } catch (err: any) { showToast(err.message || 'Impossible d’envoyer les invitations.', 'error'); }
+    finally { setSendingInvitations(false); }
+  };
+
   const openConversation = async (contact: Contact) => {
     try {
       const conversation = await apiFetch<Conversation>('/conversations', {
@@ -483,7 +518,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10"><MessageCircle className="h-[18px] w-[18px]"/></div>
                 <div><div className="text-sm font-bold tracking-tight">School Haïti</div><div className="text-[9px] font-semibold tracking-[0.22em] text-[#A9C8B8]">MESSAGERIE</div></div>
               </div>
-              <div className="flex items-center gap-1"><button onClick={onExit} className="rounded-xl p-2 text-white/75 transition hover:bg-white/10 hover:text-white" aria-label="Retour à School Haïti" title="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button><button onClick={() => setShowNewMessage(true)} className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white" aria-label="Nouveau message"><SquarePen className="h-5 w-5"/></button></div>
+              <div className="flex items-center gap-1"><button onClick={onExit} className="rounded-xl p-2 text-white/75 transition hover:bg-white/10 hover:text-white" aria-label="Retour à School Haïti" title="Retour à School Haïti"><ArrowLeft className="h-5 w-5"/></button><button onClick={() => setShowNewMessage(true)} className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white" aria-label="Nouveau message"><SquarePen className="h-5 w-5"/></button><button onClick={() => { setShowInvitations(true); void loadGroupInvitations(); }} className="relative rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white" aria-label="Invitations de groupe"><Users className="h-5 w-5"/>{groupInvitations.length > 0 && <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2D34F] px-1 text-[9px] font-bold text-[#183629]">{groupInvitations.length}</span>}</button></div>
             </div>
             <div className="mt-5 text-[11px] text-[#BBD0C5]">{organization?.name || 'Votre établissement'}</div>
             <h2 className="mt-1 text-[21px] font-semibold tracking-tight">Messages</h2>
@@ -662,7 +697,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 </>}
               </div>
               <div className="mb-3 flex items-center justify-between"><span className="text-[11px] font-bold text-[#263A2E]">Membres du groupe</span><span className="text-[10px] text-[#87938B]">{activeConv.members?.length || 0} membres</span></div>
-              {isGroupAdmin && <button onClick={() => { setSelectedGroupMembers([]); setGroupSearch(''); setShowAddGroupMembers(true); void searchUsers('', setGroupContacts); }} className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#B8D5C2] px-3 py-2.5 text-[10px] font-semibold text-[#087A50]"><Plus className="h-3.5 w-3.5"/> Ajouter des membres</button>}
+              {isGroupAdmin && <div className="mb-3 grid grid-cols-2 gap-2"><button onClick={() => { setInvitationMode('ADD'); setSelectedGroupMembers([]); setGroupSearch(''); setShowAddGroupMembers(true); void searchUsers('', setGroupContacts); }} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#B8D5C2] px-2 py-2.5 text-[10px] font-semibold text-[#087A50]"><Plus className="h-3.5 w-3.5"/> Ajouter</button><button onClick={() => { setInvitationMode('INVITE'); setSelectedGroupMembers([]); setGroupSearch(''); setShowAddGroupMembers(true); void searchUsers('', setGroupContacts); }} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#B8D5C2] px-2 py-2.5 text-[10px] font-semibold text-[#087A50]"><Users className="h-3.5 w-3.5"/> Inviter</button></div>}
               <div className="space-y-1">{(activeConv.members || []).map((member,index) => <div key={member.id} className="flex items-center gap-2 rounded-xl px-2 py-2">
                 <Avatar name={member.fullName} url={member.avatarUrl} size="sm" tone={index}/>
                 <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-semibold text-[#263A2E]">{member.fullName}{member.id === user?.id ? ' (Vous)' : ''}</div><div className="mt-0.5 text-[9px] text-[#87938B]">{member.conversationRole === 'ADMIN' ? 'Administrateur du groupe' : (roleLabels[member.role] || member.role)}</div></div>
@@ -684,6 +719,12 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
       </div>
 
       <AnimatePresence>
+        {showInvitations && <motion.div className="absolute inset-0 z-[60] flex items-center justify-center bg-[#092D20]/55 p-3 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowInvitations(false)}>
+          <motion.div className="flex max-h-[min(620px,92%)] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Invitations de groupe</h3><p className="mt-1 text-[10px] text-[#87938B]">{groupInvitations.length} invitation(s) en attente</p></div><button onClick={() => setShowInvitations(false)} className="rounded-lg p-2 text-[#77867D]"><X className="h-4 w-4"/></button></div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">{groupInvitations.map((invitation) => <div key={invitation.id} className="mb-2 rounded-xl border border-[#E5ECE6] p-3"><div className="text-xs font-bold text-[#263A2E]">{invitation.groupName || 'Groupe'}</div><div className="mt-1 text-[10px] text-[#87938B]">Invité par {invitation.inviterName}</div><div className="mt-3 grid grid-cols-2 gap-2"><button onClick={() => void respondToGroupInvitation(invitation.id, 'DECLINE')} className="rounded-lg border border-[#E2EAE3] px-3 py-2 text-[10px] font-semibold text-[#64736A]">Refuser</button><button onClick={() => void respondToGroupInvitation(invitation.id, 'ACCEPT')} className="rounded-lg bg-[#0A6847] px-3 py-2 text-[10px] font-semibold text-white">Accepter</button></div></div>)}{groupInvitations.length === 0 && <div className="p-8 text-center text-xs text-[#87938B]">Aucune invitation en attente.</div>}</div>
+          </motion.div>
+        </motion.div>}
         {showNewMessage && <motion.div className="absolute inset-0 z-30 flex items-center justify-center bg-[#092D20]/45 p-3 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowNewMessage(false)}>
           <motion.div className="flex max-h-[min(650px,90%)] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Nouveau message</h3><p className="mt-1 text-[10px] text-[#87938B]">Choisissez un membre de votre établissement</p></div><button onClick={() => setShowNewMessage(false)} className="rounded-lg p-2 text-[#77867D] hover:bg-[#F1F5F1]"><X className="h-4 w-4"/></button></div>
@@ -715,10 +756,10 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
 
         {showAddGroupMembers && activeConv?.isGroup && <motion.div className="absolute inset-0 z-50 flex items-center justify-center bg-[#092D20]/55 p-3 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowAddGroupMembers(false)}>
           <motion.div className="flex max-h-[min(680px,94%)] w-full max-w-lg flex-col overflow-hidden rounded-[22px] bg-white shadow-2xl" initial={{ y: 18, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">Ajouter des membres</h3><p className="mt-1 text-[10px] text-[#87938B]">Les nouveaux membres doivent disposer d'une clé de chiffrement.</p></div><button onClick={() => setShowAddGroupMembers(false)} className="rounded-lg p-2 text-[#77867D]"><X className="h-4 w-4"/></button></div>
+            <div className="flex items-center justify-between border-b border-[#E8EEE9] px-5 py-4"><div><h3 className="text-sm font-bold text-[#1D382A]">{invitationMode === 'INVITE' ? 'Inviter des membres' : 'Ajouter des membres'}</h3><p className="mt-1 text-[10px] text-[#87938B]">Les nouveaux membres doivent disposer d'une clé de chiffrement.</p></div><button onClick={() => setShowAddGroupMembers(false)} className="rounded-lg p-2 text-[#77867D]"><X className="h-4 w-4"/></button></div>
             <div className="m-4 flex items-center gap-2 rounded-xl border border-[#E2EAE3] bg-[#F8FAF8] px-3 py-3"><Search className="h-4 w-4 text-[#87958B]"/><input value={groupSearch} onChange={(event) => { const value = event.target.value; setGroupSearch(value); void searchUsers(value, setGroupContacts); }} placeholder="Rechercher un membre…" className="w-full bg-transparent text-xs outline-none"/></div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{groupContacts.filter((contact) => !activeConv.members?.some((member) => member.id === contact.id)).map((contact,index) => { const selected = selectedGroupMembers.includes(contact.id); return <button key={contact.id} disabled={!contact.publicKeyE2ee} onClick={() => setSelectedGroupMembers((current) => selected ? current.filter((id) => id !== contact.id) : [...current, contact.id])} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${selected ? 'bg-[#EAF5EE]' : 'hover:bg-[#F5F8F5]'}`}><Avatar name={contact.fullName} url={contact.avatarUrl} tone={index}/><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[#24372C]">{contact.fullName}</span><span className="mt-1 block text-[10px] text-[#87938B]">{roleLabels[contact.role] || contact.role}</span></span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-[#087A50] bg-[#087A50] text-white' : 'border-[#C8D2CA]'}`}>{selected ? <CheckCheck className="h-3 w-3"/> : null}</span></button>; })}</div>
-            <div className="border-t border-[#E8EEE9] p-4"><button disabled={addingGroupMembers || selectedGroupMembers.length === 0} onClick={() => void addMembersToGroup()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A6847] px-4 py-3 text-xs font-semibold text-white disabled:opacity-45">{addingGroupMembers ? 'Ajout…' : `Ajouter ${selectedGroupMembers.length} membre(s)`}<ChevronRight className="h-4 w-4"/></button></div>
+            <div className="border-t border-[#E8EEE9] p-4"><button disabled={addingGroupMembers || sendingInvitations || selectedGroupMembers.length === 0} onClick={() => void (invitationMode === 'INVITE' ? sendGroupInvitations() : addMembersToGroup())} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A6847] px-4 py-3 text-xs font-semibold text-white disabled:opacity-45">{addingGroupMembers || sendingInvitations ? 'Traitement…' : invitationMode === 'INVITE' ? `Envoyer ${selectedGroupMembers.length} invitation(s)` : `Ajouter ${selectedGroupMembers.length} membre(s)`}<ChevronRight className="h-4 w-4"/></button></div>
           </motion.div>
         </motion.div>}
 
