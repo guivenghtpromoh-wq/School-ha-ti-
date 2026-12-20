@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createECDH, randomBytes } from 'node:crypto';
+import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { processPendingMessagingAttachmentDeletions } from '../../src/server/routes.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingAttachmentDeletionJobs, messagingPushSubscriptions, auditLogs, messageReadReceipts } from '../../src/db/schema.ts';
+import { organizations, users, sessions, notifications, conversations, conversationMembers, messages, conversationInvitations, messagingAttachments, messagingAttachmentDeletionJobs, messagingPushSubscriptions, auditLogs, messageReadReceipts, calls, callParticipants, messagingUserPreferences } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { eq, inArray } from 'drizzle-orm';
 import { deleteFile } from '../../src/server/storage.ts';
@@ -161,6 +161,63 @@ describe('School messaging tenant and membership security', () => {
     expect(response.body.isGroup).toBe(false);
     expect(response.body.id).not.toBe(ids.groupA);
     directConversationId = response.body.id;
+  });
+
+  it('synchronizes messaging preferences only for active conversations in the current tenant', async () => {
+    const preferences = {
+      v: 1, theme: 'amoled', textScale: 1, reduceMotion: false, reduceTransparency: false,
+      increaseContrast: false, wallpaper: 'plain', notifMessages: true, notifGroups: true,
+      notifCalls: true, notifPreview: false, notifSound: true, dataSaver: false,
+      autoDownloadDocs: false, pinned: [], favorites: [directConversationId, ids.groupB],
+      archived: [], muted: [], manualUnread: [], lists: [{ id: 'list_1', name: 'Équipe', ids: [directConversationId, ids.groupB] }],
+      lastRead: { [directConversationId]: new Date().toISOString(), [ids.groupB]: new Date().toISOString() },
+    };
+    const saved = await request(app).put('/api/me/preferences')
+      .set('Authorization', 'Bearer ' + tenantAToken).send({ preferences });
+    expect(saved.status).toBe(200);
+    expect(saved.body.preferences.favorites).toEqual([directConversationId]);
+    expect(saved.body.preferences.lists[0].ids).toEqual([directConversationId]);
+    expect(Object.keys(saved.body.preferences.lastRead)).toEqual([directConversationId]);
+
+    const loaded = await request(app).get('/api/me/preferences').set('Authorization', 'Bearer ' + tenantAToken);
+    expect(loaded.status).toBe(200);
+    expect(loaded.body.preferences.theme).toBe('amoled');
+    expect(loaded.body.preferences.favorites).toEqual([directConversationId]);
+
+    const otherTenant = await request(app).get('/api/me/preferences').set('Authorization', 'Bearer ' + tenantBToken);
+    expect(otherTenant.status).toBe(200);
+    expect(otherTenant.body.preferences).toBeNull();
+  });
+
+  it('records direct call lifecycle and exposes history only to its participants', async () => {
+    const [member] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    if (!member) throw new Error('Messaging direct-call fixture member was not created.');
+    const memberToken = await createSession(member);
+    const callId = randomUUID();
+    const created = await request(app).post('/api/calls').set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ callId, targetUserId: ids.memberA, callType: 'AUDIO' });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ id: callId, created: true });
+
+    const crossTenant = await request(app).get('/api/calls').set('Authorization', 'Bearer ' + tenantBToken);
+    expect(crossTenant.status).toBe(200);
+    expect(crossTenant.body.items.some((item: any) => item.id === callId)).toBe(false);
+
+    const accepted = await request(app).patch('/api/calls/' + callId).set('Authorization', 'Bearer ' + memberToken)
+      .send({ status: 'ACCEPTED' });
+    expect(accepted.status).toBe(200);
+    const ended = await request(app).patch('/api/calls/' + callId).set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ status: 'ENDED' });
+    expect(ended.status).toBe(200);
+
+    const history = await request(app).get('/api/calls').set('Authorization', 'Bearer ' + tenantAToken);
+    expect(history.status).toBe(200);
+    expect(history.body.items.find((item: any) => item.id === callId)).toMatchObject({
+      peerId: ids.memberA, peerName: 'Member A', direction: 'out', outcome: 'answered', type: 'AUDIO',
+    });
+    await db.delete(callParticipants).where(eq(callParticipants.callId, callId));
+    await db.delete(calls).where(eq(calls.id, callId));
+    await db.delete(sessions).where(eq(sessions.userId, ids.memberA));
   });
 
   it('does not allow a same-tenant non-member to read or upload to a private group', async () => {
@@ -527,6 +584,9 @@ describe('School messaging tenant and membership security', () => {
       organizationId: messagingAttachments.organizationId,
     }).from(messagingAttachments).where(inArray(messagingAttachments.conversationId, [ids.groupA, ids.groupB]));
     await Promise.allSettled(attachmentRows.map((row) => deleteFile(row.storageUrl, row.organizationId)));
+    await db.delete(callParticipants).where(inArray(callParticipants.callId, (await db.select({ id: calls.id }).from(calls).where(eq(calls.organizationId, ids.orgA))).map((row) => row.id)));
+    await db.delete(calls).where(eq(calls.organizationId, ids.orgA));
+    await db.delete(messagingUserPreferences).where(inArray(messagingUserPreferences.userId, [ids.userA, ids.userB]));
     await db.delete(sessions).where(inArray(sessions.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(auditLogs).where(inArray(auditLogs.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
     await db.delete(notifications).where(inArray(notifications.userId, [ids.userA, ids.userB, ids.outsiderA, ids.memberA]));
