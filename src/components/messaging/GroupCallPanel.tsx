@@ -66,6 +66,7 @@ export const GroupCallPanel: React.FC<Props> = ({ conversationId, groupName, use
     peersRef.current.get(peerId)?.close();
     peersRef.current.delete(peerId);
     pendingIceRef.current.delete(peerId);
+    restartingPeersRef.current.delete(peerId);
     setParticipants(current => current.filter(item => item.id !== peerId));
   };
 
