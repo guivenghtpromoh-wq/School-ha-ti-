@@ -6191,7 +6191,10 @@ apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Resp
     const rows = await db.select({
       id: calls.id, conversationId: calls.conversationId, callerId: calls.callerId,
       callType: calls.callType, status: calls.status, startedAt: calls.startedAt, endedAt: calls.endedAt,
-    }).from(calls).where(and(eq(calls.organizationId, organizationId), scope))
+      conversationName: conversations.name, isGroup: conversations.isGroup,
+    }).from(calls).innerJoin(conversations, and(
+      eq(conversations.id, calls.conversationId), eq(conversations.organizationId, organizationId),
+    )).where(and(eq(calls.organizationId, organizationId), scope))
       .orderBy(desc(calls.startedAt)).limit(100);
     const ids = rows.map((row) => row.id);
     const participants = ids.length ? await db.select({
@@ -6219,7 +6222,9 @@ apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Resp
         : direction === 'in' ? 'missed' : 'cancelled';
       const end = row.endedAt || (accepted ? new Date() : row.startedAt);
       return {
-        id: row.id, peerId: peer?.userId || null, peerName: peer?.fullName || 'Utilisateur',
+        id: row.id, peerId: row.isGroup ? null : peer?.userId || null,
+        peerName: row.isGroup ? row.conversationName || 'Groupe' : peer?.fullName || 'Utilisateur',
+        isGroup: row.isGroup, conversationId: row.conversationId,
         type: row.callType, direction, outcome,
         at: row.startedAt.toISOString(),
         durationSec: accepted ? Math.max(0, Math.floor((end.getTime() - row.startedAt.getTime()) / 1000)) : 0,
