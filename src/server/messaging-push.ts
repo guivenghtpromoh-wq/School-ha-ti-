@@ -16,7 +16,7 @@ function decodeBase64Url(value: string): Buffer {
   return Buffer.from(value, 'base64url');
 }
 
-function isAllowedPushEndpoint(raw: string): URL | null {
+export function isAllowedPushEndpoint(raw: string): URL | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
