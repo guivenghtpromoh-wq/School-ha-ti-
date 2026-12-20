@@ -153,7 +153,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [messages, setMessages] = useState<any[]>([]);
   const [decryptedTextMap, setDecryptedTextMap] = useState<Record<string, string>>({});
   const [inputText, setInputText] = useState('');
-  const [pendingAttachment, setPendingAttachment] = useState<{ id: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string } | null>(null);
+  const [pendingAttachment, setPendingAttachment] = useState<{ id: string; conversationId: string; fileName: string; mimeType: string; fileSize: number; attachmentUrl: string } | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
@@ -568,7 +568,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Mime': mimeType, 'X-File-Encrypted': 'e2ee-v1' },
         body: new Blob([encryptedContainer], { type: 'application/octet-stream' }),
       });
-      setPendingAttachment(result);
+      setPendingAttachment({ ...result, conversationId: activeConvId });
       showToast('Fichier chiffré et prêt à être envoyé.', 'success');
     } catch (err: any) { showToast(err.message || 'Impossible de chiffrer ou téléverser ce fichier.', 'error'); }
     finally { setUploadingAttachment(false); }
@@ -594,9 +594,18 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } catch (err: any) { recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); recordingStreamRef.current = null; showToast(err.message || 'Impossible d’accéder au microphone.', 'error'); }
   };
 
+  const cancelPendingAttachment = async () => {
+    if (!pendingAttachment) return;
+    const attachment = pendingAttachment;
+    setPendingAttachment(null);
+    try { await apiFetch(`/messaging/attachments/${attachment.id}`, { method: 'DELETE' }); }
+    catch (err: any) { showToast(err.message || 'Suppression du fichier en attente impossible.', 'error'); }
+  };
+
   const handleSendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     if ((!inputText.trim() && !pendingAttachment) || !activeConvId || !user || !activeConv) return;
+    if (pendingAttachment && pendingAttachment.conversationId !== activeConvId) { showToast('Cette pièce jointe appartient à une autre conversation. Retirez-la avant de continuer.', 'error'); return; }
     setSending(true);
     try {
       const privateKey = await getPrivateKey(user.id);
@@ -766,7 +775,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
               <div ref={messagesEndRef}/>
             </div>
             <form onSubmit={handleSendMessage} className="relative border-t border-[#E6ECE7] bg-white p-3 md:px-6 md:py-4">
-              {pendingAttachment && <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#DDE9E0] bg-[#F2F8F3] px-3 py-2 text-[10px] text-[#365844]"><FileText className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1 truncate">{pendingAttachment.fileName}</span><button type="button" onClick={() => setPendingAttachment(null)} className="rounded-md p-1" aria-label="Retirer la pièce jointe"><X className="h-3.5 w-3.5"/></button></div>}
+              {pendingAttachment && <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#DDE9E0] bg-[#F2F8F3] px-3 py-2 text-[10px] text-[#365844]"><FileText className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1 truncate">{pendingAttachment.fileName}</span><button type="button" onClick={() => void cancelPendingAttachment()} className="rounded-md p-1" aria-label="Retirer la pièce jointe"><X className="h-3.5 w-3.5"/></button></div>}
               {showEmojiPicker && <div className="absolute bottom-[78px] right-16 z-20 grid grid-cols-8 gap-1 rounded-2xl border border-[#E1E9E2] bg-white p-2 shadow-xl">{['😀','😂','😊','😍','🥰','😎','🙏','👏','👍','❤️','🎉','🔥','🤝','💯','😢','😮','🤔','✨','🌟','📚','✍️','✅','🙌','💚'].map((emoji) => <button key={emoji} type="button" onClick={() => { setInputText((value) => value + emoji); setShowEmojiPicker(false); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg transition hover:bg-[#F0F6F1]" aria-label={'Insérer ' + emoji}>{emoji}</button>)}</div>}
               <div className="flex items-end gap-2 rounded-2xl border border-[#E2EAE3] bg-[#F9FBF9] p-2 focus-within:border-[#78B696]">
                 <input ref={attachmentInputRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/csv,video/mp4,video/webm,video/quicktime,audio/webm,audio/ogg,audio/wav,audio/mpeg,audio/mp4,.mp4,.mov,.webm,.ogg,.wav,.mp3,.m4a" className="hidden" onChange={(event) => { void handleAttachmentSelected(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
