@@ -252,6 +252,7 @@ const passwordResetRateLimiter = rateLimit({
 const messagingUploadRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
+  keyGenerator: (req) => (req as AuthenticatedRequest).user?.id || 'unauthenticated',
   store: createRedisRateLimitStore('messaging-uploads'),
   standardHeaders: true,
   legacyHeaders: false,
@@ -260,6 +261,7 @@ const messagingUploadRateLimiter = rateLimit({
 const messagingSendRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 60,
+  keyGenerator: (req) => (req as AuthenticatedRequest).user?.id || 'unauthenticated',
   store: createRedisRateLimitStore('messaging-send'),
   standardHeaders: true,
   legacyHeaders: false,
