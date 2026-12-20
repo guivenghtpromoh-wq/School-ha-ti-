@@ -1005,6 +1005,20 @@ export const notifications = pgTable('notifications', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [index('notifications_org_user_read_created_idx').on(table.organizationId, table.userId, table.isRead, table.createdAt)]);
 
+
+
+export const messagingPushSubscriptions = pgTable('messaging_push_subscriptions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_push_subscriptions_org_user_idx').on(table.organizationId, table.userId),
+]);
 export const notificationPreferences = pgTable('notification_preferences', {
   id: text('id').primaryKey(), organizationId: text('organization_id').references(() => organizations.id).notNull(),
   userId: text('user_id').references(() => users.id).notNull(), type: text('type').notNull(),
