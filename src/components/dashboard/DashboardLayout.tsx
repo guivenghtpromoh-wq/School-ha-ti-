@@ -43,7 +43,6 @@ const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcade
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
 const AssignmentsManager = React.lazy(() => import('../academic/AssignmentsManager'));
 const CashFinance = React.lazy(() => import('../finance/CashFinance'));
-const MessagingCenter = React.lazy(() => import('../messaging/MessagingCenter'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
@@ -323,7 +322,7 @@ export const DashboardLayout: React.FC = () => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
-                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+                      <button key={item.id} onClick={() => { setMobileMenuOpen(false); if (item.id === 'CAMPUSLINK') { window.location.assign('/campuslink'); return; } if (item.id === 'MESSAGES') { window.location.assign('/messagerie'); return; } setActiveTab(item.id); }} className={'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors ' + (selected ? 'bg-[#F2C94C] text-[#10251B] font-semibold shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       </button>
@@ -400,7 +399,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'COURSES' && <CoursesManager />}
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
-            {activeTab === 'MESSAGES' && <MessagingCenter onExit={() => setActiveTab('OVERVIEW')} />}
+            
             {activeTab === 'AUDIT' && <AuditLogsView />}
           </React.Suspense>
 
