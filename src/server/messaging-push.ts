@@ -70,7 +70,11 @@ function encryptWebPush(payload: Buffer, userPublicKey: Buffer, authSecret: Buff
   const cek = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: aes128gcm\0', 16));
   const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: nonce\0', 12));
   const cipher = createCipheriv('aes-128-gcm', cek, nonce);
-  const ciphertext = Buffer.concat([cipher.update(Buffer.concat([payload, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);
+  const ciphertext = Buffer.concat([
+    cipher.update(Buffer.concat([payload, Buffer.from([2])])),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]);
   const header = Buffer.alloc(21);
   salt.copy(header, 0);
   header.writeUInt32BE(4096, 16);
@@ -78,3 +82,48 @@ function encryptWebPush(payload: Buffer, userPublicKey: Buffer, authSecret: Buff
   return Buffer.concat([header, serverPublicKey, ciphertext]);
 }
 
+export function getWebPushPublicKey(): string | null {
+  const key = process.env.WEB_PUSH_VAPID_PUBLIC_KEY?.trim();
+  return key && /^[A-Za-z0-9_-]{80,100}$/.test(key) ? key : null;
+}
+
+export async function sendWebPush(
+  subscription: PushSubscriptionRecord,
+  notification: { id: string; title: string; body: string; link: string },
+): Promise<PushResult> {
+  const endpoint = isAllowedPushEndpoint(subscription.endpoint);
+  const publicKey = getWebPushPublicKey();
+  const privateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY?.trim();
+  const subject = process.env.WEB_PUSH_VAPID_SUBJECT?.trim();
+  if (!endpoint || !publicKey || !privateKey || !subject) return 'disabled';
+
+  try {
+    const payload = Buffer.from(JSON.stringify({
+      id: notification.id,
+      title: notification.title.slice(0, 100),
+      body: notification.body.slice(0, 180),
+      link: notification.link.startsWith('/') ? notification.link : '/messagerie',
+    }));
+    const body = encryptWebPush(
+      payload,
+      decodeBase64Url(subscription.p256dh),
+      decodeBase64Url(subscription.auth),
+    );
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: vapidAuthorization(endpoint.origin),
+        'Content-Encoding': 'aes128gcm',
+        'Content-Type': 'application/octet-stream',
+        TTL: '60',
+        Urgency: 'normal',
+      },
+      body,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status === 404 || response.status === 410) return 'expired';
+    return response.ok ? 'sent' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
