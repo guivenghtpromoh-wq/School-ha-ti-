@@ -5952,7 +5952,7 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
         joinedAt: conversationMembers.joinedAt,
       })
       .from(conversationMembers)
-      .where(eq(conversationMembers.userId, req.user!.id));
+      .where(and(eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)));
 
     const convIds = members.map((m: { conversationId: string }) => m.conversationId);
     const inboxStateByConversation = new Map(members.map((member) => [member.conversationId, {
