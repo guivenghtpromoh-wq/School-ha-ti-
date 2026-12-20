@@ -6997,7 +6997,7 @@ apiRouter.post('/conversations/:id/attachments', requireAuth, messagingUploadRat
     }
     const currentMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
       .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
-      .where(eq(conversationMembers.conversationId, req.params.id));
+      .where(and(eq(conversationMembers.conversationId, req.params.id), isNull(conversationMembers.deletedAt)));
     const expectedRecipientIds = new Set<string>(currentMembers.map(member => String(member.userId)));
     const suppliedRecipientIds = new Set<string>(envelopeEntries.map(([recipientId]) => String(recipientId)));
     if (expectedRecipientIds.size !== suppliedRecipientIds.size || [...expectedRecipientIds].some(id => !suppliedRecipientIds.has(id))) {
