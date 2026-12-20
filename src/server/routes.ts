@@ -5998,6 +5998,17 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
           ORDER BY m.created_at DESC
           LIMIT 1
         )`,
+        lastMessageSenderId: sql<string | null>`(
+          SELECT m.sender_id
+          FROM messages m
+          INNER JOIN conversation_members cm
+            ON cm.conversation_id = m.conversation_id
+           AND cm.user_id = ${req.user!.id}
+          WHERE m.conversation_id = ${conversations.id}
+            AND m.created_at >= cm.joined_at
+          ORDER BY m.created_at DESC
+          LIMIT 1
+        )`,
       }).from(conversations)
         .where(and(eq(conversations.organizationId, organizationId), inArray(conversations.id, convIds)))
         .orderBy(desc(sql`COALESCE((
