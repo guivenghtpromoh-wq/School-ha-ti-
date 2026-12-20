@@ -50,16 +50,28 @@ const SecureMessagingAttachment: React.FC<{ attachmentUrl: string; mimeType: str
       try {
         const response = await fetch(attachmentUrl, { credentials: 'include' });
         if (!response.ok) throw new Error('Téléchargement protégé indisponible.');
-        const encryptedContainer = JSON.parse(await response.text());
+        const declaredLength = Number(response.headers.get('Content-Length') || 0);
+        if (declaredLength > 15 * 1024 * 1024) throw new Error('Pièce jointe chiffrée trop volumineuse.');
+        const containerText = await response.text();
+        if (containerText.length > 15 * 1024 * 1024) throw new Error('Pièce jointe chiffrée trop volumineuse.');
+        const encryptedContainer = JSON.parse(containerText);
         const envelope = encryptedContainer?.envelopes?.[userId];
-        if (encryptedContainer?.v !== 2 || !envelope?.ciphertext || !envelope?.iv || !encryptedContainer?.payload?.ciphertext || !encryptedContainer?.payload?.iv) throw new Error('Aucune clé de déchiffrement pour ce compte.');
+        if (encryptedContainer?.v !== 2 || encryptedContainer?.mimeType !== mimeType ||
+            !Number.isSafeInteger(encryptedContainer?.fileSize) || encryptedContainer.fileSize < 1 || encryptedContainer.fileSize > 10 * 1024 * 1024 ||
+            typeof envelope?.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.ciphertext) ||
+            typeof envelope?.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.iv) ||
+            typeof encryptedContainer?.payload?.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(encryptedContainer.payload.ciphertext) ||
+            typeof encryptedContainer?.payload?.iv !== 'string') throw new Error('Enveloppe chiffrée invalide ou clé absente pour ce compte.');
         const privateKey = await getPrivateKey(userId);
         if (!privateKey) throw new Error('Clé privée de chiffrement indisponible.');
         const keyBase64 = await decryptE2EEMessage(envelope.ciphertext, envelope.iv, privateKey, senderPublicKey);
         if (!keyBase64 || keyBase64 === '[Message chiffré illisible]') throw new Error('Déchiffrement de la clé média impossible.');
         const decodeBase64 = (value: string) => { const binary = atob(value); const bytes = new Uint8Array(binary.length); for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index); return bytes; };
+        const payloadIv = decodeBase64(encryptedContainer.payload.iv);
+        const payloadCiphertext = decodeBase64(encryptedContainer.payload.ciphertext);
+        if (payloadIv.byteLength !== 12 || payloadCiphertext.byteLength !== encryptedContainer.fileSize + 16) throw new Error('Contenu chiffré incomplet ou invalide.');
         const aesKey = await window.crypto.subtle.importKey('raw', decodeBase64(keyBase64), { name: 'AES-GCM' }, false, ['decrypt']);
-        const plainBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: decodeBase64(encryptedContainer.payload.iv) }, aesKey, decodeBase64(encryptedContainer.payload.ciphertext));
+        const plainBytes = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: payloadIv }, aesKey, payloadCiphertext);
         if (cancelled) return;
         createdUrl = URL.createObjectURL(new Blob([plainBytes], { type: mimeType }));
         setBlobUrl(createdUrl);
