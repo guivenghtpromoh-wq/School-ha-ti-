@@ -10,7 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, notifications } from './src/db/schema.ts';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
@@ -21,6 +21,7 @@ import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 import { deleteFile } from './src/server/storage.ts';
+import { getWebPushPublicKey, sendWebPush } from './src/server/messaging-push.ts';
 
 dotenv.config();
 
@@ -43,6 +44,36 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
     }
   });
   return list;
+}
+
+async function sendServerMessagingPush(
+  organizationId: string,
+  targets: Array<{ userId: string; notificationId: string; title: string; body: string; link: string }>,
+): Promise<void> {
+  if (!targets.length || !getWebPushPublicKey() ||
+      !process.env.WEB_PUSH_VAPID_PRIVATE_KEY || !process.env.WEB_PUSH_VAPID_SUBJECT) return;
+  try {
+    const byUser = new Map(targets.map((target) => [target.userId, target]));
+    const subscriptions = await db.select({
+      id: messagingPushSubscriptions.id,
+      userId: messagingPushSubscriptions.userId,
+      endpoint: messagingPushSubscriptions.endpoint,
+      p256dh: messagingPushSubscriptions.p256dh,
+      auth: messagingPushSubscriptions.auth,
+    }).from(messagingPushSubscriptions).where(and(
+      eq(messagingPushSubscriptions.organizationId, organizationId),
+      inArray(messagingPushSubscriptions.userId, [...byUser.keys()]),
+    ));
+    const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
+      const target = byUser.get(subscription.userId);
+      if (!target) return { id: subscription.id, result: 'failed' as const };
+      return { id: subscription.id, result: await sendWebPush(subscription, target) };
+    }));
+    const expired = deliveries.filter((item) => item.result === 'expired').map((item) => item.id);
+    if (expired.length) await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.id, expired));
+  } catch (error: any) {
+    console.warn('[MESSAGING_PUSH] Signaling delivery failed:', error?.name || 'UnknownError');
+  }
 }
 
 export async function createExpressApp() {
@@ -663,6 +694,13 @@ async function startServer() {
                       link: callLink, isRead: false,
                     }));
                     await db.insert(notifications).values(notificationRows);
+                    await sendServerMessagingPush(currentOrgId, notificationRows.map((notification) => ({
+                      userId: notification.userId,
+                      notificationId: notification.id,
+                      title: notification.title,
+                      body: notification.body,
+                      link: notification.link,
+                    })));
                     await Promise.allSettled(invited.map((member, index) => signalingBroker.sendToUser(member.userId, {
                       type: 'GROUP_CALL_INVITE',
                       notificationId: notificationRows[index].id,
@@ -840,6 +878,21 @@ async function startServer() {
             ));
           const memberIds = new Set(members.map((member) => member.userId));
           if (!memberIds.has(currentUserId) || !memberIds.has(recipientId)) return;
+        }
+
+        if (data.type === 'CALL_OFFER' &&
+            (data.callType === 'AUDIO' || data.callType === 'VIDEO') &&
+            data.sdp?.type === 'offer' && typeof data.sdp?.sdp === 'string' && data.sdp.sdp.length <= 50000) {
+          const [caller] = await db.select({ fullName: users.fullName }).from(users).where(and(
+            eq(users.id, currentUserId), eq(users.organizationId, currentOrgId), eq(users.isActive, true),
+          )).limit(1);
+          await sendServerMessagingPush(currentOrgId, [{
+            userId: recipientId,
+            notificationId: 'incoming_call_' + data.callId,
+            title: 'Appel entrant',
+            body: (caller?.fullName || 'Un membre de votre établissement') + ' vous appelle.',
+            link: '/messagerie',
+          }]);
         }
 
         await signalingBroker.handleMessage(currentUserId, currentOrgId, data);
