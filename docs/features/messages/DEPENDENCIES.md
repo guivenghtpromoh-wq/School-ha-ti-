@@ -30,7 +30,7 @@ Le nouveau design (`src/features/messages`) remplace uniquement l’interface de
 | D-STATUS | Statuts éphémères | Visionneuse des annonces réelles ; « Mon statut » désactivé | Service de statuts avec expiration et vues |
 | D-MSG | Réactions, modification, suppression pour tous, épinglage de messages | Marqués indisponibles | Édition, suppression logique, réactions, épingles |
 | D-MOD | Bloquer / signaler | Marqués dépendances | API de modération |
-| D-SESS | Autres appareils / sessions | Cet appareil uniquement | Lecture/révocation des sessions |
+| D-SESS | Autres appareils / sessions | API existante `GET/DELETE /api/auth/sessions`; écran désormais relié à la liste et à la révocation | Vérifier les parcours multi-appareils et l'invalidation effective des sessions révoquées |
 | D-PRES | Présence (« en ligne », « vu à ») | Non affichée | Événements de présence |
 | D-FLIP | Changement de caméra | Bouton désactivé | `RTCRtpSender.replaceTrack` dans `CallProvider` |
 | D-ADD | Ajouter un participant à un appel 1:1 en cours | Indisponible (passer par un appel de groupe) | Transformation d’un appel 1:1 en appel de groupe |
