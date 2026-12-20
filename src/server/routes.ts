@@ -50,6 +50,7 @@ import {
   conversationMembers,
   conversationInvitations,
   messages,
+  messagingAttachments,
   calls,
   callParticipants,
   invoices,
@@ -6532,6 +6533,71 @@ apiRouter.get('/messaging/notifications', requireAuth, async (req: Authenticated
   } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_NOTIFICATIONS'); }
 });
 
+// Private media upload. The raw parser is scoped to this binary endpoint.
+apiRouter.post('/conversations/:id/attachments', requireAuth, express.raw({ type: 'application/octet-stream', limit: '16mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  let uploaded: Awaited<ReturnType<typeof uploadFile>> | null = null;
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+      .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId))).limit(1);
+    if (!membership) return res.status(404).json({ error: 'Conversation introuvable ou accès refusé.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 1 || req.body.length > 15 * 1024 * 1024) return res.status(413).json({ error: 'Fichier vide ou supérieur à 15 Mo.' });
+    let fileName = '';
+    try { fileName = decodeURIComponent(String(req.headers['x-file-name'] || '')); } catch { return res.status(400).json({ error: 'Nom de fichier invalide.' }); }
+    const rawExt = fileName.slice(fileName.lastIndexOf('.')).toLowerCase();
+    const ext = rawExt.length <= 8 ? rawExt : '';
+    const declaredMime = String(req.headers['x-file-mime'] || '').toLowerCase().split(';')[0].trim();
+    const safeBase = fileName.slice(fileName.lastIndexOf('/') + 1, fileName.lastIndexOf('.') >= 0 ? fileName.lastIndexOf('.') : undefined).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    if (!safeBase || !ext) return res.status(400).json({ error: 'Nom de fichier invalide.' });
+    const safeFileName = safeBase + ext;
+    let verifiedMime = '';
+    if (['.pdf','.png','.jpg','.jpeg','.webp','.docx','.xlsx','.doc','.xls','.txt','.csv'].includes(ext)) {
+      verifiedMime = validateSchoolDocumentFile(safeFileName, req.body, declaredMime).verifiedMime;
+    } else {
+      const b = req.body;
+      const isMp4 = b.length >= 12 && b.slice(4, 8).toString('ascii') === 'ftyp';
+      const isWebm = b.length >= 4 && b.slice(0, 4).toString('hex') === '1a45dfa3';
+      const isOgg = b.length >= 4 && b.slice(0, 4).toString('ascii') === 'OggS';
+      const isWav = b.length >= 12 && b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WAVE';
+      const isMp3 = b.length >= 3 && (b.slice(0, 3).toString('ascii') === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
+      const media: Record<string, { mime: string; valid: boolean }> = {
+        '.mp4': { mime: 'video/mp4', valid: isMp4 }, '.webm': { mime: declaredMime.startsWith('video/') ? 'video/webm' : 'audio/webm', valid: isWebm },
+        '.mov': { mime: 'video/quicktime', valid: isMp4 }, '.ogg': { mime: 'audio/ogg', valid: isOgg },
+        '.wav': { mime: 'audio/wav', valid: isWav }, '.mp3': { mime: 'audio/mpeg', valid: isMp3 }, '.m4a': { mime: 'audio/mp4', valid: isMp4 },
+      };
+      const detected = media[ext];
+      if (!detected || !detected.valid || declaredMime !== detected.mime) return res.status(415).json({ error: 'Format média non autorisé ou signature du fichier invalide.' });
+      verifiedMime = detected.mime;
+    }
+    uploaded = await uploadFile({ fileName: safeFileName, buffer: req.body, contentType: verifiedMime, organizationId, category: 'MESSAGING' });
+    const id = 'matt_' + crypto.randomUUID();
+    const storageUrl = uploaded.storageType === 'S3' ? uploaded.storageKey : uploaded.storageType === 'LOCAL' ? uploaded.storageKey : uploaded.fileUrl;
+    await db.insert(messagingAttachments).values({ id, organizationId, conversationId: req.params.id, uploadedBy: req.user!.id, fileName: safeFileName, mimeType: verifiedMime, fileSize: req.body.length, storageUrl, storageType: uploaded.storageType });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_ATTACHMENT_UPLOAD', entity: 'MESSAGING_ATTACHMENT', entityId: id, details: 'Pièce jointe de messagerie téléversée (' + verifiedMime + ', ' + req.body.length + ' octets).' });
+    return res.status(201).json({ id, fileName: safeFileName, mimeType: verifiedMime, fileSize: req.body.length, attachmentUrl: '/api/messaging/attachments/' + id + '/download' });
+  } catch (err: any) {
+    if (uploaded) { try { await deleteFile(uploaded.fileUrl, req.user?.organizationId || ''); } catch (cleanupError) { console.error('[MESSAGING_ATTACHMENT_ROLLBACK_FAILED]', cleanupError); } }
+    return sendError(res, err, req, 'UPLOAD_MESSAGING_ATTACHMENT');
+  }
+});
+
+apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [row] = await db.select({ id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl, storageType: messagingAttachments.storageType, mimeType: messagingAttachments.mimeType, fileName: messagingAttachments.fileName })
+      .from(messagingAttachments).innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id)))
+      .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId))).limit(1);
+    if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
+    const bytes = await readStoredFile(row.storageUrl, row.storageType as any, organizationId);
+    res.setHeader('Content-Type', row.mimeType); res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline; filename="' + row.fileName.replace(/[^a-zA-Z0-9._-]/g, '_') + '"');
+    return res.send(bytes);
+  } catch (err: any) { return sendError(res, err, req, 'DOWNLOAD_MESSAGING_ATTACHMENT'); }
+});
 apiRouter.post('/messages', requireAuth, handleSendMessage);
 apiRouter.post('/messaging/messages', requireAuth, handleSendMessage);
 apiRouter.post('/conversations/:id/messages', requireAuth, handleSendMessage);
