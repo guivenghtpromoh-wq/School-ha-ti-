@@ -6896,18 +6896,16 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
         hrPayrollCount: Number(payroll[0]?.count || 0),
       });
     } else if (role === 'SERVICES_SCOLAIRES') {
-      const [loans, transport, maintenance, health, inventory] = await Promise.all([
+      const [loans, transport, maintenance, inventory] = await Promise.all([
         db.select({ count: count() }).from(libraryLoans).where(eq(libraryLoans.organizationId, orgId)),
         db.select({ count: count() }).from(transportAssignments).where(eq(transportAssignments.organizationId, orgId)),
         db.select({ count: count() }).from(maintenanceTickets).where(eq(maintenanceTickets.organizationId, orgId)),
-        db.select({ count: count() }).from(healthRecords).where(eq(healthRecords.organizationId, orgId)),
         db.select({ count: count() }).from(inventoryItems).where(eq(inventoryItems.organizationId, orgId)),
       ]);
       Object.assign(result, {
         libraryLoansCount: Number(loans[0]?.count || 0),
         transportAssignmentsCount: Number(transport[0]?.count || 0),
         maintenanceTicketsCount: Number(maintenance[0]?.count || 0),
-        healthRecordsCount: Number(health[0]?.count || 0),
         inventoryItemsCount: Number(inventory[0]?.count || 0),
       });
     } else if (role === 'PROFESSEUR') {
