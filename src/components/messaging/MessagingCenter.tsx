@@ -325,6 +325,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                   tag: message.messageId,
                   data: { link: '/messagerie?conversation=' + encodeURIComponent(message.conversationId) },
                 });
+                if (typeof message.notificationId === 'string') notifiedIdsRef.current.add(message.notificationId);
                 notification.onclick = () => {
                   window.focus();
                   window.location.assign('/messagerie?conversation=' + encodeURIComponent(message.conversationId));
