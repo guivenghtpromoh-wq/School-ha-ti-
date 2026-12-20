@@ -10,6 +10,8 @@ export interface CallLogEntry {
   id: string;
   peerId: string | null;
   peerName: string;
+  isGroup?: boolean;
+  conversationId?: string;
   type: 'AUDIO' | 'VIDEO';
   direction: 'in' | 'out';
   outcome: 'answered' | 'missed' | 'declined' | 'failed' | 'cancelled';
