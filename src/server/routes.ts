@@ -84,6 +84,7 @@ import {
   personnelDocuments,
   personnelPermissions,
   notifications,
+  messagingPushSubscriptions,
   auditLogs,
   documentSequences,
   idempotencyKeys,
@@ -177,6 +178,7 @@ import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { redisClient } from './redis.ts';
 import { calculateWeightedAverage } from './academic-calculations.ts';
+import { getWebPushPublicKey, sendWebPush } from './messaging-push.ts';
 
 // Central error handler without internal leak
 export function sendError(res: Response, err: any, req?: AuthenticatedRequest, context?: string) {
@@ -6920,6 +6922,31 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       }
     });
 
+    const pushUserIds = Object.keys(realtimeNotificationIds);
+    if (pushUserIds.length && getWebPushPublicKey() && process.env.WEB_PUSH_VAPID_PRIVATE_KEY && process.env.WEB_PUSH_VAPID_SUBJECT) {
+      const subscriptions = await db.select({
+        id: messagingPushSubscriptions.id,
+        endpoint: messagingPushSubscriptions.endpoint,
+        p256dh: messagingPushSubscriptions.p256dh,
+        auth: messagingPushSubscriptions.auth,
+        userId: messagingPushSubscriptions.userId,
+      }).from(messagingPushSubscriptions).where(and(
+        eq(messagingPushSubscriptions.organizationId, organizationId),
+        inArray(messagingPushSubscriptions.userId, pushUserIds),
+      ));
+      const deliveries = await Promise.all(subscriptions.map(async (subscription) => {
+        const result = await sendWebPush(subscription, {
+          id: realtimeNotificationIds[subscription.userId],
+          title: 'Nouveau message',
+          body: 'Vous avez reçu un nouveau message chiffré.',
+          link: '/messagerie?conversation=' + encodeURIComponent(conversationId),
+        });
+        return { id: subscription.id, result };
+      }));
+      const expiredIds = deliveries.filter((delivery) => delivery.result === 'expired').map((delivery) => delivery.id);
+      if (expiredIds.length) await db.delete(messagingPushSubscriptions).where(inArray(messagingPushSubscriptions.id, expiredIds));
+    }
+
     await Promise.allSettled(realtimeRecipientIds.map((recipientId) => redisClient.sendSignaling(recipientId, {
       type: 'NEW_MESSAGE', conversationId, messageId: id, notificationId: realtimeNotificationIds[recipientId], senderId: req.user!.id,
     })));
@@ -6949,6 +6976,72 @@ apiRouter.get('/messaging/notifications', requireAuth, async (req: Authenticated
     ]);
     return res.json({ unreadCount: Number(countResult[0]?.count || 0), notifications: rows });
   } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_NOTIFICATIONS'); }
+});
+
+apiRouter.get('/messaging/push/config', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user?.organizationId || req.user.scope === 'PLATFORM') {
+    return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+  }
+  const publicKey = getWebPushPublicKey();
+  return res.json({ enabled: Boolean(publicKey && process.env.WEB_PUSH_VAPID_PRIVATE_KEY && process.env.WEB_PUSH_VAPID_SUBJECT), publicKey });
+});
+
+apiRouter.post('/messaging/push/subscriptions', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const body = req.body || {};
+    const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    const p256dh = typeof body.keys?.p256dh === 'string' ? body.keys.p256dh : '';
+    const auth = typeof body.keys?.auth === 'string' ? body.keys.auth : '';
+    let endpointUrl: URL;
+    try { endpointUrl = new URL(endpoint); } catch { return res.status(400).json({ error: 'Point de terminaison push invalide.' }); }
+    if (endpointUrl.protocol !== 'https:' || endpoint.length > 2048 ||
+        !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,64}$/.test(auth)) {
+      return res.status(400).json({ error: 'Abonnement push invalide.' });
+    }
+    const [existing] = await db.select({
+      id: messagingPushSubscriptions.id,
+      userId: messagingPushSubscriptions.userId,
+      organizationId: messagingPushSubscriptions.organizationId,
+    }).from(messagingPushSubscriptions).where(eq(messagingPushSubscriptions.endpoint, endpoint)).limit(1);
+    if (existing && (existing.userId !== req.user!.id || existing.organizationId !== organizationId)) {
+      return res.status(409).json({ error: 'Cet appareil est déjà associé à un autre compte.' });
+    }
+    if (existing) {
+      await db.update(messagingPushSubscriptions).set({ p256dh, auth, updatedAt: new Date() }).where(and(
+        eq(messagingPushSubscriptions.id, existing.id),
+        eq(messagingPushSubscriptions.userId, req.user!.id),
+        eq(messagingPushSubscriptions.organizationId, organizationId),
+      ));
+    } else {
+      await db.insert(messagingPushSubscriptions).values({
+        id: 'mps_' + crypto.randomUUID(), organizationId, userId: req.user!.id,
+        endpoint, p256dh, auth,
+      }).onConflictDoNothing({ target: messagingPushSubscriptions.endpoint });
+      const [owner] = await db.select({ userId: messagingPushSubscriptions.userId, organizationId: messagingPushSubscriptions.organizationId })
+        .from(messagingPushSubscriptions).where(eq(messagingPushSubscriptions.endpoint, endpoint)).limit(1);
+      if (!owner || owner.userId !== req.user!.id || owner.organizationId !== organizationId) {
+        return res.status(409).json({ error: 'Cet appareil est déjà associé à un autre compte.' });
+      }
+    }
+    return res.status(201).json({ subscribed: true });
+  } catch (err: any) { return sendError(res, err, req, 'REGISTER_MESSAGING_PUSH'); }
+});
+
+apiRouter.delete('/messaging/push/subscriptions', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (!endpoint || endpoint.length > 2048) return res.status(400).json({ error: 'Point de terminaison push invalide.' });
+    await db.delete(messagingPushSubscriptions).where(and(
+      eq(messagingPushSubscriptions.endpoint, endpoint),
+      eq(messagingPushSubscriptions.userId, req.user!.id),
+      eq(messagingPushSubscriptions.organizationId, organizationId),
+    ));
+    return res.json({ subscribed: false });
+  } catch (err: any) { return sendError(res, err, req, 'REMOVE_MESSAGING_PUSH'); }
 });
 
 // Private media upload. The raw parser is scoped to this binary endpoint.
