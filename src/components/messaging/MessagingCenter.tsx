@@ -447,7 +447,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     .join('|');
   const peerKeySignatureRef = useRef(peerKeySignature);
   peerKeySignatureRef.current = peerKeySignature;
-  const isKeyTrustVerified = !activeConvId || peerKeySignature === verifiedPeerKeySignature;
+  const isKeyTrustVerified = !activeConvId || (!!activeConv && peerKeySignature === verifiedPeerKeySignature);
   const activePeer = activeConv?.members?.find((member) => member.id !== user?.id);
   const isGroupAdmin = !!activeConv?.isGroup && (activeConv.createdBy === user?.id || activeConv.members?.some((member) => member.id === user?.id && member.conversationRole === 'ADMIN'));
   useEffect(() => {
@@ -505,7 +505,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   };
 
   useEffect(() => {
-    if (!activeConvId) { setMessages([]); setDecryptedTextMap({}); return; }
+    if (!activeConvId || !activeConv) { setMessages([]); setDecryptedTextMap({}); return; }
     let cancelled = false;
     let loadSequence = 0;
     let initialReadSync = false;
