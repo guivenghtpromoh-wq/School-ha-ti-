@@ -525,6 +525,16 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
     } catch (err: any) { showToast(err.message || 'Impossible de modifier ce rôle.', 'error'); }
   };
 
+  const transferGroupOwnership = async (member: Contact) => {
+    if (!activeConv || activeConv.createdBy !== user?.id || member.id === user?.id) return;
+    if (!window.confirm('Transférer la propriété du groupe à ' + member.fullName + ' ? Vous resterez administrateur.')) return;
+    try {
+      await apiFetch(`/conversations/${activeConv.id}/transfer-ownership`, { method: 'POST', body: JSON.stringify({ targetUserId: member.id }) });
+      showToast('Propriété du groupe transférée à ' + member.fullName + '.', 'success');
+      await loadConversations();
+    } catch (err: any) { showToast(err.message || 'Impossible de transférer la propriété du groupe.', 'error'); }
+  };
+
   const removeGroupMember = async (member: Contact) => {
     if (!activeConv || (!isGroupAdmin && member.id !== user?.id)) return;
     const leaving = member.id === user?.id;
@@ -942,6 +952,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
                 <Avatar name={member.fullName} url={member.avatarUrl} size="sm" tone={index}/>
                 <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-semibold text-[#263A2E]">{member.fullName}{member.id === user?.id ? ' (Vous)' : ''}</div><div className="mt-0.5 text-[9px] text-[#87938B]">{member.conversationRole === 'ADMIN' ? 'Administrateur du groupe' : (roleLabels[member.role] || member.role)}</div></div>
                 {member.id === user?.id && <span className="text-[9px] font-semibold text-[#16865B]">Vous</span>}
+                {activeConv.createdBy === user?.id && member.id !== user?.id && <button onClick={() => void transferGroupOwnership(member)} className="rounded-lg p-1.5 text-[#A17B2F]" title="Transférer la propriété du groupe" aria-label={"Transférer la propriété à " + member.fullName}><UserRound className="h-4 w-4"/></button>}
                 {isGroupAdmin && member.id !== user?.id && member.id !== activeConv.createdBy && <div className="flex items-center gap-1">
                   <button onClick={() => void promoteGroupMember(member)} className="rounded-lg p-1.5 text-[#087A50]" title={member.conversationRole === 'ADMIN' ? 'Rétrograder en membre' : 'Nommer administrateur'} aria-label={member.conversationRole === 'ADMIN' ? 'Rétrograder en membre' : 'Nommer administrateur'}><ShieldCheck className="h-4 w-4"/></button>
                   <button onClick={() => void removeGroupMember(member)} className="rounded-lg p-1.5 text-[#B35B54]" title="Retirer du groupe" aria-label="Retirer du groupe"><X className="h-4 w-4"/></button>
