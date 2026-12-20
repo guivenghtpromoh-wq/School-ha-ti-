@@ -6874,8 +6874,14 @@ apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: Au
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     const [row] = await db.select({ id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl, storageType: messagingAttachments.storageType, mimeType: messagingAttachments.mimeType, fileName: messagingAttachments.fileName })
-      .from(messagingAttachments).innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
-      .where(and(eq(messagingAttachments.id, req.params.id), eq(messagingAttachments.organizationId, organizationId), sql`${messagingAttachments.messageId} IS NOT NULL`)).limit(1);
+      .from(messagingAttachments)
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingAttachments.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.deletedAt)))
+      .innerJoin(messages, eq(messages.id, messagingAttachments.messageId))
+      .where(and(
+        eq(messagingAttachments.id, req.params.id),
+        eq(messagingAttachments.organizationId, organizationId),
+        sql`${messages.createdAt} >= ${conversationMembers.joinedAt}`,
+      )).limit(1);
     if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
     const bytes = await readStoredFile(row.storageUrl, row.storageType as any, organizationId);
     res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Length', String(bytes.length));
