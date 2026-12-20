@@ -30,6 +30,7 @@ export interface ValidatedEnv {
 }
 
 import crypto from 'crypto';
+import { isWebPushConfigured } from './messaging-push.ts';
 
 const INSECURE_SECRETS = [
   'secret',
@@ -124,6 +125,7 @@ export function validateEnvironment(): ValidatedEnv {
 
   // Firebase Authentication is the production identity provider.
   if (isProduction && !isTest) {
+    if (!isWebPushConfigured()) errors.push('La configuration Web Push VAPID (clé publique, clé privée correspondante et sujet) est obligatoire en production.');
     if (!process.env.FIREBASE_PROJECT_ID?.trim()) errors.push('FIREBASE_PROJECT_ID est obligatoire en production.');
     if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) errors.push('FIREBASE_SERVICE_ACCOUNT_JSON est obligatoire en production.');
     if (process.env.FIREBASE_AUTH_ONLY !== 'true') errors.push('FIREBASE_AUTH_ONLY doit être true en production.');
