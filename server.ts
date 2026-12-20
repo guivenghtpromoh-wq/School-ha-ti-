@@ -836,6 +836,7 @@ async function startServer() {
               eq(conversationMembers.conversationId, data.conversationId),
               eq(conversations.organizationId, currentOrgId),
               inArray(conversationMembers.userId, [currentUserId, recipientId]),
+              isNull(conversationMembers.deletedAt),
             ));
           const memberIds = new Set(members.map((member) => member.userId));
           if (!memberIds.has(currentUserId) || !memberIds.has(recipientId)) return;
