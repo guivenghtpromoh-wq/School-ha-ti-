@@ -125,6 +125,7 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
   const [realtimeMessageVersion, setRealtimeMessageVersion] = useState(0);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{ id: string; title: string; body: string; link: string; createdAt: string } | null>(null);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
+  const seenRealtimeMessageIdsRef = useRef<Set<string>>(new Set());
   const notificationSessionStartedAtRef = useRef(Date.now());
   const dismissedGroupCallIdsRef = useRef<Set<string>>(new Set());
   const rememberBoundedId = (collection: Set<string>, value: string, limit = 500) => {
@@ -455,6 +456,8 @@ export const MessagingCenter: React.FC<{ onExit?: () => void }> = ({ onExit }) =
             return;
           }
           if (message.type !== 'NEW_MESSAGE') return;
+          if (typeof message.messageId === 'string' && seenRealtimeMessageIdsRef.current.has(message.messageId)) return;
+          if (typeof message.messageId === 'string') rememberBoundedId(seenRealtimeMessageIdsRef.current, message.messageId);
           if (message.conversationId === activeConvIdRef.current) setRealtimeMessageVersion((value) => value + 1);
           if (message.senderId !== user.id) {
             setUnreadNotificationCount((value) => value + 1);
