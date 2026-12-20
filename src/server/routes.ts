@@ -6528,7 +6528,15 @@ apiRouter.post('/conversations/:id/members', requireAuth, async (req: Authentica
       })));
       return notifyIds;
     }) : [];
-    if (changed.length) await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBERS_ADD', entity: 'CONVERSATION', entityId: group.id, details: changed.length + ' membre(s) ajouté(s) ou réactivé(s).' });
+    if (changed.length) {
+      const activeMembers = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(eq(conversationMembers.conversationId, group.id));
+      await Promise.allSettled(activeMembers.map(({ userId }) => redisClient.sendSignaling(userId, {
+        type: 'GROUP_MEMBERS_UPDATED', conversationId: group.id,
+      })));
+      await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_MEMBERS_ADD', entity: 'CONVERSATION', entityId: group.id, details: changed.length + ' membre(s) ajouté(s) ou réactivé(s).' });
+    }
     return res.status(201).json({ added: changed.length, skipped: memberIds.length - changed.length });
   } catch (err: any) { return sendError(res, err, req, 'ADD_MESSAGE_GROUP_MEMBERS'); }
 });
