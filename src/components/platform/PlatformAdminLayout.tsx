@@ -546,7 +546,7 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="border-b-[3px] border-[#C9A13B] bg-[#0B3D2E] text-white">
+        <div className="sh-letterband border-b-[3px] border-[#C9A13B] bg-[#0B3D2E] text-white">
           <div className="flex h-9 items-center gap-3 px-3 text-[12px] sm:px-6 lg:px-8">
             <span className="min-w-0 truncate font-semibold">Administration centrale — {platformSettings.platformName || 'School Haïti'}</span>
             <span className="ml-auto hidden shrink-0 items-center gap-1.5 text-[#A9C4B6] sm:inline-flex"><span className="h-1.5 w-1.5 bg-[#F2C94C]" />Plateforme opérationnelle</span>
@@ -556,7 +556,7 @@ export const PlatformAdminLayout: React.FC = () => {
           <div className="flex min-w-0 items-center gap-2.5">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-[4px] border border-[#DCE3DE] p-1.5 text-[#34443A] hover:bg-[#F3F5F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
-              {activeNavGroup && <><span className="hidden truncate text-[#8A958F] sm:inline">{activeNavGroup.title.charAt(0) + activeNavGroup.title.slice(1).toLocaleLowerCase('fr')}</span><span className="hidden text-[#C3CEC7] sm:inline">/</span></>}
+              {activeNavGroup && activeNavGroup.title.toLocaleLowerCase('fr') !== (activeNavItem?.label || '').toLocaleLowerCase('fr') && <><span className="hidden truncate text-[#8A958F] sm:inline">{activeNavGroup.title.charAt(0) + activeNavGroup.title.slice(1).toLocaleLowerCase('fr')}</span><span className="hidden text-[#C3CEC7] sm:inline">/</span></>}
               <span className="truncate font-semibold text-[#17251D]">{activeNavItem?.label || 'Vue générale'}</span>
             </nav>
           </div>
@@ -1100,8 +1100,8 @@ export const PlatformAdminLayout: React.FC = () => {
 
       {/* Provision New School Modal */}
       {newSchoolModal && (
-        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4 sh-dialog" role="dialog" aria-modal="true">
+          <div className="sh-dialog-panel bg-white rounded-2xl border border-[#E3EAE5] max-w-lg w-full p-6 shadow-2xl space-y-4">
             <h3 className="text-base font-bold text-[#17251D]">Provisionner un nouvel établissement</h3>
             <form onSubmit={handleCreateSchool} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
@@ -1203,16 +1203,11 @@ export const PlatformAdminLayout: React.FC = () => {
 
       {/* Reauthentication Modal */}
       {reauthOpen && (
-        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-sm w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#17251D]">Action sensible</h3>
-                <p className="text-xs text-[#69766F]">Réauthentification requise</p>
-              </div>
+        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4 sh-dialog" role="dialog" aria-modal="true">
+          <div className="sh-dialog-panel bg-white rounded-2xl border border-[#E3EAE5] max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-[#17251D]">Confirmez votre identité</h3>
+              <p className="text-xs text-[#69766F]">Action sensible — mot de passe requis</p>
             </div>
 
             <p className="text-xs text-[#69766F] leading-relaxed">

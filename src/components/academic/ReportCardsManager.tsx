@@ -93,17 +93,13 @@ export const ReportCardsManager: React.FC = () => {
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-xl bg-[#087C4B] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
-        <div className="max-w-xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Résultats académiques</p>
-          <h2 className="mt-1 text-2xl font-bold">Bulletins scolaires</h2>
-          <p className="mt-2 text-sm text-white/80">Les bulletins utilisent les périodes scolaires réelles et les résultats calculés par le serveur.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {user?.role === 'DIRECTION' && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] disabled:opacity-50">
+      <header className="sh-page-head">
+        <div><h2 className="sh-page-title">Bulletins scolaires</h2><p className="sh-page-lede">Moyennes et rangs calculés à partir des notes publiées, par classe et par période.</p></div>
+        <div className="flex flex-wrap gap-2 sh-no-print">
+          {user?.role === 'DIRECTION' && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="sh-btn sh-btn-primary self-start">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
           </button>}
-          <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
+          <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="sh-btn">
             <Printer className="h-4 w-4" />Imprimer
           </button>
         </div>
@@ -135,7 +131,7 @@ export const ReportCardsManager: React.FC = () => {
         <>
           <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white md:block">
             <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-              <thead className="bg-[#F1F6F2] text-[11px] uppercase tracking-wide text-[#69766F]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Classe</th><th className="px-4 py-3">Période</th><th className="px-4 py-3">Moyenne / 100</th><th className="px-4 py-3">Moyenne / 20</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
+              <thead className="text-[12px] text-[#5F6B64]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Classe</th><th className="px-4 py-3">Période</th><th className="px-4 py-3">Moyenne / 100</th><th className="px-4 py-3">Moyenne / 20</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
               <tbody className="divide-y divide-[#F1F6F2]">{bulletins.map(item => <tr key={item.id} className="hover:bg-[#F7F9F7]"><td className="px-4 py-3 font-mono font-bold">#{item.rank} / {item.classSize}</td><td className="px-4 py-3 font-semibold">{item.studentFirstName} {item.studentLastName}<span className="ml-2 text-xs font-normal text-[#69766F]">{item.studentMatricule}</span></td><td className="px-4 py-3">{item.className}</td><td className="px-4 py-3">{item.termName}</td><td className="px-4 py-3 font-mono font-bold">{Number(item.average).toFixed(2)}</td><td className="px-4 py-3 font-mono">{(Number(item.average) / 5).toFixed(2)}</td><td className="px-4 py-3">{item.totalAbsences}</td><td className="px-4 py-3">{item.mention}</td></tr>)}</tbody>
             </table></div>
           </div>

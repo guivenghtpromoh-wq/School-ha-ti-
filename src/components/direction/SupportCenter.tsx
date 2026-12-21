@@ -94,7 +94,7 @@ export const SupportCenter: React.FC = () => {
     <section className="space-y-5">
       <header className="sh-page-head">
         <div><h2 className="sh-page-title">Assistance SCHOOL HAÏTI</h2><p className="sh-page-lede">Centralisez vos demandes, échangez avec l’équipe support et suivez leur résolution.</p></div>
-        <button type="button" onClick={() => setNewTicketOpen(true)} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]">Nouvelle demande</button>
+        <button type="button" onClick={() => setNewTicketOpen(true)} className="sh-btn sh-btn-primary self-start">Nouvelle demande</button>
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Total</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{tickets.length}</p></div>
@@ -146,8 +146,8 @@ export const SupportCenter: React.FC = () => {
       </div>
 
       {newTicketOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="support-ticket-title">
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sh-dialog" role="dialog" aria-modal="true" aria-labelledby="support-ticket-title">
+          <div className="sh-dialog-panel max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5">
             <div className="flex items-start justify-between"><div><h3 id="support-ticket-title" className="text-base font-bold">Créer une demande de support</h3><p className="mt-1 text-xs text-[#69766F]">Ne joignez pas de mot de passe ni de donnée médicale d’élève.</p></div><button type="button" onClick={() => setNewTicketOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69766F]">×</button></div>
             <form onSubmit={createTicket} className="mt-4 space-y-3">
               <label className="block text-xs font-semibold">Objet *

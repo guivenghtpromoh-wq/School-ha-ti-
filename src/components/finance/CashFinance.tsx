@@ -6,7 +6,7 @@ import { Banknote, Receipt, Plus, Printer, CheckCircle2, History } from 'lucide-
 
 export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
-  const { user } = useAuth();
+  const { user, organization } = useAuth();
   const [permissions, setPermissions] = useState<string[]>([]);
   const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && ['finance.payments.manage', 'finance.invoices.read', 'finance.cash.read'].every((permission) => permissions.includes(permission)));
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -215,7 +215,11 @@ export const CashFinance: React.FC = () => {
   };
 
   const handlePrintReceipt = () => {
+    document.body.classList.add('sh-print-only');
+    const done = () => { document.body.classList.remove('sh-print-only'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
     window.print();
+    setTimeout(done, 1000);
   };
 
   return (
@@ -384,47 +388,44 @@ export const CashFinance: React.FC = () => {
           <div className="bg-white p-6 rounded-2xl border border-[#E3EAE5] shadow-xs flex flex-col justify-between">
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E3EAE5]">
-                <div className="flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-[#00B96B]" />
-                  <h3 className="text-sm font-bold text-[#17251D]">Dernier Reçu Généré</h3>
-                </div>
+                <h3 className="text-sm font-semibold text-[#17251D]">Dernier reçu émis</h3>
                 {lastReceipt && (
                   <button
                     onClick={handlePrintReceipt}
-                    className="p-1.5 rounded-lg border border-[#E3EAE5] hover:bg-[#F7F9F7] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    className="sh-btn !min-h-8 !px-3"
                   >
-                    <Printer className="w-3.5 h-3.5 text-[#087C4B]" /> Imprimer
+                    <Printer className="h-3.5 w-3.5" /> Imprimer le reçu
                   </button>
                 )}
               </div>
 
               {lastReceipt ? (
-                <div className="p-4 rounded-xl border border-dashed border-[#E3EAE5] bg-[#F7F9F7] space-y-3 text-xs font-mono">
-                  <div className="text-center pb-2 border-b border-[#E3EAE5]">
-                    <div className="font-bold text-sm text-[#087C4B]">SCHOOL HAÏT</div>
-                    <div className="text-[10px] text-[#69766F]">QUITTANCE OFFICIELLE DE PAIEMENT</div>
-                    <div className="text-[10px] text-[#69766F]">Réf : {lastReceipt.receiptNumber || lastReceipt.id}</div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-[#69766F]">Élève :</span>
-                      <span className="font-bold">{lastReceipt.studentName || 'Élève'}</span>
+                <article className="sh-receipt sh-print-target" aria-label="Reçu de paiement">
+                  <header className="sh-receipt-head">
+                    <div>
+                      <p className="sh-receipt-school">{organization?.name || 'Établissement scolaire'}</p>
+                      {organization?.code && <p className="sh-receipt-meta">Code {organization.code}</p>}
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#69766F]">Mode :</span>
-                      <span className="font-bold text-[#00B96B]">ESPÈCES (CASH)</span>
+                    <div className="text-right">
+                      <p className="sh-receipt-title">Reçu de paiement</p>
+                      <p className="sh-receipt-meta font-mono">N° {lastReceipt.receiptNumber || lastReceipt.id}</p>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#69766F]">Montant payé :</span>
-                      <span className="font-black text-sm text-[#087C4B]">{lastReceipt.amount} {lastReceipt.currency || 'HTG'}</span>
-                    </div>
+                  </header>
+                  <dl className="sh-receipt-lines">
+                    <div><dt>Date</dt><dd>{new Date(lastReceipt.createdAt || lastReceipt.paidAt || Date.now()).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}</dd></div>
+                    <div><dt>Élève</dt><dd>{lastReceipt.studentName || '—'}{lastReceipt.studentMatricule ? <span className="font-mono text-[#5F6B64]"> · {lastReceipt.studentMatricule}</span> : null}</dd></div>
+                    {lastReceipt.invoiceTitle && <div><dt>Objet</dt><dd>{lastReceipt.invoiceTitle}</dd></div>}
+                    <div><dt>Mode de paiement</dt><dd>Espèces</dd></div>
+                  </dl>
+                  <div className="sh-receipt-total">
+                    <span>Montant reçu</span>
+                    <strong className="tabular-nums">{Number(lastReceipt.amount || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {lastReceipt.currency || 'HTG'}</strong>
                   </div>
-
-                  <div className="pt-2 border-t border-[#E3EAE5] text-[10px] text-center text-[#69766F]">
-                    Paiement garanti et certifié par l'établissement.
-                  </div>
-                </div>
+                  <footer className="sh-receipt-foot">
+                    <div><span className="sh-receipt-sign" />Signature du caissier</div>
+                    <div><span className="sh-receipt-sign" />Cachet de l’établissement</div>
+                  </footer>
+                </article>
               ) : (
                 <div className="py-12 text-center text-xs text-[#69766F]">
                   Aucun encaissement récent dans cette session.

@@ -112,7 +112,7 @@ export const AssignmentsManager: React.FC = () => {
     <section className="space-y-6">
       <header className="sh-page-head">
         <div><h2 className="sh-page-title">Devoirs et travaux</h2><p className="sh-page-lede">Retrouvez les consignes, les matières, les classes concernées et les échéances de remise.</p></div>
-        {canCreate && <button type="button" onClick={() => { resetForm(); setModalOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]"><Plus className="h-4 w-4" />Publier un devoir</button>}
+        {canCreate && <button type="button" onClick={() => { resetForm(); setModalOpen(true); }} className="sh-btn sh-btn-primary self-start"><Plus className="h-4 w-4" />Publier un devoir</button>}
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Devoirs chargés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{assignments.length}</p></div>
@@ -170,8 +170,8 @@ export const AssignmentsManager: React.FC = () => {
         </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="assignment-modal-title">
-          <div className="max-h-[min(92dvh,900px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sh-dialog" role="dialog" aria-modal="true" aria-labelledby="assignment-modal-title">
+          <div className="sh-dialog-panel max-h-[min(92dvh,900px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
             <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#69766F]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69766F]">×</button></div>
             <form onSubmit={createAssignment} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

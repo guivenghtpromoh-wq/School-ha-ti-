@@ -124,7 +124,7 @@ export const AttendanceManager: React.FC = () => {
         <button
           onClick={handleSave}
           disabled={saving || students.length === 0}
-          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] transition hover:bg-[#F1F6F2] disabled:opacity-50"
+          className="sh-btn sh-btn-primary self-start"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
         </button>

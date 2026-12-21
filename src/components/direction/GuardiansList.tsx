@@ -174,7 +174,7 @@ export const GuardiansList: React.FC = () => {
     <section className="space-y-5">
       <header className="sh-page-head">
         <div><h2 className="sh-page-title">{ht ? 'Paran ak responsab legal' : 'Parents et tuteurs légaux'}</h2><p className="sh-page-lede">{ht ? 'Jere kont responsab yo, elèv yo ak wòl kontak yo.' : 'Gérez les comptes des responsables, les élèves associés et les rôles de contact.'}</p></div>
-        {canCreateGuardians && <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]">{ht ? 'Ajoute yon paran' : 'Ajouter un parent'}</button>}
+        {canCreateGuardians && <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="sh-btn sh-btn-primary self-start">{ht ? 'Ajoute yon paran' : 'Ajouter un parent'}</button>}
       </header>
       {canCreateGuardians && <BulkDirectoryImport kind="guardians" />}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -231,8 +231,8 @@ export const GuardiansList: React.FC = () => {
       </div>
 
       {modalOpen && canCreateGuardians && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="guardian-modal-title">
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E3EAE5] bg-white p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sh-dialog" role="dialog" aria-modal="true" aria-labelledby="guardian-modal-title">
+          <div className="sh-dialog-panel max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E3EAE5] bg-white p-5">
             <div className="flex items-start justify-between gap-4">
               <div><h3 id="guardian-modal-title" className="text-base font-bold">{ht ? 'Kreye yon paran oswa responsab' : 'Créer un parent ou tuteur'}</h3><p className="mt-1 text-xs text-[#69766F]">{ht ? 'Kont lan ap kreye nan etablisman sa a sèlman.' : 'Le compte est créé dans cet établissement uniquement.'}</p></div>
               <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69766F] hover:bg-[#F7F9F7]">×</button>

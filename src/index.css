@@ -169,7 +169,65 @@
 .sh-module select, .sh-module textarea { border-color: #CFD8D2; border-radius: 4px; background-color: #fff; }
 .sh-module input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
 .sh-module select:focus, .sh-module textarea:focus { outline: 2px solid rgba(8,124,75,.22); outline-offset: 0; border-color: var(--brand) !important; box-shadow: none !important; }
-.sh-module [role="dialog"] > div { border-radius: 6px; box-shadow: 0 18px 48px rgba(7,28,21,.22); }
+
+/* -------------------------------- Fenêtres --------------------------------
+ * Un seul modèle : titre + filet, champs à libellé au-dessus, actions en pied
+ * (secondaire à gauche de la principale). Sur téléphone : feuille ancrée en bas. */
+.sh-ws .sh-dialog { background: rgba(7, 28, 21, .45) !important; }
+.sh-ws .sh-dialog-panel {
+  position: relative; width: 100%; border: 1px solid var(--line) !important; border-radius: 6px !important;
+  background: var(--surface); box-shadow: 0 16px 40px rgba(7, 28, 21, .2) !important;
+  padding: 0 24px 0 !important; color: var(--ink);
+}
+.sh-ws .sh-dialog-panel > :first-child {
+  margin: 0 -24px 18px; padding: 18px 24px 14px; border-bottom: 1px solid var(--line-soft);
+}
+.sh-ws .sh-dialog-panel > :first-child.flex { display: flex; }
+.sh-ws .sh-dialog-panel h3 { font-size: 16px; line-height: 1.3; font-weight: 600; color: var(--ink); }
+.sh-ws .sh-dialog-panel h3 + p, .sh-ws .sh-dialog-panel h3 ~ p { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.sh-ws .sh-dialog-panel button[aria-label="Fermer"], .sh-ws .sh-dialog-panel button[aria-label="Fèmen"] {
+  width: 30px; height: 30px; padding: 0; border-radius: 4px; color: var(--faint); line-height: 1;
+}
+.sh-ws .sh-dialog-panel button[aria-label="Fermer"]:hover, .sh-ws .sh-dialog-panel button[aria-label="Fèmen"]:hover { background: #F1F4F1; color: var(--ink); }
+.sh-ws .sh-dialog-panel label { font-size: 12.5px; font-weight: 500; color: var(--text); }
+.sh-ws .sh-dialog-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+.sh-ws .sh-dialog-panel select, .sh-ws .sh-dialog-panel textarea {
+  margin-top: 6px; min-height: 38px; padding: 7px 10px; border: 1px solid #CFD8D2 !important; border-radius: 4px !important;
+  background-color: #fff; color: var(--ink); font-size: 16px; font-weight: 400; box-shadow: none !important;
+}
+@media (min-width: 640px) {
+  .sh-ws .sh-dialog-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  .sh-ws .sh-dialog-panel select, .sh-ws .sh-dialog-panel textarea { min-height: 36px; font-size: 13.5px; }
+}
+.sh-ws .sh-dialog-panel label > input, .sh-ws .sh-dialog-panel label > select, .sh-ws .sh-dialog-panel label > textarea { display: block; width: 100%; }
+.sh-ws .sh-dialog-panel input:focus, .sh-ws .sh-dialog-panel select:focus, .sh-ws .sh-dialog-panel textarea:focus {
+  outline: 2px solid rgba(8, 124, 75, .2) !important; outline-offset: 0; border-color: var(--brand) !important;
+}
+.sh-ws .sh-dialog-panel input::placeholder, .sh-ws .sh-dialog-panel textarea::placeholder { color: var(--faint); }
+/* Pied d’actions : dernier bloc du formulaire, collé en bas lors du défilement. */
+.sh-ws .sh-dialog-panel form > :last-child:has(button[type="submit"]) {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
+  margin: 20px -24px 0; padding: 12px 24px; border-top: 1px solid var(--line-soft) !important; background: #FAFBF9;
+}
+.sh-ws .sh-dialog-panel > :last-child:not(form) { padding-bottom: 20px; }
+.sh-ws .sh-dialog-panel form:last-child { margin-bottom: 0; }
+.sh-ws .sh-dialog-panel form > :last-child button {
+  min-height: 36px; padding: 0 16px !important; border-radius: 4px !important; font-size: 13px !important; box-shadow: none !important;
+}
+.sh-ws .sh-dialog-panel form > :last-child button[type="button"] { border: 1px solid var(--line) !important; background: #fff !important; color: var(--ink) !important; font-weight: 500 !important; }
+.sh-ws .sh-dialog-panel form > :last-child button[type="button"]:hover { background: #F1F4F1 !important; }
+.sh-ws .sh-dialog-panel button[type="submit"] { background: var(--brand) !important; color: #fff !important; font-weight: 600 !important; border: 1px solid var(--brand) !important; }
+.sh-ws .sh-dialog-panel button[type="submit"]:hover:not(:disabled) { background: var(--brand-deep) !important; }
+.sh-ws .sh-dialog-panel button[type="submit"]:disabled { opacity: .55; }
+@media (max-width: 639px) {
+  .sh-ws .sh-dialog { align-items: flex-end !important; padding: 0 !important; }
+  .sh-ws .sh-dialog-panel { max-width: none !important; max-height: 92dvh !important; border-radius: 8px 8px 0 0 !important; border-bottom: 0 !important;
+    padding-inline: 16px !important; }
+  .sh-ws .sh-dialog-panel > :first-child { margin-inline: -16px; padding-inline: 16px; padding-top: 22px; }
+  .sh-ws .sh-dialog-panel > :first-child::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: #D3DBD5; }
+  .sh-ws .sh-dialog-panel form > :last-child:has(button[type="submit"]) { margin-inline: -16px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); }
+  .sh-ws .sh-dialog-panel form > :last-child button { flex: 1 1 0; }
+}
 
 /* ------------------------- Panneaux du tableau de bord --------------------- */
 .sh-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
@@ -216,3 +274,54 @@
 .sh-todo .what small { display: block; font-size: 12px; color: var(--faint); }
 
 .sh-kbd { font: 500 11px/1 'IBM Plex Mono', monospace; padding: 3px 5px; border-radius: 3px; border: 1px solid var(--line); background: #F6F8F5; color: var(--muted); }
+.sh-ws .sh-dialog-panel .uppercase[class*="tracking"] { text-transform: none; letter-spacing: 0 !important; font-size: 13px; font-weight: 600; color: var(--ink); }
+
+/* ------------------------------ Reçu de caisse ----------------------------- */
+.sh-receipt { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 18px 20px; font-size: 13px; color: var(--ink); }
+.sh-receipt-head { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid var(--brand-deep); }
+.sh-receipt-school { font-size: 15px; font-weight: 600; }
+.sh-receipt-title { font-size: 13px; font-weight: 600; color: var(--brand-deep); }
+.sh-receipt-meta { margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+.sh-receipt-lines { margin: 12px 0 0; }
+.sh-receipt-lines > div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px dotted #CFD8D2; }
+.sh-receipt-lines dt { color: var(--muted); }
+.sh-receipt-lines dd { margin: 0; text-align: right; font-weight: 500; }
+.sh-receipt-total { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: 12px; padding: 10px 12px; background: var(--gold-soft); border-left: 3px solid var(--gold); }
+.sh-receipt-total span { font-size: 12.5px; color: #8A6A12; font-weight: 600; }
+.sh-receipt-total strong { font-size: 20px; font-weight: 600; }
+.sh-receipt-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 28px; font-size: 11.5px; color: var(--muted); }
+.sh-receipt-sign { display: block; height: 28px; border-bottom: 1px solid #9AA59E; margin-bottom: 4px; }
+
+/* -------------------------------- Impression ------------------------------- */
+.sh-print-head { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  html, body, .sh-ws { background: #fff !important; }
+  .sh-ws { display: block !important; font-size: 11pt; }
+  .sh-nav, .sh-letterband, .sh-ws header.sticky, .sh-ws nav[aria-label^="Navigation"], .sh-no-print,
+  .sh-ws .sh-page-head button, .sh-ws .sh-dialog, .sh-ws input[type="search"] { display: none !important; }
+  .sh-ws main { padding: 0 !important; }
+  .sh-ws .md\:block { display: block !important; }
+  .sh-ws .md\:hidden { display: none !important; }
+  .sh-print-head { display: flex !important; justify-content: space-between; align-items: flex-end; gap: 16px;
+    padding-bottom: 8px; margin-bottom: 14px; border-bottom: 2px solid #0B3D2E; color: #17251D; }
+  .sh-print-school { font-size: 14pt; font-weight: 600; }
+  .sh-print-doc { font-size: 12pt; font-weight: 600; }
+  .sh-print-meta { font-size: 9pt; color: #5F6B64; }
+  .sh-ws .sh-page-head { border-bottom: 0; padding-bottom: 8px; }
+  .sh-ws .sh-panel, .sh-ws .rounded-xl, .sh-ws .rounded-2xl { box-shadow: none !important; break-inside: avoid; }
+  .sh-ws table { width: 100%; font-size: 10pt; }
+  .sh-ws thead { display: table-header-group; background: none !important; }
+  .sh-ws thead th { border-bottom: 1.5px solid #17251D !important; color: #17251D !important; }
+  .sh-ws tbody tr { break-inside: avoid; }
+  .sh-ws tbody td { border-bottom: 1px solid #DCE3DE !important; }
+  .sh-ws td button, .sh-ws td a { display: none !important; }
+  .sh-ws main button, .sh-ws main input:not([type="checkbox"]):not([type="radio"]), .sh-ws main select, .sh-ws main label:has(> select), .sh-ws main label:has(> input) { display: none !important; }
+  .sh-ws main .overflow-x-auto, .sh-ws main .overflow-hidden, .sh-ws main .overflow-auto { overflow: visible !important; }
+  .sh-ws main table { min-width: 0 !important; table-layout: auto; }
+  .sh-ws * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Impression d’un seul document (ex. reçu) */
+  body.sh-print-only * { visibility: hidden !important; }
+  body.sh-print-only .sh-print-target, body.sh-print-only .sh-print-target * { visibility: visible !important; }
+  body.sh-print-only .sh-print-target { position: absolute; inset: 0 0 auto 0; width: 100%; border: 1px solid #9AA59E; }
+}

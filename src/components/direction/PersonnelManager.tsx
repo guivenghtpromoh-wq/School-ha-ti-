@@ -284,7 +284,7 @@ export const PersonnelManager: React.FC = () => {
             setFormData(EMPTY_FORM);
             setModalOpen(true);
           }}
-          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] transition hover:bg-[#F1F6F2]"
+          className="sh-btn sh-btn-primary self-start"
         >
           <Plus className="w-4 h-4" />
           <span>Ajouter un membre</span>
@@ -417,8 +417,8 @@ export const PersonnelManager: React.FC = () => {
       </div>
 
       {permissionsTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-2xl w-full p-4 sm:p-5 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 sh-dialog" role="dialog" aria-modal="true">
+          <div className="sh-dialog-panel bg-white rounded-2xl border border-[#E3EAE5] max-w-2xl w-full p-4 sm:p-5 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div>
               <h3 className="text-base font-bold text-[#17251D]">Permissions de {permissionsTarget.firstName} {permissionsTarget.lastName}</h3>
               <p className="text-xs text-[#69766F]">Attribuez uniquement les accès nécessaires à la fonction de cette personne. Les droits de paie, de santé et de discipline sont séparés.</p>
@@ -462,8 +462,8 @@ export const PersonnelManager: React.FC = () => {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4 sh-dialog" role="dialog" aria-modal="true">
+          <div className="sh-dialog-panel bg-white rounded-2xl border border-[#E3EAE5] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <h3 className="text-base font-bold text-[#17251D]">Créer une fiche de personnel</h3>
             <form onSubmit={handleCreate} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

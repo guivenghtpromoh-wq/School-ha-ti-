@@ -129,7 +129,8 @@ const greeting = () => {
 
 /* ------------------------------------ View ------------------------------------ */
 
-export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, availableTabs }) => {
+export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, availableTabs, language }) => {
+  const L = (fr: string, ht: string) => (language === 'ht' ? ht : fr);
   const [insights, setInsights] = useState<Insights | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -294,31 +295,32 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
   if (insights) {
     const over = (insights.classOccupancy || []).filter((c) => c.capacity > 0 && c.students > c.capacity);
     const is = (...r: string[]) => r.includes(role);
-    if (is('DIRECTION', 'ADMINISTRATION') && over.length) todos.push({ level: 'urgent', text: over.length === 1 ? `${over[0].name} dépasse sa capacité` : `${over.length} classes dépassent leur capacité`, detail: over.slice(0, 3).map((c) => `${c.name} : ${c.students}/${c.capacity}`).join(' · '), tab: 'CLASSES_SUBJECTS', action: 'Répartir' });
-    if (is('DIRECTION', 'ADMINISTRATION') && insights.unassignedStudents) todos.push({ level: 'warn', text: `${formatNumber(insights.unassignedStudents)} élève${insights.unassignedStudents > 1 ? 's' : ''} sans classe`, detail: 'Inscrits mais non affectés', tab: 'STUDENTS', action: 'Affecter' });
+    const pl = (n: number) => (n > 1 ? 's' : '');
+    if (is('DIRECTION', 'ADMINISTRATION') && over.length) todos.push({ level: 'urgent', text: over.length === 1 ? L(`${over[0].name} dépasse sa capacité`, `${over[0].name} depase kapasite li`) : L(`${over.length} classes dépassent leur capacité`, `${over.length} klas depase kapasite yo`), detail: over.slice(0, 3).map((c) => `${c.name} : ${c.students}/${c.capacity}`).join(' · '), tab: 'CLASSES_SUBJECTS', action: L('Répartir', 'Repati') });
+    if (is('DIRECTION', 'ADMINISTRATION') && insights.unassignedStudents) { const n = insights.unassignedStudents; todos.push({ level: 'warn', text: L(`${formatNumber(n)} élève${pl(n)} sans classe`, `${formatNumber(n)} elèv san klas`), detail: L('Inscrits mais non affectés', 'Enskri men pa afekte'), tab: 'STUDENTS', action: L('Affecter', 'Afekte') }); }
     const pend = (insights.admissionsByStatus?.PENDING || 0) + (insights.admissionsByStatus?.UNDER_REVIEW || 0);
-    if (is('DIRECTION', 'ADMINISTRATION') && pend) todos.push({ level: 'info', text: `${formatNumber(pend)} demande${pend > 1 ? 's' : ''} d’admission en attente`, detail: `${formatNumber(insights.admissionsByStatus?.UNDER_REVIEW || 0)} en examen`, tab: 'OPERATIONS', action: 'Examiner' });
-    if (presence !== null && presence < 85 && ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role)) todos.push({ level: presence < 70 ? 'urgent' : 'warn', text: `Présence à ${formatNumber(presence, 1)} % sur 30 jours`, detail: 'Objectif : 85 %', tab: 'ATTENDANCE', action: 'Voir' });
-    if (is('DIRECTION', 'COMPTABILITE') && insights.finance && insights.finance.totalOutstanding > 0) todos.push({ level: 'warn', text: `${htg(insights.finance.totalOutstanding)} à recouvrer`, detail: `${formatNumber((insights.finance.invoicesByStatus.PENDING?.count || 0) + (insights.finance.invoicesByStatus.PARTIAL?.count || 0))} factures ouvertes`, tab: 'FINANCE', action: 'Relancer' });
-    if (is('DIRECTION', 'RH') && insights.leavesByStatus?.PENDING) todos.push({ level: 'warn', text: `${formatNumber(insights.leavesByStatus.PENDING)} demande${insights.leavesByStatus.PENDING > 1 ? 's' : ''} de congé à valider`, tab: 'OPERATIONS', action: 'Valider' });
+    if (is('DIRECTION', 'ADMINISTRATION') && pend) todos.push({ level: 'info', text: L(`${formatNumber(pend)} demande${pl(pend)} d’admission en attente`, `${formatNumber(pend)} demann admisyon k ap tann`), detail: L(`${formatNumber(insights.admissionsByStatus?.UNDER_REVIEW || 0)} en examen`, `${formatNumber(insights.admissionsByStatus?.UNDER_REVIEW || 0)} an egzamen`), tab: 'OPERATIONS', action: L('Examiner', 'Egzamine') });
+    if (presence !== null && presence < 85 && ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role)) todos.push({ level: presence < 70 ? 'urgent' : 'warn', text: L(`Présence à ${formatNumber(presence, 1)} % sur 30 jours`, `Prezans ${formatNumber(presence, 1)} % sou 30 jou`), detail: L('Objectif : 85 %', 'Objektif : 85 %'), tab: 'ATTENDANCE', action: L('Voir', 'Gade') });
+    if (is('DIRECTION', 'COMPTABILITE') && insights.finance && insights.finance.totalOutstanding > 0) { const open = (insights.finance.invoicesByStatus.PENDING?.count || 0) + (insights.finance.invoicesByStatus.PARTIAL?.count || 0); todos.push({ level: 'warn', text: L(`${htg(insights.finance.totalOutstanding)} à recouvrer`, `${htg(insights.finance.totalOutstanding)} pou rekouvre`), detail: L(`${formatNumber(open)} factures ouvertes`, `${formatNumber(open)} fakti ouvè`), tab: 'FINANCE', action: L('Relancer', 'Raple') }); }
+    if (is('DIRECTION', 'RH') && insights.leavesByStatus?.PENDING) { const n = insights.leavesByStatus.PENDING; todos.push({ level: 'warn', text: L(`${formatNumber(n)} demande${pl(n)} de congé à valider`, `${formatNumber(n)} demann konje pou valide`), tab: 'OPERATIONS', action: L('Valider', 'Valide') }); }
     const urgentTickets = insights.maintenanceByPriority?.URGENT || 0;
-    if (is('DIRECTION', 'SERVICES_SCOLAIRES') && urgentTickets) todos.push({ level: 'urgent', text: `${formatNumber(urgentTickets)} ticket${urgentTickets > 1 ? 's' : ''} de maintenance urgent${urgentTickets > 1 ? 's' : ''}`, tab: 'OPERATIONS', action: 'Traiter' });
+    if (is('DIRECTION', 'SERVICES_SCOLAIRES') && urgentTickets) todos.push({ level: 'urgent', text: L(`${formatNumber(urgentTickets)} ticket${pl(urgentTickets)} de maintenance urgent${pl(urgentTickets)}`, `${formatNumber(urgentTickets)} tikè antretyen ijan`), tab: 'OPERATIONS', action: L('Traiter', 'Trete') });
     const weak = (insights.gradesBySubject || []).filter((g) => g.average < 50);
-    if (weak.length && (role === 'ELEVE' || role === 'PARENT')) todos.push({ level: 'warn', text: `Moyenne sous 50/100 en ${weak.map((g) => g.subject).slice(0, 2).join(' et ')}`, tab: 'GRADES', action: 'Voir les notes' });
-    if ((role === 'PARENT' || role === 'ELEVE') && insights.familyBalance && insights.familyBalance.outstanding > 0) todos.push({ level: 'warn', text: `${htg(insights.familyBalance.outstanding)} restent à régler`, detail: 'Frais de scolarité', tab: 'FINANCE', action: 'Voir les factures' });
+    if (weak.length && (role === 'ELEVE' || role === 'PARENT')) todos.push({ level: 'warn', text: L(`Moyenne sous 50/100 en ${weak.map((g) => g.subject).slice(0, 2).join(' et ')}`, `Mwayèn anba 50/100 nan ${weak.map((g) => g.subject).slice(0, 2).join(' ak ')}`), tab: 'GRADES', action: L('Voir les notes', 'Gade nòt yo') });
+    if ((role === 'PARENT' || role === 'ELEVE') && insights.familyBalance && insights.familyBalance.outstanding > 0) todos.push({ level: 'warn', text: L(`${htg(insights.familyBalance.outstanding)} restent à régler`, `${htg(insights.familyBalance.outstanding)} rete pou peye`), detail: L('Frais de scolarité', 'Frè lekòl'), tab: 'FINANCE', action: L('Voir les factures', 'Gade fakti yo') });
   }
   const LEVEL_COLOR = { urgent: DANGER, warn: GOLD, info: BRAND };
   const todoPanel = (
-    <Panel key="todo" flush title="À traiter" subtitle={todos.length ? `${todos.length} point${todos.length > 1 ? 's' : ''}` : undefined}>
+    <Panel key="todo" flush title={L('À traiter', 'Pou fè')} subtitle={todos.length ? L(`${todos.length} point${todos.length > 1 ? 's' : ''}`, `${todos.length} pwen`) : undefined}>
       {todos.length === 0 ? (
-        <p className="px-4 py-5 text-[13px] text-[#5F6B64] sm:px-5">Rien en attente. Tout est à jour.</p>
+        <p className="px-4 py-5 text-[13px] text-[#5F6B64] sm:px-5">{L('Rien en attente. Tout est à jour.', 'Anyen pa an atant. Tout bagay ajou.')}</p>
       ) : (
         <ul className="sh-todo">
           {todos.map((a) => (
             <li key={a.text}>
               <span className="mark" style={{ background: LEVEL_COLOR[a.level] }} />
               <span className="what">{a.text}{a.detail && <small>{a.detail}</small>}</span>
-              {a.tab && can(a.tab) ? <button type="button" onClick={go(a.tab)} className="sh-btn !min-h-8 !px-3 !text-[12.5px]">{a.action || 'Ouvrir'}</button> : <span />}
+              {a.tab && can(a.tab) ? <button type="button" onClick={go(a.tab)} className="sh-btn !min-h-8 !px-3 !text-[12.5px]">{a.action || L('Ouvrir', 'Louvri')}</button> : <span />}
             </li>
           ))}
         </ul>
@@ -364,8 +366,8 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
           <h2 id="role-overview-title" className="sh-page-title mt-0.5 first-letter:uppercase">{today}</h2>
           <p className="mt-1 flex items-center gap-2 text-[12px] text-[#8A958F]">
             <span className="inline-block h-1.5 w-1.5" style={{ background: failed ? DANGER : BRAND }} />
-            {failed ? 'Analyses indisponibles — chiffres principaux à jour' : loading ? 'Mise à jour…' : `Mis à jour à ${updatedAt}`}
-            <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="sh-link ml-1">Actualiser</button>
+            {failed ? L('Analyses indisponibles — chiffres principaux à jour', 'Analiz pa disponib — chif prensipal yo ajou') : loading ? L('Mise à jour…', 'Mizajou…') : L(`Mis à jour à ${updatedAt}`, `Mizajou a ${updatedAt}`)}
+            <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="sh-link ml-1">{L('Actualiser', 'Rafrechi')}</button>
           </p>
         </div>
         {primary && (

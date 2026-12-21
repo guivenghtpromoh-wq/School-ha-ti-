@@ -205,16 +205,19 @@ export const StudentsManager: React.FC = () => {
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="sh-page-head">
         <div>
-          <h2 className="text-base font-bold text-[#17251D]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
-          <p className="text-xs text-[#69766F]">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
+          <h2 className="sh-page-title">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
+          <p className="sh-page-lede">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
         </div>
-        {canManageStudents && <div className="flex flex-wrap gap-2">
-          <label className="cursor-pointer rounded-lg border border-[#087C4B] px-4 py-2.5 text-xs font-bold text-[#087C4B] hover:bg-[#F1F6F2]">Importer CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void readBulkFile(event.target.files?.[0])} /></label>
-          <button type="button" onClick={openCreate} className="rounded-lg bg-[#087C4B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0B3D2E]">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>
-        </div>}
-      </div>
+        <div className="flex flex-wrap gap-2 sh-no-print">
+          <button type="button" onClick={() => window.print()} className="sh-btn">{ht ? 'Enprime lis la' : 'Imprimer la liste'}</button>
+          {canManageStudents && <>
+            <label className="sh-btn cursor-pointer">{ht ? 'Enpòte CSV' : 'Importer CSV'}<input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void readBulkFile(event.target.files?.[0])} /></label>
+            <button type="button" onClick={openCreate} className="sh-btn sh-btn-primary">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>
+          </>}
+        </div>
+      </header>
 
       {bulkRows.length > 0 && canManageStudents && (
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 space-y-3">
@@ -254,7 +257,7 @@ export const StudentsManager: React.FC = () => {
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="border-b border-[#E3EAE5] bg-[#F7F9F7] text-[10px] uppercase tracking-wide text-[#69766F]">
-              <tr><th className="p-3">{ht ? 'Elèv' : 'Élève'}</th><th className="p-3">Matikil</th><th className="p-3">{ht ? 'Klas' : 'Classe'}</th><th className="p-3">{ht ? 'Dat nesans' : 'Naissance'}</th><th className="p-3">{ht ? 'Aksè' : 'Accès'}</th><th className="p-3">{ht ? 'Estati' : 'Statut'}</th><th className="p-3">{ht ? 'Aksyon' : 'Actions'}</th></tr>
+              <tr><th className="p-3">{ht ? 'Elèv' : 'Élève'}</th><th className="p-3">{ht ? 'Matikil' : 'Matricule'}</th><th className="p-3">{ht ? 'Klas' : 'Classe'}</th><th className="p-3">{ht ? 'Dat nesans' : 'Naissance'}</th><th className="p-3">{ht ? 'Aksè' : 'Accès'}</th><th className="p-3">{ht ? 'Estati' : 'Statut'}</th><th className="p-3">{ht ? 'Aksyon' : 'Actions'}</th></tr>
             </thead>
             <tbody className="divide-y divide-[#E3EAE5]">
               {students.map((student) => (
@@ -309,10 +312,10 @@ export const StudentsManager: React.FC = () => {
       </div>
 
       {modalOpen && canManageStudents && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E3EAE5] bg-white p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sh-dialog" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
+          <div className="sh-dialog-panel max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E3EAE5] bg-white p-5">
             <div className="flex items-start justify-between gap-4">
-              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69766F]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
+              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69766F]">{ht ? 'Yon kòd aktivasyon ap kreye pou aksè elèv la.' : 'Un code d’activation sera créé pour l’accès de l’élève.'}</p></div>
               <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69766F] hover:bg-[#F7F9F7]">×</button>
             </div>
             <form onSubmit={saveStudent} className="mt-4 space-y-3">

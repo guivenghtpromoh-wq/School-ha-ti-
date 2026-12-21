@@ -381,7 +381,7 @@ export const DashboardLayout: React.FC = () => {
           <button type="button" onClick={() => { setPaletteOpen(true); setMobileMenuOpen(false); }}
             className={'flex h-8 w-full items-center gap-2 rounded-[4px] border border-[#DCE3DE] bg-white px-2.5 text-[12.5px] text-[#8A958F] hover:border-[#C3CEC7] ' + (collapsed ? 'md:justify-center md:px-0' : '')}>
             <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className={'flex-1 text-left ' + (collapsed ? 'md:hidden' : '')}>Rechercher</span>
+            <span className={'flex-1 text-left ' + (collapsed ? 'md:hidden' : '')}>{language === 'ht' ? 'Chèche' : 'Rechercher'}</span>
             <span className={'sh-kbd ' + (collapsed ? 'md:hidden' : '')}>Ctrl K</span>
           </button>
         </div>
@@ -422,7 +422,7 @@ export const DashboardLayout: React.FC = () => {
             </button>
           </div>
           <button type="button" onClick={() => setCollapsed((v) => !v)} className="mt-1 hidden w-full items-center gap-2 rounded px-2 py-1.5 text-[12px] text-[#8A958F] hover:bg-[#EEF2EF] hover:text-[#34443A] md:flex md:justify-start">
-            {collapsed ? <PanelLeftOpen className="mx-auto h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" />Réduire</>}
+            {collapsed ? <PanelLeftOpen className="mx-auto h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" />{language === 'ht' ? 'Redui' : 'Réduire'}</>}
           </button>
         </div>
       </aside>
@@ -430,18 +430,18 @@ export const DashboardLayout: React.FC = () => {
       {/* Colonne principale */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Bande d’en-tête façon papier à en-tête */}
-        <div className="border-b-[3px] border-[#C9A13B] bg-[#0B3D2E] text-white">
+        <div className="sh-letterband border-b-[3px] border-[#C9A13B] bg-[#0B3D2E] text-white">
           <div className="flex h-9 items-center gap-3 px-3 text-[12px] sm:px-6 lg:px-8">
             <span className="min-w-0 truncate font-semibold">{organization?.name || 'School Haïti'}</span>
             {organization?.code && <span className="hidden font-mono text-[11.5px] text-[#A9C4B6] sm:inline">{organization.code}</span>}
-            <span className="ml-auto shrink-0 text-[#A9C4B6]">Année scolaire <span className="font-semibold text-[#F2C94C] tabular-nums">{schoolYear}</span></span>
+            <span className="ml-auto shrink-0 text-[#A9C4B6]">{language === 'ht' ? 'Ane lekòl' : 'Année scolaire'} <span className="font-semibold text-[#F2C94C] tabular-nums">{schoolYear}</span></span>
           </div>
         </div>
         <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-3 border-b border-[#DCE3DE] bg-white px-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <button onClick={() => setMobileMenuOpen(true)} className="rounded-[4px] border border-[#DCE3DE] p-1.5 text-[#34443A] hover:bg-[#F3F5F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
-              {activeGroup && <><span className="hidden truncate text-[#8A958F] sm:inline">{activeGroup.title.charAt(0) + activeGroup.title.slice(1).toLocaleLowerCase('fr')}</span><span className="hidden text-[#C3CEC7] sm:inline">/</span></>}
+              {activeGroup && activeGroup.title.toLocaleLowerCase('fr') !== (activeItem?.label || '').toLocaleLowerCase('fr') && <><span className="hidden truncate text-[#8A958F] sm:inline">{activeGroup.title.charAt(0) + activeGroup.title.slice(1).toLocaleLowerCase('fr')}</span><span className="hidden text-[#C3CEC7] sm:inline">/</span></>}
               <span className="truncate font-semibold text-[#17251D]">{activeItem?.label || 'Tableau de bord'}</span>
             </nav>
           </div>
@@ -469,8 +469,8 @@ export const DashboardLayout: React.FC = () => {
                       <p className="truncate text-[12px] text-[#5F6B64]">{user?.email}</p>
                       <p className="mt-1 text-[12px] text-[#087C4B]">{roleLabel}</p>
                     </div>
-                    <button role="menuitem" onClick={() => openItem('PROFILE')} className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[#34443A] hover:bg-[#F3F5F2]"><UserRound className="h-4 w-4 text-[#8A958F]" />Mon profil</button>
-                    <button role="menuitem" onClick={() => openItem('SECURITY')} className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[#34443A] hover:bg-[#F3F5F2]"><LockKeyhole className="h-4 w-4 text-[#8A958F]" />Sécurité du compte</button>
+                    <button role="menuitem" onClick={() => openItem('PROFILE')} className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[#34443A] hover:bg-[#F3F5F2]"><UserRound className="h-4 w-4 text-[#8A958F]" />{language === 'ht' ? 'Pwofil mwen' : 'Mon profil'}</button>
+                    <button role="menuitem" onClick={() => openItem('SECURITY')} className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[#34443A] hover:bg-[#F3F5F2]"><LockKeyhole className="h-4 w-4 text-[#8A958F]" />{language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte'}</button>
                     <div className="flex items-center gap-2 px-3 py-2 text-[12px] sm:hidden">
                       <Globe className="h-4 w-4 text-[#8A958F]" />
                       <button onClick={() => setLanguage('fr')} className={'px-1.5 py-0.5 font-semibold ' + (language === 'fr' ? 'text-[#087C4B] underline underline-offset-4' : 'text-[#8A958F]')}>Français</button>
@@ -487,6 +487,16 @@ export const DashboardLayout: React.FC = () => {
 
         <main className="min-w-0 flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-6 sm:pb-10 lg:px-8">
           <div key={activeTab} className={'min-h-full ' + (activeTab === 'OVERVIEW' ? '' : 'sh-module')}>
+          <div className="sh-print-head" aria-hidden="true">
+            <div>
+              <p className="sh-print-school">{organization?.name || 'School Haïti'}</p>
+              <p className="sh-print-meta">{organization?.code ? `Code ${organization.code} · ` : ''}Année scolaire {schoolYear}</p>
+            </div>
+            <div className="text-right">
+              <p className="sh-print-doc">{activeItem?.label || 'Tableau de bord'}</p>
+              <p className="sh-print-meta">Imprimé le {now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            </div>
+          </div>
           {activeTab === 'OVERVIEW' && (
             <RoleOverview
               role={role as 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT'}
@@ -541,7 +551,7 @@ export const DashboardLayout: React.FC = () => {
                   if (e.key === 'ArrowUp') { e.preventDefault(); setPaletteIndex((i) => Math.max(0, i - 1)); }
                   if (e.key === 'Enter' && paletteItems[paletteIndex]) openItem(paletteItems[paletteIndex].id);
                 }}
-                placeholder="Aller à…" className="h-12 w-full bg-transparent text-[14.5px] text-[#17251D] outline-none placeholder:text-[#8A958F]" />
+                placeholder={language === 'ht' ? 'Ale nan…' : 'Aller à…'} className="h-12 w-full bg-transparent text-[14.5px] text-[#17251D] outline-none placeholder:text-[#8A958F]" />
               <span className="sh-kbd">Échap</span>
             </label>
             <ul className="max-h-[50vh] overflow-y-auto py-1">
@@ -558,7 +568,7 @@ export const DashboardLayout: React.FC = () => {
                   </li>
                 );
               })}
-              {paletteItems.length === 0 && <li className="px-4 py-6 text-[13px] text-[#5F6B64]">Aucun module ne correspond à « {paletteQuery} ».</li>}
+              {paletteItems.length === 0 && <li className="px-4 py-6 text-[13px] text-[#5F6B64]">{language === 'ht' ? `Pa gen modil ki koresponn ak « ${paletteQuery} ».` : `Aucun module ne correspond à « ${paletteQuery} ».`}</li>}
             </ul>
           </div>
         </div>
@@ -585,7 +595,7 @@ export const DashboardLayout: React.FC = () => {
           })}
           <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[56px] w-full min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] text-[#5F6B64] active:bg-[#F3F5F2]">
             <LayoutGrid className="h-5 w-5" strokeWidth={1.7} />
-            <span>Menu</span>
+            <span>{language === 'ht' ? 'Meni' : 'Menu'}</span>
           </button>
         </div>
       </nav>

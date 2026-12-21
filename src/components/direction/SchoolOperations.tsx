@@ -567,7 +567,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
         <div><h2 className="sh-page-title">{active.title}</h2><p className="sh-page-lede">{active.description}</p></div>
         <div className="flex gap-2">
           <button onClick={load} disabled={loading} className="sh-btn self-start" title="Actualiser"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Actualiser</button>
-          {canManage && <button onClick={() => setShowForm(v => !v)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]"><Plus className="h-4 w-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
+          {canManage && <button onClick={() => setShowForm(v => !v)} className="sh-btn sh-btn-primary self-start"><Plus className="h-4 w-4" />{language === 'ht' ? 'Ajoute' : 'Ajouter'}</button>}
         </div>
       </header>
       {!initialModuleId && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

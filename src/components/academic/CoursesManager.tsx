@@ -286,7 +286,7 @@ export const CoursesManager: React.FC = () => {
     <section className="space-y-6">
       <header className="sh-page-head">
         <div><h2 className="sh-page-title">Cours et ressources</h2><p className="sh-page-lede">Organisez les supports, les leçons et les séances virtuelles par classe et par matière.</p></div>
-        {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]"><Plus className="h-4 w-4" />Publier un support</button>}
+        {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="sh-btn sh-btn-primary self-start"><Plus className="h-4 w-4" />Publier un support</button>}
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Supports publiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{courses.length}</p></div>
@@ -405,8 +405,8 @@ export const CoursesManager: React.FC = () => {
       )}
 
       {newModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
-          <div className="max-h-[min(92dvh,900px)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sh-dialog" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+          <div className="sh-dialog-panel max-h-[min(92dvh,900px)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
             <div className="flex items-start justify-between gap-3"><div><h3 id="course-modal-title" className="text-base font-bold text-[#17251D]">Publier un support pédagogique</h3><p className="mt-1 text-xs text-[#69766F]">Associez le support aux données réelles de l’établissement.</p></div><button type="button" onClick={() => setNewModal(false)} aria-label="Fermer" className="px-2 text-lg text-[#69766F]">×</button></div>
             <form onSubmit={handleCreateCourse} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
