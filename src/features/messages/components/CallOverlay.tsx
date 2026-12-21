@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import '../theme/messages.css';
 import { useCall } from '../../../components/CallModal';
 import { useAuth } from '../../../context/AuthContext';
+import { apiFetch } from '../../../api/client';
 import { Icon } from '../icons/Icon';
 import type { IconName } from '../icons/library';
-import { Avatar } from './primitives';
+import { Avatar, Sheet } from './primitives';
+import { useGroupCall } from './groupCall';
 import { useMessagesLocale, type StringKey } from '../i18n/strings';
 import { cssVariables } from '../theme/tokens';
 import { appendCallLog, formatDuration, type CallLogEntry } from '../lib/callLog';
@@ -38,6 +40,12 @@ export const CallOverlay: React.FC = () => {
   const call = useCall();
   const { user } = useAuth();
   const { t } = useMessagesLocale();
+  const groupCall = useGroupCall();
+  const [addParticipantOpen, setAddParticipantOpen] = useState(false);
+  const [contactSearch, setContactSearch] = useState('');
+  const [contacts, setContacts] = useState<Array<{ id: string; fullName: string; role: string; avatarUrl?: string | null; publicKeyE2ee?: string | null }>>([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [addingParticipant, setAddingParticipant] = useState(false);
   const [ended, setEnded] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -104,6 +112,31 @@ export const CallOverlay: React.FC = () => {
 
   const vars = useMemo(() => cssVariables('dark'), []);
   if (phase === 'idle') return null;
+
+  const searchCallContacts = async () => {
+    setContactsLoading(true);
+    try {
+      const result = await apiFetch<typeof contacts>(`/users/search?q=${encodeURIComponent(contactSearch.trim())}`);
+      setContacts(result.filter((person) => person.id !== user?.id && person.id !== call.activePeerId && Boolean(person.publicKeyE2ee)));
+    } catch { setNotice(t('actionFailed')); }
+    finally { setContactsLoading(false); }
+  };
+
+  const convertToGroupCall = async (person: typeof contacts[number]) => {
+    if (!call.activePeerId || !call.isInCall || addingParticipant) return;
+    setAddingParticipant(true);
+    try {
+      const created = await apiFetch<{ id: string }>('/conversations/groups', {
+        method: 'POST',
+        body: JSON.stringify({ name: `Appel · ${peerName}`, description: 'Groupe créé pour ajouter un participant à un appel.', memberIds: [call.activePeerId, person.id] }),
+      });
+      setAddParticipantOpen(false);
+      call.endCall();
+      groupCall.start(created.id, call.callType);
+    } catch (error: any) {
+      setNotice(error?.message || t('actionFailed'));
+    } finally { setAddingParticipant(false); }
+  };
 
   const toggleSpeaker = async () => {
     const el = (video ? remoteVideo.current : remoteAudio.current) as (HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }) | null;
@@ -175,12 +208,12 @@ export const CallOverlay: React.FC = () => {
           {video ? (
             <>
               <CallButton icon={call.isVideoOff ? 'videoOff' : 'videoCall'} label={t('cameraLabel')} pressed={call.isVideoOff} onClick={call.toggleVideo} />
-              <CallButton icon="flipCamera" label={t('flip')} disabled note={t('dependencyTag')} onClick={() => setNotice(t('flipDependency'))} />
+              <CallButton icon="flipCamera" label={t('flip')} disabled={!call.localStream?.getVideoTracks().length} onClick={() => { void call.flipCamera().catch(() => setNotice(t('flipDependency'))); }} />
             </>
           ) : (
             <CallButton icon="speaker" label={t('speakerLabel')} pressed={speakerOn} onClick={() => void toggleSpeaker()} />
           )}
-          <CallButton icon="addParticipant" label={t('addPerson')} disabled note={t('dependencyTag')} onClick={() => setNotice(t('groupCallDependency'))} />
+          <CallButton icon="addParticipant" label={t('addPerson')} disabled={!call.activePeerId || phase !== 'active'} onClick={() => { setAddParticipantOpen(true); setContacts([]); }} />
           <CallButton icon="phoneEnd" label={t('endCall')} variant="end" onClick={call.endCall} />
         </div>
       )}
@@ -189,6 +222,19 @@ export const CallOverlay: React.FC = () => {
           <CallButton icon="close" label={t('close')} onClick={call.clearCallError} />
         </div>
       )}
+      <Sheet open={addParticipantOpen} onClose={() => setAddParticipantOpen(false)} title={t('addPerson')}>
+        <p className="shm-t-secondary">L’appel individuel sera converti en appel de groupe. Les deux participants actuels se reconnecteront au nouveau salon.</p>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <input value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder={t('search')} style={{ flex: 1, minWidth: 0, padding: 10, borderRadius: 10, border: '1px solid var(--shm-border)', background: 'var(--shm-surface)', color: 'var(--shm-text)' }} />
+          <button type="button" className="shm-btn shm-btn--primary" onClick={() => void searchCallContacts()} disabled={contactsLoading}>{contactsLoading ? t('loading') : t('search')}</button>
+        </div>
+        {contacts.map((person) => <button key={person.id} type="button" className="shm-row shm-row--plain" disabled={addingParticipant} onClick={() => void convertToGroupCall(person)}>
+          <Avatar name={person.fullName} src={person.avatarUrl || undefined} seed={person.id} size={42} />
+          <span className="shm-row__body"><span className="shm-t-name">{person.fullName}</span><span className="shm-t-secondary">{person.role}</span></span>
+          <span className="shm-t-secondary">{addingParticipant ? t('loading') : t('add')}</span>
+        </button>)}
+        {!contacts.length && !contactsLoading && <p className="shm-t-secondary">Recherchez un membre actif disposant d’une clé E2EE.</p>}
+      </Sheet>
     </div>
   );
 };

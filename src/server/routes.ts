@@ -55,6 +55,18 @@ import {
   messagingAttachmentDeletionJobs,
   calls,
   callParticipants,
+  messagingUserPreferences,
+  messagingMessageReactions,
+  messagingMessagePins,
+  messagingStarredMessages,
+  messagingUserBlocks,
+  messagingReports,
+  messagingStatuses,
+  messagingStatusRecipients,
+  messagingStatusViews,
+  messagingCommunities,
+  messagingCommunityConversations,
+  messagingClassChannels,
   invoices,
   cashRegisters,
   cashSessions,
@@ -91,7 +103,8 @@ import {
   idempotencyKeys,
   platformIdentities,
 } from '../db/schema.ts';
-import { eq, and, or, asc, desc, sql, count, inArray, notInArray, isNull, lt, gt } from 'drizzle-orm';
+import { eq, and, or, asc, desc, sql, count, inArray, notInArray, isNull, lt, lte, gt } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import rateLimit from 'express-rate-limit';
 import { createRedisRateLimitStore } from './rate-limit-store.ts';
 import {
@@ -5885,6 +5898,56 @@ apiRouter.get('/finance/journal', requireAuth, requireRole(['DIRECTION', 'COMPTA
   }
 });
 
+const messagingPrivacyFor = async (userId: string, organizationId: string) => {
+  const [row] = await db.select({ preferences: messagingUserPreferences.preferences }).from(messagingUserPreferences)
+    .where(and(eq(messagingUserPreferences.userId, userId), eq(messagingUserPreferences.organizationId, organizationId))).limit(1);
+  const root = row?.preferences && typeof row.preferences === 'object' ? row.preferences as Record<string, unknown> : {};
+  const privacy = root.privacy && typeof root.privacy === 'object' ? root.privacy as Record<string, unknown> : {};
+  return {
+    photo: ['everyone', 'contacts', 'nobody'].includes(String(privacy.photo)) ? String(privacy.photo) : 'everyone',
+    status: ['everyone', 'contacts', 'nobody'].includes(String(privacy.status)) ? String(privacy.status) : 'contacts',
+    groups: ['everyone', 'contacts', 'nobody'].includes(String(privacy.groups)) ? String(privacy.groups) : 'everyone',
+  };
+};
+
+const areMessagingContacts = async (actorId: string, targetId: string, organizationId: string) => {
+  const [shared] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+    .innerJoin(conversations, and(eq(conversations.id, conversationMembers.conversationId), eq(conversations.organizationId, organizationId), eq(conversations.isGroup, false)))
+    .where(and(eq(conversationMembers.userId, actorId), isNull(conversationMembers.removedAt), sql`${conversationMembers.conversationId} IN (SELECT cm_target.conversation_id FROM conversation_members cm_target WHERE cm_target.user_id = ${targetId} AND cm_target.removed_at IS NULL)`)).limit(1);
+  return Boolean(shared);
+};
+
+const messagingPhotoVisibilityMap = async (actorId: string, targetIds: string[], organizationId: string): Promise<Map<string, boolean>> => {
+  const unique = [...new Set(targetIds)].filter((id) => id && id !== actorId);
+  const visibility = new Map<string, boolean>([[actorId, true]]);
+  if (!unique.length) return visibility;
+  const rows = await db.select({ userId: messagingUserPreferences.userId, preferences: messagingUserPreferences.preferences })
+    .from(messagingUserPreferences).where(and(eq(messagingUserPreferences.organizationId, organizationId), inArray(messagingUserPreferences.userId, unique)));
+  const byUser = new Map(rows.map((row) => [row.userId, row.preferences]));
+  const contactsTargets: string[] = [];
+  for (const id of unique) {
+    const root = byUser.get(id) && typeof byUser.get(id) === 'object' ? byUser.get(id) as Record<string, unknown> : {};
+    const privacy = root.privacy && typeof root.privacy === 'object' ? root.privacy as Record<string, unknown> : {};
+    const photo = ['everyone', 'contacts', 'nobody'].includes(String(privacy.photo)) ? String(privacy.photo) : 'everyone';
+    if (photo === 'everyone') visibility.set(id, true);
+    else if (photo === 'contacts') contactsTargets.push(id);
+    else visibility.set(id, false);
+  }
+  if (contactsTargets.length) {
+    const peerMembers = alias(conversationMembers, 'photo_visibility_peer_members');
+    const shared = await db.selectDistinct({ userId: peerMembers.userId }).from(conversationMembers)
+      .innerJoin(conversations, and(eq(conversations.id, conversationMembers.conversationId), eq(conversations.organizationId, organizationId), eq(conversations.isGroup, false)))
+      .innerJoin(peerMembers, and(eq(peerMembers.conversationId, conversations.id), isNull(peerMembers.removedAt)))
+      .where(and(eq(conversationMembers.userId, actorId), isNull(conversationMembers.removedAt), inArray(peerMembers.userId, contactsTargets)));
+    const sharedIds = new Set(shared.map((row) => row.userId));
+    for (const id of contactsTargets) visibility.set(id, sharedIds.has(id));
+  }
+  return visibility;
+};
+
+const messagingPhotoVisible = async (actorId: string, targetId: string, organizationId: string): Promise<boolean> =>
+  (await messagingPhotoVisibilityMap(actorId, [targetId], organizationId)).get(targetId) === true;
+
 // ============================================================
 // User Search (within organization only - strict tenant isolation)
 // Privacy enforced: only non-sensitive identifiers and public keys are exposed (no email, no phone, no sensitive ID)
@@ -5907,9 +5970,11 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
       ))
       .limit(30);
 
-    // Filter out current user from search
     const filtered = userList.filter((u: any) => u.id !== req.user!.id);
-    res.json(filtered);
+    const photoVisibility = await messagingPhotoVisibilityMap(req.user!.id, filtered.map((target) => target.id), req.user!.organizationId!);
+    const safe = filtered.map((target) => ({ ...target, avatarUrl: photoVisibility.get(target.id) ? target.avatarUrl : null }));
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.json(safe);
   } catch (err: any) {
     return sendError(res, err, req, 'USERS_SEARCH');
   }
@@ -5918,6 +5983,7 @@ apiRouter.get('/users/search', requireAuth, async (req: AuthenticatedRequest, re
 // Get User by ID (Strict Tenant & Privacy Isolation)
 apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const targetUserId = req.params.id;
     const orgId = req.user!.organizationId;
 
@@ -5945,6 +6011,7 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
       (req.user!.scope === 'SCHOOL' && req.user!.role === 'DIRECTION' && targetUser.organizationId === orgId);
 
     if (isSelfOrDirection) {
+      const showPhoto = req.user!.id === targetUser.id || Boolean(targetUser.organizationId && await messagingPhotoVisible(req.user!.id, targetUser.id, targetUser.organizationId));
       return res.json({
         id: targetUser.id,
         organizationId: targetUser.organizationId,
@@ -5953,7 +6020,7 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
         role: targetUser.role,
         fullName: targetUser.fullName,
         phone: targetUser.phone,
-        avatarUrl: targetUser.avatarUrl,
+        avatarUrl: showPhoto ? targetUser.avatarUrl : null,
         bio: targetUser.bio,
         publicKeyE2ee: targetUser.publicKeyE2ee,
         isActive: targetUser.isActive,
@@ -5961,14 +6028,9 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
       });
     }
 
-    // Safe public profile (no email, no phone, no sensitive ID)
-    res.json({
-      id: targetUser.id,
-      fullName: targetUser.fullName,
-      role: targetUser.role,
-      avatarUrl: targetUser.avatarUrl,
-      publicKeyE2ee: targetUser.publicKeyE2ee,
-    });
+    const showPhoto = Boolean(targetUser.organizationId && orgId && await messagingPhotoVisible(req.user!.id, targetUser.id, orgId));
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.json({ id: targetUser.id, fullName: targetUser.fullName, role: targetUser.role, avatarUrl: showPhoto ? targetUser.avatarUrl : null, publicKeyE2ee: targetUser.publicKeyE2ee });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_USER_BY_ID');
   }
@@ -5977,6 +6039,7 @@ apiRouter.get('/users/:id', requireAuth, async (req: AuthenticatedRequest, res: 
 // Conversations (E2EE) - returns conversations with full members array (robust pagination)
 const handleGetConversations = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') {
       return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
@@ -6117,11 +6180,13 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
           .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
           .where(and(eq(conversationMembers.conversationId, conv.id), isNull(conversationMembers.removedAt)));
 
+        const photoVisibility = await messagingPhotoVisibilityMap(req.user!.id, mems.map((member) => member.id), organizationId);
+        const visibleMembers = mems.map((member) => ({ ...member, avatarUrl: photoVisibility.get(member.id) ? member.avatarUrl : null }));
         return {
           ...conv,
           ...(inboxStateByConversation.get(conv.id) || {}),
           unreadCount: unreadCountByConversation.get(conv.id) || 0,
-          members: mems,
+          members: visibleMembers,
         };
       })
     );
@@ -6146,6 +6211,325 @@ const handleGetConversations = async (req: AuthenticatedRequest, res: Response) 
 
 apiRouter.get('/conversations', requireAuth, handleGetConversations);
 apiRouter.get('/messaging/conversations', requireAuth, handleGetConversations);
+
+// Messaging preferences are account-scoped, tenant-bound and synchronized across devices.
+const messagingPreferencesSchema = z.object({
+  v: z.literal(1),
+  theme: z.enum(['system', 'light', 'dark', 'amoled']),
+  textScale: z.number().min(0.85).max(1.4),
+  reduceMotion: z.boolean(),
+  reduceTransparency: z.boolean(),
+  increaseContrast: z.boolean(),
+  wallpaper: z.enum(['pattern', 'plain']),
+  notifMessages: z.boolean(),
+  notifGroups: z.boolean(),
+  notifCalls: z.boolean(),
+  notifPreview: z.boolean(),
+  notifSound: z.boolean(),
+  dataSaver: z.boolean(),
+  autoDownloadDocs: z.boolean(),
+  pinned: z.array(z.string().min(1).max(160)).max(500),
+  favorites: z.array(z.string().min(1).max(160)).max(500),
+  archived: z.array(z.string().min(1).max(160)).max(500),
+  muted: z.array(z.string().min(1).max(160)).max(500),
+  manualUnread: z.array(z.string().min(1).max(160)).max(500),
+  lists: z.array(z.object({
+    id: z.string().min(1).max(80),
+    name: z.string().trim().min(1).max(48),
+    ids: z.array(z.string().min(1).max(160)).max(500),
+  }).strict()).max(50),
+  lastRead: z.record(z.string().min(1).max(160), z.string().max(40)).optional().default({}),
+}).strict();
+
+// Durable call history. Call participants and the direct conversation are resolved server-side.
+apiRouter.get('/calls', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const memberships = await db.select({ callId: callParticipants.callId }).from(callParticipants).where(eq(callParticipants.userId, actor.id));
+    const participantCallIds: string[] = Array.from(new Set<string>(memberships.map((row) => String(row.callId))));
+    const scope = participantCallIds.length
+      ? or(eq(calls.callerId, actor.id), inArray(calls.id, participantCallIds))
+      : eq(calls.callerId, actor.id);
+    const rows = await db.select({
+      id: calls.id, conversationId: calls.conversationId, callerId: calls.callerId,
+      callType: calls.callType, status: calls.status, startedAt: calls.startedAt, endedAt: calls.endedAt,
+      conversationName: conversations.name, isGroup: conversations.isGroup,
+    }).from(calls).innerJoin(conversations, and(
+      eq(conversations.id, calls.conversationId), eq(conversations.organizationId, organizationId),
+    )).where(and(eq(calls.organizationId, organizationId), scope))
+      .orderBy(desc(calls.startedAt)).limit(100);
+    const ids = rows.map((row) => row.id);
+    const participants = ids.length ? await db.select({
+      callId: callParticipants.callId, userId: callParticipants.userId,
+      status: callParticipants.status, fullName: users.fullName,
+    }).from(callParticipants).innerJoin(users, and(
+      eq(users.id, callParticipants.userId), eq(users.organizationId, organizationId),
+    )).where(inArray(callParticipants.callId, ids)) : [];
+    const byCall = new Map<string, typeof participants>();
+    for (const participant of participants) {
+      const list = byCall.get(participant.callId) || [];
+      list.push(participant);
+      byCall.set(participant.callId, list);
+    }
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ items: rows.map((row) => {
+      const callParticipantsForRow = byCall.get(row.id) || [];
+      const peer = callParticipantsForRow.find((participant) => participant.userId !== actor.id);
+      const direction = row.callerId === actor.id ? 'out' : 'in';
+      const wasConnected = callParticipantsForRow.some((participant) =>
+        participant.userId === actor.id && ['CONNECTED', 'LEFT'].includes(participant.status)
+      );
+      const accepted = row.status === 'ACCEPTED' || (row.isGroup && wasConnected);
+      const outcome = row.status === 'REJECTED' ? 'declined'
+        : row.status === 'MISSED' ? 'missed'
+        : row.status === 'FAILED' ? 'failed'
+        : row.status === 'CANCELLED' ? (direction === 'in' ? 'missed' : 'cancelled')
+        : accepted ? 'answered'
+        : direction === 'in' ? 'missed' : 'cancelled';
+      const end = row.endedAt || (accepted ? new Date() : row.startedAt);
+      return {
+        id: row.id, peerId: row.isGroup ? null : peer?.userId || null,
+        peerName: row.isGroup ? row.conversationName || 'Groupe' : peer?.fullName || 'Utilisateur',
+        isGroup: row.isGroup, conversationId: row.conversationId,
+        type: row.callType, direction, outcome,
+        at: row.startedAt.toISOString(),
+        durationSec: accepted ? Math.max(0, Math.floor((end.getTime() - row.startedAt.getTime()) / 1000)) : 0,
+      };
+    }) });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_CALL_HISTORY'); }
+});
+
+apiRouter.post('/calls', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({
+      callId: z.string().uuid(),
+      targetUserId: z.string().min(1).max(128),
+      callType: z.enum(['AUDIO', 'VIDEO']),
+    }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Paramètres d’appel invalides.' });
+    if (parsed.data.targetUserId === actor.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous appeler vous-même.' });
+    const [target] = await db.select({ id: users.id }).from(users)
+      .where(and(eq(users.id, parsed.data.targetUserId), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Correspondant introuvable dans votre établissement.' });
+    const match = await db.execute(sql`SELECT c.id
+      FROM conversations c
+      INNER JOIN conversation_members caller ON caller.conversation_id = c.id
+        AND caller.user_id = ${actor.id} AND caller.removed_at IS NULL
+      INNER JOIN conversation_members recipient ON recipient.conversation_id = c.id
+        AND recipient.user_id = ${target.id} AND recipient.removed_at IS NULL
+      WHERE c.id IS NOT NULL AND c.organization_id = ${organizationId} AND c.is_group = false
+      LIMIT 1`);
+    const matchedRows = (match as any).rows || match;
+    const conversationId = matchedRows?.[0]?.id;
+    if (!conversationId) return res.status(403).json({ error: 'Un appel direct nécessite une conversation active entre ces deux membres.' });
+    const [existing] = await db.select({ id: calls.id, callerId: calls.callerId }).from(calls)
+      .where(eq(calls.id, parsed.data.callId)).limit(1);
+    if (existing) {
+      if (existing.callerId !== actor.id) return res.status(409).json({ error: 'Identifiant d’appel déjà utilisé.' });
+      return res.status(200).json({ id: existing.id, created: false });
+    }
+    await db.transaction(async (tx) => {
+      await tx.insert(calls).values({
+        id: parsed.data.callId, organizationId, conversationId, callerId: actor.id,
+        callType: parsed.data.callType, status: 'INITIATED',
+      });
+      await tx.insert(callParticipants).values([
+        { id: 'callp_' + crypto.randomUUID(), callId: parsed.data.callId, userId: actor.id, status: 'CONNECTED' },
+        { id: 'callp_' + crypto.randomUUID(), callId: parsed.data.callId, userId: target.id, status: 'INVITED' },
+      ]);
+    });
+    return res.status(201).json({ id: parsed.data.callId, created: true });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGING_CALL'); }
+});
+
+apiRouter.patch('/calls/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({ status: z.enum(['ACCEPTED', 'REJECTED', 'ENDED', 'FAILED', 'CANCELLED']) }).strict().safeParse(req.body);
+    if (!parsed.success || !req.params.id || req.params.id.length > 128) return res.status(400).json({ error: 'Mise à jour d’appel invalide.' });
+    const [call] = await db.select().from(calls).where(and(eq(calls.id, req.params.id), eq(calls.organizationId, organizationId))).limit(1);
+    if (!call) return res.status(404).json({ error: 'Appel introuvable.' });
+    const [membership] = await db.select({ id: callParticipants.id, status: callParticipants.status })
+      .from(callParticipants).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id))).limit(1);
+    if (!membership) return res.status(403).json({ error: 'Vous ne participez pas à cet appel.' });
+    const next = parsed.data.status;
+    if (call.endedAt || ['REJECTED', 'FAILED', 'CANCELLED', 'MISSED'].includes(call.status)) {
+      return res.status(409).json({ error: 'Cet appel est déjà terminé.' });
+    }
+    if (next === 'ACCEPTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
+      return res.status(409).json({ error: 'Seul le destinataire peut accepter un appel en attente.' });
+    }
+    if (next === 'REJECTED' && (actor.id === call.callerId || call.status !== 'INITIATED')) {
+      return res.status(403).json({ error: 'Seul le destinataire peut refuser un appel en attente.' });
+    }
+    if (next === 'CANCELLED' && (actor.id !== call.callerId || call.status !== 'INITIATED')) {
+      return res.status(403).json({ error: 'Seul l’appelant peut annuler un appel avant son acceptation.' });
+    }
+    if (next === 'FAILED' && !['INITIATED', 'ACCEPTED'].includes(call.status)) {
+      return res.status(409).json({ error: 'Cet appel ne peut plus être marqué en échec.' });
+    }
+    const updatedStatus = next === 'ENDED'
+      ? (call.status === 'INITIATED' ? (actor.id === call.callerId ? 'CANCELLED' : 'MISSED') : call.status)
+      : next;
+    const ended = ['REJECTED', 'FAILED', 'CANCELLED', 'MISSED'].includes(updatedStatus) || next === 'ENDED';
+    await db.transaction(async (tx) => {
+      await tx.update(calls).set({
+        status: updatedStatus,
+        ...(ended ? { endedAt: new Date() } : {}),
+      }).where(and(eq(calls.id, call.id), eq(calls.organizationId, organizationId)));
+      if (next === 'ACCEPTED') {
+        await tx.update(callParticipants).set({ status: 'CONNECTED' }).where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, actor.id)));
+      } else if (ended) {
+        await tx.update(callParticipants).set({ status: 'LEFT' }).where(eq(callParticipants.callId, call.id));
+      }
+    });
+    return res.json({ updated: true, status: updatedStatus });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_CALL'); }
+});
+
+apiRouter.get('/messaging/presence/:userId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const actor = req.user!; const organizationId = actor.organizationId; const targetId = req.params.userId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (!targetId || targetId === actor.id || targetId.length > 160) return res.status(400).json({ error: 'Utilisateur cible invalide.' });
+    const [target] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, targetId), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    const [prefs] = await db.select({ preferences: messagingUserPreferences.preferences }).from(messagingUserPreferences)
+      .where(and(eq(messagingUserPreferences.userId, targetId), eq(messagingUserPreferences.organizationId, organizationId))).limit(1);
+    const stored = prefs?.preferences && typeof prefs.preferences === 'object' ? prefs.preferences as Record<string, unknown> : {};
+    const privacy = stored.privacy && typeof stored.privacy === 'object' ? stored.privacy as Record<string, unknown> : {};
+    const visibility = ['everyone', 'contacts', 'nobody'].includes(String(privacy.lastSeen)) ? String(privacy.lastSeen) : 'everyone';
+    if (visibility === 'nobody') return res.json({ online: false, lastSeenAt: null, hidden: true });
+    if (visibility === 'contacts') {
+      const [sharedDirect] = await db.select({ id: conversations.id }).from(conversations).where(and(
+        eq(conversations.organizationId, organizationId), eq(conversations.isGroup, false),
+        sql`EXISTS (SELECT 1 FROM conversation_members cm1 WHERE cm1.conversation_id = ${conversations.id} AND cm1.user_id = ${actor.id} AND cm1.removed_at IS NULL)`,
+        sql`EXISTS (SELECT 1 FROM conversation_members cm2 WHERE cm2.conversation_id = ${conversations.id} AND cm2.user_id = ${targetId} AND cm2.removed_at IS NULL)`,
+      )).limit(1);
+      if (!sharedDirect) return res.json({ online: false, lastSeenAt: null, hidden: true });
+    }
+    const presence = await redisClient.getPresence(targetId);
+    const lastSeenAt = await redisClient.getLastSeen(targetId);
+    return res.json({ online: Boolean(presence?.status === 'ONLINE'), lastSeenAt, hidden: false });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_PRESENCE'); }
+});
+
+const messagingPrivacySchema = z.object({
+  key: z.enum(['lastSeen', 'photo', 'groups', 'status']),
+  value: z.enum(['everyone', 'contacts', 'nobody']),
+}).strict();
+const defaultMessagingPrivacy = { lastSeen: 'everyone', photo: 'everyone', groups: 'everyone', status: 'contacts' } as const;
+
+apiRouter.get('/me/privacy', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [row] = await db.select({ preferences: messagingUserPreferences.preferences }).from(messagingUserPreferences)
+      .where(and(eq(messagingUserPreferences.userId, actor.id), eq(messagingUserPreferences.organizationId, organizationId))).limit(1);
+    const stored = row?.preferences && typeof row.preferences === 'object' ? row.preferences as Record<string, unknown> : {};
+    const privacy = stored.privacy && typeof stored.privacy === 'object' ? stored.privacy as Record<string, unknown> : {};
+    return res.json({ privacy: {
+      lastSeen: ['everyone', 'contacts', 'nobody'].includes(String(privacy.lastSeen)) ? privacy.lastSeen : defaultMessagingPrivacy.lastSeen,
+      photo: ['everyone', 'contacts', 'nobody'].includes(String(privacy.photo)) ? privacy.photo : defaultMessagingPrivacy.photo,
+      status: ['everyone', 'contacts', 'nobody'].includes(String(privacy.status)) ? privacy.status : defaultMessagingPrivacy.status,
+      groups: ['everyone', 'contacts', 'nobody'].includes(String(privacy.groups)) ? privacy.groups : defaultMessagingPrivacy.groups,
+    } });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_PRIVACY'); }
+});
+
+apiRouter.put('/me/privacy', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = messagingPrivacySchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Réglage de confidentialité invalide.' });
+    const [existing] = await db.select({ preferences: messagingUserPreferences.preferences }).from(messagingUserPreferences)
+      .where(and(eq(messagingUserPreferences.userId, actor.id), eq(messagingUserPreferences.organizationId, organizationId))).limit(1);
+    const current = existing?.preferences && typeof existing.preferences === 'object' ? existing.preferences as Record<string, unknown> : {};
+    const oldPrivacy = current.privacy && typeof current.privacy === 'object' ? current.privacy as Record<string, unknown> : {};
+    const privacy = { ...defaultMessagingPrivacy, ...oldPrivacy, [parsed.data.key]: parsed.data.value };
+    const now = new Date();
+    await db.insert(messagingUserPreferences).values({ id: 'msgprefs_' + actor.id, organizationId, userId: actor.id, preferences: { ...current, privacy }, updatedAt: now })
+      .onConflictDoUpdate({ target: messagingUserPreferences.userId, set: { organizationId, preferences: { ...current, privacy }, updatedAt: now } });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ privacy });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_PRIVACY'); }
+});
+
+apiRouter.get('/me/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const [row] = await db.select({ preferences: messagingUserPreferences.preferences })
+      .from(messagingUserPreferences)
+      .where(and(eq(messagingUserPreferences.userId, actor.id), eq(messagingUserPreferences.organizationId, organizationId)))
+      .limit(1);
+    return res.json({ preferences: row?.preferences ?? null });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_USER_PREFERENCES'); }
+});
+
+apiRouter.put('/me/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({ preferences: messagingPreferencesSchema }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Préférences de messagerie invalides.', details: parsed.error.flatten() });
+
+    const supplied = parsed.data.preferences;
+    const requestedIds = [...new Set([
+      ...supplied.pinned, ...supplied.favorites, ...supplied.archived, ...supplied.muted,
+      ...supplied.manualUnread, ...supplied.lists.flatMap((list) => list.ids),
+      ...Object.keys(supplied.lastRead || {}),
+    ])];
+    const allowedIds = new Set<string>();
+    if (requestedIds.length) {
+      const memberships = await db.select({ id: conversations.id }).from(conversationMembers)
+        .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+        .where(and(
+          eq(conversationMembers.userId, actor.id),
+          eq(conversations.organizationId, organizationId),
+          isNull(conversationMembers.removedAt),
+          inArray(conversations.id, requestedIds),
+        ));
+      memberships.forEach((item) => allowedIds.add(item.id));
+    }
+    const safePreferences = {
+      ...supplied,
+      pinned: supplied.pinned.filter((id) => allowedIds.has(id)),
+      favorites: supplied.favorites.filter((id) => allowedIds.has(id)),
+      archived: supplied.archived.filter((id) => allowedIds.has(id)),
+      muted: supplied.muted.filter((id) => allowedIds.has(id)),
+      manualUnread: supplied.manualUnread.filter((id) => allowedIds.has(id)),
+      lists: supplied.lists.map((list) => ({ ...list, ids: list.ids.filter((id) => allowedIds.has(id)) })),
+      lastRead: Object.fromEntries(Object.entries(supplied.lastRead || {}).filter(([id]) => allowedIds.has(id))),
+    };
+    const now = new Date();
+    await db.insert(messagingUserPreferences).values({
+      id: 'msgprefs_' + actor.id,
+      organizationId,
+      userId: actor.id,
+      preferences: safePreferences,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: messagingUserPreferences.userId,
+      set: { organizationId, preferences: safePreferences, updatedAt: now },
+    });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ preferences: safePreferences, updatedAt: now.toISOString() });
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_USER_PREFERENCES'); }
+});
 
 apiRouter.get('/conversations/:id/preferences', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -6175,7 +6559,7 @@ apiRouter.patch('/conversations/:id/preferences', requireAuth, async (req: Authe
     if (!allowed.includes(key) || typeof value !== 'boolean') return res.status(400).json({ error: 'Préférence invalide.' });
     const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
       .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
-      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId)))
+      .where(and(eq(conversationMembers.conversationId, req.params.id), eq(conversationMembers.userId, req.user!.id), eq(conversations.organizationId, organizationId), isNull(conversationMembers.removedAt)))
       .limit(1);
     if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
     const column = key === 'pinned' ? 'pinned_at' : key === 'archived' ? 'archived_at' : 'deleted_at';
@@ -6271,6 +6655,7 @@ apiRouter.post('/conversations/:id/read', requireAuth, async (req: Authenticated
 // Create or get 1-on-1 Conversation
 apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') {
       return res.status(403).json({ error: 'La messagerie scolaire est réservée aux membres d’un établissement.' });
@@ -6305,6 +6690,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
     }
 
     const recipient = recipientList[0];
+    if (!(await messagingPhotoVisible(req.user!.id, recipient.id, organizationId))) recipient.avatarUrl = null;
 
     // Check if direct conversation already exists between these 2 users
     const myConvs = await db
@@ -6382,6 +6768,7 @@ apiRouter.post('/conversations', requireAuth, async (req: AuthenticatedRequest, 
 // Create an organization-scoped group conversation.
 apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'La messagerie scolaire est réservée aux membres d’un établissement.' });
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -6391,6 +6778,7 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     if (name.length < 2 || name.length > 80 || description.length > 240 || memberIds.length < 2 || memberIds.length > 99) return res.status(400).json({ error: 'Un groupe doit avoir un nom valide et au moins deux autres membres.' });
     if (memberIds.includes(req.user!.id)) return res.status(400).json({ error: 'Ne sélectionnez pas votre propre compte parmi les membres.' });
     const memberRows = await db.select({ id: users.id, fullName: users.fullName, role: users.role, avatarUrl: users.avatarUrl, publicKeyE2ee: users.publicKeyE2ee }).from(users).where(and(inArray(users.id, memberIds), eq(users.organizationId, organizationId), eq(users.isActive, true)));
+    const visibleMemberRows = await Promise.all(memberRows.map(async (member) => ({ ...member, avatarUrl: await messagingPhotoVisible(req.user!.id, member.id, organizationId) ? member.avatarUrl : null })));
     if (memberRows.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs membres sont introuvables ou non autorisés dans cet établissement.' });
     if (!req.user!.publicKeyE2ee || memberRows.some((member) => !member.publicKeyE2ee)) return res.status(409).json({ error: 'Tous les membres, y compris le créateur, doivent configurer leur clé de chiffrement avant de rejoindre un groupe sécurisé.' });
     const id = 'cnv_' + crypto.randomUUID();
@@ -6413,7 +6801,7 @@ apiRouter.post('/conversations/groups', requireAuth, async (req: AuthenticatedRe
     })));
     await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_GROUP_CREATE', entity: 'CONVERSATION', entityId: id, details: 'Groupe de messagerie créé avec ' + memberIds.length + ' membres.' });
     const creator = { id: req.user!.id, fullName: req.user!.fullName, role: req.user!.role, avatarUrl: req.user!.avatarUrl, publicKeyE2ee: req.user!.publicKeyE2ee, conversationRole: 'ADMIN' };
-    return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id, createdAt: new Date().toISOString(), members: [creator, ...memberRows.map((member) => ({ ...member, conversationRole: 'MEMBER' }))] });
+    return res.status(201).json({ id, organizationId, isGroup: true, name, description, createdBy: req.user!.id, createdAt: new Date().toISOString(), members: [creator, ...visibleMemberRows.map((member) => ({ ...member, conversationRole: 'MEMBER' }))] });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_GROUP_CONVERSATION'); }
 });
 
@@ -6511,6 +6899,11 @@ apiRouter.post('/conversations/:id/invitations', requireAuth, async (req: Authen
     ));
     if (targets.length !== memberIds.length) return res.status(400).json({ error: 'Un ou plusieurs comptes ne sont pas autorisés dans cet établissement.' });
     if (targets.some((target) => !target.publicKeyE2ee)) return res.status(409).json({ error: 'Chaque personne invitée doit configurer sa clé de chiffrement avant de rejoindre ce groupe.' });
+    for (const targetId of memberIds) {
+      const privacy = await messagingPrivacyFor(targetId, organizationId);
+      const allowed = privacy.groups === 'everyone' || (privacy.groups === 'contacts' && await areMessagingContacts(targetId, req.user!.id, organizationId));
+      if (!allowed) return res.status(403).json({ error: 'Un membre limite les invitations de groupes dans ses réglages de confidentialité.' });
+    }
     const existingMembers = await db.select({ userId: conversationMembers.userId, removedAt: conversationMembers.removedAt }).from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, group.id), inArray(conversationMembers.userId, memberIds)));
     const activeIds = new Set(existingMembers.filter((row) => row.removedAt === null).map((row) => row.userId));
@@ -6912,6 +7305,21 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     if (!sender.publicKeyE2ee || sender.publicKeyE2ee !== senderPublicKey) {
       return res.status(403).json({ error: 'La clé publique de l’expéditeur ne correspond pas au compte authentifié.' });
     }
+    if (!conversation.isGroup) {
+      const [peer] = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+        .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(conversationMembers.conversationId, conversationId), sql`${conversationMembers.userId} <> ${req.user!.id}`, isNull(conversationMembers.removedAt))).limit(1);
+      if (peer) {
+        const [blocked] = await db.select({ id: messagingUserBlocks.id }).from(messagingUserBlocks).where(and(
+          eq(messagingUserBlocks.organizationId, organizationId),
+          or(
+            and(eq(messagingUserBlocks.blockerId, req.user!.id), eq(messagingUserBlocks.blockedUserId, peer.userId)),
+            and(eq(messagingUserBlocks.blockerId, peer.userId), eq(messagingUserBlocks.blockedUserId, req.user!.id)),
+          ),
+        )).limit(1);
+        if (blocked) return res.status(403).json({ error: 'La messagerie privée entre ces deux comptes est indisponible.' });
+      }
+    }
     if (conversation.isGroup) {
       if (iv !== 'group-envelope-v1') return res.status(400).json({ error: 'Format de chiffrement de groupe invalide.' });
       let envelopes: Record<string, { ciphertext: string; iv: string }>;
@@ -7285,6 +7693,7 @@ apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: Au
       .where(and(
         eq(messagingAttachments.id, req.params.id),
         eq(messagingAttachments.organizationId, organizationId),
+        isNull(messages.deletedAt),
         sql`${messages.createdAt} >= ${conversationMembers.joinedAt}`,
       )).limit(1);
     if (!row) return res.status(404).json({ error: 'Pièce jointe introuvable.' });
@@ -7296,6 +7705,790 @@ apiRouter.get('/messaging/attachments/:id/download', requireAuth, async (req: Au
     return res.send(bytes);
   } catch (err: any) { return sendError(res, err, req, 'DOWNLOAD_MESSAGING_ATTACHMENT'); }
 });
+// Saved messages are private to the authenticated user and remain encrypted at rest.
+apiRouter.get('/me/starred-messages', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try { const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({ id: messagingStarredMessages.id, messageId: messagingStarredMessages.messageId, conversationId: messagingStarredMessages.conversationId, createdAt: messagingStarredMessages.createdAt })
+      .from(messagingStarredMessages).innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingStarredMessages.conversationId), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(and(eq(messagingStarredMessages.userId, actor.id), eq(messagingStarredMessages.organizationId, organizationId)))
+      .orderBy(desc(messagingStarredMessages.createdAt)).limit(500);
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0'); return res.json({ items: rows });
+  } catch (err: any) { return sendError(res, err, req, 'GET_STARRED_MESSAGES'); }
+});
+
+apiRouter.put('/messages/:id/star', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try { const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [visible] = await db.select({ messageId: messages.id, conversationId: conversations.id }).from(messages)
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!visible) return res.status(404).json({ error: 'Message introuvable.' });
+    await db.insert(messagingStarredMessages).values({ id: 'msgstar_' + crypto.randomUUID(), organizationId, conversationId: visible.conversationId, messageId: visible.messageId, userId: actor.id }).onConflictDoNothing();
+    await redisClient.sendSignaling(actor.id, { type: 'MESSAGE_STARRED_UPDATED', conversationId: visible.conversationId, messageId: visible.messageId, starred: true }).catch(() => {});
+    return res.json({ starred: true });
+  } catch (err: any) { return sendError(res, err, req, 'STAR_MESSAGE'); }
+});
+
+apiRouter.delete('/messages/:id/star', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try { const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [removed] = await db.delete(messagingStarredMessages).where(and(eq(messagingStarredMessages.messageId, req.params.id), eq(messagingStarredMessages.userId, actor.id), eq(messagingStarredMessages.organizationId, organizationId))).returning({ conversationId: messagingStarredMessages.conversationId });
+    if (removed) await redisClient.sendSignaling(actor.id, { type: 'MESSAGE_STARRED_UPDATED', conversationId: removed.conversationId, messageId: req.params.id, starred: false }).catch(() => {});
+    return res.json({ starred: false });
+  } catch (err: any) { return sendError(res, err, req, 'UNSTAR_MESSAGE'); }
+});
+
+// Pins reference encrypted messages without exposing or changing their contents.
+apiRouter.get('/conversations/:id/message-pins', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({ id: messagingMessagePins.id, messageId: messagingMessagePins.messageId, pinnedBy: messagingMessagePins.pinnedBy, createdAt: messagingMessagePins.createdAt })
+      .from(messagingMessagePins).innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, messagingMessagePins.conversationId), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(and(eq(messagingMessagePins.conversationId, req.params.id), eq(messagingMessagePins.organizationId, organizationId)))
+      .orderBy(desc(messagingMessagePins.createdAt)).limit(100);
+    const [visible] = await db.select({ id: conversations.id }).from(conversations).innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(and(eq(conversations.id, req.params.id), eq(conversations.organizationId, organizationId))).limit(1);
+    if (!visible) return res.status(404).json({ error: 'Conversation introuvable.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ items: rows });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGE_PINS'); }
+});
+
+apiRouter.put('/messages/:id/pin', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [visible] = await db.select({ messageId: messages.id, conversationId: conversations.id }).from(messages)
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!visible) return res.status(404).json({ error: 'Message introuvable.' });
+    await db.insert(messagingMessagePins).values({ id: 'msgpin_' + crypto.randomUUID(), organizationId, conversationId: visible.conversationId, messageId: visible.messageId, pinnedBy: actor.id }).onConflictDoNothing();
+    const recipients = await db.select({ userId: conversationMembers.userId }).from(conversationMembers).where(and(eq(conversationMembers.conversationId, visible.conversationId), isNull(conversationMembers.removedAt)));
+    await Promise.allSettled(recipients.map(({ userId }) => redisClient.sendSignaling(userId, { type: 'MESSAGE_PINS_UPDATED', conversationId: visible.conversationId })));
+    return res.json({ pinned: true });
+  } catch (err: any) { return sendError(res, err, req, 'PIN_MESSAGE'); }
+});
+
+apiRouter.delete('/messages/:id/pin', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [visible] = await db.select({ messageId: messages.id, conversationId: conversations.id }).from(messages)
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!visible) return res.status(404).json({ error: 'Message introuvable.' });
+    await db.delete(messagingMessagePins).where(and(eq(messagingMessagePins.messageId, visible.messageId), eq(messagingMessagePins.conversationId, visible.conversationId), eq(messagingMessagePins.organizationId, organizationId)));
+    const recipients = await db.select({ userId: conversationMembers.userId }).from(conversationMembers).where(and(eq(conversationMembers.conversationId, visible.conversationId), isNull(conversationMembers.removedAt)));
+    await Promise.allSettled(recipients.map(({ userId }) => redisClient.sendSignaling(userId, { type: 'MESSAGE_PINS_UPDATED', conversationId: visible.conversationId })));
+    return res.json({ pinned: false });
+  } catch (err: any) { return sendError(res, err, req, 'UNPIN_MESSAGE'); }
+});
+
+// Message reactions are stored as metadata; E2EE ciphertext is never read or rewritten.
+const messagingReactionSchema = z.object({ emoji: z.enum(['👍', '❤️', '😂', '😮', '😢', '🙏']) }).strict();
+apiRouter.get('/messages/:id/reactions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({ emoji: messagingMessageReactions.emoji, userId: messagingMessageReactions.userId })
+      .from(messagingMessageReactions)
+      .innerJoin(messages, eq(messages.id, messagingMessageReactions.messageId))
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(and(eq(messagingMessageReactions.messageId, req.params.id), eq(messagingMessageReactions.organizationId, organizationId)));
+    if (!rows.length) {
+      const [visible] = await db.select({ id: messages.id }).from(messages)
+        .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+        .where(eq(messages.id, req.params.id)).limit(1);
+      if (!visible) return res.status(404).json({ error: 'Message introuvable.' });
+    }
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({ items: rows });
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGE_REACTIONS'); }
+});
+
+apiRouter.put('/messages/:id/reaction', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = messagingReactionSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Réaction invalide.' });
+    const [visible] = await db.select({ messageId: messages.id, conversationId: conversations.id })
+      .from(messages).innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!visible) return res.status(404).json({ error: 'Message introuvable.' });
+    await db.insert(messagingMessageReactions).values({
+      id: 'msgr_' + crypto.randomUUID(), organizationId, conversationId: visible.conversationId,
+      messageId: visible.messageId, userId: actor.id, emoji: parsed.data.emoji,
+    }).onConflictDoUpdate({
+      target: [messagingMessageReactions.messageId, messagingMessageReactions.userId],
+      set: { emoji: parsed.data.emoji, createdAt: new Date() },
+    });
+    return res.json({ updated: true, emoji: parsed.data.emoji });
+  } catch (err: any) { return sendError(res, err, req, 'SET_MESSAGE_REACTION'); }
+});
+
+apiRouter.delete('/messages/:id/reaction', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!;
+    const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [visible] = await db.select({ id: messages.id }).from(messages)
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!visible) return res.status(404).json({ error: 'Message introuvable.' });
+    await db.delete(messagingMessageReactions).where(and(
+      eq(messagingMessageReactions.messageId, visible.id), eq(messagingMessageReactions.userId, actor.id),
+      eq(messagingMessageReactions.organizationId, organizationId),
+    ));
+    return res.json({ removed: true });
+  } catch (err: any) { return sendError(res, err, req, 'REMOVE_MESSAGE_REACTION'); }
+});
+
+// User safety: blocks and reports are tenant-scoped and never expose report details to the reported user.
+apiRouter.get('/messaging/communities', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const rows = await db.select({ id: messagingCommunities.id, name: messagingCommunities.name, description: messagingCommunities.description, createdAt: messagingCommunities.createdAt, createdBy: messagingCommunities.createdBy })
+      .from(messagingCommunities).where(eq(messagingCommunities.organizationId, organizationId)).orderBy(asc(messagingCommunities.name)).limit(100);
+    const links = rows.length ? await db.select({ communityId: messagingCommunityConversations.communityId, conversationId: messagingCommunityConversations.conversationId }).from(messagingCommunityConversations)
+      .innerJoin(conversations, and(eq(conversations.id, messagingCommunityConversations.conversationId), eq(conversations.organizationId, organizationId)))
+      .where(and(inArray(messagingCommunityConversations.communityId, rows.map((row) => row.id)), sql`${req.user!.role} = 'DIRECTION' OR EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = ${conversations.id} AND cm.user_id = ${req.user!.id} AND cm.removed_at IS NULL)`)) : [];
+    const byCommunity = new Map<string, string[]>();
+    for (const link of links) byCommunity.set(link.communityId, [...(byCommunity.get(link.communityId) || []), link.conversationId]);
+    return res.json(rows.map((row) => ({ ...row, conversationIds: byCommunity.get(row.id) || [] })));
+  } catch (err: any) { return sendError(res, err, req, 'LIST_MESSAGING_COMMUNITIES'); }
+});
+
+apiRouter.post('/messaging/communities', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope !== 'SCHOOL' || req.user?.role !== 'DIRECTION') return res.status(403).json({ error: 'Seule la Direction peut créer une communauté.' });
+    const parsed = z.object({ name: z.string().trim().min(2).max(80), description: z.string().trim().max(500).optional() }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Nom ou description de communauté invalide.' });
+    const [created] = await db.insert(messagingCommunities).values({ id: 'mcomm_' + crypto.randomUUID(), organizationId, name: parsed.data.name, description: parsed.data.description || '', createdBy: req.user!.id }).returning();
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_COMMUNITY_CREATE', entity: 'MESSAGING_COMMUNITY', entityId: created.id, details: 'Communauté créée.' });
+    return res.status(201).json(created);
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGING_COMMUNITY'); }
+});
+
+apiRouter.patch('/messaging/communities/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope !== 'SCHOOL' || req.user?.role !== 'DIRECTION') return res.status(403).json({ error: 'Seule la Direction peut modifier une communauté.' });
+    const parsed = z.object({ name: z.string().trim().min(2).max(80).optional(), description: z.string().trim().max(500).optional() })
+      .strict().refine((value) => value.name !== undefined || value.description !== undefined).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Informations de communauté invalides.' });
+    const [updated] = await db.update(messagingCommunities).set(parsed.data)
+      .where(and(eq(messagingCommunities.id, req.params.id), eq(messagingCommunities.organizationId, organizationId)))
+      .returning({ id: messagingCommunities.id, name: messagingCommunities.name, description: messagingCommunities.description });
+    if (!updated) return res.status(404).json({ error: 'Communauté introuvable.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_COMMUNITY_UPDATE', entity: 'MESSAGING_COMMUNITY', entityId: updated.id, details: 'Communauté modifiée.' });
+    return res.json(updated);
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_COMMUNITY'); }
+});
+
+apiRouter.delete('/messaging/communities/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope !== 'SCHOOL' || req.user?.role !== 'DIRECTION') return res.status(403).json({ error: 'Seule la Direction peut supprimer une communauté.' });
+    const [deleted] = await db.delete(messagingCommunities).where(and(eq(messagingCommunities.id, req.params.id), eq(messagingCommunities.organizationId, organizationId))).returning({ id: messagingCommunities.id });
+    if (!deleted) return res.status(404).json({ error: 'Communauté introuvable.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_COMMUNITY_DELETE', entity: 'MESSAGING_COMMUNITY', entityId: deleted.id, details: 'Communauté supprimée ; les groupes et conversations restent inchangés.' });
+    return res.json({ deleted: true });
+  } catch (err: any) { return sendError(res, err, req, 'DELETE_MESSAGING_COMMUNITY'); }
+});
+
+apiRouter.post('/messaging/communities/:id/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope !== 'SCHOOL' || req.user?.role !== 'DIRECTION') return res.status(403).json({ error: 'Seule la Direction peut gérer les communautés.' });
+    const [community] = await db.select({ id: messagingCommunities.id }).from(messagingCommunities).where(and(eq(messagingCommunities.id, req.params.id), eq(messagingCommunities.organizationId, organizationId))).limit(1);
+    if (!community) return res.status(404).json({ error: 'Communauté introuvable.' });
+    const parsed = z.object({ conversationId: z.string().min(1).max(160) }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Groupe invalide.' });
+    const [group] = await db.select({ id: conversations.id }).from(conversations)
+      .where(and(eq(conversations.id, parsed.data.conversationId), eq(conversations.organizationId, organizationId), eq(conversations.isGroup, true))).limit(1);
+    if (!group) return res.status(404).json({ error: 'Groupe introuvable ou non accessible.' });
+    await db.insert(messagingCommunityConversations).values({ id: 'mccv_' + crypto.randomUUID(), organizationId, communityId: community.id, conversationId: group.id }).onConflictDoNothing();
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_COMMUNITY_LINK_GROUP', entity: 'MESSAGING_COMMUNITY', entityId: community.id, details: 'Groupe associé à la communauté.' });
+    return res.status(201).json({ linked: true, conversationId: group.id });
+  } catch (err: any) { return sendError(res, err, req, 'LINK_MESSAGING_COMMUNITY_CONVERSATION'); }
+});
+
+apiRouter.delete('/messaging/communities/:id/conversations/:conversationId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope !== 'SCHOOL' || req.user?.role !== 'DIRECTION') return res.status(403).json({ error: 'Seule la Direction peut gérer les groupes d’une communauté.' });
+    const [deleted] = await db.delete(messagingCommunityConversations).where(and(
+      eq(messagingCommunityConversations.communityId, req.params.id), eq(messagingCommunityConversations.conversationId, req.params.conversationId),
+      eq(messagingCommunityConversations.organizationId, organizationId),
+    )).returning({ communityId: messagingCommunityConversations.communityId, conversationId: messagingCommunityConversations.conversationId });
+    if (!deleted) return res.status(404).json({ error: 'Association communauté/groupe introuvable.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_COMMUNITY_UNLINK_GROUP', entity: 'MESSAGING_COMMUNITY', entityId: deleted.communityId, details: 'Groupe retiré de la communauté ; la conversation reste intacte.' });
+    return res.json({ unlinked: true, conversationId: deleted.conversationId });
+  } catch (err: any) { return sendError(res, err, req, 'UNLINK_MESSAGING_COMMUNITY_CONVERSATION'); }
+});
+
+// Class channels are provisioned once per class from real enrolment, teacher assignments and guardian links.
+apiRouter.get('/messaging/class-channels', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    let classIds: string[] = [];
+    if (req.user!.role === 'DIRECTION') {
+      classIds = (await db.select({ id: classes.id }).from(classes).where(eq(classes.organizationId, organizationId))).map((row) => row.id);
+    } else {
+      const studentRows = await db.select({ classId: students.classId }).from(students).where(and(eq(students.organizationId, organizationId), eq(students.userId, req.user!.id), eq(students.status, 'ENROLLED')));
+      const teacherRows = await db.select({ classId: teacherAssignments.classId }).from(teacherAssignments).innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, organizationId), eq(teachers.userId, req.user!.id))).where(eq(teacherAssignments.organizationId, organizationId));
+      const guardianRows = await db.select({ classId: students.classId }).from(guardians).innerJoin(studentGuardians, eq(studentGuardians.guardianId, guardians.id)).innerJoin(students, and(eq(students.id, studentGuardians.studentId), eq(students.organizationId, organizationId), eq(students.status, 'ENROLLED'))).where(and(eq(guardians.organizationId, organizationId), eq(guardians.userId, req.user!.id)));
+      classIds = [...new Set([...studentRows, ...teacherRows, ...guardianRows].map((row) => row.classId).filter((id): id is string => Boolean(id)))];
+    }
+    const classRows = classIds.length ? await db.select({ id: classes.id, name: classes.name, level: classes.level, section: classes.section, room: classes.room }).from(classes).where(and(eq(classes.organizationId, organizationId), inArray(classes.id, classIds))) : [];
+    // Fetch and normalize all class rosters in bounded queries instead of issuing
+    // several database round-trips per class on every channel refresh.
+    const rosterByClass = new Map<string, Set<string>>();
+    const addRosterMember = (classId: string | null, userId: string | null) => {
+      if (!classId || !userId) return;
+      const set = rosterByClass.get(classId) || new Set<string>();
+      set.add(userId);
+      rosterByClass.set(classId, set);
+    };
+    const provisionedClassIds = classRows.map((row) => row.id);
+    if (provisionedClassIds.length) {
+      const [studentRoster, teacherRoster, guardianRoster, directionRoster] = await Promise.all([
+        db.select({ classId: students.classId, userId: students.userId }).from(students)
+          .where(and(eq(students.organizationId, organizationId), inArray(students.classId, provisionedClassIds), eq(students.status, 'ENROLLED'))),
+        db.select({ classId: teacherAssignments.classId, userId: teachers.userId }).from(teacherAssignments)
+          .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, organizationId)))
+          .where(and(eq(teacherAssignments.organizationId, organizationId), inArray(teacherAssignments.classId, provisionedClassIds))),
+        db.select({ classId: students.classId, userId: guardians.userId }).from(guardians)
+          .innerJoin(studentGuardians, and(eq(studentGuardians.guardianId, guardians.id), eq(studentGuardians.organizationId, organizationId)))
+          .innerJoin(students, and(eq(students.id, studentGuardians.studentId), eq(students.organizationId, organizationId)))
+          .where(and(eq(guardians.organizationId, organizationId), inArray(students.classId, provisionedClassIds), eq(students.status, 'ENROLLED'))),
+        db.select({ id: users.id }).from(users).where(and(eq(users.organizationId, organizationId), eq(users.role, 'DIRECTION'), eq(users.isActive, true), sql`${users.publicKeyE2ee} IS NOT NULL AND ${users.publicKeyE2ee} <> ''`)),
+      ]);
+      for (const row of [...studentRoster, ...teacherRoster, ...guardianRoster]) addRosterMember(row.classId, row.userId);
+      for (const row of directionRoster) for (const classId of provisionedClassIds) addRosterMember(classId, row.id);
+    }
+    const allRosterIds = [...new Set([...rosterByClass.values()].flatMap((members) => [...members]))];
+    const eligibleRosterIds = new Set(allRosterIds.length ? (await db.select({ id: users.id }).from(users).where(and(
+      inArray(users.id, allRosterIds), eq(users.organizationId, organizationId), eq(users.isActive, true),
+      sql`${users.publicKeyE2ee} IS NOT NULL AND ${users.publicKeyE2ee} <> ''`,
+    ))).map((row) => row.id) : []);
+    const result = [];
+    for (const cls of classRows) {
+      let [channel] = await db.select({ conversationId: messagingClassChannels.conversationId }).from(messagingClassChannels).where(and(eq(messagingClassChannels.classId, cls.id), eq(messagingClassChannels.organizationId, organizationId))).limit(1);
+      if (!channel) {
+        const memberIds = [...(rosterByClass.get(cls.id) || new Set<string>())]
+          .filter((id) => id !== req.user!.id && eligibleRosterIds.has(id));
+        const groupId = 'classch_' + cls.id;
+        await db.transaction(async (tx) => {
+          await tx.insert(conversations).values({ id: groupId, organizationId, isGroup: true, name: cls.name + ' · Canal de classe', description: 'Canal automatique de la classe ' + cls.name, createdBy: req.user!.id }).onConflictDoNothing();
+          await tx.insert(conversationMembers).values([{ id: 'cm_' + crypto.randomUUID(), conversationId: groupId, userId: req.user!.id, memberRole: 'ADMIN' }, ...memberIds.map((userId) => ({ id: 'cm_' + crypto.randomUUID(), conversationId: groupId, userId, memberRole: 'MEMBER' }))]).onConflictDoNothing();
+          await tx.insert(messagingClassChannels).values({ id: 'mclass_' + crypto.randomUUID(), organizationId, classId: cls.id, conversationId: groupId }).onConflictDoNothing();
+        });
+        [channel] = await db.select({ conversationId: messagingClassChannels.conversationId }).from(messagingClassChannels).where(and(eq(messagingClassChannels.classId, cls.id), eq(messagingClassChannels.organizationId, organizationId))).limit(1);
+      }
+      if (channel) {
+        // Reconcile the complete class roster on every channel load, including all Direction users.
+        const desiredIds = [...new Set([req.user!.id, ...[...(rosterByClass.get(cls.id) || new Set<string>())].filter((id) => eligibleRosterIds.has(id))])];
+        const existingMembers = await db.select({ userId: conversationMembers.userId, removedAt: conversationMembers.removedAt })
+          .from(conversationMembers).where(eq(conversationMembers.conversationId, channel.conversationId));
+        const activeDesired = new Set(desiredIds);
+        await db.transaction(async (tx) => {
+          for (let offset = 0; offset < desiredIds.length; offset += 500) {
+            const batch = desiredIds.slice(offset, offset + 500);
+            await tx.insert(conversationMembers).values(batch.map((userId) => ({
+              id: 'cm_' + crypto.randomUUID(), conversationId: channel!.conversationId, userId,
+              memberRole: userId === req.user!.id && req.user!.role === 'DIRECTION' ? 'ADMIN' : 'MEMBER',
+            }))).onConflictDoUpdate({ target: [conversationMembers.conversationId, conversationMembers.userId], set: { removedAt: null } });
+          }
+          const staleIds = existingMembers.filter((member) => !activeDesired.has(member.userId) && !member.removedAt).map((member) => member.userId);
+          for (let offset = 0; offset < staleIds.length; offset += 500) {
+            const batch = staleIds.slice(offset, offset + 500);
+            await tx.update(conversationMembers).set({ removedAt: new Date() }).where(and(
+              eq(conversationMembers.conversationId, channel!.conversationId), inArray(conversationMembers.userId, batch), isNull(conversationMembers.removedAt),
+            ));
+          }
+        });
+        const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+          .where(and(eq(conversationMembers.conversationId, channel.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt))).limit(1);
+        if (membership) result.push({ ...cls, conversationId: channel.conversationId });
+      }
+    }
+    return res.json(result);
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_CLASS_CHANNELS'); }
+});
+
+apiRouter.get('/messaging/blocks', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({ userId: messagingUserBlocks.blockedUserId, createdAt: messagingUserBlocks.createdAt, fullName: users.fullName, avatarUrl: users.avatarUrl })
+      .from(messagingUserBlocks).innerJoin(users, and(eq(users.id, messagingUserBlocks.blockedUserId), eq(users.organizationId, organizationId)))
+      .where(and(eq(messagingUserBlocks.organizationId, organizationId), eq(messagingUserBlocks.blockerId, req.user!.id)))
+      .orderBy(desc(messagingUserBlocks.createdAt));
+    const photoVisibility = await messagingPhotoVisibilityMap(req.user!.id, rows.map((row) => row.userId), organizationId);
+    const visibleRows = rows.map((row) => ({ ...row, avatarUrl: photoVisibility.get(row.userId) ? row.avatarUrl : null }));
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json(visibleRows);
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_BLOCKS'); }
+});
+
+apiRouter.put('/messaging/blocks/:userId', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    const targetId = req.params.userId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    if (!targetId || targetId === req.user!.id || targetId.length > 160) return res.status(400).json({ error: 'Utilisateur cible invalide.' });
+    const [target] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, targetId), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    await db.insert(messagingUserBlocks).values({ id: 'mblk_' + crypto.randomUUID(), organizationId, blockerId: req.user!.id, blockedUserId: targetId }).onConflictDoNothing();
+    return res.json({ blocked: true, userId: targetId });
+  } catch (err: any) { return sendError(res, err, req, 'BLOCK_MESSAGING_USER'); }
+});
+
+apiRouter.delete('/messaging/blocks/:userId', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    await db.delete(messagingUserBlocks).where(and(eq(messagingUserBlocks.organizationId, organizationId), eq(messagingUserBlocks.blockerId, req.user!.id), eq(messagingUserBlocks.blockedUserId, req.params.userId)));
+    return res.json({ blocked: false, userId: req.params.userId });
+  } catch (err: any) { return sendError(res, err, req, 'UNBLOCK_MESSAGING_USER'); }
+});
+
+const requireMessagingModerator = (req: AuthenticatedRequest) => req.user?.scope === 'SCHOOL' && req.user?.organizationId && req.user?.role === 'DIRECTION';
+
+const messagingStatusEnvelopeSchema = z.object({
+  recipientId: z.string().min(1).max(160),
+  ciphertext: z.string().min(16).max(24000),
+  iv: z.string().min(8).max(128),
+}).strict();
+const messagingStatusCreateSchema = z.object({
+  statusType: z.enum(['TEXT', 'PHOTO', 'VIDEO']),
+  senderPublicKey: z.string().min(20).max(4096),
+  envelopes: z.array(messagingStatusEnvelopeSchema).min(1).max(101),
+}).strict();
+
+// The audience is limited to active direct-conversation contacts in the current establishment.
+apiRouter.get('/messaging/statuses/audience', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const visibility = (await messagingPrivacyFor(actor.id, organizationId)).status;
+    let peers: Array<{ id: string; name: string; publicKeyE2ee: string | null }> = [];
+    if (visibility === 'everyone') {
+      peers = await db.select({ id: users.id, name: users.fullName, publicKeyE2ee: users.publicKeyE2ee }).from(users)
+        .where(and(eq(users.organizationId, organizationId), eq(users.isActive, true), sql`${users.id} <> ${actor.id}`, sql`${users.publicKeyE2ee} IS NOT NULL`))
+        .orderBy(asc(users.id)).limit(100);
+    } else if (visibility === 'contacts') {
+      const statusPeerMembers = alias(conversationMembers, 'status_audience_members');
+      peers = await db.selectDistinct({ id: users.id, name: users.fullName, publicKeyE2ee: users.publicKeyE2ee })
+        .from(conversations)
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+        .innerJoin(statusPeerMembers, and(eq(statusPeerMembers.conversationId, conversations.id), isNull(statusPeerMembers.removedAt)))
+        .innerJoin(users, and(eq(users.id, statusPeerMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(conversations.organizationId, organizationId), eq(conversations.isGroup, false), sql`${users.id} <> ${actor.id}`, sql`${users.publicKeyE2ee} IS NOT NULL`))
+        .orderBy(asc(users.id)).limit(100);
+    }
+    const blocked = await db.select({ blockerId: messagingUserBlocks.blockerId, blockedUserId: messagingUserBlocks.blockedUserId }).from(messagingUserBlocks)
+      .where(and(eq(messagingUserBlocks.organizationId, organizationId), or(eq(messagingUserBlocks.blockerId, actor.id), eq(messagingUserBlocks.blockedUserId, actor.id))));
+    const blockedIds = new Set(blocked.map((row) => row.blockerId === actor.id ? row.blockedUserId : row.blockerId));
+    return res.json(peers.filter((peer) => !blockedIds.has(peer.id) && Boolean(peer.publicKeyE2ee)));
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_STATUS_AUDIENCE'); }
+});
+
+const emitMessagingStatusEvent = (recipientIds: string[], payload: Record<string, unknown>) => {
+  const unique = [...new Set(recipientIds)].filter(Boolean);
+  void Promise.allSettled(unique.map((recipientId) => redisClient.sendSignaling(recipientId, payload)))
+    .then((results) => { if (results.some((result) => result.status === 'rejected')) console.warn('[MESSAGING_STATUS_SIGNAL_PARTIAL_FAILURE]', payload.type); });
+};
+
+/** Remove expired personal statuses and their encrypted media from the configured private storage provider. */
+export async function processExpiredMessagingStatuses(limit = 200): Promise<number> {
+  const batchSize = Math.min(500, Math.max(1, Math.floor(limit)));
+  const now = new Date();
+  const expired = await db.select({ id: messagingStatuses.id, organizationId: messagingStatuses.organizationId, authorId: messagingStatuses.authorId, mediaStorageUrl: messagingStatuses.mediaStorageUrl })
+    .from(messagingStatuses).where(lte(messagingStatuses.expiresAt, now)).orderBy(asc(messagingStatuses.expiresAt)).limit(batchSize);
+  let removed = 0;
+  for (const item of expired) {
+    try {
+      if (item.mediaStorageUrl) await deleteFile(item.mediaStorageUrl, item.organizationId);
+      const recipients = await db.select({ recipientId: messagingStatusRecipients.recipientId }).from(messagingStatusRecipients)
+        .where(and(eq(messagingStatusRecipients.statusId, item.id), eq(messagingStatusRecipients.organizationId, item.organizationId)));
+      const deleted = await db.delete(messagingStatuses).where(and(eq(messagingStatuses.id, item.id), eq(messagingStatuses.organizationId, item.organizationId), lte(messagingStatuses.expiresAt, now))).returning({ id: messagingStatuses.id });
+      removed += deleted.length;
+      if (deleted.length) emitMessagingStatusEvent(recipients.map((row) => row.recipientId), { type: 'MESSAGING_STATUS_DELETED', statusId: item.id, authorId: item.authorId, expired: true });
+    } catch (cleanupError) {
+      console.warn('[MESSAGING_STATUS_EXPIRY_CLEANUP_FAILED]', item.id, cleanupError);
+    }
+  }
+  return removed;
+}
+
+// Personal statuses are encrypted separately for each active direct contact. The API never receives plaintext.
+apiRouter.get('/messaging/statuses', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    await processExpiredMessagingStatuses(100);
+    const rows = await db.select({ id: messagingStatuses.id, authorId: messagingStatuses.authorId, authorName: users.fullName,
+      ciphertext: messagingStatusRecipients.ciphertext, iv: messagingStatusRecipients.iv, senderPublicKey: messagingStatusRecipients.senderPublicKey,
+      statusType: messagingStatuses.statusType, mediaMimeType: messagingStatuses.mediaMimeType, mediaSize: messagingStatuses.mediaSize,
+      mediaUrl: sql<string | null>`CASE WHEN ${messagingStatuses.mediaStorageUrl} IS NOT NULL THEN '/api/messaging/statuses/' || ${messagingStatuses.id} || '/media' ELSE NULL END`,
+      createdAt: messagingStatuses.createdAt, expiresAt: messagingStatuses.expiresAt })
+      .from(messagingStatusRecipients).innerJoin(messagingStatuses, and(eq(messagingStatuses.id, messagingStatusRecipients.statusId), eq(messagingStatuses.organizationId, organizationId)))
+      .innerJoin(users, and(eq(users.id, messagingStatuses.authorId), eq(users.organizationId, organizationId)))
+      .where(and(eq(messagingStatusRecipients.organizationId, organizationId), eq(messagingStatusRecipients.recipientId, actor.id), gt(messagingStatuses.expiresAt, new Date())))
+      .orderBy(desc(messagingStatuses.createdAt)).limit(200);
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_STATUSES'); }
+});
+
+apiRouter.post('/messaging/statuses', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = messagingStatusCreateSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Statut chiffré invalide.' });
+    const [author] = await db.select({ publicKeyE2ee: users.publicKeyE2ee }).from(users)
+      .where(and(eq(users.id, actor.id), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
+    if (!author?.publicKeyE2ee || author.publicKeyE2ee !== parsed.data.senderPublicKey) return res.status(409).json({ error: 'Clé publique de l’auteur absente ou modifiée. Actualisez les clés avant de publier.' });
+    const visibility = (await messagingPrivacyFor(actor.id, organizationId)).status;
+    let audience: Array<{ id: string; publicKeyE2ee: string | null }> = [];
+    if (visibility === 'everyone') {
+      audience = await db.select({ id: users.id, publicKeyE2ee: users.publicKeyE2ee }).from(users)
+        .where(and(eq(users.organizationId, organizationId), eq(users.isActive, true), sql`${users.id} <> ${actor.id}`, sql`${users.publicKeyE2ee} IS NOT NULL`))
+        .orderBy(asc(users.id)).limit(100);
+    } else if (visibility === 'contacts') {
+      const statusPeerMembers = alias(conversationMembers, 'status_peer_members');
+      audience = await db.selectDistinct({ id: users.id, publicKeyE2ee: users.publicKeyE2ee }).from(conversations)
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, actor.id), isNull(conversationMembers.removedAt)))
+        .innerJoin(statusPeerMembers, and(eq(statusPeerMembers.conversationId, conversations.id), isNull(statusPeerMembers.removedAt)))
+        .innerJoin(users, and(eq(users.id, statusPeerMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+        .where(and(eq(conversations.organizationId, organizationId), eq(conversations.isGroup, false), sql`${users.id} <> ${actor.id}`, sql`${users.publicKeyE2ee} IS NOT NULL`))
+        .orderBy(asc(users.id)).limit(100);
+    }
+    const blocked = await db.select({ blockerId: messagingUserBlocks.blockerId, blockedUserId: messagingUserBlocks.blockedUserId }).from(messagingUserBlocks)
+      .where(and(eq(messagingUserBlocks.organizationId, organizationId), or(eq(messagingUserBlocks.blockerId, actor.id), eq(messagingUserBlocks.blockedUserId, actor.id))));
+    const blockedIds = new Set(blocked.map((row) => row.blockerId === actor.id ? row.blockedUserId : row.blockerId));
+    const eligible = audience.filter((member) => !blockedIds.has(member.id) && Boolean(member.publicKeyE2ee));
+    const recipientIds = new Set([actor.id, ...eligible.map((member) => member.id)]);
+    const supplied = parsed.data.envelopes.map((item) => item.recipientId);
+    if (new Set(supplied).size !== supplied.length || supplied.length !== recipientIds.size || supplied.some((id) => !recipientIds.has(id))) {
+      return res.status(400).json({ error: 'Les enveloppes doivent couvrir exactement les destinataires autorisés.' });
+    }
+    const id = 'mstatus_' + crypto.randomUUID(); const now = new Date(); const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await db.transaction(async (tx) => {
+      await tx.insert(messagingStatuses).values({ id, organizationId, authorId: actor.id, statusType: parsed.data.statusType, createdAt: now, expiresAt });
+      await tx.insert(messagingStatusRecipients).values(parsed.data.envelopes.map((envelope) => ({
+        id: 'mstatusrec_' + crypto.randomUUID(), statusId: id, organizationId, recipientId: envelope.recipientId,
+        ciphertext: envelope.ciphertext, iv: envelope.iv, senderPublicKey: parsed.data.senderPublicKey, createdAt: now,
+      })));
+    });
+    emitMessagingStatusEvent([...recipientIds].filter((recipientId) => recipientId !== actor.id),
+      { type: 'MESSAGING_STATUS_CREATED', statusId: id, authorId: actor.id, expiresAt: expiresAt.toISOString() });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.status(201).json({ id, createdAt: now, expiresAt, recipientCount: recipientIds.size });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGING_STATUS'); }
+});
+
+apiRouter.post('/messaging/statuses/:id/media', requireAuth, messagingUploadRateLimiter, express.raw({ type: 'application/octet-stream', limit: '16mb' }), async (req: AuthenticatedRequest, res: Response) => {
+  let uploaded: Awaited<ReturnType<typeof uploadFile>> | null = null;
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [status] = await db.select().from(messagingStatuses).where(and(eq(messagingStatuses.id, req.params.id), eq(messagingStatuses.organizationId, organizationId), eq(messagingStatuses.authorId, actor.id), gt(messagingStatuses.expiresAt, new Date()))).limit(1);
+    if (!status || !['PHOTO', 'VIDEO'].includes(status.statusType)) return res.status(404).json({ error: 'Statut média introuvable.' });
+    if (status.mediaStorageUrl) return res.status(409).json({ error: 'Un média est déjà associé à ce statut.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 1 || req.body.length > 15 * 1024 * 1024 || String(req.headers['x-file-encrypted'] || '') !== 'e2ee-v1') return res.status(413).json({ error: 'Conteneur média chiffré invalide ou trop volumineux.' });
+    let fileName = ''; try { fileName = decodeURIComponent(String(req.headers['x-file-name'] || '')); } catch { return res.status(400).json({ error: 'Nom de média invalide.' }); }
+    if (!fileName || fileName.length > 128) return res.status(400).json({ error: 'Nom de média invalide.' });
+    const ext = fileName.slice(fileName.lastIndexOf('.')).toLowerCase();
+    const mime = String(req.headers['x-file-mime'] || '').toLowerCase().split(';')[0].trim();
+    const allowed: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm' };
+    if (!allowed[ext] || allowed[ext] !== mime || (status.statusType === 'PHOTO' ? !mime.startsWith('image/') : !mime.startsWith('video/'))) return res.status(415).json({ error: 'Format photo/vidéo non autorisé pour ce statut.' });
+    let container: any; try { container = JSON.parse(req.body.toString('utf8')); } catch { return res.status(400).json({ error: 'Conteneur chiffré illisible.' }); }
+    if (container?.v !== 2 || container?.mimeType !== mime || !Number.isSafeInteger(container.fileSize) || container.fileSize < 1 || container.fileSize > 10 * 1024 * 1024 ||
+      typeof container.fileName?.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(container.fileName.ciphertext) || container.fileName.ciphertext.length > 2048 ||
+      typeof container.fileName?.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(container.fileName.iv) ||
+      typeof container.payload?.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(container.payload.ciphertext) ||
+      typeof container.payload?.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(container.payload.iv) ||
+      Buffer.from(container.payload.ciphertext, 'base64').length !== container.fileSize + 16 || !container.envelopes || typeof container.envelopes !== 'object' || Array.isArray(container.envelopes)) {
+      return res.status(400).json({ error: 'Structure du média chiffré invalide.' });
+    }
+    const recipients = await db.select({ recipientId: messagingStatusRecipients.recipientId, ciphertext: messagingStatusRecipients.ciphertext, iv: messagingStatusRecipients.iv }).from(messagingStatusRecipients)
+      .where(and(eq(messagingStatusRecipients.statusId, status.id), eq(messagingStatusRecipients.organizationId, organizationId)));
+    const expected = new Map<string, { recipientId: string; ciphertext: string; iv: string }>(recipients.map((item) => [item.recipientId, item])); const supplied = Object.keys(container.envelopes);
+    if (!expected.size || supplied.length !== expected.size || supplied.some((id) => !expected.has(id)) || supplied.some((id) => {
+      const envelope = container.envelopes[id]; const stored = expected.get(id);
+      return !envelope || typeof envelope.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.ciphertext) || envelope.ciphertext.length > 20000 ||
+        typeof envelope.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(envelope.iv) || envelope.ciphertext !== stored?.ciphertext || envelope.iv !== stored?.iv;
+    })) return res.status(400).json({ error: 'Clés média incompatibles avec les enveloppes E2EE du statut.' });
+    uploaded = await uploadFile({ fileName: 'status-media' + ext, buffer: req.body, contentType: 'application/octet-stream', organizationId, category: 'MESSAGING_STATUS' });
+    const storageUrl = uploaded.storageType === 'S3' ? uploaded.storageKey : uploaded.storageType === 'LOCAL' ? uploaded.storageKey : uploaded.fileUrl;
+    const [stored] = await db.update(messagingStatuses).set({ mediaStorageUrl: storageUrl, mediaStorageType: uploaded.storageType, mediaMimeType: mime, mediaSize: container.fileSize })
+      .where(and(eq(messagingStatuses.id, status.id), eq(messagingStatuses.organizationId, organizationId), isNull(messagingStatuses.mediaStorageUrl))).returning({ id: messagingStatuses.id });
+    if (!stored) {
+      await deleteFile(uploaded.fileUrl, organizationId);
+      uploaded = null;
+      return res.status(409).json({ error: 'Le statut a été modifié pendant le téléversement. Réessayez.' });
+    }
+    const mediaRecipients = await db.select({ recipientId: messagingStatusRecipients.recipientId }).from(messagingStatusRecipients)
+      .where(and(eq(messagingStatusRecipients.statusId, status.id), eq(messagingStatusRecipients.organizationId, organizationId)));
+    emitMessagingStatusEvent(mediaRecipients.map((row) => row.recipientId), { type: 'MESSAGING_STATUS_MEDIA_READY', statusId: status.id, authorId: actor.id });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.status(201).json({ uploaded: true, mediaUrl: '/api/messaging/statuses/' + status.id + '/media' });
+  } catch (err: any) {
+    if (uploaded) { try { await deleteFile(uploaded.fileUrl, req.user?.organizationId || ''); } catch (cleanupError) { console.error('[STATUS_MEDIA_ROLLBACK_FAILED]', cleanupError); } }
+    return sendError(res, err, req, 'UPLOAD_MESSAGING_STATUS_MEDIA');
+  }
+});
+
+apiRouter.get('/messaging/statuses/:id/media', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [row] = await db.select({ storageUrl: messagingStatuses.mediaStorageUrl, storageType: messagingStatuses.mediaStorageType, mimeType: messagingStatuses.mediaMimeType })
+      .from(messagingStatuses).innerJoin(messagingStatusRecipients, and(eq(messagingStatusRecipients.statusId, messagingStatuses.id), eq(messagingStatusRecipients.organizationId, organizationId), eq(messagingStatusRecipients.recipientId, actor.id)))
+      .where(and(eq(messagingStatuses.id, req.params.id), eq(messagingStatuses.organizationId, organizationId), gt(messagingStatuses.expiresAt, new Date())))
+      .limit(1);
+    if (!row?.storageUrl || !row.storageType) return res.status(404).json({ error: 'Média du statut introuvable ou expiré.' });
+    const bytes = await readStoredFile(row.storageUrl, row.storageType as any, organizationId);
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('X-Original-Mime', row.mimeType || 'application/octet-stream'); res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(bytes);
+  } catch (err: any) { return sendError(res, err, req, 'DOWNLOAD_MESSAGING_STATUS_MEDIA'); }
+});
+
+apiRouter.post('/messaging/statuses/:id/view', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [recipient] = await db.select({ statusId: messagingStatusRecipients.statusId, authorId: messagingStatuses.authorId }).from(messagingStatusRecipients)
+      .innerJoin(messagingStatuses, and(eq(messagingStatuses.id, messagingStatusRecipients.statusId), eq(messagingStatuses.organizationId, organizationId), gt(messagingStatuses.expiresAt, new Date())))
+      .where(and(eq(messagingStatusRecipients.statusId, req.params.id), eq(messagingStatusRecipients.recipientId, actor.id), eq(messagingStatusRecipients.organizationId, organizationId))).limit(1);
+    if (!recipient) return res.status(404).json({ error: 'Statut introuvable ou expiré.' });
+    const [newView] = await db.insert(messagingStatusViews).values({ id: 'mstatusview_' + crypto.randomUUID(), statusId: req.params.id, organizationId, viewerId: actor.id })
+      .onConflictDoNothing({ target: [messagingStatusViews.statusId, messagingStatusViews.viewerId] }).returning({ viewerId: messagingStatusViews.viewerId, viewedAt: messagingStatusViews.viewedAt });
+    if (newView && recipient.authorId !== actor.id) {
+      void redisClient.sendSignaling(recipient.authorId, { type: 'MESSAGING_STATUS_VIEWED', statusId: req.params.id, viewerId: actor.id, viewedAt: newView.viewedAt.toISOString() })
+        .catch((signalError) => console.warn('[MESSAGING_STATUS_VIEW_SIGNAL_FAILED]', signalError));
+    }
+    return res.json({ viewed: true });
+  } catch (err: any) { return sendError(res, err, req, 'VIEW_MESSAGING_STATUS'); }
+});
+
+apiRouter.get('/messaging/statuses/:id/views', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [owned] = await db.select({ id: messagingStatuses.id }).from(messagingStatuses).where(and(eq(messagingStatuses.id, req.params.id), eq(messagingStatuses.organizationId, organizationId), eq(messagingStatuses.authorId, actor.id), gt(messagingStatuses.expiresAt, new Date()))).limit(1);
+    if (!owned) return res.status(404).json({ error: 'Statut introuvable ou expiré.' });
+    const views = await db.select({ viewerId: messagingStatusViews.viewerId, viewerName: users.fullName, viewedAt: messagingStatusViews.viewedAt })
+      .from(messagingStatusViews).innerJoin(users, and(eq(users.id, messagingStatusViews.viewerId), eq(users.organizationId, organizationId)))
+      .where(and(eq(messagingStatusViews.statusId, req.params.id), eq(messagingStatusViews.organizationId, organizationId)))
+      .orderBy(desc(messagingStatusViews.viewedAt)).limit(200);
+    return res.json(views);
+  } catch (err: any) { return sendError(res, err, req, 'GET_MESSAGING_STATUS_VIEWS'); }
+});
+
+apiRouter.delete('/messaging/statuses/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user!; const organizationId = actor.organizationId;
+    if (!organizationId || actor.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [owned] = await db.select({ id: messagingStatuses.id, mediaStorageUrl: messagingStatuses.mediaStorageUrl }).from(messagingStatuses)
+      .where(and(eq(messagingStatuses.id, req.params.id), eq(messagingStatuses.organizationId, organizationId), eq(messagingStatuses.authorId, actor.id))).limit(1);
+    if (!owned) return res.status(404).json({ error: 'Statut introuvable.' });
+    const recipients = await db.select({ recipientId: messagingStatusRecipients.recipientId }).from(messagingStatusRecipients)
+      .where(and(eq(messagingStatusRecipients.statusId, owned.id), eq(messagingStatusRecipients.organizationId, organizationId)));
+    if (owned.mediaStorageUrl) await deleteFile(owned.mediaStorageUrl, organizationId);
+    await db.delete(messagingStatuses).where(and(eq(messagingStatuses.id, owned.id), eq(messagingStatuses.organizationId, organizationId), eq(messagingStatuses.authorId, actor.id)));
+    const event = { type: 'MESSAGING_STATUS_DELETED', statusId: owned.id, authorId: actor.id };
+    void Promise.all(recipients.filter((row) => row.recipientId !== actor.id).map((row) => redisClient.sendSignaling(row.recipientId, event)))
+      .catch((signalError) => console.warn('[MESSAGING_STATUS_DELETE_SIGNAL_FAILED]', signalError));
+    return res.json({ deleted: true });
+  } catch (err: any) { return sendError(res, err, req, 'DELETE_MESSAGING_STATUS'); }
+});
+
+apiRouter.get('/messaging/moderation/reports', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!requireMessagingModerator(req)) return res.status(403).json({ error: 'Accès réservé à la Direction de l’établissement.' });
+    const organizationId = req.user!.organizationId!;
+    const status = typeof req.query.status === 'string' ? req.query.status : 'OPEN';
+    if (!['ALL', 'OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED'].includes(status)) return res.status(400).json({ error: 'Filtre de modération invalide.' });
+    const rows = await db.select({ id: messagingReports.id, reporterId: messagingReports.reporterId, reportedUserId: messagingReports.reportedUserId, conversationId: messagingReports.conversationId, messageId: messagingReports.messageId, reason: messagingReports.reason, details: messagingReports.details, status: messagingReports.status, resolution: messagingReports.resolution, appealDetails: messagingReports.appealDetails, appealedAt: messagingReports.appealedAt, createdAt: messagingReports.createdAt, reviewedAt: messagingReports.reviewedAt, reporterName: sql<string>`reporter.full_name`, reportedName: sql<string>`reported.full_name` })
+      .from(messagingReports)
+      .innerJoin(sql`users reporter`, sql`reporter.id = ${messagingReports.reporterId} AND reporter.organization_id = ${organizationId}`)
+      .innerJoin(sql`users reported`, sql`reported.id = ${messagingReports.reportedUserId} AND reported.organization_id = ${organizationId}`)
+      .where(and(eq(messagingReports.organizationId, organizationId), ...(status === 'ALL' ? [] : [eq(messagingReports.status, status)])))
+      .orderBy(desc(messagingReports.createdAt)).limit(100);
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'LIST_MESSAGING_MODERATION_REPORTS'); }
+});
+
+apiRouter.patch('/messaging/moderation/reports/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!requireMessagingModerator(req)) return res.status(403).json({ error: 'Accès réservé à la Direction de l’établissement.' });
+    const organizationId = req.user!.organizationId!;
+    const parsed = z.object({ status: z.enum(['REVIEWING', 'RESOLVED', 'DISMISSED']), resolution: z.string().max(1000).optional() }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Décision de modération invalide.' });
+    const [updated] = await db.update(messagingReports).set({ status: parsed.data.status, resolution: parsed.data.resolution?.trim() || '', reviewedBy: req.user!.id, reviewedAt: new Date() })
+      .where(and(eq(messagingReports.id, req.params.id), eq(messagingReports.organizationId, organizationId), inArray(messagingReports.status, ['OPEN', 'REVIEWING'])))
+      .returning({ id: messagingReports.id, status: messagingReports.status, resolution: messagingReports.resolution, reviewedAt: messagingReports.reviewedAt });
+    if (!updated) return res.status(404).json({ error: 'Signalement introuvable ou déjà clôturé.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_REPORT_REVIEW', entity: 'MESSAGING_REPORT', entityId: updated.id, details: 'Signalement traité : ' + updated.status });
+    return res.json(updated);
+  } catch (err: any) { return sendError(res, err, req, 'UPDATE_MESSAGING_MODERATION_REPORT'); }
+});
+
+apiRouter.get('/messaging/reports/mine', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const rows = await db.select({ id: messagingReports.id, reportedUserId: messagingReports.reportedUserId, reason: messagingReports.reason, details: messagingReports.details, status: messagingReports.status, resolution: messagingReports.resolution, appealDetails: messagingReports.appealDetails, appealedAt: messagingReports.appealedAt, reviewedAt: messagingReports.reviewedAt, createdAt: messagingReports.createdAt, reportedName: users.fullName })
+      .from(messagingReports).innerJoin(users, and(eq(users.id, messagingReports.reportedUserId), eq(users.organizationId, organizationId)))
+      .where(and(eq(messagingReports.organizationId, organizationId), eq(messagingReports.reporterId, req.user!.id)))
+      .orderBy(desc(messagingReports.createdAt)).limit(50);
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json(rows);
+  } catch (err: any) { return sendError(res, err, req, 'LIST_MY_MESSAGING_REPORTS'); }
+});
+
+apiRouter.post('/messaging/reports/:id/appeal', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({ details: z.string().trim().min(10).max(1000) }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Le recours doit contenir entre 10 et 1000 caractères.' });
+    const [updated] = await db.update(messagingReports).set({ appealDetails: parsed.data.details, appealedAt: new Date() })
+      .where(and(eq(messagingReports.id, req.params.id), eq(messagingReports.organizationId, organizationId), eq(messagingReports.reporterId, req.user!.id), inArray(messagingReports.status, ['RESOLVED', 'DISMISSED']), isNull(messagingReports.appealedAt)))
+      .returning({ id: messagingReports.id, appealDetails: messagingReports.appealDetails, appealedAt: messagingReports.appealedAt, status: messagingReports.status });
+    if (!updated) return res.status(404).json({ error: 'Signalement clos introuvable ou recours déjà déposé.' });
+    await logAudit({ organizationId, userId: req.user!.id, action: 'MESSAGING_REPORT_APPEAL', entity: 'MESSAGING_REPORT', entityId: updated.id, details: 'Recours déposé par l’auteur du signalement.' });
+    return res.status(201).json(updated);
+  } catch (err: any) { return sendError(res, err, req, 'APPEAL_MESSAGING_REPORT'); }
+});
+
+apiRouter.post('/messaging/reports', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const body = z.object({ reportedUserId: z.string().min(1).max(160), conversationId: z.string().max(160).optional(), messageId: z.string().max(160).optional(), reason: z.enum(['SPAM', 'HARASSMENT', 'IMPERSONATION', 'INAPPROPRIATE', 'OTHER']), details: z.string().max(1000).optional() }).strict().safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: 'Signalement invalide.', details: body.error.flatten() });
+    const value = body.data;
+    if (value.reportedUserId === req.user!.id) return res.status(400).json({ error: 'Vous ne pouvez pas vous signaler vous-même.' });
+    const [target] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, value.reportedUserId), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
+    if (!target) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    if (value.conversationId) {
+      const [membership] = await db.select({ id: conversationMembers.id }).from(conversationMembers)
+        .innerJoin(conversations, and(eq(conversations.id, conversationMembers.conversationId), eq(conversations.organizationId, organizationId)))
+        .where(and(eq(conversationMembers.conversationId, value.conversationId), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt))).limit(1);
+      if (!membership) return res.status(404).json({ error: 'Conversation introuvable.' });
+    }
+    if (value.messageId) {
+      const [message] = await db.select({ id: messages.id, senderId: messages.senderId, conversationId: messages.conversationId }).from(messages)
+        .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt)))
+        .where(eq(messages.id, value.messageId)).limit(1);
+      if (!message || message.senderId !== value.reportedUserId || (value.conversationId && message.conversationId !== value.conversationId)) return res.status(404).json({ error: 'Message introuvable.' });
+    }
+    const id = 'mrpt_' + crypto.randomUUID();
+    await db.insert(messagingReports).values({ id, organizationId, reporterId: req.user!.id, reportedUserId: value.reportedUserId, conversationId: value.conversationId || null, messageId: value.messageId || null, reason: value.reason, details: value.details?.trim() || '' });
+    return res.status(201).json({ id, status: 'OPEN' });
+  } catch (err: any) { return sendError(res, err, req, 'CREATE_MESSAGING_REPORT'); }
+});
+
+// Message edits accept only a fresh E2EE envelope from the original sender.
+apiRouter.patch('/messages/:id', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const parsed = z.object({
+      ciphertext: z.string().min(1).max(400_000),
+      iv: z.string().min(1).max(256),
+      senderPublicKey: z.string().min(1).max(4096),
+    }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Enveloppe chiffrée invalide.', details: parsed.error.flatten() });
+    const [message] = await db.select({ id: messages.id, senderId: messages.senderId, conversationId: messages.conversationId, deletedAt: messages.deletedAt })
+      .from(messages)
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!message || message.senderId !== req.user!.id || message.deletedAt) return res.status(404).json({ error: 'Message introuvable ou modification non autorisée.' });
+    const editedAt = new Date();
+    const [updated] = await db.update(messages).set({ ...parsed.data, editedAt })
+      .where(and(eq(messages.id, message.id), eq(messages.senderId, req.user!.id), isNull(messages.deletedAt)))
+      .returning({ id: messages.id, editedAt: messages.editedAt });
+    if (!updated) return res.status(409).json({ error: 'Le message a été modifié simultanément.' });
+    const recipients = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+      .where(and(eq(conversationMembers.conversationId, message.conversationId), isNull(conversationMembers.removedAt)));
+    await Promise.allSettled(recipients.map(({ userId }) => redisClient.sendSignaling(userId, {
+      type: 'MESSAGE_EDITED', conversationId: message.conversationId, messageId: updated.id,
+    })));
+    return res.json({ id: updated.id, editedAt: updated.editedAt });
+  } catch (err: any) { return sendError(res, err, req, 'EDIT_MESSAGING_MESSAGE'); }
+});
+
+// Delete-for-everyone is a server-authoritative tombstone. The encrypted payload is never decrypted here.
+apiRouter.delete('/messages/:id/everyone', requireAuth, messagingSendRateLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const organizationId = req.user?.organizationId;
+    if (!organizationId || req.user?.scope === 'PLATFORM') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
+    const [message] = await db.select({ id: messages.id, senderId: messages.senderId, conversationId: messages.conversationId, deletedAt: messages.deletedAt })
+      .from(messages)
+      .innerJoin(conversations, and(eq(conversations.id, messages.conversationId), eq(conversations.organizationId, organizationId)))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), eq(conversationMembers.userId, req.user!.id), isNull(conversationMembers.removedAt)))
+      .where(eq(messages.id, req.params.id)).limit(1);
+    if (!message || message.senderId !== req.user!.id || message.deletedAt) return res.status(404).json({ error: 'Message introuvable ou suppression non autorisée.' });
+    const deletedAt = new Date();
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx.update(messages).set({ deletedAt, deletedBy: req.user!.id, attachmentUrl: '' })
+        .where(and(eq(messages.id, message.id), eq(messages.senderId, req.user!.id), isNull(messages.deletedAt)))
+        .returning({ id: messages.id, deletedAt: messages.deletedAt });
+      if (!row) return null;
+      const attachments = await tx.select({ id: messagingAttachments.id, storageUrl: messagingAttachments.storageUrl, storageType: messagingAttachments.storageType })
+        .from(messagingAttachments).where(and(eq(messagingAttachments.messageId, message.id), eq(messagingAttachments.organizationId, organizationId)));
+      if (attachments.length) {
+        await tx.insert(messagingAttachmentDeletionJobs).values(attachments.map((attachment) => ({
+          id: 'madel_' + crypto.randomUUID(), organizationId, storageUrl: attachment.storageUrl, storageType: attachment.storageType,
+        })));
+        for (const attachment of attachments) await tx.delete(messagingAttachments).where(eq(messagingAttachments.id, attachment.id));
+      }
+      await tx.delete(messagingMessageReactions).where(eq(messagingMessageReactions.messageId, message.id));
+      await tx.delete(messagingMessagePins).where(eq(messagingMessagePins.messageId, message.id));
+      return row;
+    });
+    if (!updated) return res.status(409).json({ error: 'Le message a déjà été modifié. Actualisez la conversation.' });
+    const recipients = await db.select({ userId: conversationMembers.userId }).from(conversationMembers)
+      .innerJoin(users, and(eq(users.id, conversationMembers.userId), eq(users.organizationId, organizationId), eq(users.isActive, true)))
+      .where(and(eq(conversationMembers.conversationId, message.conversationId), isNull(conversationMembers.removedAt)));
+    await Promise.allSettled(recipients.map(({ userId }) => redisClient.sendSignaling(userId, {
+      type: 'MESSAGE_DELETED', conversationId: message.conversationId, messageId: updated.id,
+    })));
+    return res.json({ id: updated.id, deletedAt: updated.deletedAt, deletedForEveryone: true });
+  } catch (err: any) { return sendError(res, err, req, 'DELETE_MESSAGE_FOR_EVERYONE'); }
+});
+
 apiRouter.post('/messages', requireAuth, messagingSendRateLimiter, handleSendMessage);
 apiRouter.post('/messaging/messages', requireAuth, messagingSendRateLimiter, handleSendMessage);
 apiRouter.post('/conversations/:id/messages', requireAuth, messagingSendRateLimiter, handleSendMessage);
@@ -7354,6 +8547,8 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
           attachmentFileName: messagingAttachments.fileName,
           readReceiptCount: sql<number>`(SELECT COUNT(*)::int FROM message_read_receipts mr INNER JOIN conversation_members cmr ON cmr.conversation_id = mr.conversation_id AND cmr.user_id = mr.user_id INNER JOIN users ur ON ur.id = mr.user_id AND ur.organization_id = ${organizationId} AND ur.is_active = true WHERE mr.message_id = ${messages.id} AND mr.organization_id = ${organizationId} AND cmr.conversation_id = ${conversationId} AND mr.user_id <> ${messages.senderId} AND cmr.removed_at IS NULL AND mr.read_at >= cmr.joined_at)`,
           isRead: messages.isRead,
+          deletedAt: messages.deletedAt,
+          editedAt: messages.editedAt,
           createdAt: messages.createdAt,
         })
         .from(messages)
@@ -7380,7 +8575,7 @@ const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
         : '';
       const isProtectedDocumentPath = /^[A-Za-z0-9_-]+$/.test(documentId);
       const isProtectedMessagingPath = typeof message.attachmentId === 'string' && value === '/api/messaging/attachments/' + message.attachmentId + '/download';
-      return { ...message, attachmentUrl: isProtectedMessagingPath || isProtectedDocumentPath ? value : '' };
+      return { ...message, attachmentUrl: !message.deletedAt && (isProtectedMessagingPath || isProtectedDocumentPath) ? value : '' };
     });
 
     res.setHeader('X-Total-Count', total);

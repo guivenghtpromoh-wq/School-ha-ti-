@@ -92,9 +92,9 @@ export class SignalingBroker {
       this.redisUnsubscribers.delete(userId);
     }
 
-    // Remove presence in Redis
-    redisClient.removePresence(userId).catch((err) =>
-      console.warn('[SIGNALING] Failed to remove presence from Redis:', err)
+    // Preserve a bounded last-seen timestamp before removing the live heartbeat.
+    Promise.all([redisClient.setLastSeen(userId), redisClient.removePresence(userId)]).catch((err) =>
+      console.warn('[SIGNALING] Failed to persist last-seen presence:', err)
     );
   }
 

@@ -48,6 +48,8 @@ export interface ApiMessage {
   attachmentFileName?: string | null;
   isRead?: boolean;
   readReceiptCount?: number;
+  deletedAt?: string | null;
+  editedAt?: string | null;
   createdAt: string;
 }
 
@@ -128,6 +130,7 @@ interface DataValue {
   decrypt: (m: ApiMessage, conv: Conversation) => Promise<UiMessage>;
   /** Encrypts and sends. The server emits NEW_MESSAGE to the other members itself. */
   send: (conv: Conversation, env: Envelope, attachment?: { url: string }) => Promise<UiMessage>;
+  editMessage: (conv: Conversation, messageId: string, env: Envelope) => Promise<void>;
   setPreference: (conversationId: string, key: PreferenceKey, value: boolean) => Promise<void>;
   markRead: (conversationId: string) => Promise<void>;
   createGroup: (name: string, description: string, memberIds: string[]) => Promise<Conversation>;
@@ -152,7 +155,7 @@ interface DataValue {
   realtime: 'connecting' | 'open' | 'closed';
   online: boolean;
   /** Subscribe to realtime events for conversations ('*' = periodic refresh). */
-  onIncoming: (fn: (conversationId: string, kind: 'message' | 'read') => void) => () => void;
+  onIncoming: (fn: (conversationId: string, kind: 'message' | 'read' | 'status') => void) => () => void;
 }
 
 const DataContext = createContext<DataValue | null>(null);
@@ -198,7 +201,7 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const keyRef = useRef<CryptoKey | null>(null);
   const cacheRef = useRef(new Map<string, UiMessage[]>());
   const [cacheVersion, setCacheVersion] = useState(0);
-  const incomingListeners = useRef(new Set<(id: string, kind: 'message' | 'read') => void>());
+  const incomingListeners = useRef(new Set<(id: string, kind: 'message' | 'read' | 'status') => void>());
   const [trust, setTrust] = useState<Record<string, TrustState>>({});
   const trustRef = useRef<Record<string, TrustState>>({});
   useEffect(() => { trustRef.current = trust; }, [trust]);
@@ -261,6 +264,7 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [evaluateTrust, checkTrust]);
 
   const decrypt = useCallback(async (m: ApiMessage, conv: Conversation): Promise<UiMessage> => {
+    if (m.deletedAt) return { ...m, env: { text: '' }, localStatus: 'sent' as LocalStatus };
     const k = await ensureKey();
     const r = await decryptStored(m, { isGroup: conv.isGroup, peerPublicKey: conv.peer?.publicKeyE2ee }, user!.id, k);
     const base = { ...m, localStatus: 'sent' as LocalStatus };
@@ -395,7 +399,7 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [user, online, visible, pollNotifications]);
 
   /* ---------- Realtime: server events through the shared signaling socket */
-  const emit = (id: string, kind: 'message' | 'read') => { for (const fn of incomingListeners.current) fn(id, kind); };
+  const emit = (id: string, kind: 'message' | 'read' | 'status') => { for (const fn of incomingListeners.current) fn(id, kind); };
   useEffect(() => subscribeSignal((msg: any) => {
     const id = typeof msg?.conversationId === 'string' ? msg.conversationId : '';
     switch (msg?.type) {
@@ -408,6 +412,17 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
         if (!id) return;
         emit(id, 'read');
         return;
+      case 'MESSAGE_STARRED_UPDATED':
+      case 'MESSAGE_PINS_UPDATED':
+        if (!id) return;
+        emit(id, 'message');
+        return;
+      case 'MESSAGE_DELETED':
+      case 'MESSAGE_EDITED':
+        if (!id) return;
+        void refreshPreview(id);
+        emit(id, 'message');
+        return;
       case 'GROUP_MEMBERS_UPDATED':
       case 'CONVERSATION_PREFERENCE_UPDATED':
         if (id) { setTrust((t) => dropKey(t, id)); void refreshPreview(id); }
@@ -419,6 +434,12 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
       case 'GROUP_INVITATION_RESOLVED':
         void loadInvitations();
         if (msg.type === 'GROUP_INVITATION_RESOLVED') void reload();
+        return;
+      case 'MESSAGING_STATUS_CREATED':
+      case 'MESSAGING_STATUS_DELETED':
+      case 'MESSAGING_STATUS_MEDIA_READY':
+      case 'MESSAGING_STATUS_VIEWED':
+        if (typeof msg.statusId === 'string') emit(msg.statusId, 'status');
         return;
       case 'GROUP_CALL_INVITE':
         if (id) setGroupCallInvite({ conversationId: id, callType: msg.callType === 'VIDEO' ? 'VIDEO' : 'AUDIO', title: String(msg.title || ''), body: String(msg.body || ''), createdAt: String(msg.createdAt || new Date().toISOString()) });
@@ -461,6 +482,14 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
     setConversations((prev) => prev.map((c) => (c.id === conv.id ? { ...c, last: ui, total: c.total + 1, lastMessageAt: ui.createdAt } : c)));
     return ui;
+  }, [ensureKey, user]);
+
+  const editMessage = useCallback(async (conv: Conversation, messageId: string, env: Envelope) => {
+    const k = await ensureKey();
+    if (!k || !user?.publicKeyE2ee || !canEncrypt(conv, user.publicKeyE2ee)) throw new Error('E2EE_UNAVAILABLE');
+    if (trustRef.current[conv.id]?.status !== 'trusted') throw new Error('KEY_NOT_VERIFIED');
+    const encrypted = await encryptForConversation(encodeEnvelope(env), { isGroup: conv.isGroup, members: conv.members, peerPublicKey: conv.peer?.publicKeyE2ee }, k);
+    await apiFetch(`/messages/${encodeURIComponent(messageId)}`, { method: 'PATCH', body: JSON.stringify({ ...encrypted, senderPublicKey: user.publicKeyE2ee }) });
   }, [ensureKey, user]);
 
   const setPreference = useCallback(async (conversationId: string, key: PreferenceKey, value: boolean) => {
@@ -534,13 +563,13 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setCacheVersion((v) => v + 1);
   }, []);
 
-  const onIncoming = useCallback((fn: (id: string, kind: 'message' | 'read') => void) => {
+  const onIncoming = useCallback((fn: (id: string, kind: 'message' | 'read' | 'status') => void) => {
     incomingListeners.current.add(fn);
     return () => { incomingListeners.current.delete(fn); };
   }, []);
 
   const value: DataValue = {
-    me, hasPrivateKey, myFingerprint, state, error, conversations, reload, refreshPreview, openDirect, decrypt, send,
+    me, hasPrivateKey, myFingerprint, state, error, conversations, reload, refreshPreview, openDirect, decrypt, send, editMessage,
     setPreference, markRead, createGroup, updateGroup, addMembers, inviteMembers, setMemberRole, transferOwnership, removeMember,
     invitations, respondInvitation, trust, checkTrust, acceptKey, groupCallInvite, dismissGroupCallInvite: () => setGroupCallInvite(null),
     notificationsUnread, cache: cacheRef.current, cacheVersion, putCache, realtime: signalingState, online, onIncoming,

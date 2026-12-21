@@ -8,7 +8,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
-import { apiRouter, processPendingMessagingAttachmentDeletions } from './src/server/routes.ts';
+import { apiRouter, processPendingMessagingAttachmentDeletions, processExpiredMessagingStatuses } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
 import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, messagingAttachmentDeletionJobs, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
@@ -310,6 +310,17 @@ async function startServer() {
       });
     }, 30_000);
     messagingAttachmentCleanupTimer.unref?.();
+
+    // Expire personal E2EE statuses and remove their encrypted media independently of inbox traffic.
+    void processExpiredMessagingStatuses().catch((error: any) => {
+      console.error('[MESSAGING_STATUS_EXPIRY_WORKER]', error?.name || 'UnknownError');
+    });
+    const messagingStatusExpiryTimer = setInterval(() => {
+      void processExpiredMessagingStatuses().catch((error: any) => {
+        console.error('[MESSAGING_STATUS_EXPIRY_WORKER]', error?.name || 'UnknownError');
+      });
+    }, 60_000);
+    messagingStatusExpiryTimer.unref?.();
 
     // Remove abandoned, unattached messaging uploads after 24 hours.
     const cleanupExpiredMessagingUploads = async () => {

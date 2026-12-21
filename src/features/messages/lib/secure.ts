@@ -55,6 +55,47 @@ export async function decryptStored(
   return { ok: false, reason: 'unreadable' };
 }
 
+export interface StatusEnvelope { recipientId: string; ciphertext: string; iv: string }
+export interface StatusRecipient { id: string; publicKeyE2ee?: string | null }
+
+/** Encrypt one personal text status independently for each permitted recipient, including the author. */
+export async function encryptPersonalStatus(
+  plain: string,
+  me: { id: string; publicKeyE2ee?: string | null },
+  recipients: StatusRecipient[],
+): Promise<{ statusType: 'TEXT'; senderPublicKey: string; envelopes: StatusEnvelope[] }> {
+  const text = plain.trim();
+  if (!text || text.length > 700) throw new Error('STATUS_TEXT_INVALID');
+  if (!me.publicKeyE2ee) throw new Error('MY_KEY_MISSING');
+  const myKey = await getPrivateKey(me.id);
+  if (!myKey) throw new Error('MY_KEY_MISSING');
+  const unique = new Map<string, string>();
+  unique.set(me.id, me.publicKeyE2ee);
+  for (const recipient of recipients) {
+    if (!recipient.id || !recipient.publicKeyE2ee) throw new Error('STATUS_RECIPIENT_KEY_MISSING');
+    unique.set(recipient.id, recipient.publicKeyE2ee);
+  }
+  const envelopes: StatusEnvelope[] = [];
+  for (const [recipientId, publicKey] of unique) {
+    const encrypted = await encryptE2EEMessage(text, myKey, publicKey);
+    envelopes.push({ recipientId, ciphertext: encrypted.ciphertext, iv: encrypted.iv });
+  }
+  return { statusType: 'TEXT', senderPublicKey: me.publicKeyE2ee, envelopes };
+}
+
+/** Decrypt a personal status only on a recipient device using its local private key. */
+export async function decryptPersonalStatus(
+  status: { ciphertext: string; iv: string; senderPublicKey: string },
+  userId: string,
+): Promise<DecryptResult> {
+  const myKey = await getPrivateKey(userId);
+  if (!myKey) return { ok: false, reason: 'noKey' };
+  try {
+    const text = await decryptE2EEMessage(status.ciphertext, status.iv, myKey, status.senderPublicKey);
+    return text === DECRYPT_FAILED ? { ok: false, reason: 'unreadable' } : { ok: true, text };
+  } catch { return { ok: false, reason: 'unreadable' }; }
+}
+
 /** Encrypts plaintext for a conversation exactly as the existing client does. */
 export async function encryptForConversation(
   plain: string,
@@ -105,6 +146,59 @@ const fromBase64 = (value: string) => {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 };
+
+export interface EncryptedPersonalMediaStatus {
+  statusType: 'PHOTO' | 'VIDEO';
+  senderPublicKey: string;
+  envelopes: StatusEnvelope[];
+  container: string;
+  mimeType: string;
+}
+
+/** Encrypts a photo/video and wraps its AES key for each permitted status recipient. */
+export async function encryptPersonalStatusMedia(
+  file: File,
+  me: { id: string; publicKeyE2ee?: string | null },
+  recipients: StatusRecipient[],
+): Promise<EncryptedPersonalMediaStatus> {
+  if (file.size < 1) throw new Error('FILE_EMPTY');
+  if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('FILE_TOO_LARGE');
+  const mimeType = resolveMime(file);
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
+  if (!allowed.includes(mimeType)) throw new Error('STATUS_MEDIA_TYPE');
+  if (!me.publicKeyE2ee) throw new Error('MY_KEY_MISSING');
+  const myKey = await getPrivateKey(me.id);
+  if (!myKey) throw new Error('MY_KEY_MISSING');
+  const ext = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const aesKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  const payloadIv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: payloadIv }, aesKey, raw));
+  const keyBase64 = toBase64(new Uint8Array(await crypto.subtle.exportKey('raw', aesKey)));
+  const nameIv = crypto.getRandomValues(new Uint8Array(12));
+  const encryptedName = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nameIv }, aesKey, new TextEncoder().encode(file.name)));
+  const unique = new Map<string, string>([[me.id, me.publicKeyE2ee]]);
+  for (const recipient of recipients) {
+    if (!recipient.id || !recipient.publicKeyE2ee) throw new Error('STATUS_RECIPIENT_KEY_MISSING');
+    unique.set(recipient.id, recipient.publicKeyE2ee);
+  }
+  const envelopes: Record<string, { ciphertext: string; iv: string }> = {};
+  for (const [recipientId, publicKey] of unique) envelopes[recipientId] = await encryptE2EEMessage(keyBase64, myKey, publicKey);
+  const container = JSON.stringify({ v: 2, mimeType, fileSize: file.size,
+    fileName: { ciphertext: toBase64(encryptedName), iv: toBase64(nameIv) },
+    payload: { ciphertext: toBase64(encrypted), iv: toBase64(payloadIv) }, envelopes });
+  return { statusType: mimeType.startsWith('image/') ? 'PHOTO' : 'VIDEO', senderPublicKey: me.publicKeyE2ee,
+    envelopes: Object.entries(envelopes).map(([recipientId, envelope]) => ({ recipientId, ...envelope })), container, mimeType };
+}
+
+export async function uploadEncryptedPersonalStatusMedia(statusId: string, encrypted: EncryptedPersonalMediaStatus): Promise<void> {
+  const ext = encrypted.mimeType === 'image/jpeg' ? '.jpg' : encrypted.mimeType === 'image/png' ? '.png' : encrypted.mimeType === 'image/webp' ? '.webp' : encrypted.mimeType === 'video/mp4' ? '.mp4' : '.webm';
+  await apiFetch(`/messaging/statuses/${encodeURIComponent(statusId)}/media`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent('status-media' + ext), 'X-File-Mime': encrypted.mimeType, 'X-File-Encrypted': 'e2ee-v1' },
+    body: new Blob([encrypted.container], { type: 'application/octet-stream' }),
+  });
+}
 
 export interface UploadedAttachment { id: string; attachmentUrl: string; mimeType: string; fileName: string; fileSize: number }
 

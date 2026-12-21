@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../api/client';
 
 export type CallType = 'AUDIO' | 'VIDEO';
 
@@ -24,6 +25,7 @@ interface CallContextType {
   endCall: () => void;
   toggleMute: () => void;
   toggleVideo: () => void;
+  flipCamera: () => Promise<void>;
   /** Real-time signaling socket state (shared by calls and messaging). */
   signalingState: SignalingState;
   /** Last call failure, cleared when a new call starts. Never simulated. */
@@ -266,6 +268,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const callId = crypto.randomUUID();
+      await apiFetch('/calls', {
+        method: 'POST',
+        body: JSON.stringify({ callId, targetUserId, callType: type }),
+      });
       callIdRef.current = callId;
       activePeerRef.current = { id: targetUserId, name: targetName };
       pendingLocalIceRef.current = [];
@@ -300,6 +306,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.error('Failed to start call', err);
       setCallError(classifyMediaError(err));
+      const failedCallId = callIdRef.current;
+      if (failedCallId) void apiFetch(`/calls/${encodeURIComponent(failedCallId)}`, {
+        method: 'PATCH', body: JSON.stringify({ status: 'FAILED' }),
+      }).catch((persistError) => console.warn('Unable to persist failed call:', persistError));
       cleanupCall();
     }
   };
@@ -312,6 +322,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
+      await apiFetch(`/calls/${encodeURIComponent(callIdRef.current)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'ACCEPTED' }),
+      });
       setIsReceivingCall(false);
       setCallType(incomingCaller.type);
       setCallError(null);
@@ -345,19 +359,35 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.error('Failed to accept call', err);
       setCallError(classifyMediaError(err));
+      const failedCallId = callIdRef.current;
+      if (failedCallId) void apiFetch(`/calls/${encodeURIComponent(failedCallId)}`, {
+        method: 'PATCH', body: JSON.stringify({ status: 'FAILED' }),
+      }).catch((persistError) => console.warn('Unable to persist failed call:', persistError));
       cleanupCall();
     }
   };
 
   const rejectCall = () => {
     const callId = callIdRef.current;
-    if (callId) sendSignaling({ type: 'CALL_HANGUP', callId });
+    if (callId) {
+      sendSignaling({ type: 'CALL_HANGUP', callId });
+      void apiFetch(`/calls/${encodeURIComponent(callId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'REJECTED' }),
+      }).catch((err) => console.warn('Unable to persist rejected call:', err));
+    }
     cleanupCall();
   };
 
   const endCall = () => {
     const callId = callIdRef.current;
-    if (callId) sendSignaling({ type: 'CALL_HANGUP', callId });
+    if (callId) {
+      sendSignaling({ type: 'CALL_HANGUP', callId });
+      void apiFetch(`/calls/${encodeURIComponent(callId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'ENDED' }),
+      }).catch((err) => console.warn('Unable to persist call completion:', err));
+    }
     cleanupCall();
   };
 
@@ -374,6 +404,38 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (track) {
       track.enabled = !track.enabled;
       setIsVideoOff(!track.enabled);
+    }
+  };
+
+  const flipCamera = async () => {
+    const stream = localStreamRef.current;
+    const pc = pcRef.current;
+    const sender = pc?.getSenders().find((item) => item.track?.kind === 'video');
+    if (!stream || !sender) throw new Error('Aucune caméra active à basculer.');
+    const currentTrack = sender.track;
+    const currentDeviceId = currentTrack?.getSettings().deviceId;
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cameras = devices.filter((device) => device.kind === 'videoinput');
+    const alternate = cameras.find((device) => device.deviceId && device.deviceId !== currentDeviceId);
+    const facingMode = currentTrack?.getSettings().facingMode === 'environment' ? 'user' : 'environment';
+    const nextStream = await navigator.mediaDevices.getUserMedia({
+      video: alternate ? { deviceId: { exact: alternate.deviceId } } : { facingMode: { ideal: facingMode } },
+      audio: false,
+    });
+    const nextTrack = nextStream.getVideoTracks()[0];
+    if (!nextTrack) {
+      nextStream.getTracks().forEach((track) => track.stop());
+      throw new Error('La caméra de remplacement est indisponible.');
+    }
+    nextTrack.enabled = !isVideoOff;
+    try {
+      await sender.replaceTrack(nextTrack);
+      stream.getVideoTracks().forEach((track) => { stream.removeTrack(track); track.stop(); });
+      stream.addTrack(nextTrack);
+      setLocalStream(new MediaStream(stream.getTracks()));
+    } catch (error) {
+      nextTrack.stop();
+      throw error;
     }
   };
 
@@ -411,6 +473,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         endCall,
         toggleMute,
         toggleVideo,
+        flipCamera,
       }}
     >
       {children}

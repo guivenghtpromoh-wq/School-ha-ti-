@@ -1,13 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from '../../../api/client';
 import type { ThemeName } from '../theme/tokens';
 
 /**
- * Messaging preferences, saved per School Haïti account.
- *
- * The existing backend has no preferences endpoint, so values are stored in
- * localStorage under a key namespaced by the authenticated user id. The shape
- * is versioned so it can be synchronised server-side later without migration
- * pain (see docs/messages/DEPENDENCIES.md, item P-1).
+ * Messaging preferences are cached locally for instant startup and synchronized
+ * with the authenticated user's tenant-scoped School Haïti API.
  */
 export type ThemePref = ThemeName | 'system';
 
@@ -87,11 +84,33 @@ const PrefsContext = createContext<PrefsContextValue | null>(null);
 
 export const PrefsProvider: React.FC<{ userId: string; children: React.ReactNode }> = ({ userId, children }) => {
   const [prefs, setPrefs] = useState<MessagesPrefs>(() => load(userId));
+  const hydratedUser = useRef<string | null>(null);
 
-  useEffect(() => { setPrefs(load(userId)); }, [userId]);
+  useEffect(() => {
+    let active = true;
+    hydratedUser.current = null;
+    const local = load(userId);
+    setPrefs(local);
+    void apiFetch<{ preferences: Partial<MessagesPrefs> | null }>('/me/preferences')
+      .then(({ preferences }) => {
+        if (!active || !preferences) return;
+        setPrefs({ ...local, ...preferences, v: 1 });
+      })
+      .catch(() => { /* Offline startup keeps the last local snapshot. */ })
+      .finally(() => { if (active) hydratedUser.current = userId; });
+    return () => { active = false; };
+  }, [userId]);
 
   useEffect(() => {
     try { localStorage.setItem(keyFor(userId), JSON.stringify(prefs)); } catch { /* quota / private mode */ }
+    if (hydratedUser.current !== userId) return;
+    const timeout = window.setTimeout(() => {
+      void apiFetch('/me/preferences', {
+        method: 'PUT',
+        body: JSON.stringify({ preferences: prefs }),
+      }).catch(() => { /* Keep local changes and retry on the next preference update. */ });
+    }, 450);
+    return () => window.clearTimeout(timeout);
   }, [prefs, userId]);
 
   // Keep several tabs of the same account in sync.
