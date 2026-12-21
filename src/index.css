@@ -86,3 +86,95 @@
     forced-color-adjust: auto;
   }
 }
+
+/* ==========================================================================
+ * School Haïti Pro — workspace design system (authenticated areas only).
+ * Scoped under .sh-ws so the public portal and sign-in screens are unchanged.
+ * ========================================================================== */
+.sh-ws {
+  --ws-canvas: #F4F6FA;
+  --ws-surface: #FFFFFF;
+  --ws-ink: #0F172A;
+  --ws-text: #334155;
+  --ws-muted: #64748B;
+  --ws-subtle: #94A3B8;
+  --ws-border: #E2E8F0;
+  --ws-border-strong: #CBD5E1;
+  --ws-brand: #059669;
+  --ws-brand-strong: #047857;
+  --ws-brand-soft: #ECFDF5;
+  --ws-gold: #F5B700;
+  --ws-nav: #0B1220;
+  --ws-nav-2: #111A2E;
+  --ws-radius: 14px;
+  --ws-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px rgba(15, 23, 42, .04);
+  --ws-shadow-lg: 0 10px 40px rgba(15, 23, 42, .10);
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  font-feature-settings: "cv11" on, "ss01" on;
+}
+.sh-ws .sh-display, .sh-ws h1, .sh-module h2 {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+.sh-ws ::-webkit-scrollbar { width: 10px; height: 10px; }
+.sh-ws ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+.sh-ws .sh-nav ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); background-clip: content-box; }
+
+/* Module pages: consistent page title, cards, tables and forms. */
+.sh-module { max-width: 1440px; margin-inline: auto; }
+.sh-module > section > div:first-child h2,
+.sh-module > div > div:first-child h2,
+.sh-module > section > header h2,
+.sh-module > div > header h2 {
+  font-size: 1.375rem !important;
+  line-height: 1.25;
+  font-weight: 800 !important;
+  color: var(--ws-ink) !important;
+}
+.sh-module h2 + p { font-size: .8125rem; color: var(--ws-muted); margin-top: .25rem; }
+.sh-module h3 { letter-spacing: -0.01em; }
+
+.sh-module div[class*="bg-white"][class*="border"],
+.sh-module article[class*="bg-white"][class*="border"],
+.sh-module section[class*="bg-white"][class*="border"],
+.sh-module form[class*="bg-white"][class*="border"] {
+  border-radius: var(--ws-radius);
+  border-color: var(--ws-border);
+  box-shadow: var(--ws-shadow);
+}
+.sh-module table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.sh-module thead, .sh-module thead tr { background: #F8FAFC; }
+.sh-module thead th {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ws-muted); border-bottom: 1px solid var(--ws-border); white-space: nowrap;
+}
+.sh-module tbody tr { transition: background-color .15s ease; }
+.sh-module tbody tr:hover { background: #F8FAFC; }
+.sh-module tbody td { border-color: #EEF2F6; }
+
+.sh-module input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+.sh-module select, .sh-module textarea {
+  border-color: var(--ws-border);
+  border-radius: 10px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.sh-module input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
+.sh-module select:focus, .sh-module textarea:focus {
+  outline: none; border-color: var(--ws-brand) !important; box-shadow: 0 0 0 4px rgba(5, 150, 105, .12) !important;
+}
+.sh-module button { transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.sh-module button[class*="bg-[#047857]"], .sh-module button[class*="bg-[#065F46]"] {
+  border-radius: 10px; box-shadow: 0 1px 2px rgba(4, 120, 87, .25), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.sh-module button[class*="bg-[#047857]"]:hover:not(:disabled) { background-color: #065F46; }
+.sh-module [role="dialog"] > div { border-radius: 18px; box-shadow: var(--ws-shadow-lg); }
+.sh-module [role="dialog"] { backdrop-filter: blur(4px); background: rgba(15, 23, 42, .45); }
+
+/* Dashboard primitives */
+.sh-card { background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: var(--ws-radius); box-shadow: var(--ws-shadow); }
+.sh-card-hover { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.sh-card-hover:hover { transform: translateY(-2px); box-shadow: var(--ws-shadow-lg); border-color: var(--ws-border-strong); }
+.sh-eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ws-muted); }
+.sh-kbd { font: 600 10px/1 'Inter', sans-serif; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--ws-border); background: #F8FAFC; color: var(--ws-muted); }
+.sh-grid-bg { background-image: radial-gradient(rgba(255,255,255,.08) 1px, transparent 1px); background-size: 18px 18px; }

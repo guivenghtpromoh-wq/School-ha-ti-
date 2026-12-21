@@ -142,11 +142,11 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) =
     }
   };
 
-  if (loading && !features.length) return <div className="p-6 text-sm text-[#69736D]">Chargement des modules scolaires…</div>;
+  if (loading && !features.length) return <div className="p-6 text-sm text-[#64748B]">Chargement des modules scolaires…</div>;
 
   return (
     <section className="space-y-6">
-      {!featureKey && <header className="rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:p-6">
+      {!featureKey && <header className="rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#047857] to-[#065F46] p-5 text-white sm:p-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gestion des services</p>
         <h2 className="mt-1 text-xl font-bold sm:text-2xl">Modules complémentaires</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Accédez aux services de l’établissement, consultez leurs dossiers et gérez les informations selon vos autorisations.</p>
@@ -155,62 +155,62 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) =
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
 
-      {!featureKey && <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
+      {!featureKey && <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
-          <label className="block text-xs font-semibold text-[#46534B]">Rechercher un module
-            <input type="search" value={featureSearch} onChange={event=>setFeatureSearch(event.target.value)} placeholder="Nom du service ou description…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10" />
+          <label className="block text-xs font-semibold text-[#334155]">Rechercher un module
+            <input type="search" value={featureSearch} onChange={event=>setFeatureSearch(event.target.value)} placeholder="Nom du service ou description…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/10" />
           </label>
-          <label className="block text-xs font-semibold text-[#46534B]">Catégorie
-            <select value={groupFilter} onChange={event=>setGroupFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Toutes les catégories</option>{featureGroups.map(group=><option key={group} value={group}>{groupLabels[group]||group}</option>)}</select>
+          <label className="block text-xs font-semibold text-[#334155]">Catégorie
+            <select value={groupFilter} onChange={event=>setGroupFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm"><option value="ALL">Toutes les catégories</option>{featureGroups.map(group=><option key={group} value={group}>{groupLabels[group]||group}</option>)}</select>
           </label>
         </div>
-        <p className="mt-3 text-[11px] text-[#69736D]">{filteredFeatures.length} module(s) correspondent à votre recherche.</p>
+        <p className="mt-3 text-[11px] text-[#64748B]">{filteredFeatures.length} module(s) correspondent à votre recherche.</p>
       </div>}
 
       {!featureKey && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {filteredFeatures.map((feature) => (
           <button key={feature.key} type="button"
             onClick={() => feature.existingTab ? onNavigate?.(feature.existingTab) : setSelected(feature.key)}
-            className={`group min-h-[156px] rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#0B3D2E]/20 ${selected === feature.key ? 'border-[#0B3D2E] bg-[#EFF5F1] ring-1 ring-[#0B3D2E]/10' : 'border-[#E3EAE5] bg-white hover:border-[#9AA9A0]'}`}>
+            className={`group min-h-[156px] rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#047857]/20 ${selected === feature.key ? 'border-[#047857] bg-[#F1F5F9] ring-1 ring-[#047857]/10' : 'border-[#E2E8F0] bg-white hover:border-[#9AA9A0]'}`}>
             <span className="text-[10px] font-bold uppercase tracking-wide text-[#68756D]">{groupLabels[feature.group] || feature.group}</span>
-            <span className="mt-1 block text-sm font-bold text-[#0A0A0A]">{feature.title}</span>
-            <span className="mt-1 block text-xs leading-5 text-[#69736D]">{feature.description}</span>
-            <span className="mt-3 flex items-center justify-between border-t border-[#EDF1ED] pt-2 text-[10px] font-semibold text-[#0B3D2E]"><span>{feature.existingTab ? 'Espace déjà disponible' : 'Gestion des dossiers'}</span><span aria-hidden="true">{feature.existingTab ? 'Ouvrir →' : selected===feature.key ? 'Sélectionné' : 'Gérer →'}</span></span>
+            <span className="mt-1 block text-sm font-bold text-[#0F172A]">{feature.title}</span>
+            <span className="mt-1 block text-xs leading-5 text-[#64748B]">{feature.description}</span>
+            <span className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2 text-[10px] font-semibold text-[#047857]"><span>{feature.existingTab ? 'Espace déjà disponible' : 'Gestion des dossiers'}</span><span aria-hidden="true">{feature.existingTab ? 'Ouvrir →' : selected===feature.key ? 'Sélectionné' : 'Gérer →'}</span></span>
           </button>
         ))}
       </div>}
 
-      {!featureKey && filteredFeatures.length===0 && <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><h3 className="text-sm font-bold text-[#14251C]">Aucun module trouvé</h3><p className="mt-1 text-xs text-[#69736D]">Modifiez votre recherche ou choisissez une autre catégorie.</p></div>}
+      {!featureKey && filteredFeatures.length===0 && <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white px-5 py-12 text-center"><h3 className="text-sm font-bold text-[#0F172A]">Aucun module trouvé</h3><p className="mt-1 text-xs text-[#64748B]">Modifiez votre recherche ou choisissez une autre catégorie.</p></div>}
 
       {activeFeature && !activeFeature.existingTab && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]">
-          <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-[#0A0A0A]">{activeFeature.title}</h3>
-                <p className="text-xs text-[#69736D]">Dossiers de cet établissement uniquement</p>
+                <h3 className="font-bold text-[#0F172A]">{activeFeature.title}</h3>
+                <p className="text-xs text-[#64748B]">Dossiers de cet établissement uniquement</p>
               </div>
-              <button type="button" onClick={() => loadRecords(selected)} className="rounded-lg border border-[#E8ECEA] px-3 py-2 text-xs font-semibold">Actualiser</button>
+              <button type="button" onClick={() => loadRecords(selected)} className="rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs font-semibold">Actualiser</button>
             </div>
             {records.filter((record) => record.status !== 'ARCHIVED').length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#D8DED9] p-7 text-center text-sm text-[#69736D]">{loading ? 'Chargement…' : 'Aucun élément enregistré. Aucun dossier fictif n’est préchargé.'}</div>
+              <div className="rounded-lg border border-dashed border-[#E2E8F0] p-7 text-center text-sm text-[#64748B]">{loading ? 'Chargement…' : 'Aucun élément enregistré. Aucun dossier fictif n’est préchargé.'}</div>
             ) : (
-              <ul className="divide-y divide-[#E8ECEA]">
+              <ul className="divide-y divide-[#E2E8F0]">
                 {records.filter((record) => record.status !== 'ARCHIVED').map((record) => (
                   <li key={record.id} className="flex items-start justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0A0A0A]">{record.title}</p>
-                      {record.description && <p className="mt-1 whitespace-pre-wrap text-xs text-[#69736D]">{record.description}</p>}
+                      <p className="text-sm font-semibold text-[#0F172A]">{record.title}</p>
+                      {record.description && <p className="mt-1 whitespace-pre-wrap text-xs text-[#64748B]">{record.description}</p>}
                       <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] font-semibold uppercase text-[#68756D]">
                         <span>{record.status}</span>
                         {record.startDate && <span>Début : {record.startDate}</span>}
                         {record.endDate && <span>Fin : {record.endDate}</span>}
                       </div>
-                      {record.payload && <dl className="mt-2 grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">{Object.entries(record.payload).map(([key, value]) => <div key={key} className="min-w-0"><dt className="text-[10px] uppercase text-[#87918A]">{activeFeature.fields?.find((field) => field.name === key)?.label || key}</dt><dd className="break-words text-[#34423A]">{String(value)}</dd></div>)}</dl>}
+                      {record.payload && <dl className="mt-2 grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">{Object.entries(record.payload).map(([key, value]) => <div key={key} className="min-w-0"><dt className="text-[10px] uppercase text-[#64748B]">{activeFeature.fields?.find((field) => field.name === key)?.label || key}</dt><dd className="break-words text-[#334155]">{String(value)}</dd></div>)}</dl>}
                     </div>
                     <div className="flex shrink-0 flex-col gap-1">
-                      <button type="button" onClick={() => editRecord(record)} className="rounded-lg border border-[#E8ECEA] px-2.5 py-1.5 text-xs text-[#46534B]">Modifier</button>
-                      <button type="button" onClick={() => archiveRecord(record.id)} className="rounded-lg border border-[#E8D7D7] px-2.5 py-1.5 text-xs text-[#9B2C2C]">Archiver</button>
+                      <button type="button" onClick={() => editRecord(record)} className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs text-[#334155]">Modifier</button>
+                      <button type="button" onClick={() => archiveRecord(record.id)} className="rounded-lg border border-[#FECACA] px-2.5 py-1.5 text-xs text-[#B91C1C]">Archiver</button>
 
                     </div>
                   </li>
@@ -219,49 +219,49 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) =
             )}
           </div>
 
-          <form onSubmit={saveRecord} className="h-fit space-y-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5 xl:sticky xl:top-4">
+          <form onSubmit={saveRecord} className="h-fit space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5 xl:sticky xl:top-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-[#0A0A0A]">{editingId ? 'Modifier le dossier' : 'Créer un dossier'}</h3>
-              {editingId && <button type="button" onClick={resetForm} className="text-xs text-[#69736D] underline">Annuler</button>}
+              <h3 className="font-bold text-[#0F172A]">{editingId ? 'Modifier le dossier' : 'Créer un dossier'}</h3>
+              {editingId && <button type="button" onClick={resetForm} className="text-xs text-[#64748B] underline">Annuler</button>}
             </div>
-            <label className="block text-xs font-semibold text-[#46534B]">Intitulé du dossier
-              <input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+            <label className="block text-xs font-semibold text-[#334155]">Intitulé du dossier
+              <input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
             </label>
-            <label className="block text-xs font-semibold text-[#46534B]">Notes complémentaires
-              <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={3000} rows={3} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />
+            <label className="block text-xs font-semibold text-[#334155]">Notes complémentaires
+              <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={3000} rows={3} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block text-xs font-semibold text-[#46534B]">Date de début
-                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs" />
+              <label className="block text-xs font-semibold text-[#334155]">Date de début
+                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2 py-2 text-xs" />
               </label>
-              <label className="block text-xs font-semibold text-[#46534B]">Date de fin
-                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-2 py-2 text-xs" />
+              <label className="block text-xs font-semibold text-[#334155]">Date de fin
+                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2 py-2 text-xs" />
               </label>
             </div>
-            <label className="block text-xs font-semibold text-[#46534B]">État
-              <select value={status} onChange={(event) => setStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">
+            <label className="block text-xs font-semibold text-[#334155]">État
+              <select value={status} onChange={(event) => setStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm">
                 <option value="ACTIVE">Actif</option><option value="PENDING">En attente</option><option value="COMPLETED">Terminé</option><option value="CANCELLED">Annulé</option>
               </select>
             </label>
-            <div className="border-t border-[#E8ECEA] pt-3">
-              <h4 className="mb-2 text-xs font-bold text-[#0B3D2E]">Informations propres au module</h4>
+            <div className="border-t border-[#E2E8F0] pt-3">
+              <h4 className="mb-2 text-xs font-bold text-[#047857]">Informations propres au module</h4>
               <div className="space-y-3">
                 {(activeFeature.fields || []).map((field) => (
-                  <label key={field.name} className="block text-xs font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}
-                    {field.type === 'textarea' ? <textarea required={field.required !== false} maxLength={2000} value={payload[field.name] || ''} onChange={(event) => setPayload((current) => ({ ...current, [field.name]: event.target.value }))} rows={3} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" /> :
-                    field.type === 'select' ? <select required={field.required !== false} value={payload[field.name] || ''} onChange={(event) => setPayload((current) => ({ ...current, [field.name]: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm"><option value="">Sélectionner…</option>{(field.options || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
-                    <input required={field.required !== false} type={field.type || 'text'} min={field.type === 'number' ? 0 : undefined} max={field.type === 'number' ? 1000000 : undefined} value={payload[field.name] || ''} onChange={(event) => setPayload((current) => ({ ...current, [field.name]: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#D8DED9] px-3 py-2 text-sm" />}
+                  <label key={field.name} className="block text-xs font-semibold text-[#334155]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}
+                    {field.type === 'textarea' ? <textarea required={field.required !== false} maxLength={2000} value={payload[field.name] || ''} onChange={(event) => setPayload((current) => ({ ...current, [field.name]: event.target.value }))} rows={3} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" /> :
+                    field.type === 'select' ? <select required={field.required !== false} value={payload[field.name] || ''} onChange={(event) => setPayload((current) => ({ ...current, [field.name]: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm"><option value="">Sélectionner…</option>{(field.options || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
+                    <input required={field.required !== false} type={field.type || 'text'} min={field.type === 'number' ? 0 : undefined} max={field.type === 'number' ? 1000000 : undefined} value={payload[field.name] || ''} onChange={(event) => setPayload((current) => ({ ...current, [field.name]: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />}
                   </label>
                 ))}
               </div>
             </div>
-            <button disabled={saving || !title.trim()} className="w-full rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : editingId ? 'Enregistrer les modifications' : 'Enregistrer le dossier'}</button>
-            <p className="text-[11px] leading-4 text-[#69736D]">Ne saisissez pas de données médicales, mots de passe, numéros d’identité ou autres informations très sensibles dans ces dossiers.</p>
+            <button disabled={saving || !title.trim()} className="w-full rounded-lg bg-[#047857] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : editingId ? 'Enregistrer les modifications' : 'Enregistrer le dossier'}</button>
+            <p className="text-[11px] leading-4 text-[#64748B]">Ne saisissez pas de données médicales, mots de passe, numéros d’identité ou autres informations très sensibles dans ces dossiers.</p>
           </form>
         </div>
       )}
 
-      {!featureKey && <p className="text-[11px] text-[#69736D]">{editableFeatures.length} modules complémentaires disposent de dossiers dédiés. Les modules déjà couverts réutilisent les écrans et les données existants afin d’éviter les doublons.</p>}
+      {!featureKey && <p className="text-[11px] text-[#64748B]">{editableFeatures.length} modules complémentaires disposent de dossiers dédiés. Les modules déjà couverts réutilisent les écrans et les données existants afin d’éviter les doublons.</p>}
     </section>
   );
 };

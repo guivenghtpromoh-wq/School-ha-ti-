@@ -159,77 +159,77 @@ export const DocumentsManager: React.FC = () => {
   };
 
   if (!permissionsLoaded) {
-    return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">{ht ? 'Chajman otorizasyon yo...' : 'Chargement des autorisations...'}</div>;
+    return <div className="bg-white border border-[#E2E8F0] p-5 text-sm text-[#64748B]">{ht ? 'Chajman otorizasyon yo...' : 'Chargement des autorisations...'}</div>;
   }
   if (!canRead) {
-    return <div className="bg-white border border-[#E8ECEA] p-5 text-sm text-[#69736D]">{ht ? 'Kont ou pa gen otorizasyon pou konsilte dokiman yo. Kontakte Direksyon an pou jwenn aksè.' : 'Votre compte n’a pas l’autorisation de consulter les documents. Contactez la Direction pour obtenir cet accès.'}</div>;
+    return <div className="bg-white border border-[#E2E8F0] p-5 text-sm text-[#64748B]">{ht ? 'Kont ou pa gen otorizasyon pou konsilte dokiman yo. Kontakte Direksyon an pou jwenn aksè.' : 'Votre compte n’a pas l’autorisation de consulter les documents. Contactez la Direction pour obtenir cet accès.'}</div>;
   }
 
   return (
     <div className="space-y-5">
       <header>
-        <h2 className="text-base font-bold text-[#14231D]">{ht ? 'Dokiman lekòl' : 'Documents scolaires'}</h2>
-        <p className="text-xs text-[#69736D] mt-1">{ht ? 'Rasanble dokiman administratif, pedagojik, sètifika ak dosye elèv etablisman an.' : 'Centralisez les documents administratifs, pédagogiques, certificats et dossiers des élèves de votre établissement.'}</p>
+        <h2 className="text-base font-bold text-[#0F172A]">{ht ? 'Dokiman lekòl' : 'Documents scolaires'}</h2>
+        <p className="text-xs text-[#64748B] mt-1">{ht ? 'Rasanble dokiman administratif, pedagojik, sètifika ak dosye elèv etablisman an.' : 'Centralisez les documents administratifs, pédagogiques, certificats et dossiers des élèves de votre établissement.'}</p>
       </header>
 
       {canManage && (
-        <form onSubmit={submit} className="bg-white border border-[#E8ECEA] p-4 md:p-5 space-y-3">
+        <form onSubmit={submit} className="bg-white border border-[#E2E8F0] p-4 md:p-5 space-y-3">
           <div>
-            <h3 className="text-sm font-bold text-[#14231D]">{ht ? 'Ajoute yon dokiman' : 'Ajouter un document'}</h3>
-            <p className="text-[11px] text-[#69736D] mt-1">{ht ? 'Sèvè a verifye fichye yo anvan li estoke yo.' : 'Les fichiers sont contrôlés côté serveur avant leur stockage.'}</p>
+            <h3 className="text-sm font-bold text-[#0F172A]">{ht ? 'Ajoute yon dokiman' : 'Ajouter un document'}</h3>
+            <p className="text-[11px] text-[#64748B] mt-1">{ht ? 'Sèvè a verifye fichye yo anvan li estoke yo.' : 'Les fichiers sont contrôlés côté serveur avant leur stockage.'}</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="space-y-1">
-              <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Tit dokiman an' : 'Titre du document'}</span>
-              <input required maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] outline-none focus:border-[#18A66A]" placeholder={ht ? 'Egzanp: Règleman entèn' : 'Ex. Règlement intérieur'} />
+              <span className="block text-[11px] font-semibold text-[#334155]">{ht ? 'Tit dokiman an' : 'Titre du document'}</span>
+              <input required maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E2E8F0] outline-none focus:border-[#10B981]" placeholder={ht ? 'Egzanp: Règleman entèn' : 'Ex. Règlement intérieur'} />
             </label>
             <label className="space-y-1">
-              <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Kategori' : 'Catégorie'}</span>
-              <select value={category} onChange={(e) => setCategory(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white outline-none focus:border-[#18A66A]">
+              <span className="block text-[11px] font-semibold text-[#334155]">{ht ? 'Kategori' : 'Catégorie'}</span>
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E2E8F0] bg-white outline-none focus:border-[#10B981]">
                 {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
             </label>
             <label className="space-y-1">
-              <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Mare ak yon elèv (si ou vle)' : 'Associer à un élève (facultatif)'}</span>
-              <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs outline-none focus:border-[#18A66A]">
+              <span className="block text-[11px] font-semibold text-[#334155]">{ht ? 'Mare ak yon elèv (si ou vle)' : 'Associer à un élève (facultatif)'}</span>
+              <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="w-full px-3 py-2 border border-[#E2E8F0] bg-white text-xs outline-none focus:border-[#10B981]">
                 <option value="">{ht ? 'Dokiman jeneral lekòl la' : 'Document général de l’établissement'}</option>
                 {students.map((student) => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}
               </select>
             </label>
             <label className="space-y-1">
-              <span className="block text-[11px] font-semibold text-[#46534B]">{ht ? 'Fichye' : 'Fichier'}</span>
-              <input id="school-document-file" required type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white" />
+              <span className="block text-[11px] font-semibold text-[#334155]">{ht ? 'Fichye' : 'Fichier'}</span>
+              <input id="school-document-file" required type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E2E8F0] bg-white" />
             </label>
           </div>
           <div className="flex justify-end">
-            <button type="submit" disabled={uploading} className="min-h-11 w-full px-4 py-2.5 bg-[#14231D] text-sm font-semibold text-white disabled:opacity-50 sm:w-auto">{uploading ? (ht ? 'Ap voye fichye a...' : 'Téléversement...') : (ht ? 'Voye dokiman an' : 'Téléverser le document')}</button>
+            <button type="submit" disabled={uploading} className="min-h-11 w-full px-4 py-2.5 bg-[#0F172A] text-sm font-semibold text-white disabled:opacity-50 sm:w-auto">{uploading ? (ht ? 'Ap voye fichye a...' : 'Téléversement...') : (ht ? 'Voye dokiman an' : 'Téléverser le document')}</button>
           </div>
         </form>
       )}
 
-      <section className="bg-white border border-[#E8ECEA] p-4 md:p-5 space-y-3">
+      <section className="bg-white border border-[#E2E8F0] p-4 md:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ht ? 'Chèche yon dokiman...' : 'Rechercher un document...'} className="min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] outline-none focus:border-[#18A66A]" />
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E8ECEA] bg-white sm:w-56">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ht ? 'Chèche yon dokiman...' : 'Rechercher un document...'} className="min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm border border-[#E2E8F0] outline-none focus:border-[#10B981]" />
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-11 w-full rounded-lg px-3 py-2.5 text-sm border border-[#E2E8F0] bg-white sm:w-56">
             <option value="">{ht ? 'Tout kategori yo' : 'Toutes les catégories'}</option>
             {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
-          <button type="button" onClick={loadDocuments} disabled={loading} className="min-h-11 px-4 py-2.5 border border-[#E8ECEA] text-sm font-semibold">{ht ? 'Mete ajou' : 'Actualiser'}</button>
+          <button type="button" onClick={loadDocuments} disabled={loading} className="min-h-11 px-4 py-2.5 border border-[#E2E8F0] text-sm font-semibold">{ht ? 'Mete ajou' : 'Actualiser'}</button>
         </div>
 
-        <div className="divide-y divide-[#E8ECEA]">
+        <div className="divide-y divide-[#E2E8F0]">
           {visibleDocuments.map((doc) => (
             <div key={doc.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#14231D] break-words">{doc.title}</div>
-                <div className="text-[10px] text-[#69736D] mt-1">{categories.find((item) => item.value === doc.category)?.label || doc.category} · {doc.uploaderName} · {new Date(doc.createdAt).toLocaleDateString(ht ? 'ht-HT' : 'fr-FR')}</div>
+                <div className="text-xs font-semibold text-[#0F172A] break-words">{doc.title}</div>
+                <div className="text-[10px] text-[#64748B] mt-1">{categories.find((item) => item.value === doc.category)?.label || doc.category} · {doc.uploaderName} · {new Date(doc.createdAt).toLocaleDateString(ht ? 'ht-HT' : 'fr-FR')}</div>
               </div>
-              <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="shrink-0 px-3 py-2 border border-[#DCE5DF] text-[#14231D] text-[11px] font-semibold">{ht ? 'Louvri dokiman an' : 'Ouvrir le document'}</a>
+              <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="shrink-0 px-3 py-2 border border-[#E2E8F0] text-[#0F172A] text-[11px] font-semibold">{ht ? 'Louvri dokiman an' : 'Ouvrir le document'}</a>
             </div>
           ))}
-          {!visibleDocuments.length && <div className="py-10 text-center text-xs text-[#69736D]">{loading ? (ht ? 'Ap chaje...' : 'Chargement...') : (ht ? 'Pa gen dokiman ki anrejistre.' : 'Aucun document enregistré.')}</div>}
+          {!visibleDocuments.length && <div className="py-10 text-center text-xs text-[#64748B]">{loading ? (ht ? 'Ap chaje...' : 'Chargement...') : (ht ? 'Pa gen dokiman ki anrejistre.' : 'Aucun document enregistré.')}</div>}
         </div>
-        <div className="text-[10px] text-[#69736D]">{visibleDocuments.length} {ht ? 'dokiman afiche.' : 'document(s) affiché(s).'}</div>
+        <div className="text-[10px] text-[#64748B]">{visibleDocuments.length} {ht ? 'dokiman afiche.' : 'document(s) affiché(s).'}</div>
       </section>
     </div>
   );

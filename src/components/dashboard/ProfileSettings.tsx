@@ -66,46 +66,46 @@ export const ProfileSettings: React.FC = () => {
     }
   };
 
-  if (loading) return <section className="mx-auto max-w-3xl p-6 text-sm text-[#69736D]">Chargement du profil…</section>;
+  if (loading) return <section className="mx-auto max-w-3xl p-6 text-sm text-[#64748B]">Chargement du profil…</section>;
 
   return (
     <section className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Mon compte</p>
-        <h1 className="mt-1 text-2xl font-bold text-[#14251C]">Profil personnel</h1>
-        <p className="mt-2 text-sm text-[#69736D]">Gérez les informations personnelles associées à votre compte.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#047857]">Mon compte</p>
+        <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">Profil personnel</h1>
+        <p className="mt-2 text-sm text-[#64748B]">Gérez les informations personnelles associées à votre compte.</p>
       </header>
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
       {message && <div role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{message}</div>}
-      <form onSubmit={save} className="space-y-5 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-6">
+      <form onSubmit={save} className="space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium text-[#26352E]">Nom complet
-            <input required minLength={2} maxLength={120} value={profile.fullName} onChange={(e) => update('fullName', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          <label className="text-sm font-medium text-[#334155]">Nom complet
+            <input required minLength={2} maxLength={120} value={profile.fullName} onChange={(e) => update('fullName', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <label className="text-sm font-medium text-[#26352E]">Adresse e-mail
-            <input type="email" readOnly value={profile.email} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] bg-[#F5F6F5] px-3 text-sm text-[#69736D]" />
+          <label className="text-sm font-medium text-[#334155]">Adresse e-mail
+            <input type="email" readOnly value={profile.email} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F5F6F5] px-3 text-sm text-[#64748B]" />
           </label>
-          <label className="text-sm font-medium text-[#26352E]">Téléphone
-            <input type="tel" maxLength={30} value={profile.phone} onChange={(e) => update('phone', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          <label className="text-sm font-medium text-[#334155]">Téléphone
+            <input type="tel" maxLength={30} value={profile.phone} onChange={(e) => update('phone', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <label className="text-sm font-medium text-[#26352E]">Date de naissance
-            <input type="date" value={profile.birthDate} onChange={(e) => update('birthDate', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          <label className="text-sm font-medium text-[#334155]">Date de naissance
+            <input type="date" value={profile.birthDate} onChange={(e) => update('birthDate', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <label className="text-sm font-medium text-[#26352E]">Genre
-            <select value={profile.gender} onChange={(e) => update('gender', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm">
+          <label className="text-sm font-medium text-[#334155]">Genre
+            <select value={profile.gender} onChange={(e) => update('gender', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm">
               <option value="">Non renseigné</option><option value="F">Féminin</option><option value="M">Masculin</option><option value="OTHER">Autre</option><option value="PREFER_NOT_TO_SAY">Préfère ne pas répondre</option>
             </select>
           </label>
-          <label className="text-sm font-medium text-[#26352E] sm:col-span-2">Adresse
-            <input maxLength={240} value={profile.address} onChange={(e) => update('address', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E2DC] px-3 text-sm" />
+          <label className="text-sm font-medium text-[#334155] sm:col-span-2">Adresse
+            <input maxLength={240} value={profile.address} onChange={(e) => update('address', e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <label className="text-sm font-medium text-[#26352E] sm:col-span-2">Présentation
-            <textarea rows={4} maxLength={300} value={profile.bio} onChange={(e) => update('bio', e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E2DC] px-3 py-2 text-sm" />
+          <label className="text-sm font-medium text-[#334155] sm:col-span-2">Présentation
+            <textarea rows={4} maxLength={300} value={profile.bio} onChange={(e) => update('bio', e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
           </label>
         </div>
-        {profile.institutionalId && <p className="text-xs text-[#69736D]">Identifiant institutionnel : <strong>{profile.institutionalId}</strong> · Non modifiable</p>}
-        <div className="flex justify-end border-t border-[#E8ECEA] pt-4">
-          <button type="submit" disabled={saving} className="min-h-11 rounded-lg bg-[#0B3D2E] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
+        {profile.institutionalId && <p className="text-xs text-[#64748B]">Identifiant institutionnel : <strong>{profile.institutionalId}</strong> · Non modifiable</p>}
+        <div className="flex justify-end border-t border-[#E2E8F0] pt-4">
+          <button type="submit" disabled={saving} className="min-h-11 rounded-lg bg-[#047857] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
         </div>
       </form>
     </section>

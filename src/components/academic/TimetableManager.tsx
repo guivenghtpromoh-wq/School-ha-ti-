@@ -79,14 +79,14 @@ export const TimetableManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#047857] to-[#065F46] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Organisation pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Emploi du temps hebdomadaire</h2><p className="mt-2 text-sm leading-6 text-white/75">Consultez le planning des cours par classe et par journée.</p></div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
           <label className="text-xs font-semibold text-white/80">Classe :</label>
           <select
             value={selectedClassId}
             onChange={(e) => setSelectedClassId(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-white/25 bg-white px-3 py-2 text-sm font-semibold text-[#14251C] sm:min-w-48"
+            className="min-h-11 w-full rounded-lg border border-white/25 bg-white px-3 py-2 text-sm font-semibold text-[#0F172A] sm:min-w-48"
           >
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
@@ -97,50 +97,50 @@ export const TimetableManager: React.FC = () => {
         </div>
       </header>
 
-      <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
-        <h3 className="text-sm font-bold text-[#0B3D2E]">Créer un cours pour cette classe</h3>
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
+        <h3 className="text-sm font-bold text-[#047857]">Créer un cours pour cette classe</h3>
         <form onSubmit={createSlot} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="text-xs font-semibold text-[#46534B]">Matière *
-            <select required value={form.subjectId} onChange={e => setForm(v => ({...v, subjectId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>
+          <label className="text-xs font-semibold text-[#334155]">Matière *
+            <select required value={form.subjectId} onChange={e => setForm(v => ({...v, subjectId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm"><option value="">Choisir</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Enseignant *
-            <select required value={form.teacherId} onChange={e => setForm(v => ({...v, teacherId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir un enseignant</option>{teachers.map(x => <option key={x.id} value={x.id}>{x.fullName || x.name || x.id}</option>)}</select>
+          <label className="text-xs font-semibold text-[#334155]">Enseignant *
+            <select required value={form.teacherId} onChange={e => setForm(v => ({...v, teacherId:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm"><option value="">Choisir un enseignant</option>{teachers.map(x => <option key={x.id} value={x.id}>{x.fullName || x.name || x.id}</option>)}</select>
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Jour *
-            <select value={form.dayOfWeek} onChange={e => setForm(v => ({...v, dayOfWeek:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">{DAYS.map((d,i) => <option key={d} value={i+1}>{d}</option>)}</select>
+          <label className="text-xs font-semibold text-[#334155]">Jour *
+            <select value={form.dayOfWeek} onChange={e => setForm(v => ({...v, dayOfWeek:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm">{DAYS.map((d,i) => <option key={d} value={i+1}>{d}</option>)}</select>
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Début *
-            <input required type="time" value={form.startTime} onChange={e => setForm(v => ({...v, startTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
+          <label className="text-xs font-semibold text-[#334155]">Début *
+            <input required type="time" value={form.startTime} onChange={e => setForm(v => ({...v, startTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm"/>
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Fin *
-            <input required type="time" value={form.endTime} onChange={e => setForm(v => ({...v, endTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
+          <label className="text-xs font-semibold text-[#334155]">Fin *
+            <input required type="time" value={form.endTime} onChange={e => setForm(v => ({...v, endTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm"/>
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Salle
-            <input value={form.room} onChange={e => setForm(v => ({...v, room:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
+          <label className="text-xs font-semibold text-[#334155]">Salle
+            <input value={form.room} onChange={e => setForm(v => ({...v, room:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm"/>
           </label>
-          <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button disabled={saving || !selectedClassId || !subjects.length || !teachers.length || !form.teacherId} className="min-h-11 rounded-lg bg-[#0B3D2E] px-5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Ajouter au planning'}</button></div>
+          <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button disabled={saving || !selectedClassId || !subjects.length || !teachers.length || !form.teacherId} className="min-h-11 rounded-lg bg-[#047857] px-5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Ajouter au planning'}</button></div>
         </form>
       </section>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Cours planifiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{schedule.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{new Set(schedule.map(entry=>entry.dayOfWeek)).size}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#14251C]">{classes.find(item=>item.id===selectedClassId)?.name||'—'}</p></div>
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-[11px] font-semibold text-[#64748B]">Cours planifiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#047857]">{schedule.length}</p></div>
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-[11px] font-semibold text-[#64748B]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#047857]">{new Set(schedule.map(entry=>entry.dayOfWeek)).size}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#64748B]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#0F172A]">{classes.find(item=>item.id===selectedClassId)?.name||'—'}</p></div>
       </div>
-      <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white p-4 md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white p-4 md:block">
         <div className="min-w-[700px]">
-          <div className="grid grid-cols-8 gap-2 text-center text-xs font-bold pb-3 border-b border-[#E8ECEA] text-[#69736D]">
+          <div className="grid grid-cols-8 gap-2 text-center text-xs font-bold pb-3 border-b border-[#E2E8F0] text-[#64748B]">
             <div>Horaire</div>
             {DAYS.map((d) => (
-              <div key={d} className="text-[#0B3D2E] font-bold">
+              <div key={d} className="text-[#047857] font-bold">
                 {d}
               </div>
             ))}
           </div>
 
-          <div className="divide-y divide-[#E8ECEA]">
+          <div className="divide-y divide-[#E2E8F0]">
             {displayPeriods.map((periodStr) => (
               <div key={periodStr} className="grid grid-cols-8 gap-2 py-3 items-center text-xs">
-                <div className="font-mono text-[11px] text-[#69736D] text-center font-semibold">
+                <div className="font-mono text-[11px] text-[#64748B] text-center font-semibold">
                   {periodStr}
                 </div>
                 {DAYS.map((day) => {
@@ -153,15 +153,15 @@ export const TimetableManager: React.FC = () => {
                   return (
                     <div
                       key={day}
-                      className="p-2.5 rounded-xl border border-dashed border-[#E8ECEA] min-h-[56px] flex flex-col justify-center items-center text-center hover:border-[#18A66A] transition bg-[#F7F8F7]/40"
+                      className="p-2.5 rounded-xl border border-dashed border-[#E2E8F0] min-h-[56px] flex flex-col justify-center items-center text-center hover:border-[#10B981] transition bg-[#F8FAFC]/40"
                     >
                       {entry ? (
                         <div className="space-y-0.5">
-                          <div className="font-bold text-[#0B3D2E]">{entry.subjectName}</div>
-                          <div className="text-[10px] text-[#69736D]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</div>
+                          <div className="font-bold text-[#047857]">{entry.subjectName}</div>
+                          <div className="text-[10px] text-[#64748B]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</div>
                         </div>
                       ) : (
-                        <span className="text-[10px] text-[#69736D]/60">—</span>
+                        <span className="text-[10px] text-[#64748B]/60">—</span>
                       )}
                     </div>
                   );
@@ -175,27 +175,27 @@ export const TimetableManager: React.FC = () => {
       <section className="space-y-3 md:hidden">
         {DAYS.map((day) => {
           const dayEntries = schedule.filter((entry) => Number(entry.dayOfWeek) === DAYS.indexOf(day) + 1);
-          return <article key={day} className="overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white">
-            <header className="flex items-center justify-between border-b border-[#E8EDE9] px-4 py-3">
-              <h3 className="text-sm font-semibold text-[#10251B]">{day}</h3>
-              <span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{dayEntries.length} cours</span>
+          return <article key={day} className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
+            <header className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
+              <h3 className="text-sm font-semibold text-[#0F172A]">{day}</h3>
+              <span className="rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[10px] font-semibold text-[#047857]">{dayEntries.length} cours</span>
             </header>
-            <div className="divide-y divide-[#EDF0ED]">
+            <div className="divide-y divide-[#F1F5F9]">
               {PERIODS.map((period) => {
                 const periodStart = period.split(' - ')[0];
                 const entry = dayEntries.find((item) => item.startTime === periodStart);
                 return <div key={period} className="flex gap-3 px-4 py-3">
                   <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{period}</span>
                   <div className="min-w-0 flex-1">
-                    {entry ? <><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p></> : <p className="text-xs text-[#A0AAA4]">Libre</p>}
+                    {entry ? <><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#64748B]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p></> : <p className="text-xs text-[#A0AAA4]">Libre</p>}
                   </div>
-                  {entry && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F2C94C]" />}
+                  {entry && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F5B700]" />}
                 </div>;
               })}
             </div>
           </article>;
         })}
-        {!loading && schedule.length === 0 && <p className="rounded-2xl border border-dashed border-[#D8E2DB] bg-white p-8 text-center text-sm text-[#69766F]">Aucun cours planifié pour cette classe.</p>}
+        {!loading && schedule.length === 0 && <p className="rounded-2xl border border-dashed border-[#D8E2DB] bg-white p-8 text-center text-sm text-[#64748B]">Aucun cours planifié pour cette classe.</p>}
       </section>
     </div>
   );

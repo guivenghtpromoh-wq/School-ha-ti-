@@ -258,7 +258,7 @@ export const GradesManager: React.FC = () => {
 
   return (
     <section className="space-y-5">
-      <header className="flex flex-col gap-3 rounded-xl bg-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-3 rounded-xl bg-[#047857] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Évaluations pédagogiques</p>
           <h2 className="mt-1 text-2xl font-bold">Carnet de notes</h2>
@@ -270,92 +270,92 @@ export const GradesManager: React.FC = () => {
       </header>
 
       {showCreateForm && (
-        <form onSubmit={createAssessment} className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
-          <label className="text-xs font-semibold text-[#46534B] sm:col-span-2">Titre de l’évaluation
-            <input value={newTitle} onChange={event => setNewTitle(event.target.value)} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+        <form onSubmit={createAssessment} className="grid gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-[#334155] sm:col-span-2">Titre de l’évaluation
+            <input value={newTitle} onChange={event => setNewTitle(event.target.value)} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          {user?.role === 'DIRECTION' && <label className="text-xs font-semibold text-[#46534B] sm:col-span-2">Enseignant affecté
-            <select value={selectedTeacherId} onChange={event => setSelectedTeacherId(event.target.value)} required disabled={eligibleTeachers.length === 0} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+          {user?.role === 'DIRECTION' && <label className="text-xs font-semibold text-[#334155] sm:col-span-2">Enseignant affecté
+            <select value={selectedTeacherId} onChange={event => setSelectedTeacherId(event.target.value)} required disabled={eligibleTeachers.length === 0} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm">
               {eligibleTeachers.length === 0 && <option value="">Aucun enseignant affecté à cette classe et matière</option>}
               {eligibleTeachers.map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.fullName} · {teacher.matricule}</option>)}
             </select>
           </label>}
-          <label className="text-xs font-semibold text-[#46534B]">Note maximale
-            <input type="number" min="0.01" step="0.01" value={newMaxScore} onChange={event => setNewMaxScore(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          <label className="text-xs font-semibold text-[#334155]">Note maximale
+            <input type="number" min="0.01" step="0.01" value={newMaxScore} onChange={event => setNewMaxScore(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Coefficient
-            <input type="number" min="0.01" step="0.01" value={newWeight} onChange={event => setNewWeight(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          <label className="text-xs font-semibold text-[#334155]">Coefficient
+            <input type="number" min="0.01" step="0.01" value={newWeight} onChange={event => setNewWeight(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <label className="text-xs font-semibold text-[#46534B]">Date
-            <input type="date" value={newDate} onChange={event => setNewDate(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+          <label className="text-xs font-semibold text-[#334155]">Date
+            <input type="date" value={newDate} onChange={event => setNewDate(event.target.value)} required className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
           </label>
-          <div className="flex items-end"><button type="submit" disabled={creating || (user?.role === 'DIRECTION' && eligibleTeachers.length === 0)} className="min-h-11 w-full rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creating ? 'Création…' : 'Créer l’évaluation'}</button></div>
+          <div className="flex items-end"><button type="submit" disabled={creating || (user?.role === 'DIRECTION' && eligibleTeachers.length === 0)} className="min-h-11 w-full rounded-lg bg-[#047857] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creating ? 'Création…' : 'Créer l’évaluation'}</button></div>
         </form>
       )}
 
-      <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-xs font-semibold text-[#46534B]">Classe
-          <select value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+      <div className="grid gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-[#334155]">Classe
+          <select value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm">
             {classes.map(item => <option key={item.id} value={item.id}>{item.name} · {item.academicYearName || 'Année scolaire'}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-[#46534B]">Matière
-          <select value={selectedSubjectId} onChange={event => setSelectedSubjectId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+        <label className="text-xs font-semibold text-[#334155]">Matière
+          <select value={selectedSubjectId} onChange={event => setSelectedSubjectId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm">
             {subjects.map(item => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-[#46534B]">Période scolaire
-          <select value={selectedTermId} onChange={event => setSelectedTermId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+        <label className="text-xs font-semibold text-[#334155]">Période scolaire
+          <select value={selectedTermId} onChange={event => setSelectedTermId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm">
             {terms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-[#46534B]">Évaluation
-          <select value={selectedAssessmentId} onChange={event => setSelectedAssessmentId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+        <label className="text-xs font-semibold text-[#334155]">Évaluation
+          <select value={selectedAssessmentId} onChange={event => setSelectedAssessmentId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm">
             {assessments.map(item => <option key={item.id} value={item.id}>{item.title} · {item.status}</option>)}
           </select>
         </label>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Élèves chargés</p><p className="mt-1 text-2xl font-bold tabular-nums">{students.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Notes saisies</p><p className="mt-1 text-2xl font-bold tabular-nums">{gradedValues.length}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs text-[#69736D]">Moyenne saisie</p><p className="mt-1 text-2xl font-bold tabular-nums">{average === null ? '—' : average.toFixed(2)}</p></div>
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs text-[#64748B]">Élèves chargés</p><p className="mt-1 text-2xl font-bold tabular-nums">{students.length}</p></div>
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs text-[#64748B]">Notes saisies</p><p className="mt-1 text-2xl font-bold tabular-nums">{gradedValues.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:col-span-1"><p className="text-xs text-[#64748B]">Moyenne saisie</p><p className="mt-1 text-2xl font-bold tabular-nums">{average === null ? '—' : average.toFixed(2)}</p></div>
       </div>
 
-      <div className="rounded-xl border border-[#E3EAE5] bg-white p-3">
-        <label className="block text-xs font-semibold text-[#46534B]">Rechercher un élève
-          <input type="search" value={studentSearch} onChange={event => setStudentSearch(event.target.value)} placeholder="Nom ou matricule" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
+        <label className="block text-xs font-semibold text-[#334155]">Rechercher un élève
+          <input type="search" value={studentSearch} onChange={event => setStudentSearch(event.target.value)} placeholder="Nom ou matricule" className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
         </label>
       </div>
 
       {!selectedAssessment ? (
-        <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-sm text-[#69736D]">
+        <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-8 text-center text-sm text-[#64748B]">
           {classes.length && subjects.length && terms.length ? 'Aucune évaluation pour cette sélection. Créez une évaluation pour commencer.' : 'Les classes, matières et périodes scolaires doivent être configurées avant la saisie des notes.'}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
-          <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><p className="text-xs text-[#69736D]">Note maximale : {selectedAssessment.maxScore} · Coefficient : {selectedAssessment.weight} · Statut : {selectedAssessment.status}</p></div>
+        <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+          <div className="flex flex-col gap-2 border-b border-[#E2E8F0] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><h3 className="font-bold text-[#0F172A]">{selectedAssessment.title}</h3><p className="text-xs text-[#64748B]">Note maximale : {selectedAssessment.maxScore} · Coefficient : {selectedAssessment.weight} · Statut : {selectedAssessment.status}</p></div>
             <div className="flex flex-wrap gap-2">
-              {user?.role === 'DIRECTION' && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
-              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">Soumettre l’évaluation</button>}
-              <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !['DRAFT', 'SUBMITTED'].includes(selectedAssessment.status)} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>
+              {user?.role === 'DIRECTION' && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#047857] px-4 py-2 text-sm font-semibold text-[#047857]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
+              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#047857] px-4 py-2 text-sm font-semibold text-[#047857]">Soumettre l’évaluation</button>}
+              <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !['DRAFT', 'SUBMITTED'].includes(selectedAssessment.status)} className="min-h-11 rounded-lg bg-[#047857] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>
             </div>
           </div>
-          {loading ? <p className="p-8 text-center text-sm text-[#69736D]">Chargement…</p> : students.length === 0 ? <p className="p-8 text-center text-sm text-[#69736D]">Aucun élève trouvé pour cette classe.</p> : (
-            <div className="divide-y divide-[#E8ECEA]">
+          {loading ? <p className="p-8 text-center text-sm text-[#64748B]">Chargement…</p> : students.length === 0 ? <p className="p-8 text-center text-sm text-[#64748B]">Aucun élève trouvé pour cette classe.</p> : (
+            <div className="divide-y divide-[#E2E8F0]">
               {filteredStudents.map(student => {
                 const value = gradeValues[student.id] || { score: '', comment: '' };
                 const score = value.score === '' ? null : Number(value.score);
                 return <article key={student.id} className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_150px_minmax(180px,1fr)] md:items-center">
-                  <div className="min-w-0"><p className="font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="text-xs text-[#69736D]">{student.matricule || 'Matricule non renseigné'}</p></div>
-                  <label className="text-xs font-semibold text-[#46534B]">Note / {selectedAssessment.maxScore}
-                    <input type="number" min="0" max={selectedAssessment.maxScore} step="0.01" value={value.score} onChange={event => updateGrade(student.id, 'score', event.target.value)} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 font-mono text-sm" />
+                  <div className="min-w-0"><p className="font-semibold text-[#0F172A]">{student.firstName} {student.lastName}</p><p className="text-xs text-[#64748B]">{student.matricule || 'Matricule non renseigné'}</p></div>
+                  <label className="text-xs font-semibold text-[#334155]">Note / {selectedAssessment.maxScore}
+                    <input type="number" min="0" max={selectedAssessment.maxScore} step="0.01" value={value.score} onChange={event => updateGrade(student.id, 'score', event.target.value)} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 font-mono text-sm" />
                   </label>
-                  <label className="text-xs font-semibold text-[#46534B]">Commentaire pédagogique
-                    <input value={value.comment} onChange={event => updateGrade(student.id, 'comment', event.target.value)} maxLength={500} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+                  <label className="text-xs font-semibold text-[#334155]">Commentaire pédagogique
+                    <input value={value.comment} onChange={event => updateGrade(student.id, 'comment', event.target.value)} maxLength={500} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm" />
                   </label>
-                  <p className="text-xs text-[#69736D] md:col-span-3">{score === null || !Number.isFinite(score) ? 'Aucune note saisie' : `Équivalent : ${((score / Number(selectedAssessment.maxScore)) * 20).toFixed(2)} / 20`}</p>
+                  <p className="text-xs text-[#64748B] md:col-span-3">{score === null || !Number.isFinite(score) ? 'Aucune note saisie' : `Équivalent : ${((score / Number(selectedAssessment.maxScore)) * 20).toFixed(2)} / 20`}</p>
                 </article>;
               })}
             </div>

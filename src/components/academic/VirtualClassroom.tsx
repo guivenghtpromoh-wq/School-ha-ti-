@@ -309,7 +309,7 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
     <section className="mt-3 rounded-xl border border-[#263A31] bg-[#101614] p-3 text-white" aria-label={t('vc_room')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><p className="text-xs font-bold">{sessionTitle}</p><p className="mt-1 flex items-center gap-1 text-[11px] text-[#B8C8BE]">{connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{statusMessage}</p></div>
-        <span className="inline-flex items-center gap-1 text-[11px] text-[#D8E5DC]"><Users className="h-3 w-3" />{participants.length + (localStream ? 1 : 0)} / 6 {t('vc_participants')}</span>
+        <span className="inline-flex items-center gap-1 text-[11px] text-[#E2E8F0]"><Users className="h-3 w-3" />{participants.length + (localStream ? 1 : 0)} / 6 {t('vc_participants')}</span>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {localStream && (localStream.getVideoTracks().length
@@ -319,7 +319,7 @@ export const VirtualClassroom: React.FC<Props> = ({ courseId, sessionId, session
           ? (participant.stream.getVideoTracks().length
             ? <VideoTile key={participant.id} stream={participant.stream} label={participant.name} />
             : <AudioTile key={participant.id} stream={participant.stream} label={participant.name} />)
-          : <div key={participant.id} className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822] text-sm text-[#D8E5DC]">{participant.name} · {t('vc_peer_connecting')}</div>)}
+          : <div key={participant.id} className="flex min-h-36 items-center justify-center rounded-lg bg-[#1C2822] text-sm text-[#E2E8F0]">{participant.name} · {t('vc_peer_connecting')}</div>)}
       </div>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
         <button type="button" onClick={toggleMute} disabled={!localStream?.getAudioTracks().length} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#40564A] px-3 py-2.5 text-sm font-semibold disabled:opacity-40">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? t('vc_unmute') : t('vc_mute')}</button>

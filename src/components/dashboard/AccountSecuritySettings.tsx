@@ -56,36 +56,36 @@ const AccountSecuritySettings: React.FC = () => {
     <section className="max-w-2xl space-y-6">
       <header>
         <div className="flex items-center gap-2">
-          <LockKeyhole className="h-5 w-5 text-[#0B3D2E]" />
-          <h2 className="text-lg font-bold text-[#0A0A0A]">Sécurité du compte</h2>
+          <LockKeyhole className="h-5 w-5 text-[#047857]" />
+          <h2 className="text-lg font-bold text-[#0F172A]">Sécurité du compte</h2>
         </div>
-        <p className="mt-1 text-sm text-[#69736D]">
+        <p className="mt-1 text-sm text-[#64748B]">
           Modifiez le mot de passe de votre compte Firebase. Une reconnexion récente est vérifiée avant l’opération.
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-[#E8ECEA] bg-white p-5">
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-5">
         <div className="flex items-start gap-3 rounded-lg border border-[#DDE9E2] bg-[#F7FAF8] p-3">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3D2E]" />
-          <p className="text-xs leading-5 text-[#46534B]">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" />
+          <p className="text-xs leading-5 text-[#334155]">
             Après le changement, les autres sessions actives de ce compte sont invalidées.
           </p>
         </div>
 
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#0A0A0A]">Mot de passe actuel</span>
+          <span className="text-xs font-semibold text-[#0F172A]">Mot de passe actuel</span>
           <input
             type="password"
             autoComplete="current-password"
             required
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
-            className="w-full rounded-lg border border-[#DDE3DF] px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E]"
+            className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2.5 text-sm outline-none focus:border-[#047857]"
           />
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#0A0A0A]">Nouveau mot de passe</span>
+          <span className="text-xs font-semibold text-[#0F172A]">Nouveau mot de passe</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -93,13 +93,13 @@ const AccountSecuritySettings: React.FC = () => {
             required
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
-            className="w-full rounded-lg border border-[#DDE3DF] px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E]"
+            className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2.5 text-sm outline-none focus:border-[#047857]"
           />
-          <span className="text-[11px] text-[#69736D]">Au moins 8 caractères.</span>
+          <span className="text-[11px] text-[#64748B]">Au moins 8 caractères.</span>
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#0A0A0A]">Confirmer le nouveau mot de passe</span>
+          <span className="text-xs font-semibold text-[#0F172A]">Confirmer le nouveau mot de passe</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -107,14 +107,14 @@ const AccountSecuritySettings: React.FC = () => {
             required
             value={confirmation}
             onChange={(event) => setConfirmation(event.target.value)}
-            className="w-full rounded-lg border border-[#DDE3DF] px-3 py-2.5 text-sm outline-none focus:border-[#0B3D2E]"
+            className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2.5 text-sm outline-none focus:border-[#047857]"
           />
         </label>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-lg bg-[#0B3D2E] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#14533F] disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-lg bg-[#047857] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#14533F] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? 'Modification en cours…' : 'Modifier le mot de passe'}
         </button>

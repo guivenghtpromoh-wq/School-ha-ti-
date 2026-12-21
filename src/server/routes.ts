@@ -9276,6 +9276,205 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
 });
 
 // ============================================================
+// 7b. DASHBOARD INSIGHTS (read-only breakdowns for role dashboards)
+// ============================================================
+// Every aggregate is scoped to the authenticated user's organization and,
+// for personal roles, to the records linked to the authenticated user.
+// Financial amounts are only exposed to DIRECTION and COMPTABILITE.
+const tallyBy = <T,>(rows: T[], pick: (row: T) => string | null | undefined) => {
+  const out: Record<string, number> = {};
+  for (const row of rows) {
+    const key = String(pick(row) ?? 'UNKNOWN') || 'UNKNOWN';
+    out[key] = (out[key] || 0) + 1;
+  }
+  return out;
+};
+const lastMonthKeys = (months: number) => {
+  const now = new Date();
+  return Array.from({ length: months }, (_, index) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1 - index), 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+};
+const monthKeyOf = (value: unknown) => {
+  const d = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(d.getTime()) ? '' : `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+const monthlySeries = (rows: Array<{ at: unknown; value: number }>, months = 6) => {
+  const keys = lastMonthKeys(months);
+  const totals = new Map(keys.map((key) => [key, 0]));
+  for (const row of rows) {
+    const key = monthKeyOf(row.at);
+    if (totals.has(key)) totals.set(key, (totals.get(key) || 0) + row.value);
+  }
+  return keys.map((month) => ({ month, value: Math.round((totals.get(month) || 0) * 100) / 100 }));
+};
+const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+const startOfMonthsAgo = (months: number) => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
+};
+
+const attendanceForStudents = async (orgId: string, studentIds: string[] | null, teacherId?: string) => {
+  const conditions = [eq(attendanceSessions.organizationId, orgId), gt(attendanceSessions.date, isoDaysAgo(31))];
+  if (teacherId) conditions.push(eq(attendanceSessions.teacherId, teacherId));
+  if (studentIds) {
+    if (!studentIds.length) return {};
+    conditions.push(inArray(attendanceRecords.studentId, studentIds));
+  }
+  const rows = await db.select({ status: attendanceRecords.status })
+    .from(attendanceRecords)
+    .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+    .where(and(...conditions));
+  return tallyBy(rows, (row: any) => row.status);
+};
+
+const publishedGradesBySubject = async (orgId: string, studentIds: string[]) => {
+  if (!studentIds.length) return [] as Array<{ subject: string; average: number; count: number }>;
+  const rows = await db.select({ score: grades.score, maxScore: assessments.maxScore, subject: subjects.name })
+    .from(grades)
+    .innerJoin(assessments, eq(assessments.id, grades.assessmentId))
+    .innerJoin(subjects, eq(subjects.id, assessments.subjectId))
+    .where(and(
+      eq(assessments.organizationId, orgId),
+      inArray(grades.studentId, studentIds),
+      inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+    ));
+  const bySubject = new Map<string, { total: number; count: number }>();
+  for (const row of rows as any[]) {
+    const max = Number(row.maxScore) || 0;
+    if (max <= 0) continue;
+    const entry = bySubject.get(row.subject) || { total: 0, count: 0 };
+    entry.total += (Number(row.score) / max) * 100;
+    entry.count += 1;
+    bySubject.set(row.subject, entry);
+  }
+  return [...bySubject.entries()]
+    .map(([subject, entry]) => ({ subject, average: Math.round((entry.total / entry.count) * 10) / 10, count: entry.count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+};
+
+apiRouter.get('/dashboard/insights', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.user;
+    if (!actor?.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs d’un établissement scolaire.' });
+    }
+    const orgId = actor.organizationId;
+    const role = actor.role;
+    const result: Record<string, unknown> = { generatedAt: new Date().toISOString() };
+
+    if (role === 'DIRECTION' || role === 'ADMINISTRATION') {
+      const [studentRows, classRows, admissionRows] = await Promise.all([
+        db.select({ gender: students.gender, status: students.status, classId: students.classId }).from(students).where(eq(students.organizationId, orgId)),
+        db.select({ id: classes.id, name: classes.name, capacity: classes.capacity }).from(classes).where(eq(classes.organizationId, orgId)),
+        db.select({ status: admissions.status }).from(admissions).where(eq(admissions.organizationId, orgId)),
+      ]);
+      const perClass = tallyBy(studentRows, (row: any) => row.classId || '');
+      result.studentsByGender = tallyBy(studentRows, (row: any) => row.gender);
+      result.studentsByStatus = tallyBy(studentRows, (row: any) => row.status);
+      result.classOccupancy = classRows
+        .map((row: any) => ({ name: row.name, students: perClass[row.id] || 0, capacity: Number(row.capacity) || 0 }))
+        .sort((a: any, b: any) => b.students - a.students)
+        .slice(0, 10);
+      result.unassignedStudents = perClass[''] || 0;
+      result.admissionsByStatus = tallyBy(admissionRows, (row: any) => row.status);
+      result.attendanceLast30Days = await attendanceForStudents(orgId, null);
+    }
+
+    if (role === 'DIRECTION' || role === 'COMPTABILITE') {
+      const [invoiceRows, paymentRows] = await Promise.all([
+        db.select({ status: invoices.status, amount: invoices.amount, balance: invoices.balance }).from(invoices).where(eq(invoices.organizationId, orgId)),
+        db.select({ amount: payments.amountReceived, createdAt: payments.createdAt }).from(payments)
+          .where(and(eq(payments.organizationId, orgId), gt(payments.createdAt, startOfMonthsAgo(6)))),
+      ]);
+      const byStatus: Record<string, { count: number; amount: number; balance: number }> = {};
+      let billed = 0, outstanding = 0;
+      for (const row of invoiceRows as any[]) {
+        const amount = Number(row.amount) || 0, balance = Number(row.balance) || 0;
+        billed += amount; outstanding += balance;
+        const entry = byStatus[row.status] || { count: 0, amount: 0, balance: 0 };
+        entry.count += 1; entry.amount += amount; entry.balance += balance;
+        byStatus[row.status] = entry;
+      }
+      result.finance = {
+        invoicesByStatus: byStatus,
+        totalBilled: Math.round(billed * 100) / 100,
+        totalOutstanding: Math.round(outstanding * 100) / 100,
+        totalCollected: Math.round((billed - outstanding) * 100) / 100,
+        collectionsByMonth: monthlySeries((paymentRows as any[]).map((row) => ({ at: row.createdAt, value: Number(row.amount) || 0 }))),
+        currency: 'HTG',
+      };
+    }
+
+    if (role === 'RH') {
+      const [leaveRows, employeeCount] = await Promise.all([
+        db.select({ status: hrLeaves.status, type: hrLeaves.leaveType, createdAt: hrLeaves.createdAt }).from(hrLeaves).where(eq(hrLeaves.organizationId, orgId)),
+        db.select({ count: count() }).from(hrEmployees).where(eq(hrEmployees.organizationId, orgId)),
+      ]);
+      result.leavesByStatus = tallyBy(leaveRows, (row: any) => row.status);
+      result.leavesByType = tallyBy(leaveRows, (row: any) => row.type);
+      result.leavesByMonth = monthlySeries((leaveRows as any[]).map((row) => ({ at: row.createdAt, value: 1 })));
+      result.employeesCount = Number(employeeCount[0]?.count || 0);
+    }
+
+    if (role === 'SERVICES_SCOLAIRES') {
+      const ticketRows = await db.select({ status: maintenanceTickets.status, priority: maintenanceTickets.priority, createdAt: maintenanceTickets.createdAt })
+        .from(maintenanceTickets).where(eq(maintenanceTickets.organizationId, orgId));
+      result.maintenanceByStatus = tallyBy(ticketRows, (row: any) => row.status);
+      result.maintenanceByPriority = tallyBy(ticketRows, (row: any) => row.priority);
+      result.maintenanceByMonth = monthlySeries((ticketRows as any[]).map((row) => ({ at: row.createdAt, value: 1 })));
+    }
+
+    if (role === 'PROFESSEUR') {
+      const teacherRows = await db.select({ id: teachers.id }).from(teachers)
+        .where(and(eq(teachers.organizationId, orgId), eq(teachers.userId, actor.id))).limit(1);
+      const teacherId = teacherRows[0]?.id;
+      if (teacherId) {
+        const sessionRows = await db.select({ date: attendanceSessions.date }).from(attendanceSessions)
+          .where(and(eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId), gt(attendanceSessions.createdAt, startOfMonthsAgo(6))));
+        result.attendanceLast30Days = await attendanceForStudents(orgId, null, teacherId);
+        result.sessionsByMonth = monthlySeries((sessionRows as any[]).map((row) => ({ at: `${row.date}T00:00:00Z`, value: 1 })));
+      }
+    }
+
+    if (role === 'ELEVE' || role === 'PARENT') {
+      let studentIds: string[] = [];
+      if (role === 'ELEVE') {
+        const rows = await db.select({ id: students.id }).from(students)
+          .where(and(eq(students.organizationId, orgId), eq(students.userId, actor.id))).limit(1);
+        studentIds = rows.map((row: any) => String(row.id));
+      } else {
+        const guardianRows = await db.select({ id: guardians.id }).from(guardians)
+          .where(and(eq(guardians.organizationId, orgId), eq(guardians.userId, actor.id))).limit(1);
+        if (guardianRows[0]?.id) {
+          const linked = await db.select({ studentId: studentGuardians.studentId }).from(studentGuardians)
+            .where(and(eq(studentGuardians.organizationId, orgId), eq(studentGuardians.guardianId, guardianRows[0].id)));
+          studentIds = [...new Set<string>(linked.map((row: any) => String(row.studentId)))];
+        }
+      }
+      result.attendanceLast30Days = await attendanceForStudents(orgId, studentIds);
+      result.gradesBySubject = await publishedGradesBySubject(orgId, studentIds);
+      if (role === 'PARENT' && studentIds.length) {
+        const invoiceRows = await db.select({ status: invoices.status, balance: invoices.balance }).from(invoices)
+          .where(and(eq(invoices.organizationId, orgId), inArray(invoices.studentId, studentIds)));
+        result.familyBalance = {
+          outstanding: Math.round((invoiceRows as any[]).reduce((sum, row) => sum + (Number(row.balance) || 0), 0) * 100) / 100,
+          invoicesByStatus: tallyBy(invoiceRows, (row: any) => row.status),
+          currency: 'HTG',
+        };
+      }
+    }
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_DASHBOARD_INSIGHTS');
+  }
+});
+
+// ============================================================
 // 8. AUDIT LOGS VIEW (Direction Only)
 // ============================================================
 
