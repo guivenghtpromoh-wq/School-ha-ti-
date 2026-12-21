@@ -351,8 +351,8 @@ export const DashboardLayout: React.FC = () => {
     const selected = activeTab === item.id;
     return (
       <button key={item.id} type="button" title={compact ? item.label : undefined} onClick={() => openItem(item.id)} aria-current={selected ? 'page' : undefined}
-        className={'group relative flex min-h-10 w-full items-center gap-3 rounded-xl text-left text-[13px] transition-colors ' + (compact ? 'justify-center px-0' : 'px-3') + ' ' + (selected ? 'bg-white/[0.08] font-semibold text-white' : 'text-[#94A3B8] hover:bg-white/[0.05] hover:text-white')}>
-        {selected && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#10B981]" />}
+        className={'group relative flex min-h-10 w-full items-center gap-3 rounded-xl text-left text-[13px] transition-colors ' + (compact ? 'justify-center px-0' : 'px-3') + ' ' + (selected ? 'bg-white/[0.08] font-semibold text-white' : 'text-[#9BA59F] hover:bg-white/[0.05] hover:text-white')}>
+        {selected && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#00B96B]" />}
         <Icon className={'h-[18px] w-[18px] shrink-0 ' + (selected ? 'text-[#34D399]' : '')} strokeWidth={1.8} />
         {!compact && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
         {!compact && (item.id === 'CAMPUSLINK' || item.id === 'MESSAGES') && <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-40" />}
@@ -361,23 +361,23 @@ export const DashboardLayout: React.FC = () => {
   };
 
   return (
-    <div className="sh-ws flex min-h-screen text-[#0F172A]">
-      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-[#0B1220]/60 backdrop-blur-[2px] md:hidden" />}
+    <div className="sh-ws flex min-h-screen text-[#17251D]">
+      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-[#071C15]/60 backdrop-blur-[2px] md:hidden" />}
 
       {/* Sidebar */}
-      <aside className={'sh-nav fixed inset-y-0 left-0 z-40 flex max-w-[86vw] flex-col bg-[#0B1220] text-white transition-[transform,width] duration-200 md:sticky md:top-0 md:h-screen md:max-w-none md:translate-x-0 ' + (collapsed ? 'w-[280px] md:w-[76px] ' : 'w-[280px] ') + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+      <aside className={'sh-nav fixed inset-y-0 left-0 z-40 flex max-w-[86vw] flex-col bg-[#071C15] text-white transition-[transform,width] duration-200 md:sticky md:top-0 md:h-screen md:max-w-none md:translate-x-0 ' + (collapsed ? 'w-[280px] md:w-[76px] ' : 'w-[280px] ') + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className={'flex h-[68px] items-center gap-3 border-b border-white/[0.06] ' + (collapsed ? 'px-5 md:justify-center md:px-0' : 'px-5')}>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-[0_0_0_4px_rgba(255,255,255,.06)]"><img src="/school-haiti.svg" alt="School Haïti" className="h-full w-full object-contain" /></div>
           <div className={'min-w-0 flex-1 ' + (collapsed ? 'md:hidden' : '')}>
             <p className="sh-display truncate text-[14px] font-bold">{organization?.name || 'School Haïti'}</p>
-            <p className="mt-0.5 truncate text-[11px] text-[#64748B]">{organization?.code || 'Établissement scolaire'}</p>
+            <p className="mt-0.5 truncate text-[11px] text-[#69766F]">{organization?.code || 'Établissement scolaire'}</p>
           </div>
-          <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-2 text-[#94A3B8] hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-2 text-[#9BA59F] hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
 
         <div className={'px-3 pt-4 ' + (collapsed ? 'md:px-2' : '')}>
           <button type="button" onClick={() => { setPaletteOpen(true); setMobileMenuOpen(false); }}
-            className={'flex h-10 w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-[13px] text-[#64748B] transition hover:border-white/20 hover:text-[#CBD5E1] ' + (collapsed ? 'md:justify-center md:px-0' : '')}>
+            className={'flex h-10 w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-[13px] text-[#69766F] transition hover:border-white/20 hover:text-[#C9D6CD] ' + (collapsed ? 'md:justify-center md:px-0' : '')}>
             <Search className="h-4 w-4 shrink-0" />
             <span className={'flex-1 text-left ' + (collapsed ? 'md:hidden' : '')}>Rechercher…</span>
             <span className={'rounded-md border border-white/10 px-1.5 py-0.5 text-[10px] font-semibold ' + (collapsed ? 'md:hidden' : '')}>Ctrl K</span>
@@ -392,7 +392,7 @@ export const DashboardLayout: React.FC = () => {
             return (
               <div key={group.title} className="mb-4">
                 <button type="button" onClick={() => setClosedGroups((list) => list.includes(group.title) ? list.filter((t) => t !== group.title) : [...list, group.title])}
-                  className={'mb-1 flex w-full items-center justify-between px-3 py-1 text-[10px] font-bold tracking-[0.14em] text-[#475569] hover:text-[#94A3B8] ' + (collapsed ? 'md:hidden' : '')}>
+                  className={'mb-1 flex w-full items-center justify-between px-3 py-1 text-[10px] font-bold tracking-[0.14em] text-[#46534B] hover:text-[#9BA59F] ' + (collapsed ? 'md:hidden' : '')}>
                   <span>{group.title}</span>
                   <ChevronDown className={'h-3.5 w-3.5 transition ' + (isClosed ? '-rotate-90' : '')} />
                 </button>
@@ -410,16 +410,16 @@ export const DashboardLayout: React.FC = () => {
 
         <div className="border-t border-white/[0.06] p-3">
           <div className={'flex items-center gap-3 rounded-xl bg-white/[0.04] p-2.5 ' + (collapsed ? 'md:justify-center md:bg-transparent md:p-0' : '')}>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#10B981] to-[#0E7490] text-[12px] font-bold">{initials}</div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#00B96B] to-[#087C4B] text-[12px] font-bold">{initials}</div>
             <div className={'min-w-0 flex-1 ' + (collapsed ? 'md:hidden' : '')}>
               <p className="truncate text-[13px] font-semibold">{user?.name || user?.email || 'Utilisateur'}</p>
-              <p className="truncate text-[11px] text-[#64748B]">{roleLabel}</p>
+              <p className="truncate text-[11px] text-[#69766F]">{roleLabel}</p>
             </div>
-            <button onClick={async () => { await logout(); }} title={t('logout') || 'Déconnexion'} aria-label={t('logout') || 'Déconnexion'} className={'rounded-lg p-2 text-[#94A3B8] transition hover:bg-white/10 hover:text-white ' + (collapsed ? 'md:hidden' : '')}>
+            <button onClick={async () => { await logout(); }} title={t('logout') || 'Déconnexion'} aria-label={t('logout') || 'Déconnexion'} className={'rounded-lg p-2 text-[#9BA59F] transition hover:bg-white/10 hover:text-white ' + (collapsed ? 'md:hidden' : '')}>
               <LogOut className="h-4 w-4" strokeWidth={1.8} />
             </button>
           </div>
-          <button type="button" onClick={() => setCollapsed((v) => !v)} className="mt-2 hidden w-full items-center justify-center gap-2 rounded-lg py-1.5 text-[11px] font-semibold text-[#475569] hover:bg-white/[0.05] hover:text-[#94A3B8] md:flex">
+          <button type="button" onClick={() => setCollapsed((v) => !v)} className="mt-2 hidden w-full items-center justify-center gap-2 rounded-lg py-1.5 text-[11px] font-semibold text-[#46534B] hover:bg-white/[0.05] hover:text-[#9BA59F] md:flex">
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" />Réduire le menu</>}
           </button>
         </div>
@@ -427,52 +427,52 @@ export const DashboardLayout: React.FC = () => {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white/85 px-3 backdrop-blur-xl sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-[#E3EAE5] bg-white/85 px-3 backdrop-blur-xl sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E2E8F0] p-2 text-[#334155] hover:bg-[#F1F5F9] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E3EAE5] p-2 text-[#34443A] hover:bg-[#F1F6F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
-              <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-[#94A3B8]">
+              <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-[#9BA59F]">
                 <span className="hidden truncate sm:inline">{roleLabel}</span>
                 {activeGroup && <><ChevronRight className="hidden h-3 w-3 shrink-0 sm:block" /><span className="hidden truncate capitalize sm:inline">{activeGroup.title.toLocaleLowerCase('fr')}</span></>}
               </nav>
-              <p className="sh-display truncate text-[15px] font-bold text-[#0F172A] sm:text-base">{activeItem?.label || 'Tableau de bord'}</p>
+              <p className="sh-display truncate text-[15px] font-bold text-[#17251D] sm:text-base">{activeItem?.label || 'Tableau de bord'}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button type="button" onClick={() => setPaletteOpen(true)} className="hidden h-10 w-56 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[13px] text-[#94A3B8] transition hover:border-[#CBD5E1] lg:flex">
+            <button type="button" onClick={() => setPaletteOpen(true)} className="hidden h-10 w-56 items-center gap-2 rounded-xl border border-[#E3EAE5] bg-[#F7F9F7] px-3 text-[13px] text-[#9BA59F] transition hover:border-[#C9D6CD] lg:flex">
               <Search className="h-4 w-4" /><span className="flex-1 text-left">Aller à un module…</span><span className="sh-kbd">Ctrl K</span>
             </button>
-            <button type="button" onClick={() => setPaletteOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#334155] hover:bg-[#F1F5F9] lg:hidden" aria-label="Rechercher"><Search className="h-[18px] w-[18px]" /></button>
-            <button type="button" onClick={() => openItem('NOTIFICATIONS')} className={'relative flex h-10 w-10 items-center justify-center rounded-xl border transition ' + (activeTab === 'NOTIFICATIONS' ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]' : 'border-[#E2E8F0] text-[#334155] hover:bg-[#F1F5F9]')} aria-label="Notifications">
+            <button type="button" onClick={() => setPaletteOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3EAE5] text-[#34443A] hover:bg-[#F1F6F2] lg:hidden" aria-label="Rechercher"><Search className="h-[18px] w-[18px]" /></button>
+            <button type="button" onClick={() => openItem('NOTIFICATIONS')} className={'relative flex h-10 w-10 items-center justify-center rounded-xl border transition ' + (activeTab === 'NOTIFICATIONS' ? 'border-[#B9DCC7] bg-[#EAF7EF] text-[#087C4B]' : 'border-[#E3EAE5] text-[#34443A] hover:bg-[#F1F6F2]')} aria-label="Notifications">
               <Bell className="h-[18px] w-[18px]" />
             </button>
-            <div className="hidden items-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-[11px] font-bold sm:flex">
-              <button onClick={() => setLanguage('fr')} className={'rounded-lg px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#047857] shadow-sm' : 'text-[#64748B]')}>FR</button>
-              <button onClick={() => setLanguage('ht')} className={'rounded-lg px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#047857] shadow-sm' : 'text-[#64748B]')}>HT</button>
+            <div className="hidden items-center rounded-xl border border-[#E3EAE5] bg-[#F7F9F7] p-1 text-[11px] font-bold sm:flex">
+              <button onClick={() => setLanguage('fr')} className={'rounded-lg px-2.5 py-1.5 ' + (language === 'fr' ? 'bg-white text-[#087C4B] shadow-sm' : 'text-[#69766F]')}>FR</button>
+              <button onClick={() => setLanguage('ht')} className={'rounded-lg px-2.5 py-1.5 ' + (language === 'ht' ? 'bg-white text-[#087C4B] shadow-sm' : 'text-[#69766F]')}>HT</button>
             </div>
             <div className="relative">
-              <button type="button" onClick={() => setUserMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={userMenuOpen} className="flex h-10 items-center gap-2 rounded-xl border border-[#E2E8F0] pl-1 pr-2 hover:bg-[#F1F5F9]">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#10B981] to-[#0E7490] text-[11px] font-bold text-white">{initials}</span>
-                <ChevronDown className="hidden h-3.5 w-3.5 text-[#64748B] sm:block" />
+              <button type="button" onClick={() => setUserMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={userMenuOpen} className="flex h-10 items-center gap-2 rounded-xl border border-[#E3EAE5] pl-1 pr-2 hover:bg-[#F1F6F2]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#00B96B] to-[#087C4B] text-[11px] font-bold text-white">{initials}</span>
+                <ChevronDown className="hidden h-3.5 w-3.5 text-[#69766F] sm:block" />
               </button>
               {userMenuOpen && (
                 <>
                   <button aria-label="Fermer" className="fixed inset-0 z-40 cursor-default" onClick={() => setUserMenuOpen(false)} />
-                  <div role="menu" className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-1.5 shadow-[0_20px_50px_-12px_rgba(15,23,42,.25)]">
+                  <div role="menu" className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white p-1.5 shadow-[0_20px_50px_-12px_rgba(7,28,21,.25)]">
                     <div className="px-3 py-2.5">
-                      <p className="truncate text-sm font-semibold text-[#0F172A]">{user?.name || 'Utilisateur'}</p>
-                      <p className="truncate text-xs text-[#64748B]">{user?.email}</p>
-                      <span className="mt-2 inline-flex rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10.5px] font-bold text-[#047857]">{roleLabel}</span>
+                      <p className="truncate text-sm font-semibold text-[#17251D]">{user?.name || 'Utilisateur'}</p>
+                      <p className="truncate text-xs text-[#69766F]">{user?.email}</p>
+                      <span className="mt-2 inline-flex rounded-full bg-[#EAF7EF] px-2 py-0.5 text-[10.5px] font-bold text-[#087C4B]">{roleLabel}</span>
                     </div>
-                    <div className="my-1 h-px bg-[#F1F5F9]" />
-                    <button role="menuitem" onClick={() => openItem('PROFILE')} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#334155] hover:bg-[#F1F5F9]"><UserRound className="h-4 w-4" />Mon profil</button>
-                    <button role="menuitem" onClick={() => openItem('SECURITY')} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#334155] hover:bg-[#F1F5F9]"><LockKeyhole className="h-4 w-4" />Sécurité du compte</button>
+                    <div className="my-1 h-px bg-[#F1F6F2]" />
+                    <button role="menuitem" onClick={() => openItem('PROFILE')} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#34443A] hover:bg-[#F1F6F2]"><UserRound className="h-4 w-4" />Mon profil</button>
+                    <button role="menuitem" onClick={() => openItem('SECURITY')} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#34443A] hover:bg-[#F1F6F2]"><LockKeyhole className="h-4 w-4" />Sécurité du compte</button>
                     <div className="flex items-center gap-2 px-3 py-2 sm:hidden">
-                      <Globe className="h-4 w-4 text-[#64748B]" />
-                      <button onClick={() => setLanguage('fr')} className={'rounded-md px-2 py-1 text-xs font-bold ' + (language === 'fr' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#64748B]')}>FR</button>
-                      <button onClick={() => setLanguage('ht')} className={'rounded-md px-2 py-1 text-xs font-bold ' + (language === 'ht' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#64748B]')}>HT</button>
+                      <Globe className="h-4 w-4 text-[#69766F]" />
+                      <button onClick={() => setLanguage('fr')} className={'rounded-md px-2 py-1 text-xs font-bold ' + (language === 'fr' ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#69766F]')}>FR</button>
+                      <button onClick={() => setLanguage('ht')} className={'rounded-md px-2 py-1 text-xs font-bold ' + (language === 'ht' ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#69766F]')}>HT</button>
                     </div>
-                    <div className="my-1 h-px bg-[#F1F5F9]" />
+                    <div className="my-1 h-px bg-[#F1F6F2]" />
                     <button role="menuitem" onClick={async () => { setUserMenuOpen(false); await logout(); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B91C1C] hover:bg-[#FEF2F2]"><LogOut className="h-4 w-4" />{t('logout') || 'Déconnexion'}</button>
                   </div>
                 </>
@@ -536,17 +536,17 @@ export const DashboardLayout: React.FC = () => {
 
       {/* Command palette */}
       {paletteOpen && (
-        <div className="fixed inset-0 z-[60] flex items-start justify-center bg-[#0B1220]/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) setPaletteOpen(false); }} role="dialog" aria-modal="true" aria-label="Recherche rapide">
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,.45)]">
-            <label className="flex items-center gap-3 border-b border-[#F1F5F9] px-4">
-              <Search className="h-5 w-5 text-[#94A3B8]" />
+        <div className="fixed inset-0 z-[60] flex items-start justify-center bg-[#071C15]/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) setPaletteOpen(false); }} role="dialog" aria-modal="true" aria-label="Recherche rapide">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-[0_30px_80px_-20px_rgba(7,28,21,.45)]">
+            <label className="flex items-center gap-3 border-b border-[#F1F6F2] px-4">
+              <Search className="h-5 w-5 text-[#9BA59F]" />
               <input autoFocus value={paletteQuery} onChange={(e) => { setPaletteQuery(e.target.value); setPaletteIndex(0); }}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setPaletteIndex((i) => Math.min(paletteItems.length - 1, i + 1)); }
                   if (e.key === 'ArrowUp') { e.preventDefault(); setPaletteIndex((i) => Math.max(0, i - 1)); }
                   if (e.key === 'Enter' && paletteItems[paletteIndex]) openItem(paletteItems[paletteIndex].id);
                 }}
-                placeholder="Rechercher un module, une page…" className="h-14 w-full bg-transparent text-[15px] text-[#0F172A] outline-none placeholder:text-[#94A3B8]" />
+                placeholder="Rechercher un module, une page…" className="h-14 w-full bg-transparent text-[15px] text-[#17251D] outline-none placeholder:text-[#9BA59F]" />
               <span className="sh-kbd">Échap</span>
             </label>
             <ul className="max-h-[50vh] overflow-y-auto p-2">
@@ -555,22 +555,22 @@ export const DashboardLayout: React.FC = () => {
                 return (
                   <li key={item.id}>
                     <button type="button" onMouseEnter={() => setPaletteIndex(i)} onClick={() => openItem(item.id)}
-                      className={'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ' + (i === paletteIndex ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155]')}>
-                      <span className={'flex h-8 w-8 items-center justify-center rounded-lg ' + (i === paletteIndex ? 'bg-white' : 'bg-[#F1F5F9]')}><Icon className="h-4 w-4" /></span>
+                      className={'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ' + (i === paletteIndex ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#34443A]')}>
+                      <span className={'flex h-8 w-8 items-center justify-center rounded-lg ' + (i === paletteIndex ? 'bg-white' : 'bg-[#F1F6F2]')}><Icon className="h-4 w-4" /></span>
                       <span className="flex-1 truncate font-medium">{item.label}</span>
                       {i === paletteIndex && <CornerDownLeft className="h-4 w-4 opacity-60" />}
                     </button>
                   </li>
                 );
               })}
-              {paletteItems.length === 0 && <li className="px-3 py-8 text-center text-sm text-[#64748B]">Aucun module trouvé.</li>}
+              {paletteItems.length === 0 && <li className="px-3 py-8 text-center text-sm text-[#69766F]">Aucun module trouvé.</li>}
             </ul>
           </div>
         </div>
       )}
 
       {/* Mobile bottom navigation */}
-      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E2E8F0] bg-white/95 px-2 pt-1.5 shadow-[0_-8px_30px_rgba(15,23,42,0.06)] backdrop-blur-xl md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+      <nav aria-label="Navigation principale mobile" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E3EAE5] bg-white/95 px-2 pt-1.5 shadow-[0_-8px_30px_rgba(7,28,21,0.06)] backdrop-blur-xl md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto grid w-full max-w-3xl gap-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, mobileNavItems.length + 1)}, minmax(0, 1fr))` }}>
           {mobileNavItems.map((item) => {
             if (!item) return null;
@@ -581,13 +581,13 @@ export const DashboardLayout: React.FC = () => {
               : item.label;
             return (
               <button key={item.id} type="button" onClick={() => openItem(item.id)} aria-current={selected ? 'page' : undefined}
-                className={'flex min-h-[58px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-[10.5px] font-semibold leading-tight transition ' + (selected ? 'text-[#047857]' : 'text-[#64748B] active:bg-[#F1F5F9]')}>
-                <span className={'flex h-7 w-12 items-center justify-center rounded-full transition ' + (selected ? 'bg-[#ECFDF5]' : '')}><Icon className="h-[20px] w-[20px]" strokeWidth={selected ? 2.2 : 1.8} /></span>
+                className={'flex min-h-[58px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-[10.5px] font-semibold leading-tight transition ' + (selected ? 'text-[#087C4B]' : 'text-[#69766F] active:bg-[#F1F6F2]')}>
+                <span className={'flex h-7 w-12 items-center justify-center rounded-full transition ' + (selected ? 'bg-[#EAF7EF]' : '')}><Icon className="h-[20px] w-[20px]" strokeWidth={selected ? 2.2 : 1.8} /></span>
                 <span className="block w-full truncate">{shortLabel}</span>
               </button>
             );
           })}
-          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[58px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10.5px] font-semibold text-[#64748B] active:bg-[#F1F5F9]">
+          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[58px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10.5px] font-semibold text-[#69766F] active:bg-[#F1F6F2]">
             <span className="flex h-7 w-12 items-center justify-center rounded-full"><LayoutGrid className="h-[20px] w-[20px]" strokeWidth={1.8} /></span>
             <span>Menu</span>
           </button>
@@ -599,8 +599,8 @@ export const DashboardLayout: React.FC = () => {
 
 const ModuleSkeleton: React.FC = () => (
   <div className="mx-auto max-w-[1440px] space-y-4" aria-busy="true" aria-label="Chargement du module">
-    <div className="h-8 w-64 animate-pulse rounded-lg bg-[#E2E8F0]" />
-    <div className="h-4 w-96 max-w-full animate-pulse rounded bg-[#E2E8F0]/70" />
+    <div className="h-8 w-64 animate-pulse rounded-lg bg-[#E3EAE5]" />
+    <div className="h-4 w-96 max-w-full animate-pulse rounded bg-[#E3EAE5]/70" />
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-white" />)}</div>
     <div className="h-72 animate-pulse rounded-2xl bg-white" />
   </div>

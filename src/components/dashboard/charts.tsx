@@ -7,7 +7,7 @@ import { ArrowUpRight, Inbox } from 'lucide-react';
 /*  No chart dependency: every visual is plain SVG driven by real API values.  */
 /* -------------------------------------------------------------------------- */
 
-export const PALETTE = ['#059669', '#2563EB', '#F59E0B', '#8B5CF6', '#EF4444', '#0EA5E9', '#EC4899', '#64748B'];
+export const PALETTE = ['#087C4B', '#D9B64B', '#00B96B', '#F2C94C', '#0B3D2E', '#7CD6A6', '#B9DCC7', '#69766F'];
 
 const MONTHS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 export const monthLabel = (key: string) => {
@@ -38,8 +38,8 @@ export const Panel: React.FC<{
   <article className={'sh-card flex min-w-0 flex-col p-5 ' + className}>
     <header className="mb-4 flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-[15px] font-bold text-[#0F172A]">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>}
+        <h3 className="text-[15px] font-bold text-[#17251D]">{title}</h3>
+        {subtitle && <p className="mt-0.5 text-xs text-[#69766F]">{subtitle}</p>}
       </div>
       {action}
     </header>
@@ -48,14 +48,14 @@ export const Panel: React.FC<{
 );
 
 export const EmptyChart: React.FC<{ label?: string }> = ({ label = 'Aucune donnée enregistrée pour le moment.' }) => (
-  <div className="flex h-full min-h-[160px] flex-col items-center justify-center rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 text-center">
-    <Inbox className="h-6 w-6 text-[#94A3B8]" strokeWidth={1.6} />
-    <p className="mt-2 text-xs text-[#64748B]">{label}</p>
+  <div className="flex h-full min-h-[160px] flex-col items-center justify-center rounded-xl border border-dashed border-[#E3EAE5] bg-[#F7F9F7] px-4 text-center">
+    <Inbox className="h-6 w-6 text-[#9BA59F]" strokeWidth={1.6} />
+    <p className="mt-2 text-xs text-[#69766F]">{label}</p>
   </div>
 );
 
 export const LinkAction: React.FC<{ onClick: () => void; children: React.ReactNode }> = ({ onClick, children }) => (
-  <button type="button" onClick={onClick} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#047857] hover:bg-[#ECFDF5]">
+  <button type="button" onClick={onClick} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#087C4B] hover:bg-[#EAF7EF]">
     {children} <ArrowUpRight className="h-3.5 w-3.5" />
   </button>
 );
@@ -64,13 +64,13 @@ export const LinkAction: React.FC<{ onClick: () => void; children: React.ReactNo
 
 export type KpiTone = 'emerald' | 'blue' | 'amber' | 'violet' | 'rose' | 'sky' | 'slate';
 const TONES: Record<KpiTone, { fg: string; bg: string }> = {
-  emerald: { fg: '#047857', bg: '#ECFDF5' },
-  blue: { fg: '#1D4ED8', bg: '#EFF6FF' },
-  amber: { fg: '#B45309', bg: '#FFFBEB' },
-  violet: { fg: '#6D28D9', bg: '#F5F3FF' },
+  emerald: { fg: '#087C4B', bg: '#EAF7EF' },
+  blue: { fg: '#087C4B', bg: '#EAF7EF' },
+  amber: { fg: '#9A6415', bg: '#FBF5E1' },
+  violet: { fg: '#0B3D2E', bg: '#EEF4F0' },
   rose: { fg: '#BE123C', bg: '#FFF1F2' },
-  sky: { fg: '#0369A1', bg: '#F0F9FF' },
-  slate: { fg: '#334155', bg: '#F1F5F9' },
+  sky: { fg: '#18A66A', bg: '#EAF7EF' },
+  slate: { fg: '#34443A', bg: '#F1F6F2' },
 };
 
 export const KpiCard: React.FC<{
@@ -94,7 +94,7 @@ export const KpiCard: React.FC<{
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay: index * 0.05 }}
-      className={'sh-card group relative flex min-w-0 flex-col overflow-hidden p-4 text-left sm:p-5 ' + (onClick ? 'sh-card-hover cursor-pointer focus-visible:ring-2 focus-visible:ring-[#059669]' : '')}
+      className={'sh-card group relative flex min-w-0 flex-col overflow-hidden p-4 text-left sm:p-5 ' + (onClick ? 'sh-card-hover cursor-pointer focus-visible:ring-2 focus-visible:ring-[#18A66A]' : '')}
     >
       <div className="flex items-start justify-between gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: t.bg, color: t.fg }}>
@@ -106,18 +106,18 @@ export const KpiCard: React.FC<{
           </span>
         )}
       </div>
-      <p className="mt-4 text-[12px] font-medium text-[#64748B]">{label}</p>
+      <p className="mt-4 text-[12px] font-medium text-[#69766F]">{label}</p>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <p className="sh-display truncate text-[26px] font-extrabold leading-none tracking-tight text-[#0F172A] tabular-nums">{value}</p>
+        <p className="sh-display truncate text-[26px] font-extrabold leading-none tracking-tight text-[#17251D] tabular-nums">{value}</p>
         {spark && spark.length > 1 && <Sparkline values={spark} color={t.fg} />}
       </div>
-      {hint && <p className="mt-2 truncate text-[11.5px] text-[#94A3B8]">{hint}</p>}
-      {onClick && <ArrowUpRight className="absolute right-4 top-[62px] h-4 w-4 text-[#CBD5E1] opacity-0 transition group-hover:opacity-100" />}
+      {hint && <p className="mt-2 truncate text-[11.5px] text-[#9BA59F]">{hint}</p>}
+      {onClick && <ArrowUpRight className="absolute right-4 top-[62px] h-4 w-4 text-[#C9D6CD] opacity-0 transition group-hover:opacity-100" />}
     </Comp>
   );
 };
 
-export const Sparkline: React.FC<{ values: number[]; color?: string; width?: number; height?: number }> = ({ values, color = '#059669', width = 84, height = 30 }) => {
+export const Sparkline: React.FC<{ values: number[]; color?: string; width?: number; height?: number }> = ({ values, color = '#18A66A', width = 84, height = 30 }) => {
   const id = useId().replace(/:/g, '');
   const max = Math.max(1, ...values), min = Math.min(0, ...values);
   const pts = values.map((v, i) => [(i / (values.length - 1)) * width, height - 2 - ((v - min) / (max - min || 1)) * (height - 4)]);
@@ -139,7 +139,7 @@ export const AreaChart: React.FC<{
   valueFormatter?: (v: number) => string;
   height?: number;
   bars?: boolean;
-}> = ({ data, color = '#059669', valueFormatter = formatCompact, height = 220, bars = false }) => {
+}> = ({ data, color = '#18A66A', valueFormatter = formatCompact, height = 220, bars = false }) => {
   const id = useId().replace(/:/g, '');
   const reduce = useReducedMotion();
   const [hover, setHover] = useState<number | null>(null);
@@ -165,8 +165,8 @@ export const AreaChart: React.FC<{
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="#EEF2F6" strokeDasharray={t ? '4 4' : undefined} />
-            <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#94A3B8">{valueFormatter(t)}</text>
+            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="#EDF1EE" strokeDasharray={t ? '4 4' : undefined} />
+            <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#9BA59F">{valueFormatter(t)}</text>
           </g>
         ))}
         {bars ? (
@@ -193,11 +193,11 @@ export const AreaChart: React.FC<{
           </>
         )}
         {data.map((d, i) => (
-          <text key={d.month} x={bars ? padL + slot * i + slot / 2 : x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill={hover === i ? '#0F172A' : '#94A3B8'} fontWeight={hover === i ? 700 : 500}>{monthLabel(d.month)}</text>
+          <text key={d.month} x={bars ? padL + slot * i + slot / 2 : x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill={hover === i ? '#17251D' : '#9BA59F'} fontWeight={hover === i ? 700 : 500}>{monthLabel(d.month)}</text>
         ))}
       </svg>
       {hover !== null && data[hover] && (
-        <div className="pointer-events-none absolute top-1 rounded-lg bg-[#0F172A] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg"
+        <div className="pointer-events-none absolute top-1 rounded-lg bg-[#17251D] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg"
           style={{ left: `clamp(0px, calc(${((bars ? padL + slot * hover + slot / 2 : x(hover)) / W) * 100}% - 48px), calc(100% - 110px))` }}>
           {monthLabel(data[hover].month)} · {valueFormatter(data[hover].value)}
         </div>
@@ -229,7 +229,7 @@ export const DonutChart: React.FC<{
     <div className={horizontal ? "flex flex-col items-center gap-5 sm:flex-row sm:items-center" : "flex flex-col items-center gap-4"}>
       <div className="relative shrink-0" style={{ width: size, height: size }}>
         <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" role="img" aria-label="Répartition">
-          <circle cx="70" cy="70" r={R} fill="none" stroke="#F1F5F9" strokeWidth="16" />
+          <circle cx="70" cy="70" r={R} fill="none" stroke="#F1F6F2" strokeWidth="16" />
           {clean.map((s, i) => {
             const len = (s.value / total) * C;
             const gap = clean.length > 1 ? Math.min(2.5, len * 0.25) : 0;
@@ -244,21 +244,21 @@ export const DonutChart: React.FC<{
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <strong className="sh-display text-[22px] font-extrabold leading-none text-[#0F172A] tabular-nums">
+          <strong className="sh-display text-[22px] font-extrabold leading-none text-[#17251D] tabular-nums">
             {activeSeg ? `${Math.round((activeSeg.value / total) * 100)}%` : centerValue ?? formatNumber(total)}
           </strong>
-          <span className="mt-1 max-w-[90px] truncate text-[10.5px] font-semibold text-[#64748B]">{activeSeg ? activeSeg.label : centerLabel}</span>
+          <span className="mt-1 max-w-[90px] truncate text-[10.5px] font-semibold text-[#69766F]">{activeSeg ? activeSeg.label : centerLabel}</span>
         </div>
       </div>
       <ul className="w-full min-w-0 space-y-1.5">
         {clean.map((s) => (
           <li key={s.key}>
             <button type="button" onMouseEnter={() => setActive(s.key)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(s.key)} onBlur={() => setActive(null)}
-              className={'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-xs transition ' + (active === s.key ? 'bg-[#F1F5F9]' : '')}>
+              className={'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-xs transition ' + (active === s.key ? 'bg-[#F1F6F2]' : '')}>
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
-              <span className="min-w-0 flex-1 truncate text-[#334155]">{s.label}</span>
-              <strong className="tabular-nums text-[#0F172A]">{formatNumber(s.value)}</strong>
-              <span className="w-9 text-right tabular-nums text-[#94A3B8]">{Math.round((s.value / total) * 100)}%</span>
+              <span className="min-w-0 flex-1 truncate text-[#34443A]">{s.label}</span>
+              <strong className="tabular-nums text-[#17251D]">{formatNumber(s.value)}</strong>
+              <span className="w-9 text-right tabular-nums text-[#9BA59F]">{Math.round((s.value / total) * 100)}%</span>
             </button>
           </li>
         ))}
@@ -283,18 +283,18 @@ export const BarList: React.FC<{
         const scale = showCapacity && item.max ? item.max : globalMax;
         const pct = Math.min(100, (item.value / Math.max(1, scale)) * 100);
         const over = showCapacity && item.max ? item.value > item.max : false;
-        const color = item.color || (over ? '#EF4444' : pct > 90 ? '#F59E0B' : '#059669');
+        const color = item.color || (over ? '#EF4444' : pct > 90 ? '#D9B64B' : '#18A66A');
         return (
           <li key={item.label + idx}>
             <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
-              <span className="min-w-0 truncate font-medium text-[#334155]">{item.label}</span>
-              <span className="shrink-0 tabular-nums text-[#64748B]">
-                <strong className="text-[#0F172A]">{valueFormatter(item.value)}</strong>
+              <span className="min-w-0 truncate font-medium text-[#34443A]">{item.label}</span>
+              <span className="shrink-0 tabular-nums text-[#69766F]">
+                <strong className="text-[#17251D]">{valueFormatter(item.value)}</strong>
                 {showCapacity && item.max ? <> / {formatNumber(item.max)}</> : null}
                 {item.suffix}
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-[#F1F5F9]">
+            <div className="h-2 overflow-hidden rounded-full bg-[#F1F6F2]">
               <motion.div className="h-full rounded-full" style={{ background: color }} initial={reduce ? false : { width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8, delay: idx * 0.05, ease: 'easeOut' }} />
             </div>
           </li>
@@ -312,14 +312,14 @@ export const StackedBar: React.FC<{ segments: Segment[] }> = ({ segments }) => {
   if (!total) return <EmptyChart />;
   return (
     <div>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#F1F6F2]">
         {clean.map((s) => <div key={s.key} title={`${s.label} : ${s.value}`} style={{ width: `${(s.value / total) * 100}%`, background: s.color }} className="h-full first:rounded-l-full last:rounded-r-full" />)}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
         {clean.map((s) => (
-          <div key={s.key} className="rounded-xl border border-[#EEF2F6] bg-[#F8FAFC] px-3 py-2.5">
-            <div className="flex items-center gap-2 text-[11px] font-medium text-[#64748B]"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label}</div>
-            <p className="mt-1 text-lg font-bold tabular-nums text-[#0F172A]">{formatNumber(s.value)} <span className="text-xs font-medium text-[#94A3B8]">{Math.round((s.value / total) * 100)}%</span></p>
+          <div key={s.key} className="rounded-xl border border-[#EDF1EE] bg-[#F7F9F7] px-3 py-2.5">
+            <div className="flex items-center gap-2 text-[11px] font-medium text-[#69766F]"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label}</div>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#17251D]">{formatNumber(s.value)} <span className="text-xs font-medium text-[#9BA59F]">{Math.round((s.value / total) * 100)}%</span></p>
           </div>
         ))}
       </div>
@@ -333,18 +333,18 @@ export const Gauge: React.FC<{ value: number | null; label: string; caption?: st
   const reduce = useReducedMotion();
   if (value === null || !Number.isFinite(value)) return <EmptyChart label="Pas encore assez de données pour calculer ce taux." />;
   const v = Math.max(0, Math.min(100, value));
-  const c = color || (v >= 85 ? '#059669' : v >= 65 ? '#F59E0B' : '#EF4444');
+  const c = color || (v >= 85 ? '#18A66A' : v >= 65 ? '#D9B64B' : '#EF4444');
   const R = 70, L = Math.PI * R;
   return (
     <div className="flex flex-col items-center">
       <svg viewBox="0 0 180 104" className="w-full max-w-[240px]" role="img" aria-label={`${label} ${Math.round(v)}%`}>
-        <path d="M20 94 A70 70 0 0 1 160 94" fill="none" stroke="#F1F5F9" strokeWidth="14" strokeLinecap="round" />
+        <path d="M20 94 A70 70 0 0 1 160 94" fill="none" stroke="#F1F6F2" strokeWidth="14" strokeLinecap="round" />
         <motion.path d="M20 94 A70 70 0 0 1 160 94" fill="none" stroke={c} strokeWidth="14" strokeLinecap="round" strokeDasharray={L}
           initial={reduce ? false : { strokeDashoffset: L }} animate={{ strokeDashoffset: L * (1 - v / 100) }} transition={{ duration: 1.1, ease: 'easeOut' }} />
-        <text x="90" y="80" textAnchor="middle" fontSize="28" fontWeight="800" fill="#0F172A" fontFamily="Plus Jakarta Sans, Inter, sans-serif">{formatNumber(v, 1)}%</text>
+        <text x="90" y="80" textAnchor="middle" fontSize="28" fontWeight="800" fill="#17251D" fontFamily="Plus Jakarta Sans, Inter, sans-serif">{formatNumber(v, 1)}%</text>
       </svg>
-      <p className="-mt-1 text-xs font-semibold text-[#334155]">{label}</p>
-      {caption && <p className="mt-1 text-center text-[11px] text-[#94A3B8]">{caption}</p>}
+      <p className="-mt-1 text-xs font-semibold text-[#34443A]">{label}</p>
+      {caption && <p className="mt-1 text-center text-[11px] text-[#9BA59F]">{caption}</p>}
     </div>
   );
 };
@@ -358,8 +358,8 @@ export const Pipeline: React.FC<{ steps: Segment[] }> = ({ steps }) => {
     <ol className="space-y-2">
       {steps.map((s, i) => (
         <li key={s.key} className="flex items-center gap-3">
-          <span className="w-28 shrink-0 truncate text-xs font-medium text-[#334155]">{s.label}</span>
-          <div className="relative h-8 flex-1 overflow-hidden rounded-lg bg-[#F8FAFC]">
+          <span className="w-28 shrink-0 truncate text-xs font-medium text-[#34443A]">{s.label}</span>
+          <div className="relative h-8 flex-1 overflow-hidden rounded-lg bg-[#F7F9F7]">
             <div className="flex h-full items-center rounded-lg px-2.5 text-[11px] font-bold text-white" style={{ width: `${Math.max(8, (s.value / max) * 100)}%`, background: s.color || PALETTE[i % PALETTE.length] }}>{formatNumber(s.value)}</div>
           </div>
         </li>

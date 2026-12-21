@@ -23,7 +23,7 @@ type TeacherOption = { id: string; fullName: string };
 const localToday = (() => { const date = new Date(); return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-'); })();
 const formatDate = (value: string) => { const [year, month, day] = String(value).slice(0, 10).split('-'); return year && month && day ? `${day}/${month}/${year}` : '—'; };
 
-const inputClass = 'mt-1 min-h-12 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-3 text-base outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/10';
+const inputClass = 'mt-1 min-h-12 w-full rounded-xl border border-[#E3EAE5] bg-white px-3 py-3 text-base outline-none focus:border-[#00B96B] focus:ring-2 focus:ring-[#00B96B]/10';
 
 export const AssignmentsManager: React.FC = () => {
   const { showToast } = useToast();
@@ -110,69 +110,69 @@ export const AssignmentsManager: React.FC = () => {
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#047857] to-[#065F46] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Suivi pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Devoirs et travaux</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Retrouvez les consignes, les matières, les classes concernées et les échéances de remise.</p></div>
-        {canCreate && <button type="button" onClick={() => { resetForm(); setModalOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#047857] hover:bg-[#F1F5F9]"><Plus className="h-4 w-4" />Publier un devoir</button>}
+        {canCreate && <button type="button" onClick={() => { resetForm(); setModalOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]"><Plus className="h-4 w-4" />Publier un devoir</button>}
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Devoirs chargés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{assignments.length}</p></div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Résultats affichés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{filteredAssignments.length}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#64748B]">Mode d’affichage</p><p className="mt-2 text-sm font-bold text-[#065F46]">Adapté à l’appareil</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Devoirs chargés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{assignments.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Résultats affichés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{filteredAssignments.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#69766F]">Mode d’affichage</p><p className="mt-2 text-sm font-bold text-[#0B3D2E]">Adapté à l’appareil</p></div>
       </div>
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+      <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(220px,0.7fr)_auto] sm:items-end">
-          <label className="block text-xs font-semibold text-[#334155]">Rechercher un devoir
-            <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Titre, matière, enseignant…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/10" />
+          <label className="block text-xs font-semibold text-[#34443A]">Rechercher un devoir
+            <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Titre, matière, enseignant…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B] focus:ring-2 focus:ring-[#087C4B]/10" />
           </label>
-          {canCreate && <label className="block text-xs font-semibold text-[#334155]">Filtrer par classe
+          {canCreate && <label className="block text-xs font-semibold text-[#34443A]">Filtrer par classe
             <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)} className={inputClass}><option value="">Toutes les classes autorisées</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.level ? ` — ${item.level}` : ''}</option>)}</select>
           </label>}
-          <button type="button" onClick={() => void loadData()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] px-4 py-2.5 text-sm font-semibold text-[#334155] disabled:opacity-50"><CalendarDays className="h-4 w-4" />{loading?'Chargement…':'Actualiser'}</button>
+          <button type="button" onClick={() => void loadData()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#E3EAE5] px-4 py-2.5 text-sm font-semibold text-[#34443A] disabled:opacity-50"><CalendarDays className="h-4 w-4" />{loading?'Chargement…':'Actualiser'}</button>
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+      <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[820px] text-left text-xs">
-            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[10px] uppercase tracking-wide text-[#64748B]"><tr><th className="p-3.5">Devoir</th><th className="p-3.5">Classe</th><th className="p-3.5">Matière</th><th className="p-3.5">Enseignant</th><th className="p-3.5">Date limite</th><th className="p-3.5">État</th></tr></thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <thead className="border-b border-[#E3EAE5] bg-[#F7F9F7] text-[10px] uppercase tracking-wide text-[#69766F]"><tr><th className="p-3.5">Devoir</th><th className="p-3.5">Classe</th><th className="p-3.5">Matière</th><th className="p-3.5">Enseignant</th><th className="p-3.5">Date limite</th><th className="p-3.5">État</th></tr></thead>
+            <tbody className="divide-y divide-[#E3EAE5]">
               {filteredAssignments.map((item) => (
                 <tr key={item.id}>
-                  <td className="p-3.5"><p className="font-bold text-[#0F172A]">{item.title}</p>{item.description && <p className="mt-1 max-w-md whitespace-pre-wrap text-[11px] text-[#64748B]">{item.description}</p>}</td>
+                  <td className="p-3.5"><p className="font-bold text-[#17251D]">{item.title}</p>{item.description && <p className="mt-1 max-w-md whitespace-pre-wrap text-[11px] text-[#69766F]">{item.description}</p>}</td>
                   <td className="p-3.5">{item.className || '—'}</td>
                   <td className="p-3.5">{item.subjectName || '—'}</td>
                   <td className="p-3.5">{item.teacherName || '—'}</td>
-                  <td className="p-3.5"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3 text-[#64748B]" />{item.dueDate ? formatDate(item.dueDate) : '—'}</span></td>
-                  <td className="p-3.5"><span className="rounded-md bg-[#F1F5F9] px-2 py-1 text-[10px] font-semibold text-[#047857]">{item.status}</span></td>
+                  <td className="p-3.5"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3 text-[#69766F]" />{item.dueDate ? formatDate(item.dueDate) : '—'}</span></td>
+                  <td className="p-3.5"><span className="rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-semibold text-[#087C4B]">{item.status}</span></td>
                 </tr>
               ))}
-              {filteredAssignments.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[#64748B]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</td></tr>}
+              {filteredAssignments.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[#69766F]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
 
-        <div className="divide-y divide-[#E2E8F0] md:hidden">
+        <div className="divide-y divide-[#E3EAE5] md:hidden">
           {filteredAssignments.map((item) => <article key={item.id} className="space-y-3 p-4">
             <div className="flex items-start justify-between gap-3">
-              <h3 className="min-w-0 text-sm font-semibold text-[#0F172A]">{item.title}</h3>
-              <span className="shrink-0 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[10px] font-semibold text-[#047857]">{item.status}</span>
+              <h3 className="min-w-0 text-sm font-semibold text-[#17251D]">{item.title}</h3>
+              <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{item.status}</span>
             </div>
-            {item.description && <p className="whitespace-pre-wrap text-xs leading-5 text-[#64748B]">{item.description}</p>}
+            {item.description && <p className="whitespace-pre-wrap text-xs leading-5 text-[#69766F]">{item.description}</p>}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-              <div><dt className="text-[#64748B]">Classe</dt><dd className="mt-1 font-medium text-[#334155]">{item.className || '—'}</dd></div>
-              <div><dt className="text-[#64748B]">Matière</dt><dd className="mt-1 font-medium text-[#334155]">{item.subjectName || '—'}</dd></div>
-              <div><dt className="text-[#64748B]">Enseignant</dt><dd className="mt-1 font-medium text-[#334155]">{item.teacherName || '—'}</dd></div>
-              <div><dt className="text-[#64748B]">Date limite</dt><dd className="mt-1 font-medium text-[#334155]">{item.dueDate ? formatDate(item.dueDate) : '—'}</dd></div>
+              <div><dt className="text-[#69766F]">Classe</dt><dd className="mt-1 font-medium text-[#34443A]">{item.className || '—'}</dd></div>
+              <div><dt className="text-[#69766F]">Matière</dt><dd className="mt-1 font-medium text-[#34443A]">{item.subjectName || '—'}</dd></div>
+              <div><dt className="text-[#69766F]">Enseignant</dt><dd className="mt-1 font-medium text-[#34443A]">{item.teacherName || '—'}</dd></div>
+              <div><dt className="text-[#69766F]">Date limite</dt><dd className="mt-1 font-medium text-[#34443A]">{item.dueDate ? formatDate(item.dueDate) : '—'}</dd></div>
             </dl>
           </article>)}
-          {filteredAssignments.length === 0 && <p className="p-8 text-center text-sm text-[#64748B]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</p>}
+          {filteredAssignments.length === 0 && <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement…' : 'Aucun devoir publié dans cet espace.'}</p>}
         </div>
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="assignment-modal-title">
-          <div className="max-h-[min(92dvh,900px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
-            <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#64748B]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#64748B]">×</button></div>
+          <div className="max-h-[min(92dvh,900px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+            <div className="flex items-start justify-between gap-3"><div><h3 id="assignment-modal-title" className="text-base font-bold">Publier un devoir</h3><p className="mt-1 text-xs text-[#69766F]">Le serveur vérifie les relations avec la classe, la matière et l’enseignant.</p></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69766F]">×</button></div>
             <form onSubmit={createAssignment} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold">Classe *
@@ -194,7 +194,7 @@ export const AssignmentsManager: React.FC = () => {
                   <input required type="date" min={localToday} value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} />
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3"><button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || !dueDate || (isDirection && !teacherId)} className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le devoir'}</button></div>
+              <div className="flex justify-end gap-2 border-t border-[#E3EAE5] pt-3"><button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#E3EAE5] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || !dueDate || (isDirection && !teacherId)} className="rounded-lg bg-[#087C4B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le devoir'}</button></div>
             </form>
           </div>
         </div>

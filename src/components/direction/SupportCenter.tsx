@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 type Ticket = { id: string; subject: string; category: string; priority: string; status: string; createdAt: string; updatedAt: string };
 type TicketDetail = { ticket: Ticket & { description: string; resolution?: string }; messages: Array<{ id: string; body: string; authorScope: string; authorName: string; createdAt: string }> };
 
-const inputClass = 'mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/10';
+const inputClass = 'mt-1 w-full rounded-lg border border-[#E3EAE5] bg-white px-3 py-2 text-sm outline-none focus:border-[#087C4B] focus:ring-2 focus:ring-[#087C4B]/10';
 
 export const SupportCenter: React.FC = () => {
   const { showToast } = useToast();
@@ -92,52 +92,52 @@ export const SupportCenter: React.FC = () => {
 
   return (
     <section className="space-y-5">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#102E25] to-[#065F46] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#102E25] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Centre d’assistance</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Assistance SCHOOL HAÏTI</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Centralisez vos demandes, échangez avec l’équipe support et suivez leur résolution.</p></div>
-        <button type="button" onClick={() => setNewTicketOpen(true)} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#047857] hover:bg-[#F1F5F9]">Nouvelle demande</button>
+        <button type="button" onClick={() => setNewTicketOpen(true)} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]">Nouvelle demande</button>
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Total</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{tickets.length}</p></div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Ouvertes</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#047857]">{tickets.filter(t=>t.status==='OPEN').length}</p></div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">En cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#92400E]">{tickets.filter(t=>t.status==='IN_PROGRESS').length}</p></div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Résolues</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#065F46]">{tickets.filter(t=>['RESOLVED','CLOSED'].includes(t.status)).length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Total</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{tickets.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Ouvertes</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#087C4B]">{tickets.filter(t=>t.status==='OPEN').length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">En cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#92400E]">{tickets.filter(t=>t.status==='IN_PROGRESS').length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Résolues</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{tickets.filter(t=>['RESOLVED','CLOSED'].includes(t.status)).length}</p></div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <div className={`overflow-hidden rounded-xl border border-[#E2E8F0] bg-white ${selectedId?'hidden lg:block':''}`}>
-          <div className="space-y-3 border-b border-[#E2E8F0] p-3">
-            <div className="flex items-center justify-between"><h3 className="text-xs font-bold text-[#0F172A]">Vos demandes ({filteredTickets.length})</h3><button type="button" onClick={() => void loadTickets()} disabled={loading} className="text-[11px] font-semibold text-[#047857] disabled:opacity-50">Actualiser</button></div>
-            <input type="search" value={ticketSearch} onChange={e=>setTicketSearch(e.target.value)} placeholder="Rechercher une demande…" className="min-h-10 w-full rounded-lg border border-[#E2E8F0] px-3 text-xs outline-none focus:border-[#047857]" />
-            <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs"><option value="ALL">Tous les statuts</option><option value="OPEN">Ouvert</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_SCHOOL">Réponse attendue</option><option value="RESOLVED">Résolu</option><option value="CLOSED">Clôturé</option></select>
+        <div className={`overflow-hidden rounded-xl border border-[#E3EAE5] bg-white ${selectedId?'hidden lg:block':''}`}>
+          <div className="space-y-3 border-b border-[#E3EAE5] p-3">
+            <div className="flex items-center justify-between"><h3 className="text-xs font-bold text-[#17251D]">Vos demandes ({filteredTickets.length})</h3><button type="button" onClick={() => void loadTickets()} disabled={loading} className="text-[11px] font-semibold text-[#087C4B] disabled:opacity-50">Actualiser</button></div>
+            <input type="search" value={ticketSearch} onChange={e=>setTicketSearch(e.target.value)} placeholder="Rechercher une demande…" className="min-h-10 w-full rounded-lg border border-[#E3EAE5] px-3 text-xs outline-none focus:border-[#087C4B]" />
+            <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="min-h-10 w-full rounded-lg border border-[#E3EAE5] bg-white px-3 text-xs"><option value="ALL">Tous les statuts</option><option value="OPEN">Ouvert</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_SCHOOL">Réponse attendue</option><option value="RESOLVED">Résolu</option><option value="CLOSED">Clôturé</option></select>
           </div>
           {filteredTickets.map((ticket) => (
-            <button key={ticket.id} type="button" onClick={() => void openTicket(ticket.id)} className={`block w-full border-b border-[#E2E8F0] p-3 text-left last:border-b-0 hover:bg-[#F8FAFC] ${selectedId === ticket.id ? 'bg-[#F1F5F9]' : ''}`}>
-              <div className="flex items-start justify-between gap-2"><strong className="text-xs">{ticket.subject}</strong><span className="text-[10px] font-semibold text-[#047857]">{statusLabel[ticket.status] || ticket.status}</span></div>
-              <p className="mt-1 text-[10px] text-[#64748B]">{ticket.category} · Priorité {priorityLabel[ticket.priority] || ticket.priority}</p>
-              <p className="mt-1 text-[10px] text-[#64748B]">{new Date(ticket.updatedAt).toLocaleString('fr-FR')}</p>
+            <button key={ticket.id} type="button" onClick={() => void openTicket(ticket.id)} className={`block w-full border-b border-[#E3EAE5] p-3 text-left last:border-b-0 hover:bg-[#F7F9F7] ${selectedId === ticket.id ? 'bg-[#F1F6F2]' : ''}`}>
+              <div className="flex items-start justify-between gap-2"><strong className="text-xs">{ticket.subject}</strong><span className="text-[10px] font-semibold text-[#087C4B]">{statusLabel[ticket.status] || ticket.status}</span></div>
+              <p className="mt-1 text-[10px] text-[#69766F]">{ticket.category} · Priorité {priorityLabel[ticket.priority] || ticket.priority}</p>
+              <p className="mt-1 text-[10px] text-[#69766F]">{new Date(ticket.updatedAt).toLocaleString('fr-FR')}</p>
             </button>
           ))}
-          {filteredTickets.length === 0 && <p className="p-6 text-center text-xs text-[#64748B]">{loading ? 'Chargement…' : ticketSearch || statusFilter !== 'ALL' ? 'Aucune demande ne correspond à ces filtres.' : 'Aucune demande pour le moment.'}</p>}
+          {filteredTickets.length === 0 && <p className="p-6 text-center text-xs text-[#69766F]">{loading ? 'Chargement…' : ticketSearch || statusFilter !== 'ALL' ? 'Aucune demande ne correspond à ces filtres.' : 'Aucune demande pour le moment.'}</p>}
         </div>
 
-        <div className={`min-w-0 rounded-xl border border-[#E2E8F0] bg-white p-4 ${selectedId?'':'hidden lg:block'}`}>
-          {selectedId && <button type="button" onClick={()=>{setSelectedId(null);setDetail(null);}} className="mb-3 inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#047857] lg:hidden">← Retour aux demandes</button>}
-          {!detail ? <p className="py-10 text-center text-xs text-[#64748B]">Sélectionnez une demande pour suivre la conversation.</p> : (
+        <div className={`min-w-0 rounded-xl border border-[#E3EAE5] bg-white p-4 ${selectedId?'':'hidden lg:block'}`}>
+          {selectedId && <button type="button" onClick={()=>{setSelectedId(null);setDetail(null);}} className="mb-3 inline-flex min-h-10 items-center rounded-lg border border-[#E3EAE5] px-3 text-xs font-semibold text-[#087C4B] lg:hidden">← Retour aux demandes</button>}
+          {!detail ? <p className="py-10 text-center text-xs text-[#69766F]">Sélectionnez une demande pour suivre la conversation.</p> : (
             <div className="space-y-4">
-              <div><h3 className="text-sm font-bold">{detail.ticket.subject}</h3><p className="mt-1 text-[11px] text-[#64748B]">{statusLabel[detail.ticket.status] || detail.ticket.status} · Priorité {priorityLabel[detail.ticket.priority] || detail.ticket.priority}</p></div>
-              <div className="max-h-[min(55vh,560px)] space-y-3 overflow-y-auto border-y border-[#E2E8F0] py-3">
+              <div><h3 className="text-sm font-bold">{detail.ticket.subject}</h3><p className="mt-1 text-[11px] text-[#69766F]">{statusLabel[detail.ticket.status] || detail.ticket.status} · Priorité {priorityLabel[detail.ticket.priority] || detail.ticket.priority}</p></div>
+              <div className="max-h-[min(55vh,560px)] space-y-3 overflow-y-auto border-y border-[#E3EAE5] py-3">
                 {detail.messages.map((message) => (
-                  <div key={message.id} className={`rounded-lg p-3 text-xs ${message.authorScope === 'PLATFORM' ? 'mr-4 bg-[#F1F5F9]' : 'ml-4 bg-[#F8FAFC]'}`}>
-                    <div className="mb-1 flex justify-between gap-2"><strong>{message.authorScope === 'PLATFORM' ? 'Support SCHOOL HAÏTI' : message.authorName || 'Votre établissement'}</strong><span className="text-[10px] text-[#64748B]">{new Date(message.createdAt).toLocaleString('fr-FR')}</span></div>
+                  <div key={message.id} className={`rounded-lg p-3 text-xs ${message.authorScope === 'PLATFORM' ? 'mr-4 bg-[#F1F6F2]' : 'ml-4 bg-[#F7F9F7]'}`}>
+                    <div className="mb-1 flex justify-between gap-2"><strong>{message.authorScope === 'PLATFORM' ? 'Support SCHOOL HAÏTI' : message.authorName || 'Votre établissement'}</strong><span className="text-[10px] text-[#69766F]">{new Date(message.createdAt).toLocaleString('fr-FR')}</span></div>
                     <p className="whitespace-pre-wrap">{message.body}</p>
                   </div>
                 ))}
               </div>
-              {['CLOSED', 'RESOLVED'].includes(detail.ticket.status) ? <p className="rounded-lg bg-[#F8FAFC] p-3 text-xs text-[#64748B]">Cette demande est clôturée. Créez une nouvelle demande si le problème persiste.</p> : (
+              {['CLOSED', 'RESOLVED'].includes(detail.ticket.status) ? <p className="rounded-lg bg-[#F7F9F7] p-3 text-xs text-[#69766F]">Cette demande est clôturée. Créez une nouvelle demande si le problème persiste.</p> : (
                 <form onSubmit={sendReply} className="space-y-2">
                   <label className="block text-xs font-semibold">Votre réponse
                     <textarea rows={3} required maxLength={6000} value={reply} onChange={(event) => setReply(event.target.value)} className={inputClass} placeholder="Ajoutez une précision ou répondez au support…" />
                   </label>
-                  <div className="flex justify-end"><button type="submit" disabled={saving || !reply.trim()} className="rounded-lg bg-[#047857] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Envoi…' : 'Envoyer'}</button></div>
+                  <div className="flex justify-end"><button type="submit" disabled={saving || !reply.trim()} className="rounded-lg bg-[#087C4B] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Envoi…' : 'Envoyer'}</button></div>
                 </form>
               )}
             </div>
@@ -148,7 +148,7 @@ export const SupportCenter: React.FC = () => {
       {newTicketOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="support-ticket-title">
           <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5">
-            <div className="flex items-start justify-between"><div><h3 id="support-ticket-title" className="text-base font-bold">Créer une demande de support</h3><p className="mt-1 text-xs text-[#64748B]">Ne joignez pas de mot de passe ni de donnée médicale d’élève.</p></div><button type="button" onClick={() => setNewTicketOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#64748B]">×</button></div>
+            <div className="flex items-start justify-between"><div><h3 id="support-ticket-title" className="text-base font-bold">Créer une demande de support</h3><p className="mt-1 text-xs text-[#69766F]">Ne joignez pas de mot de passe ni de donnée médicale d’élève.</p></div><button type="button" onClick={() => setNewTicketOpen(false)} aria-label="Fermer" className="px-2 text-lg text-[#69766F]">×</button></div>
             <form onSubmit={createTicket} className="mt-4 space-y-3">
               <label className="block text-xs font-semibold">Objet *
                 <input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} className={inputClass} />
@@ -164,7 +164,7 @@ export const SupportCenter: React.FC = () => {
               <label className="block text-xs font-semibold">Description *
                 <textarea required rows={5} maxLength={6000} value={description} onChange={(event) => setDescription(event.target.value)} className={inputClass} placeholder="Décrivez le problème, les étapes pour le reproduire et le résultat attendu…" />
               </label>
-              <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3"><button type="button" onClick={() => setNewTicketOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving} className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Transmission…' : 'Envoyer au support'}</button></div>
+              <div className="flex justify-end gap-2 border-t border-[#E3EAE5] pt-3"><button type="button" onClick={() => setNewTicketOpen(false)} className="rounded-lg border border-[#E3EAE5] px-4 py-2 text-xs font-semibold">Annuler</button><button type="submit" disabled={saving} className="rounded-lg bg-[#087C4B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Transmission…' : 'Envoyer au support'}</button></div>
             </form>
           </div>
         </div>

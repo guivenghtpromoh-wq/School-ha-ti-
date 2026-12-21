@@ -46,24 +46,24 @@ type Props = {
 /* ------------------------------ Label dictionaries ------------------------------ */
 
 const ATTENDANCE: Record<string, { label: string; color: string }> = {
-  PRESENT: { label: 'Présents', color: '#059669' },
-  RETARD: { label: 'Retards', color: '#F59E0B' },
-  EXCUSE: { label: 'Excusés', color: '#2563EB' },
+  PRESENT: { label: 'Présents', color: '#18A66A' },
+  RETARD: { label: 'Retards', color: '#D9B64B' },
+  EXCUSE: { label: 'Excusés', color: '#7CD6A6' },
   ABSENT: { label: 'Absents', color: '#EF4444' },
 };
 const ADMISSION_STEPS: Array<[string, string, string]> = [
-  ['PENDING', 'Reçues', '#94A3B8'], ['UNDER_REVIEW', 'En examen', '#2563EB'], ['ACCEPTED', 'Acceptées', '#059669'], ['ENROLLED', 'Inscrites', '#047857'], ['REJECTED', 'Refusées', '#EF4444'],
+  ['PENDING', 'Reçues', '#9BA59F'], ['UNDER_REVIEW', 'En examen', '#0B3D2E'], ['ACCEPTED', 'Acceptées', '#18A66A'], ['ENROLLED', 'Inscrites', '#087C4B'], ['REJECTED', 'Refusées', '#EF4444'],
 ];
 const INVOICE: Record<string, { label: string; color: string }> = {
-  PAID: { label: 'Soldées', color: '#059669' }, PARTIAL: { label: 'Partielles', color: '#F59E0B' }, PENDING: { label: 'En attente', color: '#EF4444' },
+  PAID: { label: 'Soldées', color: '#18A66A' }, PARTIAL: { label: 'Partielles', color: '#D9B64B' }, PENDING: { label: 'En attente', color: '#EF4444' },
 };
 const STUDENT_STATUS: Record<string, string> = { ENROLLED: 'Inscrits', ACTIVE: 'Actifs', SUSPENDED: 'Suspendus', TRANSFERRED: 'Transférés', GRADUATED: 'Diplômés', ARCHIVED: 'Archivés' };
-const LEAVE_STATUS: Record<string, { label: string; color: string }> = { PENDING: { label: 'En attente', color: '#F59E0B' }, APPROVED: { label: 'Approuvés', color: '#059669' }, REJECTED: { label: 'Refusés', color: '#EF4444' } };
+const LEAVE_STATUS: Record<string, { label: string; color: string }> = { PENDING: { label: 'En attente', color: '#D9B64B' }, APPROVED: { label: 'Approuvés', color: '#18A66A' }, REJECTED: { label: 'Refusés', color: '#EF4444' } };
 const LEAVE_TYPE: Record<string, string> = { ANNUAL: 'Congé annuel', SICK: 'Maladie', MATERNITY: 'Maternité', SPECIAL: 'Spécial' };
 const TICKET_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING: { label: 'En attente', color: '#94A3B8' }, IN_PROGRESS: { label: 'En cours', color: '#2563EB' }, SUSPENDED: { label: 'Suspendus', color: '#F59E0B' }, COMPLETED: { label: 'Terminés', color: '#059669' }, CANCELLED: { label: 'Annulés', color: '#64748B' },
+  PENDING: { label: 'En attente', color: '#9BA59F' }, IN_PROGRESS: { label: 'En cours', color: '#0B3D2E' }, SUSPENDED: { label: 'Suspendus', color: '#D9B64B' }, COMPLETED: { label: 'Terminés', color: '#18A66A' }, CANCELLED: { label: 'Annulés', color: '#69766F' },
 };
-const PRIORITY: Record<string, { label: string; color: string }> = { URGENT: { label: 'Urgente', color: '#EF4444' }, HIGH: { label: 'Haute', color: '#F59E0B' }, MEDIUM: { label: 'Moyenne', color: '#2563EB' }, LOW: { label: 'Basse', color: '#94A3B8' } };
+const PRIORITY: Record<string, { label: string; color: string }> = { URGENT: { label: 'Urgente', color: '#EF4444' }, HIGH: { label: 'Haute', color: '#D9B64B' }, MEDIUM: { label: 'Moyenne', color: '#0B3D2E' }, LOW: { label: 'Basse', color: '#9BA59F' } };
 
 const toSegments = (record: Record<string, number> | undefined, dict: Record<string, { label: string; color: string } | string>): Segment[] =>
   Object.entries(record || {}).map(([key, value]) => {
@@ -85,14 +85,14 @@ const htg = (v: number) => formatCompact(v) + ' G';
 /* ---------------------------------- Role meta ---------------------------------- */
 
 const ROLE_META: Record<SchoolRole, { title: string; subtitle: string; label: string; gradient: string }> = {
-  DIRECTION: { label: 'Direction', title: 'Centre de pilotage', subtitle: 'Effectifs, pédagogie, finances et vie scolaire réunis en un seul tableau de bord.', gradient: 'from-[#0B1220] via-[#0F2A2A] to-[#064E3B]' },
-  ADMINISTRATION: { label: 'Administration', title: 'Espace administratif', subtitle: 'Dossiers élèves, admissions, familles et documents de l’établissement.', gradient: 'from-[#0B1220] via-[#132447] to-[#1E3A8A]' },
-  COMPTABILITE: { label: 'Comptabilité', title: 'Pilotage financier', subtitle: 'Facturation, encaissements, caisses et recouvrement des frais scolaires.', gradient: 'from-[#0B1220] via-[#2A2410] to-[#78350F]' },
-  RH: { label: 'Ressources humaines', title: 'Pilotage RH', subtitle: 'Dossiers du personnel, contrats, congés et paie.', gradient: 'from-[#0B1220] via-[#24163F] to-[#4C1D95]' },
-  SERVICES_SCOLAIRES: { label: 'Services scolaires', title: 'Opérations & services', subtitle: 'Bibliothèque, transport, maintenance et inventaire de l’établissement.', gradient: 'from-[#0B1220] via-[#0E2B3D] to-[#075985]' },
-  PROFESSEUR: { label: 'Enseignant', title: 'Mon espace pédagogique', subtitle: 'Vos classes, cours, devoirs, présences et évaluations.', gradient: 'from-[#0B1220] via-[#0F2A2A] to-[#065F46]' },
-  ELEVE: { label: 'Élève', title: 'Mon parcours scolaire', subtitle: 'Cours, devoirs, résultats et assiduité au même endroit.', gradient: 'from-[#0B1220] via-[#132447] to-[#1D4ED8]' },
-  PARENT: { label: 'Parent', title: 'Suivi de la scolarité', subtitle: 'Résultats, présences et frais de scolarité de vos enfants.', gradient: 'from-[#0B1220] via-[#2A1A2E] to-[#9D174D]' },
+  DIRECTION: { label: 'Direction', title: 'Centre de pilotage', subtitle: 'Effectifs, pédagogie, finances et vie scolaire réunis en un seul tableau de bord.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  ADMINISTRATION: { label: 'Administration', title: 'Espace administratif', subtitle: 'Dossiers élèves, admissions, familles et documents de l’établissement.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  COMPTABILITE: { label: 'Comptabilité', title: 'Pilotage financier', subtitle: 'Facturation, encaissements, caisses et recouvrement des frais scolaires.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  RH: { label: 'Ressources humaines', title: 'Pilotage RH', subtitle: 'Dossiers du personnel, contrats, congés et paie.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  SERVICES_SCOLAIRES: { label: 'Services scolaires', title: 'Opérations & services', subtitle: 'Bibliothèque, transport, maintenance et inventaire de l’établissement.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  PROFESSEUR: { label: 'Enseignant', title: 'Mon espace pédagogique', subtitle: 'Vos classes, cours, devoirs, présences et évaluations.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  ELEVE: { label: 'Élève', title: 'Mon parcours scolaire', subtitle: 'Cours, devoirs, résultats et assiduité au même endroit.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
+  PARENT: { label: 'Parent', title: 'Suivi de la scolarité', subtitle: 'Résultats, présences et frais de scolarité de vos enfants.', gradient: 'from-[#071C15] via-[#0B3D2E] to-[#087C4B]' },
 };
 
 type QuickAction = { tab: string; label: string; icon: React.ElementType };
@@ -261,12 +261,12 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
   const genderPanel = (
     <Panel title="Profil des effectifs" subtitle="Répartition par genre et par statut">
       <StackedBar segments={[
-        { key: 'F', label: 'Filles', value: insights?.studentsByGender?.F || 0, color: '#EC4899' },
-        { key: 'M', label: 'Garçons', value: insights?.studentsByGender?.M || 0, color: '#2563EB' },
+        { key: 'F', label: 'Filles', value: insights?.studentsByGender?.F || 0, color: '#D9B64B' },
+        { key: 'M', label: 'Garçons', value: insights?.studentsByGender?.M || 0, color: '#087C4B' },
       ]} />
       {insights?.studentsByStatus && Object.keys(insights.studentsByStatus).length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
-          {Object.entries(insights.studentsByStatus).map(([k, v]) => <span key={k} className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] text-[#334155]">{STUDENT_STATUS[k] || k} · <strong>{formatNumber(v)}</strong></span>)}
+          {Object.entries(insights.studentsByStatus).map(([k, v]) => <span key={k} className="rounded-full border border-[#E3EAE5] bg-white px-2.5 py-1 text-[11px] text-[#34443A]">{STUDENT_STATUS[k] || k} · <strong>{formatNumber(v)}</strong></span>)}
         </div>
       )}
     </Panel>
@@ -286,7 +286,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
 
   const gradesPanel = (
     <Panel className="lg:col-span-2" title="Résultats par matière" subtitle="Moyenne des évaluations publiées (sur 100)" action={can('GRADES') ? <LinkAction onClick={go('GRADES')}>Toutes les notes</LinkAction> : undefined}>
-      <BarList items={(insights?.gradesBySubject || []).map((g) => ({ label: g.subject, value: g.average, max: 100, suffix: ' /100', color: g.average >= 70 ? '#059669' : g.average >= 50 ? '#F59E0B' : '#EF4444' }))} valueFormatter={(v) => formatNumber(v, 1)} />
+      <BarList items={(insights?.gradesBySubject || []).map((g) => ({ label: g.subject, value: g.average, max: 100, suffix: ' /100', color: g.average >= 70 ? '#18A66A' : g.average >= 50 ? '#D9B64B' : '#EF4444' }))} valueFormatter={(v) => formatNumber(v, 1)} />
     </Panel>
   );
 
@@ -300,19 +300,19 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
     if (presence !== null && presence < 85) alerts.push({ tone: presence < 70 ? 'rose' : 'amber', text: `Taux de présence de ${formatNumber(presence, 1)}% sur 30 jours`, tab: 'ATTENDANCE' });
     if (insights.finance && insights.finance.totalOutstanding > 0) alerts.push({ tone: 'amber', text: `${htg(insights.finance.totalOutstanding)} restent à recouvrer`, tab: 'FINANCE' });
   }
-  const TONE_DOT = { rose: '#EF4444', amber: '#F59E0B', blue: '#2563EB' };
+  const TONE_DOT = { rose: '#EF4444', amber: '#D9B64B', blue: '#0B3D2E' };
   const alertsPanel = (
     <Panel key="alerts" title="Points d’attention" subtitle="Calculés à partir des données actuelles">
       {alerts.length === 0 ? (
-        <div className="flex min-h-[160px] flex-col items-center justify-center rounded-xl bg-[#ECFDF5] px-4 text-center"><ShieldCheck className="h-6 w-6 text-[#059669]" /><p className="mt-2 text-xs font-semibold text-[#047857]">Aucun point d’attention pour le moment.</p></div>
+        <div className="flex min-h-[160px] flex-col items-center justify-center rounded-xl bg-[#EAF7EF] px-4 text-center"><ShieldCheck className="h-6 w-6 text-[#18A66A]" /><p className="mt-2 text-xs font-semibold text-[#087C4B]">Aucun point d’attention pour le moment.</p></div>
       ) : (
         <ul className="space-y-2">
           {alerts.map((a) => (
             <li key={a.text}>
-              <button type="button" disabled={!a.tab || !can(a.tab)} onClick={a.tab ? go(a.tab) : undefined} className="flex w-full items-start gap-3 rounded-xl border border-[#EEF2F6] bg-[#F8FAFC] px-3 py-2.5 text-left text-xs text-[#334155] transition enabled:hover:border-[#CBD5E1] enabled:hover:bg-white">
+              <button type="button" disabled={!a.tab || !can(a.tab)} onClick={a.tab ? go(a.tab) : undefined} className="flex w-full items-start gap-3 rounded-xl border border-[#EDF1EE] bg-[#F7F9F7] px-3 py-2.5 text-left text-xs text-[#34443A] transition enabled:hover:border-[#C9D6CD] enabled:hover:bg-white">
                 <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[a.tone] }} />
                 <span className="flex-1 leading-5">{a.text}</span>
-                {a.tab && can(a.tab) && <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />}
+                {a.tab && can(a.tab) && <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9BA59F]" />}
               </button>
             </li>
           ))}
@@ -328,12 +328,12 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
       case 'COMPTABILITE': return [financePanel, recoveryPanel, invoicesPanel,
         insights?.finance && <Panel key="out" title="Soldes par statut" subtitle="Reste à recouvrer (HTG)"><BarList items={Object.entries(insights.finance.invoicesByStatus).filter(([, v]) => v.balance > 0).map(([k, v]) => ({ label: INVOICE[k]?.label || k, value: v.balance, color: INVOICE[k]?.color }))} valueFormatter={htg} /></Panel>];
       case 'RH': return [
-        <Panel key="lm" className="lg:col-span-2" title="Demandes de congé" subtitle="Nouvelles demandes · 6 derniers mois"><AreaChart bars data={insights?.leavesByMonth || []} color="#8B5CF6" valueFormatter={(v) => formatNumber(v)} /></Panel>,
+        <Panel key="lm" className="lg:col-span-2" title="Demandes de congé" subtitle="Nouvelles demandes · 6 derniers mois"><AreaChart bars data={insights?.leavesByMonth || []} color="#0B3D2E" valueFormatter={(v) => formatNumber(v)} /></Panel>,
         <Panel key="ls" title="Statut des congés"><DonutChart segments={toSegments(insights?.leavesByStatus, LEAVE_STATUS)} centerLabel="Demandes" /></Panel>,
-        <Panel key="lt" title="Types de congé"><BarList items={toSegments(insights?.leavesByType, LEAVE_TYPE).map((s) => ({ label: s.label, value: s.value, color: '#8B5CF6' }))} /></Panel>,
+        <Panel key="lt" title="Types de congé"><BarList items={toSegments(insights?.leavesByType, LEAVE_TYPE).map((s) => ({ label: s.label, value: s.value, color: '#0B3D2E' }))} /></Panel>,
       ];
       case 'SERVICES_SCOLAIRES': return [
-        <Panel key="mm" className="lg:col-span-2" title="Tickets de maintenance" subtitle="Nouveaux tickets · 6 derniers mois"><AreaChart bars data={insights?.maintenanceByMonth || []} color="#0EA5E9" valueFormatter={(v) => formatNumber(v)} /></Panel>,
+        <Panel key="mm" className="lg:col-span-2" title="Tickets de maintenance" subtitle="Nouveaux tickets · 6 derniers mois"><AreaChart bars data={insights?.maintenanceByMonth || []} color="#7CD6A6" valueFormatter={(v) => formatNumber(v)} /></Panel>,
         <Panel key="ms" title="Avancement"><DonutChart segments={toSegments(insights?.maintenanceByStatus, TICKET_STATUS)} centerLabel="Tickets" /></Panel>,
         <Panel key="mp" title="Priorités"><BarList items={toSegments(insights?.maintenanceByPriority, PRIORITY).map((s) => ({ label: s.label, value: s.value, color: s.color }))} /></Panel>,
       ];
@@ -352,20 +352,20 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
     <section className="mx-auto w-full max-w-[1440px] space-y-6" aria-labelledby="role-overview-title">
       {/* Hero */}
       <motion.header initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}
-        className={'relative isolate overflow-hidden rounded-[20px] bg-gradient-to-br px-5 py-6 text-white shadow-[0_20px_50px_-20px_rgba(11,18,32,.55)] sm:px-8 sm:py-8 ' + meta.gradient}>
+        className={'relative isolate overflow-hidden rounded-[20px] bg-gradient-to-br px-5 py-6 text-white shadow-[0_20px_50px_-20px_rgba(7,28,21,.55)] sm:px-8 sm:py-8 ' + meta.gradient}>
         <div className="sh-grid-bg pointer-events-none absolute inset-0 opacity-60" />
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/[0.06] blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-32 right-24 h-64 w-64 rounded-full bg-[#F5B700]/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 right-24 h-64 w-64 rounded-full bg-[#D9B64B]/10 blur-3xl" />
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/15"><Sparkles className="h-3.5 w-3.5 text-[#F5B700]" />{meta.label}</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/15"><Sparkles className="h-3.5 w-3.5 text-[#D9B64B]" />{meta.label}</span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 capitalize ring-1 ring-white/15"><Clock3 className="h-3.5 w-3.5" />{today}</span>
             </div>
             <h2 id="role-overview-title" className="sh-display mt-4 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">
               {greeting()}{first ? `, ${first}` : ''}
             </h2>
-            <p className="mt-1 text-sm font-semibold text-white/85">{meta.title}{organizationName ? ` · ${organizationName}` : ''}</p>
+            <p className="mt-1 text-sm font-semibold text-[#F2C94C]">{meta.title}{organizationName ? ` · ${organizationName}` : ''}</p>
             <p className="mt-2 max-w-2xl text-[13px] leading-6 text-white/65">{meta.subtitle}</p>
           </div>
           {quick.length > 0 && (
@@ -374,7 +374,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
                 const Icon = q.icon;
                 return (
                   <button key={q.label} type="button" onClick={go(q.tab)}
-                    className={'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition ' + (i === 0 ? 'bg-white text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]' : 'bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/15')}>
+                    className={'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition ' + (i === 0 ? 'bg-white text-[#17251D] shadow-sm hover:bg-[#F1F6F2]' : 'bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/15')}>
                     <Icon className="h-4 w-4" />{q.label}
                   </button>
                 );
@@ -390,7 +390,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
           <div>
             <p className="sh-eyebrow">Indicateurs clés</p>
           </div>
-          <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#64748B] hover:bg-white hover:text-[#0F172A]">
+          <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#69766F] hover:bg-white hover:text-[#17251D]">
             <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} /> Actualiser
           </button>
         </div>
@@ -403,7 +403,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
       {/* Analytics */}
       {loading && !insights ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => <div key={i} className={'sh-card h-[300px] animate-pulse bg-gradient-to-b from-white to-[#F8FAFC] ' + (i === 0 ? 'lg:col-span-2' : '')} />)}
+          {[0, 1, 2].map((i) => <div key={i} className={'sh-card h-[300px] animate-pulse bg-gradient-to-b from-white to-[#F7F9F7] ' + (i === 0 ? 'lg:col-span-2' : '')} />)}
         </div>
       ) : (
         <section aria-label="Analyses" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -416,26 +416,26 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
         <section aria-label="Accès rapides" className="sh-card p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-[15px] font-bold text-[#0F172A]">Accès rapides</h3>
-              <p className="mt-0.5 text-xs text-[#64748B]">Les modules que vous utilisez le plus.</p>
+              <h3 className="text-[15px] font-bold text-[#17251D]">Accès rapides</h3>
+              <p className="mt-0.5 text-xs text-[#69766F]">Les modules que vous utilisez le plus.</p>
             </div>
-            <Activity className="h-4 w-4 text-[#94A3B8]" />
+            <Activity className="h-4 w-4 text-[#9BA59F]" />
           </div>
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-4">
             {[...quick, ...(can('MESSAGES') && !quick.some((q) => q.tab === 'MESSAGES') ? [{ tab: 'MESSAGES', label: 'Messagerie', icon: MessageSquare }] : [])].map((q) => {
               const Icon = q.icon;
               return (
-                <button key={q.tab + q.label} type="button" onClick={go(q.tab)} className="group flex min-h-[56px] items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white px-3 text-left text-[13px] font-semibold text-[#334155] transition hover:border-[#A7F3D0] hover:bg-[#ECFDF5] hover:text-[#047857]">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#475569] group-hover:bg-white group-hover:text-[#047857]"><Icon className="h-4 w-4" /></span>
+                <button key={q.tab + q.label} type="button" onClick={go(q.tab)} className="group flex min-h-[56px] items-center gap-3 rounded-xl border border-[#E3EAE5] bg-white px-3 text-left text-[13px] font-semibold text-[#34443A] transition hover:border-[#B9DCC7] hover:bg-[#EAF7EF] hover:text-[#087C4B]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F6F2] text-[#46534B] group-hover:bg-white group-hover:text-[#087C4B]"><Icon className="h-4 w-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{q.label}</span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#CBD5E1] transition group-hover:translate-x-0.5 group-hover:text-[#047857]" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#C9D6CD] transition group-hover:translate-x-0.5 group-hover:text-[#087C4B]" />
                 </button>
               );
             })}
           </div>
         </section>
       )}
-      <p className="text-center text-[11px] text-[#94A3B8]">Données réelles de votre établissement · aucune valeur estimée ni simulée.</p>
+      <p className="text-center text-[11px] text-[#9BA59F]">Données réelles de votre établissement · aucune valeur estimée ni simulée.</p>
     </section>
   );
 };

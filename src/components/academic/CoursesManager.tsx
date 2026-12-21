@@ -24,7 +24,7 @@ type TeacherOption = { id: string; fullName: string };
 type Lesson = { id: string; title: string; content?: string; videoUrl?: string; orderIndex: number };
 type VirtualClassSession = { id: string; title: string; description?: string; scheduledAt: string; durationMinutes: number; meetingUrl?: string; status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; lessonId?: string | null; myAttendance?: string | null };
 
-const inputClass = 'mt-1 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2.5 text-base outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/10';
+const inputClass = 'mt-1 min-h-11 w-full rounded-lg border border-[#E3EAE5] bg-white px-3 py-2.5 text-base outline-none focus:border-[#087C4B] focus:ring-2 focus:ring-[#087C4B]/10';
 
 const isPlayableVideo = (value?: string) => {
   if (!value) return false;
@@ -284,68 +284,68 @@ export const CoursesManager: React.FC = () => {
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#047857] to-[#065F46] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Espace pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Cours et ressources</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Organisez les supports, les leçons et les séances virtuelles par classe et par matière.</p></div>
-        {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#047857] hover:bg-[#F1F5F9]"><Plus className="h-4 w-4" />Publier un support</button>}
+        {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]"><Plus className="h-4 w-4" />Publier un support</button>}
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Supports publiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{courses.length}</p></div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-xs font-semibold text-[#64748B]">Leçons consultées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{lessons.length}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#64748B]">Classes concernées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{new Set(courses.map(course=>course.classId)).size}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Supports publiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{courses.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs font-semibold text-[#69766F]">Leçons consultées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{lessons.length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-[#69766F]">Classes concernées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{new Set(courses.map(course=>course.classId)).size}</p></div>
       </div>
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+      <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_200px_200px]">
-          <label className="block text-xs font-semibold text-[#334155]">Rechercher un support
-            <input type="search" value={courseSearch} onChange={event=>setCourseSearch(event.target.value)} placeholder="Titre, enseignant, matière…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#047857]" />
+          <label className="block text-xs font-semibold text-[#34443A]">Rechercher un support
+            <input type="search" value={courseSearch} onChange={event=>setCourseSearch(event.target.value)} placeholder="Titre, enseignant, matière…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B]" />
           </label>
-          <label className="block text-xs font-semibold text-[#334155]">Classe
-            <select value={courseClassFilter} onChange={event=>setCourseClassFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm"><option value="ALL">Toutes les classes</option>{Array.from(new Map(courses.map(course=>[course.classId,course.className||course.classId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+          <label className="block text-xs font-semibold text-[#34443A]">Classe
+            <select value={courseClassFilter} onChange={event=>setCourseClassFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] bg-white px-3 text-sm"><option value="ALL">Toutes les classes</option>{Array.from(new Map(courses.map(course=>[course.classId,course.className||course.classId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           </label>
-          <label className="block text-xs font-semibold text-[#334155]">Matière
-            <select value={courseSubjectFilter} onChange={event=>setCourseSubjectFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm"><option value="ALL">Toutes les matières</option>{Array.from(new Map(courses.map(course=>[course.subjectId,course.subjectName||course.subjectId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+          <label className="block text-xs font-semibold text-[#34443A]">Matière
+            <select value={courseSubjectFilter} onChange={event=>setCourseSubjectFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] bg-white px-3 text-sm"><option value="ALL">Toutes les matières</option>{Array.from(new Map(courses.map(course=>[course.subjectId,course.subjectName||course.subjectId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           </label>
         </div>
-        <p className="mt-3 text-[11px] text-[#64748B]">{filteredCourses.length} support(s) affiché(s) sur {courses.length}.</p>
+        <p className="mt-3 text-[11px] text-[#69766F]">{filteredCourses.length} support(s) affiché(s) sur {courses.length}.</p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {filteredCourses.map((course) => (
-          <button key={course.id} type="button" onClick={() => void openCourse(course)} className="group flex min-h-[230px] flex-col rounded-xl border border-[#E2E8F0] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#AFC1B4] hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#047857]/20">
+          <button key={course.id} type="button" onClick={() => void openCourse(course)} className="group flex min-h-[230px] flex-col rounded-xl border border-[#E3EAE5] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#AFC1B4] hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#087C4B]/20">
             <div className="flex items-start justify-between gap-3">
-              <span className="rounded-md bg-[#F1F5F9] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#047857]">{course.subjectName || 'Matière'}</span>
-              <BookOpen className="h-4 w-4 text-[#64748B]" />
+              <span className="rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#087C4B]">{course.subjectName || 'Matière'}</span>
+              <BookOpen className="h-4 w-4 text-[#69766F]" />
             </div>
-            <h3 className="mt-3 text-sm font-bold text-[#0F172A]">{course.title}</h3>
-            <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#64748B]">{course.description || 'Aucune description.'}</p>
-            <div className="mt-3 space-y-1 border-t border-[#E2E8F0] pt-3 text-[11px] text-[#64748B]">
-              <p><span className="font-semibold text-[#334155]">Classe :</span> {course.className || '—'}</p>
-              <p><span className="font-semibold text-[#334155]">Enseignant :</span> {course.teacherName || '—'}</p>
+            <h3 className="mt-3 text-sm font-bold text-[#17251D]">{course.title}</h3>
+            <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#69766F]">{course.description || 'Aucune description.'}</p>
+            <div className="mt-3 space-y-1 border-t border-[#E3EAE5] pt-3 text-[11px] text-[#69766F]">
+              <p><span className="font-semibold text-[#34443A]">Classe :</span> {course.className || '—'}</p>
+              <p><span className="font-semibold text-[#34443A]">Enseignant :</span> {course.teacherName || '—'}</p>
             </div>
-            <span className="mt-auto inline-flex items-center gap-1 border-t border-[#F1F5F9] pt-3 text-[11px] font-semibold text-[#047857]">Consulter le contenu <ExternalLink className="h-3 w-3" /></span>
+            <span className="mt-auto inline-flex items-center gap-1 border-t border-[#F1F6F2] pt-3 text-[11px] font-semibold text-[#087C4B]">Consulter le contenu <ExternalLink className="h-3 w-3" /></span>
           </button>
         ))}
-        {filteredCourses.length === 0 && <div className="col-span-full rounded-xl border border-dashed border-[#CBD5E1] bg-white px-5 py-12 text-center"><BookOpen className="mx-auto h-9 w-9 text-[#94A3B8]" /><h3 className="mt-3 text-sm font-bold text-[#0F172A]">{loading?'Chargement des supports…':courses.length?'Aucun résultat':'Aucun support pédagogique'}</h3><p className="mt-1 text-xs text-[#64748B]">{courses.length?'Modifiez les filtres pour afficher d’autres ressources.':'Les supports publiés par les enseignants apparaîtront ici.'}</p></div>}
+        {filteredCourses.length === 0 && <div className="col-span-full rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><BookOpen className="mx-auto h-9 w-9 text-[#9BA59F]" /><h3 className="mt-3 text-sm font-bold text-[#17251D]">{loading?'Chargement des supports…':courses.length?'Aucun résultat':'Aucun support pédagogique'}</h3><p className="mt-1 text-xs text-[#69766F]">{courses.length?'Modifiez les filtres pour afficher d’autres ressources.':'Les supports publiés par les enseignants apparaîtront ici.'}</p></div>}
       </div>
 
       {selectedCourse && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-          <div className="flex flex-col gap-2 border-b border-[#E2E8F0] pb-3 sm:flex-row sm:items-start sm:justify-between">
-            <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#64748B]">Contenu du cours</p><h3 className="mt-1 text-sm font-bold text-[#0F172A]">{selectedCourse.title}</h3><p className="mt-1 text-xs text-[#64748B]">{selectedCourse.className} · {selectedCourse.subjectName}</p></div>
-            <button type="button" onClick={() => setSelectedCourse(null)} className="self-start rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold">Fermer</button>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
+          <div className="flex flex-col gap-2 border-b border-[#E3EAE5] pb-3 sm:flex-row sm:items-start sm:justify-between">
+            <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#69766F]">Contenu du cours</p><h3 className="mt-1 text-sm font-bold text-[#17251D]">{selectedCourse.title}</h3><p className="mt-1 text-xs text-[#69766F]">{selectedCourse.className} · {selectedCourse.subjectName}</p></div>
+            <button type="button" onClick={() => setSelectedCourse(null)} className="self-start rounded-lg border border-[#E3EAE5] px-3 py-1.5 text-xs font-semibold">Fermer</button>
           </div>
           <div className="space-y-3 py-3">
             {lessons.map((lesson) => (
-              <article key={lesson.id} className="rounded-lg bg-[#F8FAFC] p-3">
-                <div className="flex items-center gap-2"><FileText className="h-4 w-4 text-[#047857]" /><h4 className="text-xs font-bold text-[#0F172A]">{lesson.title}</h4></div>
-                {lesson.content && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#334155]">{lesson.content}</p>}
-                {lesson.videoUrl && (isPlayableVideo(lesson.videoUrl) ? <video controls preload="metadata" playsInline className="mt-3 w-full max-h-[420px] rounded-lg bg-black" src={lesson.videoUrl}>Votre navigateur ne peut pas lire cette vidéo.</video> : <a href={lesson.videoUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#047857] underline"><ExternalLink className="h-3 w-3" />Ouvrir la ressource</a>)}
+              <article key={lesson.id} className="rounded-lg bg-[#F7F9F7] p-3">
+                <div className="flex items-center gap-2"><FileText className="h-4 w-4 text-[#087C4B]" /><h4 className="text-xs font-bold text-[#17251D]">{lesson.title}</h4></div>
+                {lesson.content && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#34443A]">{lesson.content}</p>}
+                {lesson.videoUrl && (isPlayableVideo(lesson.videoUrl) ? <video controls preload="metadata" playsInline className="mt-3 w-full max-h-[420px] rounded-lg bg-black" src={lesson.videoUrl}>Votre navigateur ne peut pas lire cette vidéo.</video> : <a href={lesson.videoUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#087C4B] underline"><ExternalLink className="h-3 w-3" />Ouvrir la ressource</a>)}
               </article>
             ))}
-            {lessons.length === 0 && <p className="py-4 text-center text-xs text-[#64748B]">{lessonsLoading ? 'Chargement des leçons…' : 'Aucune leçon détaillée n’a encore été ajoutée.'}</p>}
+            {lessons.length === 0 && <p className="py-4 text-center text-xs text-[#69766F]">{lessonsLoading ? 'Chargement des leçons…' : 'Aucune leçon détaillée n’a encore été ajoutée.'}</p>}
           </div>
-          <section className="mt-5 border-t border-[#E2E8F0] pt-4 space-y-3">
-            <div><h4 className="text-sm font-bold text-[#0F172A]">Séances virtuelles planifiées</h4><p className="mt-1 text-xs text-[#64748B]">Planification, lien de réunion et suivi de présence liés à ce cours.</p></div>
-            {canManage && <form onSubmit={handleCreateVirtualSession} className="grid grid-cols-1 gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:grid-cols-2">
+          <section className="mt-5 border-t border-[#E3EAE5] pt-4 space-y-3">
+            <div><h4 className="text-sm font-bold text-[#17251D]">Séances virtuelles planifiées</h4><p className="mt-1 text-xs text-[#69766F]">Planification, lien de réunion et suivi de présence liés à ce cours.</p></div>
+            {canManage && <form onSubmit={handleCreateVirtualSession} className="grid grid-cols-1 gap-3 rounded-lg border border-[#E3EAE5] bg-[#F7F9F7] p-3 sm:grid-cols-2">
               <label className="text-xs font-semibold sm:col-span-2">Titre de la séance *
                 <input required maxLength={180} value={sessionTitle} onChange={event => setSessionTitle(event.target.value)} className={inputClass} />
               </label>
@@ -364,29 +364,29 @@ export const CoursesManager: React.FC = () => {
               <label className="text-xs font-semibold sm:col-span-2">Description
                 <textarea rows={2} maxLength={2000} value={sessionDescription} onChange={event => setSessionDescription(event.target.value)} className={inputClass} />
               </label>
-              <div className="sm:col-span-2 flex justify-end"><button type="submit" disabled={sessionSaving || !sessionTitle.trim() || !sessionScheduledAt} className="min-h-11 w-full rounded-lg bg-[#047857] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{sessionSaving ? 'Planification…' : 'Planifier la séance'}</button></div>
+              <div className="sm:col-span-2 flex justify-end"><button type="submit" disabled={sessionSaving || !sessionTitle.trim() || !sessionScheduledAt} className="min-h-11 w-full rounded-lg bg-[#087C4B] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{sessionSaving ? 'Planification…' : 'Planifier la séance'}</button></div>
             </form>}
             <div className="space-y-2">
-              {virtualSessions.map(session => <article key={session.id} className="rounded-lg border border-[#E2E8F0] p-3">
-                <div className="flex flex-wrap items-start justify-between gap-2"><div><h5 className="text-xs font-bold text-[#0F172A]">{session.title}</h5><p className="mt-1 text-[11px] text-[#64748B]">{new Date(session.scheduledAt).toLocaleString()} · {session.durationMinutes} min</p>{session.description && <p className="mt-1 text-xs text-[#334155]">{session.description}</p>}</div><span className="rounded-md bg-[#F1F5F9] px-2 py-1 text-[10px] font-bold text-[#047857]">{session.status}</span></div>
+              {virtualSessions.map(session => <article key={session.id} className="rounded-lg border border-[#E3EAE5] p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2"><div><h5 className="text-xs font-bold text-[#17251D]">{session.title}</h5><p className="mt-1 text-[11px] text-[#69766F]">{new Date(session.scheduledAt).toLocaleString()} · {session.durationMinutes} min</p>{session.description && <p className="mt-1 text-xs text-[#34443A]">{session.description}</p>}</div><span className="rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-bold text-[#087C4B]">{session.status}</span></div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {session.meetingUrl && <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border border-[#E2E8F0] px-3 py-2 text-[11px] font-semibold text-[#047857]">Ouvrir le lien de réunion</a>}
-                  {session.status === 'IN_PROGRESS' && activeVirtualSessionId !== session.id && <button type="button" onClick={() => void joinVirtualSession(session.id)} className="rounded-md bg-[#047857] px-3 py-2 text-[11px] font-semibold text-white">{t('vc_join')}</button>}
-                  {session.myAttendance === 'PRESENT' && activeVirtualSessionId !== session.id && session.status !== 'IN_PROGRESS' && <button type="button" onClick={() => void leaveVirtualSession(session.id)} className="rounded-md border border-[#E2E8F0] px-3 py-2 text-[11px] font-semibold">Clôturer ma participation</button>}
-                  {canManage && session.status === 'SCHEDULED' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'IN_PROGRESS')} className="rounded-md border border-[#E2E8F0] px-3 py-2 text-[11px] font-semibold">Démarrer</button>}
-                  {canManage && session.status === 'IN_PROGRESS' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'COMPLETED')} className="rounded-md border border-[#E2E8F0] px-3 py-2 text-[11px] font-semibold">Terminer</button>}
+                  {session.meetingUrl && <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border border-[#E3EAE5] px-3 py-2 text-[11px] font-semibold text-[#087C4B]">Ouvrir le lien de réunion</a>}
+                  {session.status === 'IN_PROGRESS' && activeVirtualSessionId !== session.id && <button type="button" onClick={() => void joinVirtualSession(session.id)} className="rounded-md bg-[#087C4B] px-3 py-2 text-[11px] font-semibold text-white">{t('vc_join')}</button>}
+                  {session.myAttendance === 'PRESENT' && activeVirtualSessionId !== session.id && session.status !== 'IN_PROGRESS' && <button type="button" onClick={() => void leaveVirtualSession(session.id)} className="rounded-md border border-[#E3EAE5] px-3 py-2 text-[11px] font-semibold">Clôturer ma participation</button>}
+                  {canManage && session.status === 'SCHEDULED' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'IN_PROGRESS')} className="rounded-md border border-[#E3EAE5] px-3 py-2 text-[11px] font-semibold">Démarrer</button>}
+                  {canManage && session.status === 'IN_PROGRESS' && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'COMPLETED')} className="rounded-md border border-[#E3EAE5] px-3 py-2 text-[11px] font-semibold">Terminer</button>}
                   {canManage && (session.status === 'SCHEDULED' || session.status === 'IN_PROGRESS') && <button type="button" onClick={() => void updateVirtualSessionStatus(session.id, 'CANCELLED')} className="rounded-md border border-[#FECACA] px-3 py-2 text-[11px] font-semibold text-[#B91C1C]">Annuler</button>}
-                  {canManage && <button type="button" onClick={() => void loadSessionAttendance(session.id)} className="rounded-md border border-[#E2E8F0] px-3 py-2 text-[11px] font-semibold">Registre de présence</button>}
+                  {canManage && <button type="button" onClick={() => void loadSessionAttendance(session.id)} className="rounded-md border border-[#E3EAE5] px-3 py-2 text-[11px] font-semibold">Registre de présence</button>}
                 </div>
                 {activeVirtualSessionId === session.id && <VirtualClassroom courseId={selectedCourse.id} sessionId={session.id} sessionTitle={session.title} onLeave={() => void leaveVirtualSession(session.id)} />}
-                {attendanceSessionId === session.id && <div className="mt-3 border-t border-[#E2E8F0] pt-2">{attendanceLoading ? <p className="text-xs text-[#64748B]">Chargement du registre…</p> : sessionAttendance.length ? <ul className="space-y-2">{sessionAttendance.map(item => <li key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{item.fullName} · {item.matricule} · <strong>{item.status === 'NOT_RECORDED' ? 'À confirmer' : item.status}</strong></span>{canManage && item.userId && <span className="flex gap-1"><button type="button" onClick={() => void updateSessionAttendance(session.id, item.userId, 'PRESENT')} className="rounded border border-[#E2E8F0] px-2 py-1 text-[#047857]">Présent</button><button type="button" onClick={() => void updateSessionAttendance(session.id, item.userId, 'ABSENT')} className="rounded border border-[#FECACA] px-2 py-1 text-[#B91C1C]">Absent</button></span>}</li>)}</ul> : <p className="text-xs text-[#64748B]">Aucun élève inscrit dans cette classe.</p>}</div>}
+                {attendanceSessionId === session.id && <div className="mt-3 border-t border-[#E3EAE5] pt-2">{attendanceLoading ? <p className="text-xs text-[#69766F]">Chargement du registre…</p> : sessionAttendance.length ? <ul className="space-y-2">{sessionAttendance.map(item => <li key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{item.fullName} · {item.matricule} · <strong>{item.status === 'NOT_RECORDED' ? 'À confirmer' : item.status}</strong></span>{canManage && item.userId && <span className="flex gap-1"><button type="button" onClick={() => void updateSessionAttendance(session.id, item.userId, 'PRESENT')} className="rounded border border-[#E3EAE5] px-2 py-1 text-[#087C4B]">Présent</button><button type="button" onClick={() => void updateSessionAttendance(session.id, item.userId, 'ABSENT')} className="rounded border border-[#FECACA] px-2 py-1 text-[#B91C1C]">Absent</button></span>}</li>)}</ul> : <p className="text-xs text-[#69766F]">Aucun élève inscrit dans cette classe.</p>}</div>}
               </article>)}
-              {virtualSessions.length === 0 && <p className="py-3 text-center text-xs text-[#64748B]">{lessonsLoading ? 'Chargement…' : 'Aucune séance planifiée pour ce cours.'}</p>}
+              {virtualSessions.length === 0 && <p className="py-3 text-center text-xs text-[#69766F]">{lessonsLoading ? 'Chargement…' : 'Aucune séance planifiée pour ce cours.'}</p>}
             </div>
           </section>
           {canManage && (
-            <form onSubmit={handleAddLesson} className="mt-2 space-y-3 border-t border-[#E2E8F0] pt-4">
-              <h4 className="text-xs font-bold text-[#0F172A]">Ajouter une leçon</h4>
+            <form onSubmit={handleAddLesson} className="mt-2 space-y-3 border-t border-[#E3EAE5] pt-4">
+              <h4 className="text-xs font-bold text-[#17251D]">Ajouter une leçon</h4>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold">Titre de la leçon *
                   <input required maxLength={180} value={lessonTitle} onChange={(event) => setLessonTitle(event.target.value)} className={inputClass} />
@@ -398,7 +398,7 @@ export const CoursesManager: React.FC = () => {
               <label className="block text-xs font-semibold">Contenu de la leçon
                 <textarea rows={4} maxLength={30000} value={lessonContent} onChange={(event) => setLessonContent(event.target.value)} className={inputClass} placeholder="Expliquez les notions, étapes et consignes…" />
               </label>
-              <div className="flex justify-end"><button type="submit" disabled={lessonSaving || !lessonTitle.trim()} className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{lessonSaving ? 'Enregistrement…' : 'Ajouter la leçon'}</button></div>
+              <div className="flex justify-end"><button type="submit" disabled={lessonSaving || !lessonTitle.trim()} className="rounded-lg bg-[#087C4B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{lessonSaving ? 'Enregistrement…' : 'Ajouter la leçon'}</button></div>
             </form>
           )}
         </div>
@@ -406,8 +406,8 @@ export const CoursesManager: React.FC = () => {
 
       {newModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
-          <div className="max-h-[min(92dvh,900px)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
-            <div className="flex items-start justify-between gap-3"><div><h3 id="course-modal-title" className="text-base font-bold text-[#0F172A]">Publier un support pédagogique</h3><p className="mt-1 text-xs text-[#64748B]">Associez le support aux données réelles de l’établissement.</p></div><button type="button" onClick={() => setNewModal(false)} aria-label="Fermer" className="px-2 text-lg text-[#64748B]">×</button></div>
+          <div className="max-h-[min(92dvh,900px)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+            <div className="flex items-start justify-between gap-3"><div><h3 id="course-modal-title" className="text-base font-bold text-[#17251D]">Publier un support pédagogique</h3><p className="mt-1 text-xs text-[#69766F]">Associez le support aux données réelles de l’établissement.</p></div><button type="button" onClick={() => setNewModal(false)} aria-label="Fermer" className="px-2 text-lg text-[#69766F]">×</button></div>
             <form onSubmit={handleCreateCourse} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold">Classe *
@@ -432,7 +432,7 @@ export const CoursesManager: React.FC = () => {
                   <input type="url" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} className={inputClass} placeholder="https://" />
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#E2E8F0] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || (isDirection && !teacherId)} className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
+              <div className="flex justify-end gap-2 border-t border-[#E3EAE5] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#E3EAE5] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || (isDirection && !teacherId)} className="rounded-lg bg-[#087C4B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
             </form>
           </div>
         </div>

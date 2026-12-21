@@ -276,7 +276,7 @@ export const PersonnelManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-[#047857] to-[#065F46] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Ressources humaines</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Gestion du personnel</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Gérez les fiches administratives, les accès et les profils professionnels de l’établissement.</p></div>
         <button
           onClick={() => {
@@ -284,7 +284,7 @@ export const PersonnelManager: React.FC = () => {
             setFormData(EMPTY_FORM);
             setModalOpen(true);
           }}
-          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#047857] transition hover:bg-[#F1F5F9]"
+          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] transition hover:bg-[#F1F6F2]"
         >
           <Plus className="w-4 h-4" />
           <span>Ajouter un membre</span>
@@ -292,37 +292,37 @@ export const PersonnelManager: React.FC = () => {
       </header>
       <BulkDirectoryImport kind="personnel" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-[11px] font-semibold text-[#64748B]">Membres enregistrés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{personnel.length}</p></div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><p className="text-[11px] font-semibold text-[#64748B]">Comptes actifs</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#047857]">{personnel.filter(person=>person.status==='ACTIVE'&&person.userId).length}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#64748B]">Fiches sans compte</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">{personnel.filter(person=>person.status==='ACTIVE'&&!person.userId).length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69766F]">Membres enregistrés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{personnel.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69766F]">Comptes actifs</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#087C4B]">{personnel.filter(person=>person.status==='ACTIVE'&&person.userId).length}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69766F]">Fiches sans compte</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{personnel.filter(person=>person.status==='ACTIVE'&&!person.userId).length}</p></div>
       </div>
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
-        <input type="search" value={personnelSearch} onChange={event=>setPersonnelSearch(event.target.value)} placeholder="Rechercher par nom, matricule, fonction…" className="min-h-11 min-w-0 rounded-lg border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#047857]" />
-        <select value={personnelStatusFilter} onChange={event=>setPersonnelStatusFilter(event.target.value)} className="min-h-11 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm"><option value="ALL">Tous les statuts</option><option value="ACTIVE">Actifs</option><option value="SUSPENDED">Suspendus</option><option value="ARCHIVED">Archivés</option></select>
-        <button type="button" onClick={loadPersonnel} disabled={loading} className="min-h-11 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#047857] disabled:opacity-50">Actualiser</button>
-        <p className="text-[11px] text-[#64748B] sm:col-span-3">{filteredPersonnel.length} résultat(s) sur {personnel.length} fiche(s).</p>
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E3EAE5] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
+        <input type="search" value={personnelSearch} onChange={event=>setPersonnelSearch(event.target.value)} placeholder="Rechercher par nom, matricule, fonction…" className="min-h-11 min-w-0 rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B]" />
+        <select value={personnelStatusFilter} onChange={event=>setPersonnelStatusFilter(event.target.value)} className="min-h-11 rounded-lg border border-[#E3EAE5] bg-white px-3 text-sm"><option value="ALL">Tous les statuts</option><option value="ACTIVE">Actifs</option><option value="SUSPENDED">Suspendus</option><option value="ARCHIVED">Archivés</option></select>
+        <button type="button" onClick={loadPersonnel} disabled={loading} className="min-h-11 rounded-lg border border-[#E3EAE5] px-3 text-xs font-semibold text-[#087C4B] disabled:opacity-50">Actualiser</button>
+        <p className="text-[11px] text-[#69766F] sm:col-span-3">{filteredPersonnel.length} résultat(s) sur {personnel.length} fiche(s).</p>
       </div>
 
       {createdInvite && (
-        <div className="p-4 rounded-2xl bg-[#10B981]/10 border border-[#10B981]/30 flex items-center justify-between gap-4">
+        <div className="p-4 rounded-2xl bg-[#00B96B]/10 border border-[#00B96B]/30 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <KeyRound className="w-5 h-5 text-[#047857] shrink-0" />
+            <KeyRound className="w-5 h-5 text-[#087C4B] shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-[#047857]">Code d’activation — {createdInvite.recipient}</div>
-              <div className="text-[10px] text-[#64748B]">Rôle attribué : {createdInvite.role}</div>
-              <div className="text-sm font-mono font-black text-[#0F172A] tracking-wider break-all">{createdInvite.code}</div>
+              <div className="text-xs font-bold text-[#087C4B]">Code d’activation — {createdInvite.recipient}</div>
+              <div className="text-[10px] text-[#69766F]">Rôle attribué : {createdInvite.role}</div>
+              <div className="text-sm font-mono font-black text-[#17251D] tracking-wider break-all">{createdInvite.code}</div>
             </div>
           </div>
-          <button onClick={handleCopyCode} className="px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-[#047857] cursor-pointer shrink-0">
+          <button onClick={handleCopyCode} className="px-3 py-1.5 rounded-lg bg-white border border-[#E3EAE5] text-xs font-semibold text-[#087C4B] cursor-pointer shrink-0">
             Copier
           </button>
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden shadow-xs">
+      <div className="bg-white rounded-2xl border border-[#E3EAE5] overflow-hidden shadow-xs">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase text-[10px] tracking-wider font-semibold">
+            <thead className="bg-[#F7F9F7] border-b border-[#E3EAE5] text-[#69766F] uppercase text-[10px] tracking-wider font-semibold">
               <tr>
                 <th className="p-3.5">Collaborateur</th>
                 <th className="p-3.5">Matricule</th>
@@ -333,39 +333,39 @@ export const PersonnelManager: React.FC = () => {
                 <th className="p-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-[#E3EAE5]">
               {filteredPersonnel.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-[#64748B]">
+                  <td colSpan={7} className="p-8 text-center text-[#69766F]">
                     {loading ? 'Chargement...' : 'Aucun membre ne correspond à la recherche.'}
                   </td>
                 </tr>
               ) : (
                 filteredPersonnel.map((person) => (
-                  <tr key={person.id} className="hover:bg-[#F8FAFC]/50">
+                  <tr key={person.id} className="hover:bg-[#F7F9F7]/50">
                     <td className="p-3.5">
-                      <div className="font-bold text-[#0F172A]">{person.firstName} {person.lastName}</div>
-                      <div className="text-[11px] text-[#64748B]">{person.email || 'Aucun email renseigné'}</div>
+                      <div className="font-bold text-[#17251D]">{person.firstName} {person.lastName}</div>
+                      <div className="text-[11px] text-[#69766F]">{person.email || 'Aucun email renseigné'}</div>
                     </td>
-                    <td className="p-3.5 font-mono text-[#64748B]">{person.matricule}</td>
-                    <td className="p-3.5 text-[#64748B]">{person.functionTitle}</td>
-                    <td className="p-3.5 font-mono text-[#64748B]">{person.phone || '—'}</td>
+                    <td className="p-3.5 font-mono text-[#69766F]">{person.matricule}</td>
+                    <td className="p-3.5 text-[#69766F]">{person.functionTitle}</td>
+                    <td className="p-3.5 font-mono text-[#69766F]">{person.phone || '—'}</td>
                     <td className="p-3.5">
                       <span className={person.status === 'ACTIVE'
-                        ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#10B981]/15 text-[#047857]'
+                        ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#00B96B]/15 text-[#087C4B]'
                         : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800'}>
                         {person.status}
                       </span>
                     </td>
-                    <td className="p-3.5 text-[#64748B]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</td>
+                    <td className="p-3.5 text-[#69766F]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</td>
                     <td className="p-3.5 text-right whitespace-nowrap">
                       {person.status === 'ACTIVE' && !person.userId && (
-                        <button onClick={() => handleLinkAccount(person)} className="p-1.5 text-[#047857] hover:bg-[#10B981]/10 rounded-lg cursor-pointer" title="Lier un compte scolaire" aria-label="Lier un compte scolaire">
+                        <button onClick={() => handleLinkAccount(person)} className="p-1.5 text-[#087C4B] hover:bg-[#00B96B]/10 rounded-lg cursor-pointer" title="Lier un compte scolaire" aria-label="Lier un compte scolaire">
                           <Link2 className="w-4 h-4" />
                         </button>
                       )}
                       {person.status === 'ACTIVE' && person.userId && (
-                        <button onClick={() => openPermissions(person)} className="p-1.5 text-[#047857] hover:bg-[#10B981]/10 rounded-lg cursor-pointer" title="Gérer les permissions" aria-label="Gérer les permissions">
+                        <button onClick={() => openPermissions(person)} className="p-1.5 text-[#087C4B] hover:bg-[#00B96B]/10 rounded-lg cursor-pointer" title="Gérer les permissions" aria-label="Gérer les permissions">
                           <ShieldCheck className="w-4 h-4" />
                         </button>
                       )}
@@ -375,7 +375,7 @@ export const PersonnelManager: React.FC = () => {
                         </button>
                       )}
                       {person.status === 'SUSPENDED' && (
-                        <button onClick={() => handleReactivate(person.id)} className="p-1.5 text-[#047857] hover:bg-[#10B981]/10 rounded-lg cursor-pointer" title="Réactiver" aria-label="Réactiver">
+                        <button onClick={() => handleReactivate(person.id)} className="p-1.5 text-[#087C4B] hover:bg-[#00B96B]/10 rounded-lg cursor-pointer" title="Réactiver" aria-label="Réactiver">
                           <UserCheck className="w-4 h-4" />
                         </button>
                       )}
@@ -388,29 +388,29 @@ export const PersonnelManager: React.FC = () => {
         </div>
       </div>
 
-      <div className="divide-y divide-[#E2E8F0] md:hidden">
+      <div className="divide-y divide-[#E3EAE5] md:hidden">
         {filteredPersonnel.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[#64748B]">{loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}</p>
+          <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement...' : 'Aucun membre du personnel enregistré.'}</p>
         ) : filteredPersonnel.map((person) => (
-          <article key={person.id} className="space-y-3 border-b border-[#E2E8F0] bg-white p-4">
+          <article key={person.id} className="space-y-3 border-b border-[#E3EAE5] bg-white p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="truncate text-sm font-semibold text-[#0F172A]">{person.firstName} {person.lastName}</h3>
-                <p className="mt-1 break-all text-xs text-[#64748B]">{person.email || 'Aucun email renseigné'}</p>
+                <h3 className="truncate text-sm font-semibold text-[#17251D]">{person.firstName} {person.lastName}</h3>
+                <p className="mt-1 break-all text-xs text-[#69766F]">{person.email || 'Aucun email renseigné'}</p>
               </div>
-              <span className={person.status === 'ACTIVE' ? 'shrink-0 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[10px] font-semibold text-[#047857]' : 'shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-800'}>{person.status}</span>
+              <span className={person.status === 'ACTIVE' ? 'shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]' : 'shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-800'}>{person.status}</span>
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-              <div><dt className="text-[#64748B]">Matricule</dt><dd className="mt-1 break-all font-mono text-[#334155]">{person.matricule}</dd></div>
-              <div><dt className="text-[#64748B]">Fonction</dt><dd className="mt-1 text-[#334155]">{person.functionTitle}</dd></div>
-              <div><dt className="text-[#64748B]">Téléphone</dt><dd className="mt-1 break-all text-[#334155]">{person.phone || '—'}</dd></div>
-              <div><dt className="text-[#64748B]">Accès</dt><dd className="mt-1 text-[#334155]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</dd></div>
+              <div><dt className="text-[#69766F]">Matricule</dt><dd className="mt-1 break-all font-mono text-[#34443A]">{person.matricule}</dd></div>
+              <div><dt className="text-[#69766F]">Fonction</dt><dd className="mt-1 text-[#34443A]">{person.functionTitle}</dd></div>
+              <div><dt className="text-[#69766F]">Téléphone</dt><dd className="mt-1 break-all text-[#34443A]">{person.phone || '—'}</dd></div>
+              <div><dt className="text-[#69766F]">Accès</dt><dd className="mt-1 text-[#34443A]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</dd></div>
             </dl>
-            <div className="flex flex-wrap gap-2 border-t border-[#F1F5F9] pt-3">
-              {person.status === 'ACTIVE' && !person.userId && <button type="button" onClick={() => handleLinkAccount(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#047857]"><Link2 className="h-4 w-4" />Lier un compte</button>}
-              {person.status === 'ACTIVE' && person.userId && <button type="button" onClick={() => openPermissions(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#047857]"><ShieldCheck className="h-4 w-4" />Permissions</button>}
+            <div className="flex flex-wrap gap-2 border-t border-[#F1F6F2] pt-3">
+              {person.status === 'ACTIVE' && !person.userId && <button type="button" onClick={() => handleLinkAccount(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#E3EAE5] px-3 text-xs font-semibold text-[#087C4B]"><Link2 className="h-4 w-4" />Lier un compte</button>}
+              {person.status === 'ACTIVE' && person.userId && <button type="button" onClick={() => openPermissions(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#E3EAE5] px-3 text-xs font-semibold text-[#087C4B]"><ShieldCheck className="h-4 w-4" />Permissions</button>}
               {person.status === 'ACTIVE' && <button type="button" onClick={() => handleSuspend(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700"><UserX className="h-4 w-4" />Suspendre</button>}
-              {person.status === 'SUSPENDED' && <button type="button" onClick={() => handleReactivate(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#047857]"><UserCheck className="h-4 w-4" />Réactiver</button>}
+              {person.status === 'SUSPENDED' && <button type="button" onClick={() => handleReactivate(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#E3EAE5] px-3 text-xs font-semibold text-[#087C4B]"><UserCheck className="h-4 w-4" />Réactiver</button>}
             </div>
           </article>
         ))}
@@ -418,18 +418,18 @@ export const PersonnelManager: React.FC = () => {
 
       {permissionsTarget && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-2xl w-full p-4 sm:p-5 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-2xl w-full p-4 sm:p-5 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div>
-              <h3 className="text-base font-bold text-[#0F172A]">Permissions de {permissionsTarget.firstName} {permissionsTarget.lastName}</h3>
-              <p className="text-xs text-[#64748B]">Attribuez uniquement les accès nécessaires à la fonction de cette personne. Les droits de paie, de santé et de discipline sont séparés.</p>
+              <h3 className="text-base font-bold text-[#17251D]">Permissions de {permissionsTarget.firstName} {permissionsTarget.lastName}</h3>
+              <p className="text-xs text-[#69766F]">Attribuez uniquement les accès nécessaires à la fonction de cette personne. Les droits de paie, de santé et de discipline sont séparés.</p>
             </div>
             {permissionsLoading ? (
-              <p className="text-sm text-[#64748B]">Chargement des permissions...</p>
+              <p className="text-sm text-[#69766F]">Chargement des permissions...</p>
             ) : (
               <div className="space-y-4">
                 {PERMISSION_GROUPS.map((group) => (
-                  <section key={group.title} className="border border-[#E2E8F0] rounded-xl p-3">
-                    <h4 className="text-xs font-bold text-[#0F172A] mb-2">{group.title}</h4>
+                  <section key={group.title} className="border border-[#E3EAE5] rounded-xl p-3">
+                    <h4 className="text-xs font-bold text-[#17251D] mb-2">{group.title}</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {group.permissions.map(([permission, label]) => (
                         <label key={permission} className="flex items-start gap-2 text-xs text-[#333E48]">
@@ -451,9 +451,9 @@ export const PersonnelManager: React.FC = () => {
                 ))}
               </div>
             )}
-            <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3">
-              <button type="button" onClick={() => setPermissionsTarget(null)} className="px-4 py-2 border border-[#E2E8F0] rounded-xl text-xs font-semibold">Annuler</button>
-              <button type="button" onClick={savePermissions} disabled={permissionsLoading || permissionsSaving} className="px-5 py-2 bg-[#047857] disabled:opacity-50 text-white text-xs font-bold rounded-xl">
+            <div className="flex justify-end gap-2 border-t border-[#E3EAE5] pt-3">
+              <button type="button" onClick={() => setPermissionsTarget(null)} className="px-4 py-2 border border-[#E3EAE5] rounded-xl text-xs font-semibold">Annuler</button>
+              <button type="button" onClick={savePermissions} disabled={permissionsLoading || permissionsSaving} className="px-5 py-2 bg-[#087C4B] disabled:opacity-50 text-white text-xs font-bold rounded-xl">
                 {permissionsSaving ? 'Enregistrement...' : 'Enregistrer les droits'}
               </button>
             </div>
@@ -463,47 +463,47 @@ export const PersonnelManager: React.FC = () => {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <h3 className="text-base font-bold text-[#0F172A]">Créer une fiche de personnel</h3>
+          <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <h3 className="text-base font-bold text-[#17251D]">Créer une fiche de personnel</h3>
             <form onSubmit={handleCreate} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Matricule *</label>
-                  <input required maxLength={80} value={formData.matricule} onChange={(e) => setFormData({ ...formData, matricule: e.target.value })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Matricule *</label>
+                  <input required maxLength={80} value={formData.matricule} onChange={(e) => setFormData({ ...formData, matricule: e.target.value })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Fonction *</label>
-                  <input required maxLength={120} value={formData.functionTitle} onChange={(e) => setFormData({ ...formData, functionTitle: e.target.value })} placeholder="Professeur de mathématiques" className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Fonction *</label>
+                  <input required maxLength={120} value={formData.functionTitle} onChange={(e) => setFormData({ ...formData, functionTitle: e.target.value })} placeholder="Professeur de mathématiques" className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Espace de connexion *</label>
-                  <select value={invitationRole} onChange={(e) => setInvitationRole(e.target.value as typeof invitationRole)} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs">
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Espace de connexion *</label>
+                  <select value={invitationRole} onChange={(e) => setInvitationRole(e.target.value as typeof invitationRole)} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs">
                     <option value="ADMINISTRATION">Administration scolaire</option>
                     <option value="COMPTABILITE">Comptabilité / Finances</option>
                     <option value="RH">Ressources humaines</option>
                     <option value="SERVICES_SCOLAIRES">Services scolaires</option>
                     <option value="PROFESSEUR">Professeur</option>
                   </select>
-                  <p className="mt-1 text-[10px] text-[#64748B]">Les droits d’accès seront définis séparément par la Direction.</p>
+                  <p className="mt-1 text-[10px] text-[#69766F]">Les droits d’accès seront définis séparément par la Direction.</p>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Prénom *</label>
-                  <input required maxLength={100} value={formData.firstName} onChange={(e) => setFormData({ ...formData, firstName: e.target.value })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Prénom *</label>
+                  <input required maxLength={100} value={formData.firstName} onChange={(e) => setFormData({ ...formData, firstName: e.target.value })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Nom *</label>
-                  <input required maxLength={100} value={formData.lastName} onChange={(e) => setFormData({ ...formData, lastName: e.target.value })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Nom *</label>
+                  <input required maxLength={100} value={formData.lastName} onChange={(e) => setFormData({ ...formData, lastName: e.target.value })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Genre *</label>
-                  <select value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'M' | 'F' })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs">
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Genre *</label>
+                  <select value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'M' | 'F' })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs">
                     <option value="F">F</option>
                     <option value="M">M</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Type de contrat *</label>
-                  <select value={formData.contractType} onChange={(e) => setFormData({ ...formData, contractType: e.target.value as PersonnelForm['contractType'] })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs">
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Type de contrat *</label>
+                  <select value={formData.contractType} onChange={(e) => setFormData({ ...formData, contractType: e.target.value as PersonnelForm['contractType'] })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs">
                     <option value="CDI">CDI</option>
                     <option value="CDD">CDD</option>
                     <option value="TEMPORAIRE">Temporaire</option>
@@ -512,24 +512,24 @@ export const PersonnelManager: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Email</label>
-                  <input type="email" maxLength={254} value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Email</label>
+                  <input type="email" maxLength={254} value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Téléphone</label>
-                  <input type="tel" maxLength={40} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Téléphone</label>
+                  <input type="tel" maxLength={40} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-[#0F172A] mb-1">Département</label>
-                  <input maxLength={120} value={formData.departmentName} onChange={(e) => setFormData({ ...formData, departmentName: e.target.value })} className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-xs" />
+                  <label className="block text-[11px] font-semibold text-[#17251D] mb-1">Département</label>
+                  <input maxLength={120} value={formData.departmentName} onChange={(e) => setFormData({ ...formData, departmentName: e.target.value })} className="w-full px-3 py-2 border border-[#E3EAE5] rounded-lg text-xs" />
                 </div>
               </div>
-              <p className="text-[11px] text-[#64748B]">
+              <p className="text-[11px] text-[#69766F]">
                 Un code d’activation enseignant sera généré uniquement si cette fiche possède un profil enseignant. Aucun compte de Direction ne sera attribué aux autres fonctions.
               </p>
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
-                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 border border-[#E2E8F0] rounded-xl text-xs font-semibold cursor-pointer">Annuler</button>
-                <button type="submit" disabled={submitting} className="px-5 py-2 bg-[#047857] hover:bg-[#10B981] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E3EAE5]">
+                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 border border-[#E3EAE5] rounded-xl text-xs font-semibold cursor-pointer">Annuler</button>
+                <button type="submit" disabled={submitting} className="px-5 py-2 bg-[#087C4B] hover:bg-[#00B96B] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer">
                   {submitting ? 'Enregistrement...' : 'Créer la fiche'}
                 </button>
               </div>

@@ -15,7 +15,7 @@ type StudentPage = { data: Student[]; pagination: { total: number; page: number;
 
 const formatDateOnly = (value: string) => { const [year, month, day] = String(value).slice(0, 10).split('-'); return year && month && day ? `${day}/${month}/${year}` : '—'; };
 const EMPTY_FORM: StudentForm = { firstName: '', lastName: '', gender: 'F', birthDate: '', matricule: '', classId: '' };
-const inputClass = 'mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/10';
+const inputClass = 'mt-1 w-full rounded-lg border border-[#E3EAE5] bg-white px-3 py-2 text-sm outline-none focus:border-[#087C4B] focus:ring-2 focus:ring-[#087C4B]/10';
 
 const parseCsvRows = (text: string): string[][] => {
   const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false;
@@ -200,120 +200,120 @@ export const StudentsManager: React.FC = () => {
     void loadData(1, searchInput);
   };
 
-  if (!permissionsLoaded) return <div className="bg-white border border-[#E2E8F0] p-5 text-sm text-[#64748B]">{ht ? 'Ap chaje otorizasyon yo...' : 'Chargement des autorisations...'}</div>;
-  if (!canReadStudents) return <div className="bg-white border border-[#E2E8F0] p-5 text-sm text-[#64748B]">{ht ? 'Kont ou pa gen otorizasyon pou konsilte dosye elèv yo.' : 'Votre compte n’a pas l’autorisation de consulter les dossiers des élèves.'}</div>;
+  if (!permissionsLoaded) return <div className="bg-white border border-[#E3EAE5] p-5 text-sm text-[#69766F]">{ht ? 'Ap chaje otorizasyon yo...' : 'Chargement des autorisations...'}</div>;
+  if (!canReadStudents) return <div className="bg-white border border-[#E3EAE5] p-5 text-sm text-[#69766F]">{ht ? 'Kont ou pa gen otorizasyon pou konsilte dosye elèv yo.' : 'Votre compte n’a pas l’autorisation de consulter les dossiers des élèves.'}</div>;
 
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#0F172A]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
-          <p className="text-xs text-[#64748B]">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
+          <h2 className="text-base font-bold text-[#17251D]">{ht ? 'Jesyon elèv yo' : 'Gestion des élèves'}</h2>
+          <p className="text-xs text-[#69766F]">{ht ? 'Enskripsyon, afektasyon, dosye ak aksè pèsonèl ki an sekirite.' : 'Inscriptions, affectations, dossiers et accès individuels sécurisés.'}</p>
         </div>
         {canManageStudents && <div className="flex flex-wrap gap-2">
-          <label className="cursor-pointer rounded-lg border border-[#047857] px-4 py-2.5 text-xs font-bold text-[#047857] hover:bg-[#F1F5F9]">Importer CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void readBulkFile(event.target.files?.[0])} /></label>
-          <button type="button" onClick={openCreate} className="rounded-lg bg-[#047857] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#065F46]">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>
+          <label className="cursor-pointer rounded-lg border border-[#087C4B] px-4 py-2.5 text-xs font-bold text-[#087C4B] hover:bg-[#F1F6F2]">Importer CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void readBulkFile(event.target.files?.[0])} /></label>
+          <button type="button" onClick={openCreate} className="rounded-lg bg-[#087C4B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0B3D2E]">{ht ? 'Enskri yon elèv' : 'Inscrire un élève'}</button>
         </div>}
       </div>
 
       {bulkRows.length > 0 && canManageStudents && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-[#0F172A]">Vérifier l’importation — {bulkFileName}</h3><p className="text-xs text-[#64748B]">{bulkRows.length} ligne(s), maximum 500 par importation.</p></div><button type="button" onClick={() => setBulkRows([])} className="text-xs font-semibold text-[#64748B]">Annuler</button></div>
-          <p className="text-xs text-[#64748B]">Colonnes : prenom, nom, sexe (M/F), date_naissance (AAAA-MM-JJ), classe (identifiant), matricule (facultatif).</p>
-          <div className="max-h-56 overflow-auto rounded-lg border border-[#E2E8F0]"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-[#F1F5F9]"><tr><th className="p-2">Élève</th><th className="p-2">Sexe</th><th className="p-2">Naissance</th><th className="p-2">Classe (ID)</th></tr></thead><tbody>{bulkRows.slice(0,50).map((row,index)=><tr key={index} className="border-t border-[#F1F5F9]"><td className="p-2">{row.firstName} {row.lastName}</td><td className="p-2">{row.gender}</td><td className="p-2">{row.birthDate}</td><td className="p-2">{row.classId}</td></tr>)}</tbody></table></div>
-          {bulkRows.length > 50 && <p className="text-xs text-[#64748B]">Aperçu des 50 premières lignes.</p>}
-          <button type="button" onClick={() => void submitBulkImport()} disabled={bulkBusy || bulkRows.length > 500} className="min-h-11 rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{bulkBusy ? 'Importation…' : 'Valider et importer ' + bulkRows.length + ' élèves'}</button>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-[#17251D]">Vérifier l’importation — {bulkFileName}</h3><p className="text-xs text-[#69766F]">{bulkRows.length} ligne(s), maximum 500 par importation.</p></div><button type="button" onClick={() => setBulkRows([])} className="text-xs font-semibold text-[#69766F]">Annuler</button></div>
+          <p className="text-xs text-[#69766F]">Colonnes : prenom, nom, sexe (M/F), date_naissance (AAAA-MM-JJ), classe (identifiant), matricule (facultatif).</p>
+          <div className="max-h-56 overflow-auto rounded-lg border border-[#E3EAE5]"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-[#F1F6F2]"><tr><th className="p-2">Élève</th><th className="p-2">Sexe</th><th className="p-2">Naissance</th><th className="p-2">Classe (ID)</th></tr></thead><tbody>{bulkRows.slice(0,50).map((row,index)=><tr key={index} className="border-t border-[#F1F6F2]"><td className="p-2">{row.firstName} {row.lastName}</td><td className="p-2">{row.gender}</td><td className="p-2">{row.birthDate}</td><td className="p-2">{row.classId}</td></tr>)}</tbody></table></div>
+          {bulkRows.length > 50 && <p className="text-xs text-[#69766F]">Aperçu des 50 premières lignes.</p>}
+          <button type="button" onClick={() => void submitBulkImport()} disabled={bulkBusy || bulkRows.length > 500} className="min-h-11 rounded-lg bg-[#087C4B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{bulkBusy ? 'Importation…' : 'Valider et importer ' + bulkRows.length + ' élèves'}</button>
         </div>
       )}
       {bulkCodes.length > 0 && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2"><h3 className="text-sm font-bold text-[#0F172A]">Codes d’activation — affichés une seule fois</h3><p className="text-xs text-[#64748B]">Conservez ces codes de manière sécurisée et remettez-les individuellement aux familles.</p><div className="max-h-64 overflow-auto"><table className="w-full text-left text-xs"><thead><tr><th className="p-2">Élève</th><th className="p-2">Matricule</th><th className="p-2">Code temporaire</th></tr></thead><tbody>{bulkCodes.map((item)=><tr key={item.matricule} className="border-t border-[#F1F5F9]"><td className="p-2">{item.studentName}</td><td className="p-2 font-mono">{item.matricule}</td><td className="p-2 font-mono font-bold">{item.activationCode}</td></tr>)}</tbody></table></div><button type="button" onClick={() => setBulkCodes([])} className="text-xs font-semibold text-[#64748B]">Masquer les codes</button></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4 space-y-2"><h3 className="text-sm font-bold text-[#17251D]">Codes d’activation — affichés une seule fois</h3><p className="text-xs text-[#69766F]">Conservez ces codes de manière sécurisée et remettez-les individuellement aux familles.</p><div className="max-h-64 overflow-auto"><table className="w-full text-left text-xs"><thead><tr><th className="p-2">Élève</th><th className="p-2">Matricule</th><th className="p-2">Code temporaire</th></tr></thead><tbody>{bulkCodes.map((item)=><tr key={item.matricule} className="border-t border-[#F1F6F2]"><td className="p-2">{item.studentName}</td><td className="p-2 font-mono">{item.matricule}</td><td className="p-2 font-mono font-bold">{item.activationCode}</td></tr>)}</tbody></table></div><button type="button" onClick={() => setBulkCodes([])} className="text-xs font-semibold text-[#69766F]">Masquer les codes</button></div>
       )}
       {createdCode && (
-        <div className="rounded-xl border border-[#10B981]/40 bg-[#10B981]/10 p-4">
+        <div className="rounded-xl border border-[#00B96B]/40 bg-[#00B96B]/10 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#047857]">{ht ? 'Kòd aktivasyon —' : 'Code d’activation —'} {createdCode.name}</p>
-              <p className="mt-1 text-[11px] text-[#334155]">{ht ? 'Matikil :' : 'Matricule :'} {createdCode.matricule}. {ht ? 'Bay kòd la sèlman elèv la oswa responsab legal li.' : 'Transmettez-le uniquement à l’élève ou à son responsable légal.'}</p>
-              <p className="mt-2 break-all font-mono text-base font-black tracking-wider text-[#0F172A]">{createdCode.code}</p>
-              <p className="mt-1 text-[10px] text-[#64748B]">{ht ? 'Kòd la parèt yon sèl fwa. Itilizatè a ap chwazi pwòp modpas li lè li aktive kont lan.' : 'Code affiché une seule fois. L’utilisateur définira son propre mot de passe à l’activation.'}</p>
+              <p className="text-xs font-bold text-[#087C4B]">{ht ? 'Kòd aktivasyon —' : 'Code d’activation —'} {createdCode.name}</p>
+              <p className="mt-1 text-[11px] text-[#34443A]">{ht ? 'Matikil :' : 'Matricule :'} {createdCode.matricule}. {ht ? 'Bay kòd la sèlman elèv la oswa responsab legal li.' : 'Transmettez-le uniquement à l’élève ou à son responsable légal.'}</p>
+              <p className="mt-2 break-all font-mono text-base font-black tracking-wider text-[#17251D]">{createdCode.code}</p>
+              <p className="mt-1 text-[10px] text-[#69766F]">{ht ? 'Kòd la parèt yon sèl fwa. Itilizatè a ap chwazi pwòp modpas li lè li aktive kont lan.' : 'Code affiché une seule fois. L’utilisateur définira son propre mot de passe à l’activation.'}</p>
             </div>
-            <button type="button" onClick={copyCode} className="shrink-0 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#047857]">{ht ? 'Kopye kòd la' : 'Copier le code'}</button>
+            <button type="button" onClick={copyCode} className="shrink-0 rounded-lg border border-[#E3EAE5] bg-white px-3 py-2 text-xs font-semibold text-[#087C4B]">{ht ? 'Kopye kòd la' : 'Copier le code'}</button>
           </div>
-          <button type="button" onClick={() => setCreatedCode(null)} className="mt-3 text-[11px] font-semibold text-[#334155] underline">{ht ? 'Kache kòd la' : 'Masquer le code'}</button>
+          <button type="button" onClick={() => setCreatedCode(null)} className="mt-3 text-[11px] font-semibold text-[#34443A] underline">{ht ? 'Kache kòd la' : 'Masquer le code'}</button>
         </div>
       )}
 
       <form onSubmit={applySearch} className="flex flex-col gap-2 sm:flex-row">
-        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder={ht ? 'Non, prenon oswa matikil…' : 'Nom, prénom ou matricule…'} className="w-full max-w-xl rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm" />
-        <button type="submit" disabled={loading} className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold disabled:opacity-50">{ht ? 'Chèche' : 'Rechercher'}</button>
-        <button type="button" onClick={() => { setSearchInput(''); setSearch(''); void loadData(1, ''); }} disabled={loading} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#64748B] disabled:opacity-50">{ht ? 'Reyajiste' : 'Réinitialiser'}</button>
-        <span className="self-center text-[11px] text-[#64748B]">{total} {ht ? 'elèv' : 'élève(s)'}</span>
+        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder={ht ? 'Non, prenon oswa matikil…' : 'Nom, prénom ou matricule…'} className="w-full max-w-xl rounded-lg border border-[#E3EAE5] bg-white px-3 py-2 text-sm" />
+        <button type="submit" disabled={loading} className="rounded-lg border border-[#E3EAE5] bg-white px-4 py-2 text-xs font-semibold disabled:opacity-50">{ht ? 'Chèche' : 'Rechercher'}</button>
+        <button type="button" onClick={() => { setSearchInput(''); setSearch(''); void loadData(1, ''); }} disabled={loading} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#69766F] disabled:opacity-50">{ht ? 'Reyajiste' : 'Réinitialiser'}</button>
+        <span className="self-center text-[11px] text-[#69766F]">{total} {ht ? 'elèv' : 'élève(s)'}</span>
       </form>
 
-      <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+      <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[850px] text-left text-xs">
-            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[10px] uppercase tracking-wide text-[#64748B]">
+            <thead className="border-b border-[#E3EAE5] bg-[#F7F9F7] text-[10px] uppercase tracking-wide text-[#69766F]">
               <tr><th className="p-3">{ht ? 'Elèv' : 'Élève'}</th><th className="p-3">Matikil</th><th className="p-3">{ht ? 'Klas' : 'Classe'}</th><th className="p-3">{ht ? 'Dat nesans' : 'Naissance'}</th><th className="p-3">{ht ? 'Aksè' : 'Accès'}</th><th className="p-3">{ht ? 'Estati' : 'Statut'}</th><th className="p-3">{ht ? 'Aksyon' : 'Actions'}</th></tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-[#E3EAE5]">
               {students.map((student) => (
-                <tr key={student.id} className="hover:bg-[#F8FAFC]">
-                  <td className="p-3 font-semibold text-[#0F172A]">{student.firstName} {student.lastName}</td>
-                  <td className="p-3 font-mono text-[#334155]">{student.matricule}</td>
+                <tr key={student.id} className="hover:bg-[#F7F9F7]">
+                  <td className="p-3 font-semibold text-[#17251D]">{student.firstName} {student.lastName}</td>
+                  <td className="p-3 font-mono text-[#34443A]">{student.matricule}</td>
                   <td className="p-3">{student.className || (ht ? 'Pa gen klas' : 'Non affecté')}</td>
                   <td className="p-3">{student.birthDate ? String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : '—'}</td>
-                  <td className="p-3">{student.userId ? <span className="font-semibold text-[#047857]">{ht ? 'Kont aktive' : 'Compte activé'}</span> : <span className="text-[#B45309]">{student.activationCode ? (ht ? 'Ap tann aktivasyon' : 'Activation en attente') : (ht ? 'Kòd pou kreye' : 'Code à générer')}</span>}</td>
+                  <td className="p-3">{student.userId ? <span className="font-semibold text-[#087C4B]">{ht ? 'Kont aktive' : 'Compte activé'}</span> : <span className="text-[#B45309]">{student.activationCode ? (ht ? 'Ap tann aktivasyon' : 'Activation en attente') : (ht ? 'Kòd pou kreye' : 'Code à générer')}</span>}</td>
                   <td className="p-3">{statusLabel[student.status] || student.status}</td>
                   <td className="p-3">
                     {canManageStudents ? <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F8FAFC]">Modifier</button>
-                      {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] font-semibold text-[#047857] hover:bg-[#F8FAFC]">{student.activationCode ? (ht ? 'Renouvle kòd la' : 'Renouveler code') : (ht ? 'Jenere kòd la' : 'Générer code')}</button>}
-                    </div> : <span className="text-[10px] text-[#64748B]">{ht ? 'Konsiltasyon' : 'Consultation'}</span>}
+                      <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#E3EAE5] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F9F7]">Modifier</button>
+                      {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#E3EAE5] px-2.5 py-1.5 text-[11px] font-semibold text-[#087C4B] hover:bg-[#F7F9F7]">{student.activationCode ? (ht ? 'Renouvle kòd la' : 'Renouveler code') : (ht ? 'Jenere kòd la' : 'Générer code')}</button>}
+                    </div> : <span className="text-[10px] text-[#69766F]">{ht ? 'Konsiltasyon' : 'Consultation'}</span>}
                   </td>
                 </tr>
               ))}
-              {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#64748B]">{loading ? (ht ? 'Ap chaje…' : 'Chargement…') : (ht ? 'Pa gen elèv ki koresponn ak rechèch sa a.' : 'Aucun élève ne correspond à cette recherche.')}</td></tr>}
+              {students.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-[#69766F]">{loading ? (ht ? 'Ap chaje…' : 'Chargement…') : (ht ? 'Pa gen elèv ki koresponn ak rechèch sa a.' : 'Aucun élève ne correspond à cette recherche.')}</td></tr>}
             </tbody>
           </table>
         </div>
-        <div className="divide-y divide-[#E2E8F0] md:hidden">
+        <div className="divide-y divide-[#E3EAE5] md:hidden">
           {students.map((student) => (
             <article key={student.id} className="space-y-3 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#0F172A]">{student.firstName} {student.lastName}</p>
-                  <p className="mt-1 font-mono text-xs text-[#64748B]">{student.matricule}</p>
+                  <p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
+                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[10px] font-semibold text-[#047857]">{statusLabel[student.status] || student.status}</span>
+                <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{statusLabel[student.status] || student.status}</span>
               </div>
               <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div><dt className="text-[#64748B]">Classe</dt><dd className="mt-1 font-medium text-[#334155]">{student.className || 'Non affecté'}</dd></div>
-                <div><dt className="text-[#64748B]">Accès</dt><dd className="mt-1 font-medium text-[#334155]">{student.userId ? 'Compte activé' : student.activationCode ? 'Activation en attente' : 'Code à générer'}</dd></div>
+                <div><dt className="text-[#69766F]">Classe</dt><dd className="mt-1 font-medium text-[#34443A]">{student.className || 'Non affecté'}</dd></div>
+                <div><dt className="text-[#69766F]">Accès</dt><dd className="mt-1 font-medium text-[#34443A]">{student.userId ? 'Compte activé' : student.activationCode ? 'Activation en attente' : 'Code à générer'}</dd></div>
               </dl>
               {canManageStudents && <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => openEdit(student)} className="mobile-action flex-1 border border-[#E2E8F0] text-xs text-[#334155]">Modifier</button>
-                {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="mobile-action flex-1 border border-[#047857] text-xs text-[#047857]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
+                <button type="button" onClick={() => openEdit(student)} className="mobile-action flex-1 border border-[#E3EAE5] text-xs text-[#34443A]">Modifier</button>
+                {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="mobile-action flex-1 border border-[#087C4B] text-xs text-[#087C4B]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
               </div>}
             </article>
           ))}
-          {students.length === 0 && <p className="p-8 text-center text-sm text-[#64748B]">{loading ? 'Chargement…' : 'Aucun élève.'}</p>}
+          {students.length === 0 && <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement…' : 'Aucun élève.'}</p>}
         </div>
-        <div className="flex items-center justify-between border-t border-[#E2E8F0] px-4 py-3">
-          <span className="text-[11px] text-[#64748B]">{ht ? 'Paj' : 'Page'} {page} {ht ? 'sou' : 'sur'} {totalPages}</span>
+        <div className="flex items-center justify-between border-t border-[#E3EAE5] px-4 py-3">
+          <span className="text-[11px] text-[#69766F]">{ht ? 'Paj' : 'Page'} {page} {ht ? 'sou' : 'sur'} {totalPages}</span>
           <div className="flex gap-2">
-            <button type="button" disabled={loading || page <= 1} onClick={() => void loadData(page - 1, search)} className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{ht ? 'Anvan' : 'Précédent'}</button>
-            <button type="button" disabled={loading || page >= totalPages} onClick={() => void loadData(page + 1, search)} className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{ht ? 'Apre' : 'Suivant'}</button>
+            <button type="button" disabled={loading || page <= 1} onClick={() => void loadData(page - 1, search)} className="rounded-lg border border-[#E3EAE5] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{ht ? 'Anvan' : 'Précédent'}</button>
+            <button type="button" disabled={loading || page >= totalPages} onClick={() => void loadData(page + 1, search)} className="rounded-lg border border-[#E3EAE5] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{ht ? 'Apre' : 'Suivant'}</button>
           </div>
         </div>
       </div>
 
       {modalOpen && canManageStudents && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E3EAE5] bg-white p-5">
             <div className="flex items-start justify-between gap-4">
-              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#64748B]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
-              <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#64748B] hover:bg-[#F8FAFC]">×</button>
+              <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69766F]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
+              <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69766F] hover:bg-[#F7F9F7]">×</button>
             </div>
             <form onSubmit={saveStudent} className="mt-4 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -339,9 +339,9 @@ export const StudentsManager: React.FC = () => {
                   </select>
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3">
-                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-xs font-semibold">{ht ? 'Anile' : 'Annuler'}</button>
-                <button type="submit" disabled={saving} className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? (ht ? 'Ap anrejistre…' : 'Enregistrement…') : editingId ? (ht ? 'Anrejistre chanjman yo' : 'Enregistrer les modifications') : (ht ? 'Kreye epi jenere kòd la' : 'Créer et générer le code')}</button>
+              <div className="flex justify-end gap-2 border-t border-[#E3EAE5] pt-3">
+                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#E3EAE5] px-4 py-2 text-xs font-semibold">{ht ? 'Anile' : 'Annuler'}</button>
+                <button type="submit" disabled={saving} className="rounded-lg bg-[#087C4B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? (ht ? 'Ap anrejistre…' : 'Enregistrement…') : editingId ? (ht ? 'Anrejistre chanjman yo' : 'Enregistrer les modifications') : (ht ? 'Kreye epi jenere kòd la' : 'Créer et générer le code')}</button>
               </div>
             </form>
           </div>
