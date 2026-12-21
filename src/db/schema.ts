@@ -492,8 +492,137 @@ export const messages = pgTable('messages', {
   senderPublicKey: text('sender_public_key').notNull(), // Sender ECDH public key JWK
   attachmentUrl: text('attachment_url').default(''),
   isRead: boolean('is_read').default(false).notNull(),
+  deletedAt: timestamp('deleted_at'),
+  deletedBy: text('deleted_by').references(() => users.id),
+  editedAt: timestamp('edited_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const messagingStarredMessages = pgTable('messaging_starred_messages', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }).notNull(),
+  messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('messaging_starred_messages_user_message_uq').on(table.userId, table.messageId),
+  index('messaging_starred_messages_org_user_idx').on(table.organizationId, table.userId, table.createdAt),
+]);
+
+export const messagingMessagePins = pgTable('messaging_message_pins', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }).notNull(),
+  messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }).notNull(),
+  pinnedBy: text('pinned_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('messaging_message_pins_conversation_message_uq').on(table.conversationId, table.messageId),
+  index('messaging_message_pins_org_conversation_idx').on(table.organizationId, table.conversationId, table.createdAt),
+]);
+
+export const messagingMessageReactions = pgTable('messaging_message_reactions', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }).notNull(),
+  messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }).notNull(),
+  userId: text('user_id').references(() => users.id).notNull(),
+  emoji: text('emoji').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('messaging_message_reactions_message_user_uq').on(table.messageId, table.userId),
+  index('messaging_message_reactions_org_conversation_idx').on(table.organizationId, table.conversationId, table.messageId),
+]);
+
+export const messagingUserBlocks = pgTable('messaging_user_blocks', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  blockerId: text('blocker_id').references(() => users.id).notNull(),
+  blockedUserId: text('blocked_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('messaging_user_blocks_org_pair_uq').on(table.organizationId, table.blockerId, table.blockedUserId),
+  index('messaging_user_blocks_org_blocker_idx').on(table.organizationId, table.blockerId),
+]);
+
+export const messagingCommunities = pgTable('messaging_communities', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  name: text('name').notNull(),
+  description: text('description').default('').notNull(),
+  createdBy: text('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('messaging_communities_org_created_idx').on(table.organizationId, table.createdAt)]);
+
+export const messagingCommunityConversations = pgTable('messaging_community_conversations', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  communityId: text('community_id').references(() => messagingCommunities.id, { onDelete: 'cascade' }).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('messaging_community_conversations_uq').on(table.communityId, table.conversationId)]);
+
+export const messagingClassChannels = pgTable('messaging_class_channels', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('messaging_class_channels_class_uq').on(table.classId), index('messaging_class_channels_org_idx').on(table.organizationId)]);
+
+export const messagingStatuses = pgTable('messaging_statuses', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  authorId: text('author_id').references(() => users.id).notNull(),
+  statusType: text('status_type').default('TEXT').notNull(),
+  mediaStorageUrl: text('media_storage_url'),
+  mediaStorageType: text('media_storage_type'),
+  mediaMimeType: text('media_mime_type'),
+  mediaSize: integer('media_size'),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [index('messaging_statuses_org_expiry_idx').on(table.organizationId, table.expiresAt), index('messaging_statuses_author_idx').on(table.authorId, table.createdAt)]);
+
+export const messagingStatusRecipients = pgTable('messaging_status_recipients', {
+  id: text('id').primaryKey(),
+  statusId: text('status_id').references(() => messagingStatuses.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  recipientId: text('recipient_id').references(() => users.id).notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  iv: text('iv').notNull(),
+  senderPublicKey: text('sender_public_key').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('messaging_status_recipients_status_user_uq').on(table.statusId, table.recipientId), index('messaging_status_recipients_inbox_idx').on(table.organizationId, table.recipientId, table.statusId)]);
+
+export const messagingStatusViews = pgTable('messaging_status_views', {
+  id: text('id').primaryKey(),
+  statusId: text('status_id').references(() => messagingStatuses.id, { onDelete: 'cascade' }).notNull(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  viewerId: text('viewer_id').references(() => users.id).notNull(),
+  viewedAt: timestamp('viewed_at').defaultNow().notNull(),
+}, (table) => [uniqueIndex('messaging_status_views_status_user_uq').on(table.statusId, table.viewerId), index('messaging_status_views_status_idx').on(table.statusId, table.viewedAt)]);
+
+export const messagingReports = pgTable('messaging_reports', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  reporterId: text('reporter_id').references(() => users.id).notNull(),
+  reportedUserId: text('reported_user_id').references(() => users.id).notNull(),
+  conversationId: text('conversation_id').references(() => conversations.id),
+  messageId: text('message_id').references(() => messages.id),
+  reason: text('reason').notNull(),
+  details: text('details').default('').notNull(),
+  status: text('status').default('OPEN').notNull(),
+  reviewedBy: text('reviewed_by').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
+  resolution: text('resolution').default('').notNull(),
+  appealDetails: text('appeal_details').default('').notNull(),
+  appealedAt: timestamp('appealed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('messaging_reports_org_status_idx').on(table.organizationId, table.status, table.createdAt),
+  index('messaging_reports_org_reporter_idx').on(table.organizationId, table.reporterId, table.createdAt),
+]);
 
 export const calls = pgTable('calls', {
   id: text('id').primaryKey(),

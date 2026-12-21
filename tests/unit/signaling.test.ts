@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/server/redis.ts', () => ({
   redisClient: {
     setPresence: vi.fn().mockResolvedValue(undefined),
+    setLastSeen: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn(() => () => undefined),
     removePresence: vi.fn().mockResolvedValue(undefined),
     set: vi.fn().mockResolvedValue(undefined),
@@ -242,10 +243,12 @@ describe('WebRTC signaling session authorization', () => {
     expect(broker.getLocalSocketCount()).toBe(1);
     expect(broker.getSocket('user-multi')).toBe(second);
     expect(redisClient.removePresence).not.toHaveBeenCalled();
+    expect(redisClient.setLastSeen).not.toHaveBeenCalled();
 
     broker.unregisterSocket('user-multi', second);
     expect(broker.getLocalSocketCount()).toBe(0);
     expect(redisClient.removePresence).toHaveBeenCalledWith('user-multi');
+    expect(redisClient.setLastSeen).toHaveBeenCalledWith('user-multi');
   });
 
 });

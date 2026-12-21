@@ -25,6 +25,7 @@ export type Route =
   | { name: 'shared'; id: string; tab: 'media' | 'docs' | 'links' }
   | { name: 'globalSearch' }
   | { name: 'archived' }
+  | { name: 'starredMessages' }
   | { name: 'settings' }
   | { name: 'privacy' }
   | { name: 'security' }
@@ -127,5 +128,5 @@ export function useNav(): NavValue {
 /** Routes that, on split / desktop layouts, render in the detail pane instead of the list pane. */
 export const detailRoutes: RouteName[] = [
   'conversation', 'conversationInfo', 'groupManage', 'addMembers', 'shared', 'privacy', 'security', 'notifications',
-  'appearance', 'storage', 'accessibility', 'devices', 'settings', 'designLab', 'statusViewer',
+  'appearance', 'storage', 'accessibility', 'devices', 'settings', 'designLab', 'statusViewer', 'starredMessages',
 ];

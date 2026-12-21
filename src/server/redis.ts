@@ -402,6 +402,15 @@ export const redisClient = {
     return await this.get(`presence:${userId}`);
   },
 
+  async setLastSeen(userId: string, at = new Date().toISOString()): Promise<void> {
+    await this.set(`presence:lastSeen:${userId}`, at, { ex: 60 * 60 * 24 * 90 });
+  },
+
+  async getLastSeen(userId: string): Promise<string | null> {
+    const value = await this.get(`presence:lastSeen:${userId}`);
+    return typeof value === 'string' ? value : null;
+  },
+
   async removePresence(userId: string): Promise<void> {
     await this.del(`presence:${userId}`);
     await this.publish('presence:updates', { type: 'PRESENCE_REMOVED', userId });

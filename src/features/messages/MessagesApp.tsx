@@ -15,7 +15,7 @@ import { unreadInfo } from './lib/unread';
 import { ChatsScreen } from './screens/ChatsScreen';
 import { ContactsScreen, NewChatScreen } from './screens/PeopleScreens';
 import { ConversationScreen } from './screens/ConversationScreen';
-import { ConversationInfoScreen, SharedScreen } from './screens/InfoScreens';
+import { ConversationInfoScreen, SharedScreen, StarredMessagesScreen } from './screens/InfoScreens';
 import { CommunitiesScreen, GroupsScreen } from './screens/CommunityScreens';
 import { AddMembersScreen, GroupManageScreen, InvitationsScreen, NewGroupScreen } from './screens/GroupScreens';
 import { GroupCallOverlay } from './components/GroupCallOverlay';
@@ -37,6 +37,7 @@ const RouteView: React.FC<{ route: Route; compact: boolean; onExit: () => void; 
   switch (route.name) {
     case 'chats': return <ChatsScreen currentId={currentId} />;
     case 'archived': return <ChatsScreen archivedView currentId={currentId} />;
+    case 'starredMessages': return <StarredMessagesScreen />;
     case 'newChat': return <NewChatScreen />;
     case 'conversation': return <ConversationScreen key={route.id} id={route.id} compact={compact} />;
     case 'conversationInfo': return <ConversationInfoScreen key={route.id} id={route.id} />;
@@ -93,6 +94,18 @@ const Shell: React.FC<Props> = ({ onExit }) => {
 
   // Group calls (real service: MSG_CALL_* signaling + WebRTC mesh). One overlay for the whole module.
   const [groupCall, setGroupCall] = useState<{ id: string; type: 'AUDIO' | 'VIDEO' } | null>(null);
+  useEffect(() => {
+    const onExternalGroupCall = (event: Event) => {
+      const detail = (event as CustomEvent<{ conversationId?: string; callType?: 'AUDIO' | 'VIDEO' }>).detail;
+      if (!detail?.conversationId || !['AUDIO', 'VIDEO'].includes(String(detail.callType))) return;
+      data.dismissGroupCallInvite();
+      nav.open({ name: 'conversation', id: detail.conversationId });
+      void data.reload();
+      setGroupCall({ id: detail.conversationId, type: detail.callType! });
+    };
+    window.addEventListener('school:messaging-group-call-start', onExternalGroupCall);
+    return () => window.removeEventListener('school:messaging-group-call-start', onExternalGroupCall);
+  }, [data.dismissGroupCallInvite]);
   const groupCallValue = useMemo(() => ({
     start: (id: string, type: 'AUDIO' | 'VIDEO') => { data.dismissGroupCallInvite(); setGroupCall({ id, type }); },
     activeId: groupCall?.id ?? null,

@@ -61,7 +61,7 @@ export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           <Cell icon="members" iconBg="#0E7A6E" title={t('contactsTitle')} chevron onClick={() => nav.push({ name: 'contacts' })} />
           <Cell icon="archive" iconBg="#54656F" title={t('archivedTitle')} chevron onClick={() => { nav.setTab('chats'); window.setTimeout(() => nav.push({ name: 'archived' }), 0); }} />
           <Cell icon="search" iconBg="#027EB5" title={t('globalSearchTitle')} chevron onClick={() => nav.push({ name: 'globalSearch' })} />
-          <Cell icon="favorite" iconBg="#E5A50A" title={t('starred')} trailing={<DependencyTag />} onClick={() => undefined} />
+          <Cell icon="favorite" iconBg="#E5A50A" title={t('starred')} chevron onClick={() => nav.push({ name: 'starredMessages' })} />
         </Group>
 
         <Group header={t('language')}>
@@ -125,23 +125,88 @@ export const SettingsScreen: React.FC = () => {
 
 export const PrivacyScreen: React.FC = () => {
   const { t } = useMessagesLocale();
+  const { user } = useAuth();
   const toast = useToast();
-  const dep = () => toast(t('needsServer'), { tone: 'warn' });
+  const [reports, setReports] = useState<Array<{ id: string; reporterName: string; reportedName: string; reason: string; details: string; status: string; resolution?: string; appealDetails?: string; appealedAt?: string | null; createdAt: string; reviewedAt?: string | null }>>([]);
+  const [myReports, setMyReports] = useState<Array<{ id: string; reportedName: string; reason: string; status: string; resolution?: string; appealDetails?: string; appealedAt?: string | null; createdAt: string }>>([]);
+  const [reportFilter, setReportFilter] = useState<'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED' | 'ALL'>('OPEN');
+  const [privacy, setPrivacy] = useState<{ lastSeen: string; photo: string; groups: string }>({ lastSeen: 'everyone', photo: 'everyone', groups: 'everyone' });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [blockedUsers, setBlockedUsers] = useState<Array<{ userId: string; fullName: string }>>([]);
+  const choices = ['everyone', 'contacts', 'nobody'] as const;
+  const labels: Record<string, string> = { everyone: t('everyone'), contacts: t('contacts'), nobody: t('nobody') };
+  useEffect(() => {
+    let active = true;
+    const requests: Promise<any>[] = [apiFetch('/me/privacy'), apiFetch('/messaging/blocks'), apiFetch('/messaging/reports/mine')];
+    if (user?.role === 'DIRECTION') requests.push(apiFetch(`/messaging/moderation/reports?status=${reportFilter}`));
+    Promise.all(requests).then(([privacyResult, blockResult, mineReportResult, reportResult]: any[]) => {
+      if (!active) return;
+      if (privacyResult?.privacy) setPrivacy(privacyResult.privacy);
+      if (Array.isArray(blockResult)) setBlockedUsers(blockResult);
+      if (Array.isArray(mineReportResult)) setMyReports(mineReportResult);
+      if (Array.isArray(reportResult)) setReports(reportResult);
+    }).catch(() => { if (active) toast(t('errorTitle'), { tone: 'warn' }); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user?.role, reportFilter]);
+  const update = async (key: 'lastSeen' | 'photo' | 'groups') => {
+    const current = privacy[key]; const next = choices[(choices.indexOf(current as typeof choices[number]) + 1) % choices.length];
+    setSaving(key);
+    try {
+      const result: any = await apiFetch('/me/privacy', { method: 'PUT', body: JSON.stringify({ key, value: next }) });
+      if (result?.privacy) setPrivacy(result.privacy);
+    } catch { toast(t('actionFailed'), { tone: 'warn' }); }
+    finally { setSaving(null); }
+  };
   return (
     <div className="shm-screen shm-screen--grouped">
       <ScreenHeader back title={t('privacy')} grouped scrolled />
       <div className="shm-scroll shm-scroll--nav-pad">
         <Banner kind="info" icon="school">{t('privacyScope')}</Banner>
-        <Group header={t('privacyWho')} footer={t('needsServer')}>
-          {(['privacyLastSeen', 'privacyPhoto', 'privacyGroups'] as const).map((k) => (
-            <Cell key={k} title={t(k)} value={t('everyone')} trailing={<DependencyTag />} onClick={dep} />
-          ))}
+        <Group header={t('privacyWho')} footer={loading ? t('loading') : t('privacySynced')}>
+          {(['privacyLastSeen', 'privacyPhoto', 'privacyGroups'] as const).map((label, index) => {
+            const key = (['lastSeen', 'photo', 'groups'] as const)[index];
+            return <Cell key={key} title={t(label)} value={loading ? t('loading') : labels[privacy[key]] || labels.everyone} trailing={saving === key ? <DependencyTag /> : undefined} onClick={() => void update(key)} />;
+          })}
         </Group>
         <Group footer={t('readReceiptsOnFooter')}>
           <Cell title={t('privacyReadReceipts')} value={t('readReceiptsOn')} />
         </Group>
-        <Group footer={t('blockDependency')}>
-          <Cell icon="block" iconBg="#E8453C" title={t('privacyBlocked')} value="—" trailing={<DependencyTag />} onClick={() => toast(t('blockDependency'), { tone: 'warn' })} />
+        <Group header="Mes signalements" footer="Les recours sont réservés à l’auteur du signalement et ne peuvent être déposés qu’une seule fois après une décision.">
+          {myReports.length ? myReports.map((report) => <React.Fragment key={report.id}>
+            <Cell icon="info" iconBg="#54656F" title={`${report.reason} · ${report.reportedName}`} subtitle={`État : ${report.status}${report.resolution ? ` · ${report.resolution}` : ''}`} value={new Date(report.createdAt).toLocaleDateString()} />
+            {report.appealDetails ? <Cell title="Recours envoyé" subtitle={report.appealDetails} value={report.appealedAt ? new Date(report.appealedAt).toLocaleDateString() : ''} /> : ['RESOLVED', 'DISMISSED'].includes(report.status) ? <Cell title="Contester la décision" value="Déposer un recours" onClick={async () => {
+              const details = window.prompt('Expliquez pourquoi vous contestez cette décision (10 à 1000 caractères).');
+              if (!details) return;
+              try {
+                const result: any = await apiFetch(`/messaging/reports/${encodeURIComponent(report.id)}/appeal`, { method: 'POST', body: JSON.stringify({ details }) });
+                setMyReports((items) => items.map((item) => item.id === report.id ? { ...item, appealDetails: result.appealDetails, appealedAt: result.appealedAt } : item));
+                toast('Votre recours a été transmis à la Direction.');
+              } catch { toast(t('actionFailed'), { tone: 'warn' }); }
+            }} /> : null}
+          </React.Fragment>) : <Cell title="Aucun signalement envoyé" value="" />}
+        </Group>
+        {user?.role === 'DIRECTION' && <Group header="Modération des signalements" footer="Historique limité à 100 signalements de cet établissement. Les décisions sont journalisées.">
+          <div style={{ padding: '8px 12px' }}><Segmented<'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED' | 'ALL'> label="Filtrer les signalements" value={reportFilter} onChange={setReportFilter} options={[{ id: 'OPEN', label: 'Ouverts' }, { id: 'REVIEWING', label: 'En cours' }, { id: 'RESOLVED', label: 'Résolus' }, { id: 'DISMISSED', label: 'Rejetés' }, { id: 'ALL', label: 'Tous' }]} /></div>
+          {reports.length ? reports.map((report) => <React.Fragment key={report.id}>
+            <Cell icon="info" iconBg="#D97706" title={`${report.reason} · ${report.reportedName}`} subtitle={`${report.reporterName} · ${report.details || 'Aucun détail'} · ${report.status}`} value={report.reviewedAt ? new Date(report.reviewedAt).toLocaleDateString() : new Date(report.createdAt).toLocaleDateString()} />
+            {report.resolution && <Cell title="Décision" subtitle={report.resolution} />}
+            {report.appealDetails && <Cell title="Recours de l’auteur" subtitle={report.appealDetails} value={report.appealedAt ? new Date(report.appealedAt).toLocaleDateString() : ''} />}
+            {['OPEN', 'REVIEWING'].includes(report.status) && <div style={{ display: 'flex', gap: 8, padding: '4px 12px 10px' }}>
+              <button type="button" className="shm-btn shm-btn--tonal" onClick={async () => { try { await apiFetch(`/messaging/moderation/reports/${encodeURIComponent(report.id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'REVIEWING', resolution: 'Pris en charge par la Direction.' }) }); setReports((items) => items.map((item) => item.id === report.id ? { ...item, status: 'REVIEWING', resolution: 'Pris en charge par la Direction.' } : item)); } catch { toast(t('actionFailed'), { tone: 'warn' }); } }}>Prendre en charge</button>
+              <button type="button" className="shm-btn shm-btn--tonal" onClick={async () => { try { await apiFetch(`/messaging/moderation/reports/${encodeURIComponent(report.id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED', resolution: 'Signalement résolu par la Direction.' }) }); setReports((items) => items.map((item) => item.id === report.id ? { ...item, status: 'RESOLVED', resolution: 'Signalement résolu par la Direction.' } : item)); } catch { toast(t('actionFailed'), { tone: 'warn' }); } }}>Résoudre</button>
+              <button type="button" className="shm-btn shm-btn--tonal" onClick={async () => { try { await apiFetch(`/messaging/moderation/reports/${encodeURIComponent(report.id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'DISMISSED', resolution: 'Signalement rejeté par la Direction.' }) }); setReports((items) => items.map((item) => item.id === report.id ? { ...item, status: 'DISMISSED', resolution: 'Signalement rejeté par la Direction.' } : item)); } catch { toast(t('actionFailed'), { tone: 'warn' }); } }}>Rejeter</button>
+            </div>}
+          </React.Fragment>) : <Cell title="Aucun signalement pour ce filtre" value="" />}
+        </Group>}
+        <Group header={t('privacyBlocked')} footer={t('blockedUsersHint')}>
+          {blockedUsers.length ? blockedUsers.map((item) => (
+            <Cell key={item.userId} icon="block" iconBg="#E8453C" title={item.fullName} value={t('unblock')} onClick={async () => {
+              try { await apiFetch(`/messaging/blocks/${encodeURIComponent(item.userId)}`, { method: 'DELETE' }); setBlockedUsers((rows) => rows.filter((row) => row.userId !== item.userId)); }
+              catch { toast(t('actionFailed'), { tone: 'warn' }); }
+            }} />
+          )) : <Cell title={t('noBlockedUsers')} value="" />}
         </Group>
       </div>
     </div>

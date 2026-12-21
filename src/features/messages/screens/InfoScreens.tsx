@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { computeFingerprint } from '../../../api/client';
+import { apiFetch, computeFingerprint } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { useCall } from '../../../components/CallModal';
 import { Icon } from '../icons/Icon';
@@ -236,6 +236,58 @@ export const SharedScreen: React.FC<{ id: string; tab: 'media' | 'docs' | 'links
             ))}
           </div>
         ) : <StateView kind="empty" icon="link" title={t('linksEmpty')} />)}
+      </div>
+    </div>
+  );
+};
+
+
+/* ------------------------------------------------------------------ Messages importants synchronisés */
+
+interface StarredMessageRef { id: string; messageId: string; conversationId: string; createdAt: string }
+
+export const StarredMessagesScreen: React.FC = () => {
+  const { t, lang } = useMessagesLocale();
+  const data = useMessagesData();
+  const nav = useNav();
+  const toast = useToast();
+  const [items, setItems] = useState<StarredMessageRef[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = async () => {
+    setState('loading');
+    try { const r = await apiFetch<{ items: StarredMessageRef[] }>('/me/starred-messages'); setItems(Array.isArray(r.items) ? r.items : []); setState('ready'); }
+    catch { setState('error'); }
+  };
+  useEffect(() => { void load(); }, []);
+  useEffect(() => data.onIncoming(() => { void load(); }), [data.onIncoming]);
+  const remove = async (messageId: string) => {
+    setBusy(messageId);
+    try { await apiFetch(`/messages/${encodeURIComponent(messageId)}/star`, { method: 'DELETE' }); setItems((prev) => prev.filter((x) => x.messageId !== messageId)); toast(t('saved')); }
+    catch { toast(t('actionFailed'), { tone: 'warn' }); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="shm-screen shm-screen--grouped">
+      <ScreenHeader back title={t('starred')} large={t('starred')} grouped scrolled />
+      <div className="shm-scroll shm-scroll--nav-pad">
+        {state === 'loading' && <StateView kind="loading" />}
+        {state === 'error' && <StateView kind="error" title={t('errorTitle')} body={t('errorBody')} action={{ label: t('retry'), onClick: () => void load() }} />}
+        {state === 'ready' && !items.length && <StateView kind="empty" icon="favorite" title={t('starred')} body={t('starredEmpty')} />}
+        {state === 'ready' && items.map((item) => {
+          const conv = data.conversations.find((c) => c.id === item.conversationId);
+          const cached = data.cache.get(item.conversationId)?.find((m) => m.id === item.messageId);
+          return (
+            <div key={item.id} className="shm-cell" style={{ alignItems: 'center' }}>
+              <span className="shm-cell__icon"><Icon name="favorite" size="small" style={{ color: 'var(--shm-action-text)' }} /></span>
+              <button type="button" className="shm-cell__body" style={{ border: 0, background: 'transparent', textAlign: 'left', color: 'inherit', minWidth: 0 }} onClick={() => { if (conv) nav.open({ name: 'conversation', id: conv.id }); }}>
+                <span className="shm-t-body shm-truncate" style={{ display: 'block' }}>{conv?.title || t('conversationUnavailable')}</span>
+                <span className="shm-t-secondary shm-truncate" style={{ display: 'block' }}>{cached && !cached.decryptError ? cached.env.text : t('savedMessageHint')} · {formatListTime(item.createdAt, lang)}</span>
+              </button>
+              <button type="button" className="shm-icon-btn" aria-label={t('unfavorite')} disabled={busy === item.messageId} onClick={() => void remove(item.messageId)}><Icon name="close" size="small" /></button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

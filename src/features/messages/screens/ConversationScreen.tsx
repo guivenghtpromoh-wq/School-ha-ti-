@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from '../../../api/client';
 import { useCall } from '../../../components/CallModal';
 import { Icon } from '../icons/Icon';
 import { Avatar, IconButton, StateView } from '../components/primitives';
@@ -34,6 +35,7 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
   const [draft, setDraft] = useState('');
   const [ctx, setCtx] = useState<ComposerContext | null>(null);
   const [replyTo, setReplyTo] = useState<UiMessage | null>(null);
+  const [editingMessage, setEditingMessage] = useState<UiMessage | null>(null);
   const [attachment, setAttachment] = useState<SchoolDocument | null>(null);
   const [menu, setMenu] = useState<{ msg: UiMessage; anchor: MenuAnchor } | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -44,6 +46,7 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
   const [file, setFile] = useState<File | null>(null);
   const [recording, setRecording] = useState<{ seconds: number } | null>(null);
   const [accepting, setAccepting] = useState<string | null>(null);
+  const [peerPresence, setPeerPresence] = useState<{ online: boolean; lastSeenAt: string | null; hidden?: boolean } | null>(null);
   const recRef = useRef<{ rec: MediaRecorder; chunks: Blob[]; stream: MediaStream; timer: number; cancel: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -83,7 +86,14 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
     prevHeight.current = el.scrollHeight;
   }, [convo.messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { setDraft(''); setCtx(null); setReplyTo(null); setAttachment(null); setFile(null); setSelecting(false); setSelected([]); prevCount.current = 0; }, [id]);
+  useEffect(() => { setDraft(''); setCtx(null); setReplyTo(null); setEditingMessage(null); setAttachment(null); setFile(null); setSelecting(false); setSelected([]); prevCount.current = 0; }, [id]);
+  useEffect(() => {
+    let active = true;
+    setPeerPresence(null);
+    if (!conv?.peer?.id) return () => { active = false; };
+    apiFetch(`/messaging/presence/${encodeURIComponent(conv.peer.id)}`).then((result: any) => { if (active) setPeerPresence(result); }).catch(() => { if (active) setPeerPresence(null); });
+    return () => { active = false; };
+  }, [conv?.peer?.id]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -167,6 +177,14 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
     const text = draft.trim();
     if (!text && !attachment && !file) return;
     const env: Envelope = { text };
+    if (editingMessage) {
+      const target = editingMessage;
+      setDraft(''); setEditingMessage(null); setCtx(null);
+      try { await data.editMessage(conv, target.id, env); await convo.reload(); toast(t('edited')); }
+      catch { setDraft(text); setEditingMessage(target); toast(t('actionFailed'), { tone: 'warn' }); }
+      inputRef.current?.focus();
+      return;
+    }
     if (replyTo) env.reply = { id: replyTo.id, n: nameOf(replyTo.senderId), x: (replyTo.env.text || replyTo.env.att?.title || '').slice(0, 140) };
     if (attachment) env.att = { title: attachment.title };
     const url = attachment ? `/api/documents/${attachment.id}/download` : undefined;
@@ -232,8 +250,35 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
       items.push({ id: 'fwd', label: t('actForward'), icon: 'forwardMsg', onSelect: () => setForward([m]) });
       items.push({ id: 'copy', label: t('actCopy'), icon: 'copy', onSelect: () => void copy([m]) });
     }
-    items.push({ id: 'pin', label: t('actPin'), icon: 'pin', dependency: t('needsServer') });
-    if (mine) items.push({ id: 'edit', label: t('actEdit'), icon: 'edit', dependency: t('needsServer') });
+    items.push({ id: 'pin', label: t('actPin'), icon: 'pin', onSelect: async () => { try { await apiFetch(`/messages/${encodeURIComponent(m.id)}/pin`, { method: 'PUT' }); toast(t('saved')); } catch { toast(t('actionFailed'), { tone: 'warn' }); } } });
+    if (!mine) {
+      items.push({ id: 'report', label: t('actReport'), icon: 'alertCircle', onSelect: async () => {
+        try {
+          await apiFetch('/messaging/reports', { method: 'POST', body: JSON.stringify({ reportedUserId: m.senderId, conversationId: conv.id, messageId: m.id, reason: 'OTHER' }) });
+          toast(t('reportSent'));
+        } catch { toast(t('actionFailed'), { tone: 'warn' }); }
+      } });
+      items.push({ id: 'block', label: t('actBlock'), icon: 'block', danger: true, onSelect: async () => {
+        try {
+          await apiFetch(`/messaging/blocks/${encodeURIComponent(m.senderId)}`, { method: 'PUT' });
+          toast(t('userBlocked'));
+        } catch { toast(t('actionFailed'), { tone: 'warn' }); }
+      } });
+    }
+    if (mine) {
+      if (!m.deletedAt && !m.attachmentUrl) items.push({ id: 'edit', label: t('actEdit'), icon: 'edit', onSelect: () => {
+        setEditingMessage(m); setReplyTo(null); setAttachment(null); setFile(null); setDraft(m.env.text); setCtx({ kind: 'edit', text: m.env.text }); inputRef.current?.focus();
+      } });
+      items.push({ id: 'delete-everyone', label: t('actDelete'), icon: 'trash', danger: true, onSelect: async () => {
+        if (!window.confirm(t('deleteForEveryoneConfirm'))) return;
+        try {
+          await apiFetch(`/messages/${encodeURIComponent(m.id)}/everyone`, { method: 'DELETE' });
+          await convo.reload();
+          toast(t('deletedMsg'));
+        } catch { toast(t('actionFailed'), { tone: 'warn' }); }
+      } });
+    }
+    items.push({ id: 'star', label: t('favorite'), icon: 'favorite', onSelect: async () => { try { await apiFetch(`/messages/${encodeURIComponent(m.id)}/star`, { method: 'PUT' }); toast(t('saved')); } catch { toast(t('actionFailed'), { tone: 'warn' }); } } });
     items.push({ id: 'select', label: t('actSelect'), icon: 'select', onSelect: () => { setSelecting(true); setSelected([m.id]); } });
     items.push({ id: 'info', label: t('actInfo'), icon: 'info', onSelect: () => {
       const when = new Date(m.createdAt).toLocaleString(lang === 'ht' ? 'fr-HT' : 'fr-FR');
@@ -248,12 +293,21 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
   };
 
   const reactionBar = menu && !menu.msg.decryptError && menu.msg.localStatus === 'sent' ? (
-    <div className="shm-reaction-bar shm-glass shm-glass--overlay" role="group" aria-label={`${t('actReact')} — ${t('unavailable')}`}>
-      {REACTIONS.map((r) => (
-        <button key={r} type="button" aria-disabled="true" aria-label={`${t('actReact')} — ${t('unavailable')}`} onClick={() => toast(t('reactionDependency'), { tone: 'warn' })}>
-          <Icon name={r} size="primary" />
-        </button>
-      ))}
+    <div className="shm-reaction-bar shm-glass shm-glass--overlay" role="group" aria-label={t('actReact')}>
+      {REACTIONS.map((r, index) => {
+        const emoji = ['👍', '❤️', '😂', '😮', '😢', '🙏'][index];
+        return (
+          <button key={r} type="button" aria-label={`${t('actReact')} ${emoji}`} onClick={async () => {
+            try {
+              await apiFetch(`/messages/${encodeURIComponent(menu.msg.id)}/reaction`, { method: 'PUT', body: JSON.stringify({ emoji }) });
+              setMenu(null);
+              toast(t('saved'));
+            } catch { toast(t('actionFailed'), { tone: 'warn' }); }
+          }}>
+            <Icon name={r} size="primary" />
+          </button>
+        );
+      })}
     </div>
   ) : null;
 
@@ -301,13 +355,16 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
         onMenu={(anchor) => { if (!selecting) { haptic(10); setMenu({ msg: m, anchor }); } }}
         onQuoteClick={scrollToMessage}
         onRetry={() => void convo.retry(m.id)}
-        onSwipeReply={disabledReason ? undefined : () => startReply(m)}
+        onSwipeReply={disabledReason || m.deletedAt ? undefined : () => startReply(m)}
+        deleted={Boolean(m.deletedAt)}
+        edited={Boolean(m.editedAt)}
       />,
     );
   });
 
   const peerRole = conv.peer?.role ? t(`role${conv.peer.role}` as StringKey) : '';
-  const subtitle = conv.isGroup ? conv.members.map((m) => (m.id === myId ? t('you') : m.fullName.split(' ')[0])).join(', ') : [peerRole, t('tapForInfo')].filter(Boolean).join(' · ');
+  const presenceLabel = peerPresence?.hidden ? '' : peerPresence?.online ? t('online') : peerPresence?.lastSeenAt ? t('lastSeenAt').replace('{time}', new Date(peerPresence.lastSeenAt).toLocaleString(lang === 'ht' ? 'fr-HT' : 'fr-FR')) : '';
+  const subtitle = conv.isGroup ? conv.members.map((m) => (m.id === myId ? t('you') : m.fullName.split(' ')[0])).join(', ') : [presenceLabel || peerRole, t('tapForInfo')].filter(Boolean).join(' · ');
   const selectedMsgs = convo.messages.filter((m) => selected.includes(m.id));
 
   return (
@@ -383,7 +440,7 @@ export const ConversationScreen: React.FC<{ id: string; compact: boolean }> = ({
         onCamera={() => cameraInput.current?.click()}
         onMic={() => void startVoice()}
         context={ctx}
-        onCancelContext={() => { setCtx(null); setReplyTo(null); setAttachment(null); setFile(null); }}
+        onCancelContext={() => { setCtx(null); setReplyTo(null); setEditingMessage(null); setAttachment(null); setFile(null); }}
         disabledReason={disabledReason}
         inputRef={inputRef}
         recording={recording ? { seconds: recording.seconds, onStop: () => stopVoice(false), onCancel: () => stopVoice(true) } : null}

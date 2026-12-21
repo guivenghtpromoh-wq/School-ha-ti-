@@ -6,9 +6,13 @@ import { redisClient } from './redis.ts';
  */
 export function createRedisRateLimitStore(prefix: string) {
   let windowMs = 15 * 60 * 1000;
-  const keyFor = (key: string) => `school-haiti:rate-limit:${prefix}:${key}`;
+  const storePrefix = `school-haiti:rate-limit:${prefix}:`;
+  const keyFor = (key: string) => `${storePrefix}${key}`;
 
   return {
+    // express-rate-limit uses this identifier to distinguish independent stores on the same request.
+    // Without it, every plain-object store is treated as the same store and layered limiters trigger ERR_ERL_DOUBLE_COUNT.
+    prefix: storePrefix,
     init(options: { windowMs: number }) {
       windowMs = options.windowMs;
     },
