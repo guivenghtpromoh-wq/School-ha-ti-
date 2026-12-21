@@ -146,11 +146,11 @@ export const SchoolFeaturesHub: React.FC<Props> = ({ onNavigate, featureKey }) =
 
   return (
     <section className="space-y-6">
-      {!featureKey && <header className="rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:p-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gestion des services</p>
-        <h2 className="mt-1 text-xl font-bold sm:text-2xl">Modules complémentaires</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Accédez aux services de l’établissement, consultez leurs dossiers et gérez les informations selon vos autorisations.</p>
-        <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{features.length} modules disponibles</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{editableFeatures.length} avec dossiers dédiés</span></div>
+      {!featureKey && <header className="sh-page-head">
+        
+        <h2 className="sh-page-title">Modules complémentaires</h2>
+        <p className="sh-page-lede">Accédez aux services de l’établissement, consultez leurs dossiers et gérez les informations selon vos autorisations.</p>
+        <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-[3px] border border-[#DCE3DE] bg-white px-2.5 py-1.5 text-[#34443A]">{features.length} modules disponibles</span><span className="rounded-[3px] border border-[#DCE3DE] bg-white px-2.5 py-1.5 text-[#34443A]">{editableFeatures.length} avec dossiers dédiés</span></div>
       </header>}
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}

@@ -119,8 +119,8 @@ export const AttendanceManager: React.FC = () => {
           </select>
         </div>
       )}
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Suivi pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Appel et contrôle des présences</h2><p className="mt-2 text-sm leading-6 text-white/75">Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.</p></div>
+      <header className="sh-page-head">
+        <div><h2 className="sh-page-title">Appel et contrôle des présences</h2><p className="sh-page-lede">Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.</p></div>
         <button
           onClick={handleSave}
           disabled={saving || students.length === 0}

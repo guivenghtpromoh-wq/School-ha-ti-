@@ -34,9 +34,9 @@ export const AuditLogsView: React.FC = () => {
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-[#102E25] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Sécurité et conformité</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Journal des activités</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/70">Consultez les événements enregistrés et recherchez une action, un compte ou une adresse IP.</p></div>
-        <button onClick={loadLogs} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg border border-white/25 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`} />Actualiser</button>
+      <header className="sh-page-head">
+        <div><h2 className="sh-page-title">Journal des activités</h2><p className="sh-page-lede">Consultez les événements enregistrés et recherchez une action, un compte ou une adresse IP.</p></div>
+        <button onClick={loadLogs} disabled={loading} className="sh-btn self-start"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`} />Actualiser</button>
       </header>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69766F]"><Activity className="h-4 w-4 text-[#087C4B]" />Événements chargés</div><p className="mt-2 text-2xl font-bold tabular-nums text-[#17251D]">{logs.length}</p></div>

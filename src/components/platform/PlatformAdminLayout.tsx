@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
@@ -64,7 +63,6 @@ const platformPermissionOptions = [
 
 
 export const PlatformAdminLayout: React.FC = () => {
-  const reduceMotion = useReducedMotion();
   const { user, logout, reauthenticate } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -494,40 +492,40 @@ export const PlatformAdminLayout: React.FC = () => {
 
   return (
     <div className="sh-ws flex min-h-screen text-[#17251D]">
-      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-[#071C15]/60 backdrop-blur-[2px] md:hidden" />}
-      <aside className={'sh-nav fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col bg-[#071C15] text-white transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[272px] md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
-        <div className="flex h-[68px] items-center gap-3 border-b border-white/[0.06] px-5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-[0_0_0_4px_rgba(255,255,255,.06)]"><img src="/school-haiti.svg" alt="School Haïti" className="h-full w-full object-contain" /></div>
+      {mobileMenuOpen && <button aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-[#071C15]/50 md:hidden" />}
+      <aside className={'sh-nav fixed inset-y-0 left-0 z-40 flex w-[264px] max-w-[86vw] flex-col border-r border-[#DCE3DE] bg-[#FAFBF9] transition-transform duration-150 md:sticky md:top-0 md:h-screen md:max-w-none md:translate-x-0 ' + (mobileMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
+        <div className="flex h-[56px] items-center gap-2.5 border-b border-[#DCE3DE] px-4">
+          <img src="/school-haiti.svg" alt="School Haïti" className="h-8 w-8 shrink-0 object-contain" />
           <div className="min-w-0 flex-1">
-            <p className="sh-display truncate text-[14px] font-bold">{platformSettings.platformName || 'School Haïti'}</p>
-            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#D9B64B]"><ShieldCheck className="h-3 w-3" />Console super-admin</p>
+            <p className="truncate text-[13.5px] font-semibold text-[#17251D]">{platformSettings.platformName || 'School Haïti'}</p>
+            <p className="truncate text-[11.5px] text-[#8A6A12]">Console super-admin</p>
           </div>
-          <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-2 text-[#9BA59F] hover:bg-white/10 md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded p-1.5 text-[#5F6B64] hover:bg-[#EEF2EF] md:hidden" aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
-        <div className="px-3 pt-4">
-          <label className="flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-[#69766F] focus-within:border-white/25">
-            <Search className="h-4 w-4 shrink-0" />
-            <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher une rubrique…" className="w-full min-w-0 bg-transparent text-[13px] text-white placeholder:text-[#69766F] outline-none" />
+        <div className="px-3 pt-3">
+          <label className="flex h-8 items-center gap-2 rounded-[4px] border border-[#DCE3DE] bg-white px-2.5 text-[#8A958F] focus-within:border-[#087C4B]">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <input value={menuSearch} onChange={(e) => setMenuSearch(e.target.value)} placeholder="Rechercher une rubrique" className="w-full min-w-0 bg-transparent text-[12.5px] text-[#17251D] placeholder:text-[#8A958F] outline-none" />
           </label>
         </div>
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4" aria-label="Navigation plateforme">
-          {navigationGroups.map((group) => {
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-label="Navigation plateforme">
+          {navigationGroups.map((group, gi) => {
             const visibleItems = group.items.filter((item) => !normalizedMenuSearch || item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch));
             if (!visibleItems.length) return null;
             return (
-              <div key={group.title} className="mb-4">
-                <p className="px-3 pb-1.5 text-[10px] font-bold tracking-[0.14em] text-[#46534B]">{group.title}</p>
-                <div className="space-y-0.5">
+              <div key={group.title} className={gi ? 'mt-4' : ''}>
+                <p className="px-3 pb-0.5 pt-1 text-[12px] font-medium text-[#8A958F]">{group.title.charAt(0) + group.title.slice(1).toLocaleLowerCase('fr')}</p>
+                <div className="space-y-px">
                   {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const selected = activeTab === item.id;
                     return (
                       <button key={item.id} onClick={() => { setActiveTab(item.id as typeof activeTab); setMobileMenuOpen(false); }} aria-current={selected ? 'page' : undefined}
-                        className={'relative flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] transition-colors ' + (selected ? 'bg-white/[0.08] font-semibold text-white' : 'text-[#9BA59F] hover:bg-white/[0.05] hover:text-white')}>
-                        {selected && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#D9B64B]" />}
-                        <Icon className={'h-[18px] w-[18px] shrink-0 ' + (selected ? 'text-[#D9B64B]' : '')} strokeWidth={1.8} />
+                        className={'relative flex min-h-[34px] w-full items-center gap-2.5 rounded-[4px] pl-3 pr-2 text-left text-[13.5px] transition-colors ' + (selected ? 'bg-[#EAF7EF] font-semibold text-[#0B3D2E]' : 'text-[#34443A] hover:bg-[#EEF2EF] hover:text-[#17251D]')}>
+                        {selected && <span className="absolute inset-y-1 left-0 w-[2px] bg-[#087C4B]" />}
+                        <Icon className={'h-4 w-4 shrink-0 ' + (selected ? 'text-[#087C4B]' : 'text-[#8A958F]')} strokeWidth={1.7} />
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {'count' in item && Number(item.count) > 0 && <span className={'rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ' + (selected ? 'bg-[#D9B64B] text-[#071C15]' : 'bg-white/[0.08] text-[#9BA59F]')}>{item.count}</span>}
+                        {'count' in item && Number(item.count) > 0 && <span className="text-[12px] font-semibold tabular-nums text-[#8A6A12]">{item.count}</span>}
                       </button>
                     );
                   })}
@@ -535,67 +533,62 @@ export const PlatformAdminLayout: React.FC = () => {
               </div>
             );
           })}
-          {normalizedMenuSearch && navigationGroups.every((group) => group.items.every((item) => !item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch))) && <p className="px-3 py-4 text-sm text-[#69766F]">Aucune rubrique trouvée.</p>}
+          {normalizedMenuSearch && navigationGroups.every((group) => group.items.every((item) => !item.label.toLocaleLowerCase('fr').includes(normalizedMenuSearch))) && <p className="px-3 py-4 text-[13px] text-[#5F6B64]">Aucune rubrique trouvée.</p>}
         </nav>
-        <div className="border-t border-white/[0.06] p-3">
-          <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] p-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F2C94C] to-[#D9B64B] text-[12px] font-bold text-[#071C15]">{platformInitials}</div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-semibold">{user?.email || 'Super administrateur'}</p>
-              <p className="truncate text-[11px] text-[#69766F]">Super administrateur</p>
-            </div>
-            <button onClick={async () => { await logout(); navigate('/auth/personnel'); }} title="Déconnexion" aria-label="Déconnexion" className="rounded-lg p-2 text-[#9BA59F] transition hover:bg-white/10 hover:text-white">
-              <LogOut className="h-4 w-4" strokeWidth={1.8} />
+        <div className="border-t border-[#DCE3DE] p-2">
+          <div className="flex items-center gap-2.5 px-1.5 py-1">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-[#F2C94C] text-[11px] font-semibold text-[#071C15]">{platformInitials}</span>
+            <p className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-[#17251D]">{user?.email || 'Super administrateur'}</p>
+            <button onClick={async () => { await logout(); navigate('/auth/personnel'); }} title="Déconnexion" aria-label="Déconnexion" className="rounded p-1.5 text-[#8A958F] hover:bg-[#EEF2EF] hover:text-[#B42318]">
+              <LogOut className="h-4 w-4" strokeWidth={1.7} />
             </button>
           </div>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-[#E3EAE5] bg-white/85 px-3 backdrop-blur-xl sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E3EAE5] p-2 text-[#34443A] hover:bg-[#F1F6F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
-            <div className="min-w-0">
-              <p className="hidden truncate text-[11.5px] capitalize text-[#9BA59F] sm:block">Administration centrale{activeNavGroup ? ` › ${activeNavGroup.title.toLocaleLowerCase('fr')}` : ''}</p>
-              <p className="sh-display truncate text-[15px] font-bold text-[#17251D] sm:text-base">{activeNavItem?.label || 'Vue générale'}</p>
-            </div>
+        <div className="border-b-[3px] border-[#C9A13B] bg-[#0B3D2E] text-white">
+          <div className="flex h-9 items-center gap-3 px-3 text-[12px] sm:px-6 lg:px-8">
+            <span className="min-w-0 truncate font-semibold">Administration centrale — {platformSettings.platformName || 'School Haïti'}</span>
+            <span className="ml-auto hidden shrink-0 items-center gap-1.5 text-[#A9C4B6] sm:inline-flex"><span className="h-1.5 w-1.5 bg-[#F2C94C]" />Plateforme opérationnelle</span>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#B9DCC7] bg-[#EAF7EF] px-2.5 py-1 text-[11px] font-semibold text-[#087C4B] sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-[#00B96B]" />Plateforme opérationnelle</span>
-            <button onClick={loadData} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E3EAE5] px-3 text-xs font-semibold text-[#34443A] transition hover:bg-[#F1F6F2] disabled:opacity-50" title="Actualiser les données">
-              <RefreshCw className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} /><span className="hidden sm:inline">Actualiser</span>
-            </button>
+        </div>
+        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-3 border-b border-[#DCE3DE] bg-white px-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button onClick={() => setMobileMenuOpen(true)} className="rounded-[4px] border border-[#DCE3DE] p-1.5 text-[#34443A] hover:bg-[#F3F5F2] md:hidden" aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
+              {activeNavGroup && <><span className="hidden truncate text-[#8A958F] sm:inline">{activeNavGroup.title.charAt(0) + activeNavGroup.title.slice(1).toLocaleLowerCase('fr')}</span><span className="hidden text-[#C3CEC7] sm:inline">/</span></>}
+              <span className="truncate font-semibold text-[#17251D]">{activeNavItem?.label || 'Vue générale'}</span>
+            </nav>
           </div>
+          <button onClick={loadData} disabled={loading} className="sh-btn" title="Actualiser les données">
+            <RefreshCw className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} /><span className="hidden sm:inline">Actualiser</span>
+          </button>
         </header>
       {/* Main Content Body */}
-      <main className={'mx-auto w-full max-w-[1440px] flex-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-8 lg:px-8 ' + (activeTab === 'OVERVIEW' ? '' : 'sh-module')}>
+      <main className={'mx-auto w-full max-w-[1440px] flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:p-6 md:pb-8 lg:px-8 ' + (activeTab === 'OVERVIEW' ? '' : 'sh-module')}>
 
         {activeTab === 'PROFILE' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement du profil...</div>}><ProfileSettings /></React.Suspense>}
         {activeTab === 'ACCOUNT' && <React.Suspense fallback={<div className="p-6 text-sm">Chargement de la sécurité...</div>}><AccountSecuritySettings /></React.Suspense>}
 
         {activeTab === 'OVERVIEW' && (
-          <section className="space-y-6">
-            <motion.header initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative isolate overflow-hidden rounded-[20px] bg-gradient-to-br from-[#071C15] via-[#0B3D2E] to-[#087C4B] px-5 py-6 text-white shadow-[0_20px_50px_-20px_rgba(7,28,21,.55)] sm:px-8 sm:py-8">
-              <div className="sh-grid-bg pointer-events-none absolute inset-0 opacity-60" />
-              <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#D9B64B]/10 blur-3xl" />
-              <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold ring-1 ring-white/15"><ShieldCheck className="h-3.5 w-3.5 text-[#D9B64B]" />Administration centrale</span>
-                  <h2 className="sh-display mt-4 text-[26px] font-extrabold tracking-tight sm:text-[32px]">Réseau {platformSettings.platformName || 'School Haïti'}</h2>
-                  <p className="mt-2 max-w-2xl text-[13px] leading-6 text-white/65">Supervision des établissements, des comptes, des demandes d’adhésion et du support à l’échelle nationale.</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setActiveTab('REQUESTS')} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-bold text-[#17251D] hover:bg-[#F1F6F2]"><Inbox className="h-4 w-4" />Examiner les demandes</button>
-                  <button type="button" onClick={() => { setActiveTab('INSTITUTIONS'); setNewSchoolModal(true); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white/10 px-3.5 text-xs font-bold ring-1 ring-white/20 hover:bg-white/15"><Plus className="h-4 w-4" />Provisionner une école</button>
-                </div>
+          <section className="space-y-5">
+            <header className="sh-page-head">
+              <div className="min-w-0">
+                <p className="text-[12.5px] text-[#5F6B64]">Réseau {platformSettings.platformName || 'School Haïti'}</p>
+                <h2 className="sh-page-title mt-0.5 first-letter:uppercase">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
               </div>
-            </motion.header>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => { setActiveTab('INSTITUTIONS'); setNewSchoolModal(true); }} className="sh-btn"><Plus className="h-4 w-4" />Provisionner une école</button>
+                <button type="button" onClick={() => setActiveTab('REQUESTS')} className="sh-btn sh-btn-primary">Examiner les demandes</button>
+              </div>
+            </header>
 
-            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-5">
-              <KpiCard index={0} label="Établissements" value={typeof stats?.totalSchools === 'number' ? formatNumber(stats.totalSchools) : '—'} hint="Réseau enregistré" icon={GraduationCap} tone="blue" spark={perMonth(schools, 'createdAt').map((m) => m.value)} onClick={() => setActiveTab('INSTITUTIONS')} />
-              <KpiCard index={1} label="Établissements actifs" value={typeof stats?.activeSchools === 'number' ? formatNumber(stats.activeSchools) : '—'} hint={typeof stats?.totalSchools === 'number' && stats.totalSchools > 0 ? `${Math.round((stats.activeSchools / stats.totalSchools) * 100)}% du réseau` : 'Instances actives'} icon={Building2} tone="emerald" onClick={() => setActiveTab('INSTITUTIONS')} />
-              <KpiCard index={2} label="Demandes en attente" value={typeof stats?.pendingRequests === 'number' ? formatNumber(stats.pendingRequests) : '—'} hint="À examiner" icon={Inbox} tone="amber" badge={stats?.pendingRequests > 0 ? { text: 'Action requise', tone: 'amber' } : undefined} onClick={() => setActiveTab('REQUESTS')} />
-              <KpiCard index={3} label="Comptes utilisateurs" value={typeof stats?.totalUsers === 'number' ? formatNumber(stats.totalUsers) : '—'} hint="Tous rôles confondus" icon={Users} tone="violet" onClick={() => setActiveTab('USERS')} />
-              <KpiCard index={4} label="Tickets ouverts" value={formatNumber(openTickets)} hint={`${formatNumber(supportTickets.length)} tickets au total`} icon={Headset} tone="rose" onClick={() => setActiveTab('SUPPORT')} />
+            <div className="sh-ledger" aria-label="Indicateurs clés">
+              <KpiCard label="Établissements" value={typeof stats?.totalSchools === 'number' ? formatNumber(stats.totalSchools) : '—'} hint="Réseau enregistré" spark={perMonth(schools, 'createdAt').map((m) => m.value)} onClick={() => setActiveTab('INSTITUTIONS')} />
+              <KpiCard label="Actifs" value={typeof stats?.activeSchools === 'number' ? formatNumber(stats.activeSchools) : '—'} hint={typeof stats?.totalSchools === 'number' && stats.totalSchools > 0 ? `${Math.round((stats.activeSchools / stats.totalSchools) * 100)} % du réseau` : 'Instances actives'} onClick={() => setActiveTab('INSTITUTIONS')} />
+              <KpiCard label="Demandes en attente" value={typeof stats?.pendingRequests === 'number' ? formatNumber(stats.pendingRequests) : '—'} hint="À examiner" tone="amber" badge={stats?.pendingRequests > 0 ? { text: 'À traiter', tone: 'amber' } : undefined} onClick={() => setActiveTab('REQUESTS')} />
+              <KpiCard label="Comptes" value={typeof stats?.totalUsers === 'number' ? formatNumber(stats.totalUsers) : '—'} hint="Tous rôles confondus" onClick={() => setActiveTab('USERS')} />
+              <KpiCard label="Tickets ouverts" value={formatNumber(openTickets)} hint={`sur ${formatNumber(supportTickets.length)} au total`} tone={openTickets > 0 ? 'rose' : undefined} onClick={() => setActiveTab('SUPPORT')} />
             </div>
 
             <section className="grid grid-cols-1 gap-4 lg:grid-cols-3" aria-label="Analyses de la plateforme">
@@ -627,11 +620,10 @@ export const PlatformAdminLayout: React.FC = () => {
             </section>
 
             <Panel title="Activité administrative récente" subtitle="Derniers événements du journal d’audit" action={<LinkAction onClick={() => setActiveTab('AUDIT')}>Journal complet</LinkAction>}>
-              {(stats?.recentAuditLogs || []).length === 0 ? <p className="rounded-xl bg-[#F7F9F7] p-5 text-center text-xs text-[#69766F]">Aucune activité récente disponible.</p> : (
+              {(stats?.recentAuditLogs || []).length === 0 ? <p className="text-[13px] text-[#5F6B64]">Aucune activité récente.</p> : (
                 <ol className="relative space-y-0">
                   {(stats.recentAuditLogs || []).slice(0, 6).map((log: any) => (
                     <li key={log.id} className="flex gap-3 border-t border-[#F1F6F2] py-3 first:border-t-0">
-                      <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F6F2] text-[#46534B]"><ScrollText className="h-3.5 w-3.5" /></span>
                       <div className="min-w-0 flex-1">
                         <p className="break-words text-[13px] font-semibold text-[#17251D]">{log.action}</p>
                         <p className="mt-0.5 text-[11.5px] text-[#69766F]">{log.entity || 'Événement plateforme'}</p>
@@ -648,7 +640,7 @@ export const PlatformAdminLayout: React.FC = () => {
         {activeTab === 'INSTITUTIONS' && (
           <div className="space-y-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Réseau scolaire</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Établissements partenaires</h2><p className="mt-1 text-xs text-[#69766F]">Suivi des instances scolaires et de leur statut.</p></div>
+              <div><h2 className="sh-page-title">Établissements partenaires</h2><p className="sh-page-lede">Suivi des instances scolaires et de leur statut.</p></div>
               <button
                 onClick={() => setNewSchoolModal(true)}
                 className="px-4 py-2.5 bg-[#087C4B] hover:bg-[#00B96B] text-white text-xs font-bold rounded-xl flex items-center gap-2 transition cursor-pointer shadow-xs"
@@ -708,7 +700,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'REQUESTS' && (
           <div className="space-y-6">
-            <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Admission des établissements</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Demandes d’adhésion</h2><p className="mt-1 text-xs text-[#69766F]">Examinez les dossiers avant tout provisionnement.</p><p className="mt-2 text-[11px] font-semibold text-[#087C4B]">{requests.filter(r=>r.status==='PENDING').length} demande(s) en attente</p></div>
+            <div><h2 className="sh-page-title">Demandes d’adhésion</h2><p className="sh-page-lede">Examinez les dossiers avant tout provisionnement.</p><p className="mt-1.5 text-[12.5px] font-semibold text-[#087C4B]">{requests.filter(r=>r.status==='PENDING').length} demande(s) en attente</p></div>
             <label className="block rounded-xl border border-[#E3EAE5] bg-white p-3 text-xs font-semibold text-[#34443A]">Rechercher une demande<input type="search" value={requestSearch} onChange={event=>setRequestSearch(event.target.value)} placeholder="École, responsable, ville, contact…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B]" /></label>
 
             <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white shadow-xs md:block">
@@ -773,7 +765,7 @@ export const PlatformAdminLayout: React.FC = () => {
               </div>
             </div>
             <div className="space-y-2 md:hidden">
-              {filteredRequests.map(r=><article key={r.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-[#17251D]">{r.institutionName}</h3><span className="rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-semibold">{r.status}</span></div><p className="mt-1 text-xs text-[#69766F]">{r.department} · {r.city}</p><p className="mt-3 text-xs font-semibold">{r.responsibleName}</p><p className="text-[11px] text-[#69766F]">{r.email} · {r.phone}</p><p className="mt-2 text-[11px] text-[#69766F]">Effectif estimé : {r.estimatedStudentCount??'—'}</p>{r.status==='PENDING'&&<div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>handleApproveRequest(r.id)} className="min-h-10 rounded-lg bg-[#087C4B] px-2 text-xs font-bold text-white">Approuver</button><button type="button" onClick={()=>handleRejectRequest(r.id)} className="min-h-10 rounded-lg bg-red-50 px-2 text-xs font-bold text-red-700">Rejeter</button></div>}</article>)}
+              {filteredRequests.map(r=><article key={r.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-[#17251D]">{r.institutionName}</h3><span className="rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-semibold">{r.status}</span></div><p className="sh-page-lede">{r.department} · {r.city}</p><p className="mt-3 text-xs font-semibold">{r.responsibleName}</p><p className="text-[11px] text-[#69766F]">{r.email} · {r.phone}</p><p className="mt-2 text-[11px] text-[#69766F]">Effectif estimé : {r.estimatedStudentCount??'—'}</p>{r.status==='PENDING'&&<div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>handleApproveRequest(r.id)} className="min-h-10 rounded-lg bg-[#087C4B] px-2 text-xs font-bold text-white">Approuver</button><button type="button" onClick={()=>handleRejectRequest(r.id)} className="min-h-10 rounded-lg bg-red-50 px-2 text-xs font-bold text-red-700">Rejeter</button></div>}</article>)}
               {filteredRequests.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69766F]">Aucune demande correspondante.</div>}
             </div>
           </div>
@@ -782,7 +774,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'USERS' && (
           <section className="space-y-4">
-            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Identités et accès</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Utilisateurs de la plateforme</h2><p className="mt-1 text-xs text-[#69766F]">Supervision globale des comptes. Aucun mot de passe ni secret n’est exposé.</p></header>
+            <header><h2 className="sh-page-title">Utilisateurs de la plateforme</h2><p className="sh-page-lede">Supervision globale des comptes. Aucun mot de passe ni secret n’est exposé.</p></header>
             <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#34443A]">Rechercher un utilisateur<input type="search" value={userSearch} onChange={event=>setUserSearch(event.target.value)} placeholder="Nom, email, rôle ou établissement…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B]" /></label><p className="mt-2 text-[11px] text-[#69766F]">{filteredGlobalUsers.length} résultat(s) sur {globalUsers.length} compte(s).</p></div>
             <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white md:block"><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-[#F1F6F2]"><tr>{['Nom','Identifiant','Rôle','Établissement','État','Action'].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{filteredGlobalUsers.map(item=><tr key={item.id} className="border-t border-[#E3EAE5] hover:bg-[#F7F9F7]"><td className="px-3 py-3 font-semibold">{item.fullName}</td><td className="px-3 py-3">{item.email||item.institutionalId||'—'}</td><td className="px-3 py-3">{item.role||'PLATFORM'}</td><td className="px-3 py-3">{item.organizationName||'Plateforme'}</td><td className="px-3 py-3"><span className={item.isActive?'text-[#087C4B]':'text-[#B91C1C]'}>{item.isActive?'Actif':'Inactif'}</span></td><td className="px-3 py-3">{item.organizationId?<button type="button" onClick={()=>handleToggleUser(item)} className="min-h-9 rounded-md border border-[#E3EAE5] px-2.5 text-[11px] font-semibold">{item.isActive?'Suspendre':'Réactiver'}</button>:'—'}</td></tr>)}{filteredGlobalUsers.length===0&&<tr><td colSpan={6} className="p-8 text-center text-xs text-[#69766F]">Aucun utilisateur correspondant.</td></tr>}</tbody></table></div>
             <div className="space-y-2 md:hidden">{filteredGlobalUsers.map(item=><article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="break-words text-sm font-bold text-[#17251D]">{item.fullName||'Utilisateur'}</h3><p className="mt-1 break-all text-[11px] text-[#69766F]">{item.email||item.institutionalId||'Identifiant non renseigné'}</p></div><span className={item.isActive?'rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-bold text-[#087C4B]':'rounded-md bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700'}>{item.isActive?'Actif':'Inactif'}</span></div><div className="mt-3 flex flex-wrap gap-2 text-[10px]"><span className="rounded bg-[#F1F6F2] px-2 py-1 font-semibold">{item.role||'PLATFORM'}</span><span className="rounded bg-[#F1F6F2] px-2 py-1">{item.organizationName||'Plateforme'}</span></div>{item.organizationId&&<button type="button" onClick={()=>handleToggleUser(item)} className="mt-3 min-h-10 w-full rounded-lg border border-[#E3EAE5] text-xs font-semibold">{item.isActive?'Suspendre le compte':'Réactiver le compte'}</button>}</article>)}{filteredGlobalUsers.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69766F]">Aucun utilisateur correspondant.</div>}</div>
@@ -791,7 +783,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'PERSONNEL' && (
           <section className="space-y-4">
-            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Ressources humaines</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Personnel des établissements</h2><p className="mt-1 text-xs text-[#69766F]">Vue de supervision en lecture seule à l’échelle de la plateforme.</p></header>
+            <header><h2 className="sh-page-title">Personnel des établissements</h2><p className="sh-page-lede">Vue de supervision en lecture seule à l’échelle de la plateforme.</p></header>
             <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#34443A]">Rechercher un membre du personnel<input type="search" value={personnelSearch} onChange={event=>setPersonnelSearch(event.target.value)} placeholder="Nom, matricule, fonction ou école…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B]" /></label><p className="mt-2 text-[11px] text-[#69766F]">{filteredPersonnel.length} résultat(s) sur {globalPersonnel.length} membre(s).</p></div>
             <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white md:block"><table className="w-full min-w-[680px] text-left text-xs"><thead className="bg-[#F1F6F2]"><tr>{['Nom','Matricule','Fonction','Établissement','État'].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{filteredPersonnel.map(item=><tr key={item.id} className="border-t border-[#E3EAE5] hover:bg-[#F7F9F7]"><td className="px-3 py-3 font-semibold">{item.firstName} {item.lastName}</td><td className="px-3 py-3">{item.matricule||'—'}</td><td className="px-3 py-3">{item.functionTitle||'—'}</td><td className="px-3 py-3">{item.organizationName||'—'}</td><td className="px-3 py-3">{item.status||'—'}</td></tr>)}{filteredPersonnel.length===0&&<tr><td colSpan={5} className="p-8 text-center text-xs text-[#69766F]">Aucun membre correspondant.</td></tr>}</tbody></table></div>
             <div className="space-y-2 md:hidden">{filteredPersonnel.map(item=><article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-[#17251D]">{item.firstName} {item.lastName}</h3><span className="rounded-md bg-[#F1F6F2] px-2 py-1 text-[10px] font-semibold">{item.status||'—'}</span></div><p className="mt-2 text-xs text-[#087C4B]">{item.functionTitle||'Fonction non renseignée'}</p><dl className="mt-3 grid grid-cols-2 gap-2 text-[11px]"><div><dt className="text-[#69766F]">Matricule</dt><dd className="mt-0.5 font-medium">{item.matricule||'—'}</dd></div><div><dt className="text-[#69766F]">Établissement</dt><dd className="mt-0.5 font-medium">{item.organizationName||'—'}</dd></div></dl></article>)}{filteredPersonnel.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69766F]">Aucun membre correspondant.</div>}</div>
@@ -897,7 +889,7 @@ export const PlatformAdminLayout: React.FC = () => {
             {createdActivation && (
               <div className="rounded-xl border border-[#E3EAE5] bg-white p-4">
                 <h3 className="text-sm font-bold">Code d’activation créé — {createdActivation.kind}</h3>
-                <p className="mt-1 text-xs text-[#69766F]">Ce code est affiché une seule fois. Remettez-le directement à la personne concernée. Elle devra choisir son propre mot de passe sur la page d’activation.</p>
+                <p className="sh-page-lede">Ce code est affiché une seule fois. Remettez-le directement à la personne concernée. Elle devra choisir son propre mot de passe sur la page d’activation.</p>
                 <p className="mt-3 rounded-lg bg-[#F7F9F7] p-3 font-mono text-sm font-bold tracking-wider">{createdActivation.activationCode}</p>
                 <p className="mt-2 text-xs text-[#69766F]">Matricule : {createdActivation.matricule} · Rôle : {createdActivation.role} · Expiration : {createdActivation.activationExpiresAt ? new Date(createdActivation.activationExpiresAt).toLocaleString('fr-FR') : 'selon la politique d’activation'}</p>
                 <button type="button" onClick={() => setCreatedActivation(null)} className="mt-3 rounded-lg border border-[#E3EAE5] px-3 py-2 text-xs font-semibold">Masquer le code</button>
@@ -908,7 +900,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'SUPPORT' && (
           <section className="space-y-5">
-            <header className="rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Accompagnement des établissements</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Centre de support</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Suivez les demandes, échangez avec les établissements et gérez les priorités jusqu’à leur résolution.</p><div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{supportTickets.length} tickets au total</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{supportTickets.filter(t=>!["RESOLVED","CLOSED"].includes(t.status)).length} à traiter</span></div></header>
+            <header className="sh-page-head"><h2 className="sh-page-title">Centre de support</h2><p className="sh-page-lede">Suivez les demandes, échangez avec les établissements et gérez les priorités jusqu’à leur résolution.</p><div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-[3px] border border-[#DCE3DE] bg-white px-2.5 py-1.5 text-[#34443A]">{supportTickets.length} tickets au total</span><span className="rounded-[3px] border border-[#DCE3DE] bg-white px-2.5 py-1.5 text-[#34443A]">{supportTickets.filter(t=>!["RESOLVED","CLOSED"].includes(t.status)).length} à traiter</span></div></header>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
               <div className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#17251D]">Demandes de support</h3><span className="text-[11px] text-[#69766F]">{filteredSupportTickets.length} résultat(s)</span></div>
@@ -973,10 +965,10 @@ export const PlatformAdminLayout: React.FC = () => {
         {activeTab === 'CAMPUS_MODERATION' && (
           <section className="space-y-5">
             <header className="flex flex-wrap items-end justify-between gap-3">
-              <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Confiance et sécurité</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Modération CampusLink</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-[#69766F]">Examinez les signalements transmis par les membres des établissements. Chaque décision doit être fondée sur le contenu et les règles de la communauté.</p></div>
+              <div><h2 className="sh-page-title">Modération CampusLink</h2><p className="sh-page-lede">Examinez les signalements transmis par les membres des établissements. Chaque décision doit être fondée sur le contenu et les règles de la communauté.</p></div>
               <button type="button" onClick={loadCampusReports} disabled={campusReportsLoading} className="inline-flex items-center gap-2 rounded-md border border-[#E3EAE5] bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"><RefreshCw className={'h-4 w-4 ' + (campusReportsLoading ? 'animate-spin' : '')}/>Actualiser</button>
             </header>
-            {campusReports.length === 0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-10 text-center"><ShieldCheck className="mx-auto h-8 w-8 text-[#9BA59F]"/><h3 className="mt-3 text-sm font-bold text-[#17251D]">Aucun signalement en attente</h3><p className="mt-1 text-xs text-[#69766F]">Les nouveaux signalements apparaîtront ici lorsqu’ils seront soumis.</p></div> :
+            {campusReports.length === 0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-10 text-center"><ShieldCheck className="mx-auto h-8 w-8 text-[#9BA59F]"/><h3 className="mt-3 text-sm font-bold text-[#17251D]">Aucun signalement en attente</h3><p className="sh-page-lede">Les nouveaux signalements apparaîtront ici lorsqu’ils seront soumis.</p></div> :
               <div className="space-y-3">{campusReports.map((report: any) => <article key={report.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs font-bold text-[#17251D]">{report.authorName || 'Auteur inconnu'} <span className="font-normal text-[#69766F]">· {report.institutionName || 'Établissement'}</span></p><p className="mt-1 text-[11px] text-[#69766F]">Signalé par {report.reporterName || 'Membre'} · {report.createdAt ? new Date(report.createdAt).toLocaleString('fr-FR') : ''}</p></div><span className="rounded-md bg-[#FFFBEB] px-2 py-1 text-[10px] font-bold text-[#8A5410]">EN ATTENTE</span></div>
                 <div className="mt-3 rounded-lg bg-[#F7F9F7] p-3"><p className="whitespace-pre-wrap break-words text-sm text-[#26362D]">{report.postContent || '[Contenu vide]'}</p></div>
@@ -985,7 +977,7 @@ export const PlatformAdminLayout: React.FC = () => {
                 <div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" disabled={campusReportsLoading} onClick={() => decideCampusReport(report.id, 'DISMISS')} className="rounded-md border border-[#E3EAE5] px-3 py-2 text-xs font-semibold text-[#34443A] disabled:opacity-50">Classer sans suite</button><button type="button" disabled={campusReportsLoading} onClick={() => decideCampusReport(report.id, 'REMOVE_POST')} className="rounded-md bg-[#8B2635] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Retirer la publication</button></div>
               </article>)}</div>}
             <div className="space-y-3 pt-3">
-              <div><h3 className="text-sm font-bold text-[#17251D]">Historique des décisions</h3><p className="mt-1 text-xs text-[#69766F]">Journal des actions de modération effectuées par l’administration centrale.</p></div>
+              <div><h3 className="text-sm font-bold text-[#17251D]">Historique des décisions</h3><p className="sh-page-lede">Journal des actions de modération effectuées par l’administration centrale.</p></div>
               {campusModerationHistory.length === 0 ? <p className="rounded-lg border border-dashed border-[#C9D6CD] bg-white p-4 text-center text-xs text-[#69766F]">Aucune décision enregistrée.</p> : <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">{campusModerationHistory.map((entry: any) => {
                 let detail: any = {};
                 try { detail = JSON.parse(entry.details || '{}'); } catch { detail = {}; }
@@ -997,8 +989,8 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'REPORTS' && (
           <section className="space-y-5">
-            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Pilotage et statistiques</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Rapports globaux</h2><p className="mt-1 text-xs text-[#69766F]">Répartition des établissements, des utilisateurs et des demandes à partir des données enregistrées.</p></header>
-            {!reportsData ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center"><BarChart3 className="mx-auto h-8 w-8 text-[#9BA59F]"/><h3 className="mt-3 text-sm font-bold text-[#17251D]">Rapports indisponibles</h3><p className="mt-1 text-xs text-[#69766F]">Les données ne sont pas accessibles pour cette identité ou le service n’a pas répondu.</p></div> :
+            <header><h2 className="sh-page-title">Rapports globaux</h2><p className="sh-page-lede">Répartition des établissements, des utilisateurs et des demandes à partir des données enregistrées.</p></header>
+            {!reportsData ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center"><BarChart3 className="mx-auto h-8 w-8 text-[#9BA59F]"/><h3 className="mt-3 text-sm font-bold text-[#17251D]">Rapports indisponibles</h3><p className="sh-page-lede">Les données ne sont pas accessibles pour cette identité ou le service n’a pas répondu.</p></div> :
               <div className="grid gap-4 xl:grid-cols-3">
                 {[
                   {title:'Établissements par statut',items:reportsData.schoolsByStatus||[],name:'status'},
@@ -1018,7 +1010,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'SETTINGS' && (
           <section className="max-w-3xl space-y-5">
-            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Configuration centrale</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Paramètres globaux</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-[#69766F]">Ces réglages s’appliquent à la plateforme. Toute modification est confirmée par réauthentification et enregistrée dans le journal d’audit.</p></header>
+            <header><h2 className="sh-page-title">Paramètres globaux</h2><p className="sh-page-lede">Ces réglages s’appliquent à la plateforme. Toute modification est confirmée par réauthentification et enregistrée dans le journal d’audit.</p></header>
             <div className="space-y-5 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
               <label className="block text-xs font-semibold text-[#34443A]">Nom de la plateforme
                 <input maxLength={80} value={platformSettings.platformName || ''} onChange={(event) => setPlatformSettings((current: any) => ({ ...current, platformName: event.target.value }))} className="mt-1 w-full rounded-lg border border-[#E3EAE5] px-3 py-2 text-sm" />
@@ -1036,7 +1028,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'ACCESS' && (
           <section className="space-y-5">
-            <header className="rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Gouvernance des accès</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Permissions plateforme</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Attribuez les droits strictement nécessaires aux identités d’administration centrale.</p><div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-md bg-white/10 px-2.5 py-1.5">{platformIdentities.length} identité(s) administrateur</span><span className="rounded-md bg-white/10 px-2.5 py-1.5">{platformPermissionOptions.length} permissions configurables</span></div></header>
+            <header className="sh-page-head"><h2 className="sh-page-title">Permissions plateforme</h2><p className="sh-page-lede">Attribuez les droits strictement nécessaires aux identités d’administration centrale.</p><div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-[3px] border border-[#DCE3DE] bg-white px-2.5 py-1.5 text-[#34443A]">{platformIdentities.length} identité(s) administrateur</span><span className="rounded-[3px] border border-[#DCE3DE] bg-white px-2.5 py-1.5 text-[#34443A]">{platformPermissionOptions.length} permissions configurables</span></div></header>
             {platformIdentities.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#E3EAE5] bg-white p-8 text-center text-sm text-[#69766F]">Aucune autre identité plateforme n’est disponible.</div>
             ) : platformIdentities.map((identity: any) => (
@@ -1075,7 +1067,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'SECURITY' && (
           <section className="max-w-4xl space-y-5">
-            <header className="rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:p-6"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Protection de la plateforme</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Sécurité et sessions</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">Indicateurs issus des sessions et des identités enregistrées. Ils ne remplacent pas les contrôles d’infrastructure ni un audit indépendant.</p></header>
+            <header className="sh-page-head"><h2 className="sh-page-title">Sécurité et sessions</h2><p className="sh-page-lede">Indicateurs issus des sessions et des identités enregistrées. Ils ne remplacent pas les contrôles d’infrastructure ni un audit indépendant.</p></header>
             {securityData ? (
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1098,7 +1090,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
         {activeTab === 'AUDIT' && (
           <section className="space-y-4">
-            <header><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087C4B]">Traçabilité et conformité</p><h2 className="mt-1 text-xl font-bold text-[#17251D]">Journal d’audit</h2><p className="mt-1 text-xs text-[#69766F]">Historique des actions de sécurité et d’administration enregistrées par la plateforme.</p><p className="mt-2 text-[11px] font-semibold text-[#087C4B]">{auditLogs.length} événement(s) chargé(s)</p></header>
+            <header><h2 className="sh-page-title">Journal d’audit</h2><p className="sh-page-lede">Historique des actions de sécurité et d’administration enregistrées par la plateforme.</p><p className="mt-1.5 text-[12.5px] font-semibold text-[#087C4B]">{auditLogs.length} événement(s) chargé(s)</p></header>
             <div className="rounded-xl border border-[#E3EAE5] bg-white p-3"><label className="block text-xs font-semibold text-[#34443A]">Rechercher dans le journal<input type="search" value={auditSearch} onChange={event=>setAuditSearch(event.target.value)} placeholder="Action, acteur, adresse IP ou détail…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E3EAE5] px-3 text-sm outline-none focus:border-[#087C4B]" /></label><p className="mt-2 text-[11px] text-[#69766F]">{filteredAuditLogs.length} résultat(s) affiché(s).</p></div>
             <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white md:block"><table className="w-full min-w-[800px] text-left text-xs"><thead className="bg-[#F1F6F2] text-[10px] uppercase tracking-wide text-[#69766F]"><tr>{['Action','Acteur','Détails','Adresse IP','Date'].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{filteredAuditLogs.map(log=><tr key={log.id} className="border-t border-[#E3EAE5] hover:bg-[#F7F9F7]"><td className="px-3 py-3 font-mono font-bold text-[#087C4B]">{log.action}</td><td className="px-3 py-3">{log.userEmail||log.userFullName||log.userId||'—'}</td><td className="max-w-[360px] break-words px-3 py-3 text-[#69766F]">{typeof log.details==='object'?JSON.stringify(log.details):log.details||'—'}</td><td className="px-3 py-3 font-mono">{log.ip||'—'}</td><td className="px-3 py-3 text-[#69766F]">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'—'}</td></tr>)}{filteredAuditLogs.length===0&&<tr><td colSpan={5} className="p-8 text-center text-xs text-[#69766F]">{auditLogs.length?'Aucun événement correspondant à la recherche.':'Aucun journal d’audit enregistré.'}</td></tr>}</tbody></table></div>
             <div className="space-y-2 md:hidden">{filteredAuditLogs.map(log=><article key={log.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-2"><h3 className="break-words font-mono text-xs font-bold text-[#087C4B]">{log.action}</h3><time className="shrink-0 text-[10px] text-[#69766F]">{log.createdAt?new Date(log.createdAt).toLocaleDateString('fr-FR'):'—'}</time></div><p className="mt-2 break-words text-xs font-semibold text-[#17251D]">{log.userEmail||log.userFullName||log.userId||'Acteur non renseigné'}</p><p className="mt-2 break-words text-[11px] text-[#69766F]">{typeof log.details==='object'?JSON.stringify(log.details):log.details||'Aucun détail'}</p><div className="mt-3 flex flex-wrap gap-2 text-[10px] text-[#69766F]"><span className="rounded bg-[#F1F6F2] px-2 py-1">IP : {log.ip||'—'}</span><span className="rounded bg-[#F1F6F2] px-2 py-1">{log.createdAt?new Date(log.createdAt).toLocaleString('fr-FR'):'Date indisponible'}</span></div></article>)}{filteredAuditLogs.length===0&&<div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-8 text-center text-xs text-[#69766F]">{auditLogs.length?'Aucun événement correspondant.':'Aucun journal d’audit enregistré.'}</div>}</div>
@@ -1108,7 +1100,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
       {/* Provision New School Modal */}
       {newSchoolModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-lg w-full p-6 shadow-2xl space-y-4">
             <h3 className="text-base font-bold text-[#17251D]">Provisionner un nouvel établissement</h3>
             <form onSubmit={handleCreateSchool} className="space-y-3">
@@ -1211,7 +1203,7 @@ export const PlatformAdminLayout: React.FC = () => {
 
       {/* Reauthentication Modal */}
       {reauthOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#071C15]/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-[#E3EAE5] max-w-sm w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold">
@@ -1264,8 +1256,8 @@ export const PlatformAdminLayout: React.FC = () => {
         </div>
       )}
       </div>
-      <nav aria-label="Navigation mobile super administrateur" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E3EAE5] bg-[#F7F9F7]/95 px-2 pt-2 backdrop-blur-lg md:hidden" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-        <div className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+      <nav aria-label="Navigation mobile super administrateur" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DCE3DE] bg-white md:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="mx-auto grid max-w-xl grid-cols-4">
           {[
             { id: 'OVERVIEW', label: 'Accueil', icon: LayoutDashboard },
             { id: 'INSTITUTIONS', label: 'Écoles', icon: GraduationCap },
@@ -1274,12 +1266,13 @@ export const PlatformAdminLayout: React.FC = () => {
             const Icon = item.icon;
             const selected = activeTab === item.id;
             return <button key={item.id} type="button" onClick={() => { setActiveTab(item.id as typeof activeTab); setMobileMenuOpen(false); }} aria-current={selected ? 'page' : undefined}
-              className={'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold ' + (selected ? 'bg-[#EAF7EF] text-[#087C4B]' : 'text-[#69766F]')}>
-              <Icon className="h-[19px] w-[19px]" /><span>{item.label}</span>
+              className={'relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 text-[11px] ' + (selected ? 'font-semibold text-[#0B3D2E]' : 'text-[#5F6B64]')}>
+              {selected && <span className="absolute inset-x-4 top-0 h-[2px] bg-[#087C4B]" />}
+              <Icon className={'h-5 w-5 ' + (selected ? 'text-[#087C4B]' : '')} strokeWidth={1.7} /><span>{item.label}</span>
             </button>;
           })}
-          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold text-[#69766F]" aria-label="Ouvrir toutes les rubriques">
-            <MoreHorizontal className="h-[19px] w-[19px]" /><span>Menu</span>
+          <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 text-[11px] text-[#5F6B64]" aria-label="Ouvrir toutes les rubriques">
+            <MoreHorizontal className="h-5 w-5" strokeWidth={1.7} /><span>Menu</span>
           </button>
         </div>
       </nav>

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
 import {
   Activity, Award, BookOpen, Building2, CalendarDays, ClipboardCheck, FileText, GraduationCap, MessageSquare,
   Users, Wallet, Wrench, Package, Bus, Library, HeartPulse, UserPlus, Receipt, Landmark, ShieldCheck,
@@ -8,7 +7,7 @@ import {
 import { apiFetch } from '../../api/client';
 import {
   AreaChart, BarList, DonutChart, Gauge, KpiCard, LinkAction, Panel, Pipeline, StackedBar,
-  formatCompact, formatNumber, type KpiTone, type Segment,
+  BRAND, BRAND_DEEP, DANGER, GOLD, formatCompact, formatNumber, type KpiTone, type Segment,
 } from './charts';
 
 type SchoolRole = 'DIRECTION' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES' | 'PROFESSEUR' | 'ELEVE' | 'PARENT';
@@ -131,7 +130,6 @@ const greeting = () => {
 /* ------------------------------------ View ------------------------------------ */
 
 export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, stats, onNavigate, availableTabs }) => {
-  const reduce = useReducedMotion();
   const [insights, setInsights] = useState<Insights | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -152,7 +150,7 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
   const goIf = (tab: string) => (can(tab) ? go(tab) : undefined);
   const meta = ROLE_META[role];
   const first = (name || '').trim().split(/\s+/)[0];
-  const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const quick = QUICK[role].filter((q) => can(q.tab));
   const presence = attendanceRate(insights?.attendanceLast30Days);
   const attSegments = toSegments(insights?.attendanceLast30Days, ATTENDANCE);
@@ -290,30 +288,37 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
     </Panel>
   );
 
-  const alerts: Array<{ tone: 'rose' | 'amber' | 'blue'; text: string; tab?: string }> = [];
+  /* ------------------------------- À traiter ------------------------------- */
+  type Todo = { level: 'urgent' | 'warn' | 'info'; text: string; detail?: string; tab?: string; action?: string };
+  const todos: Todo[] = [];
   if (insights) {
     const over = (insights.classOccupancy || []).filter((c) => c.capacity > 0 && c.students > c.capacity);
-    if (over.length) alerts.push({ tone: 'rose', text: `${over.length} classe(s) au-delà de leur capacité (${over.slice(0, 2).map((c) => c.name).join(', ')}${over.length > 2 ? '…' : ''})`, tab: 'CLASSES_SUBJECTS' });
-    if (insights.unassignedStudents) alerts.push({ tone: 'amber', text: `${formatNumber(insights.unassignedStudents)} élève(s) sans classe affectée`, tab: 'STUDENTS' });
+    const is = (...r: string[]) => r.includes(role);
+    if (is('DIRECTION', 'ADMINISTRATION') && over.length) todos.push({ level: 'urgent', text: over.length === 1 ? `${over[0].name} dépasse sa capacité` : `${over.length} classes dépassent leur capacité`, detail: over.slice(0, 3).map((c) => `${c.name} : ${c.students}/${c.capacity}`).join(' · '), tab: 'CLASSES_SUBJECTS', action: 'Répartir' });
+    if (is('DIRECTION', 'ADMINISTRATION') && insights.unassignedStudents) todos.push({ level: 'warn', text: `${formatNumber(insights.unassignedStudents)} élève${insights.unassignedStudents > 1 ? 's' : ''} sans classe`, detail: 'Inscrits mais non affectés', tab: 'STUDENTS', action: 'Affecter' });
     const pend = (insights.admissionsByStatus?.PENDING || 0) + (insights.admissionsByStatus?.UNDER_REVIEW || 0);
-    if (pend) alerts.push({ tone: 'blue', text: `${formatNumber(pend)} demande(s) d’admission à traiter`, tab: 'OPERATIONS' });
-    if (presence !== null && presence < 85) alerts.push({ tone: presence < 70 ? 'rose' : 'amber', text: `Taux de présence de ${formatNumber(presence, 1)}% sur 30 jours`, tab: 'ATTENDANCE' });
-    if (insights.finance && insights.finance.totalOutstanding > 0) alerts.push({ tone: 'amber', text: `${htg(insights.finance.totalOutstanding)} restent à recouvrer`, tab: 'FINANCE' });
+    if (is('DIRECTION', 'ADMINISTRATION') && pend) todos.push({ level: 'info', text: `${formatNumber(pend)} demande${pend > 1 ? 's' : ''} d’admission en attente`, detail: `${formatNumber(insights.admissionsByStatus?.UNDER_REVIEW || 0)} en examen`, tab: 'OPERATIONS', action: 'Examiner' });
+    if (presence !== null && presence < 85 && ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role)) todos.push({ level: presence < 70 ? 'urgent' : 'warn', text: `Présence à ${formatNumber(presence, 1)} % sur 30 jours`, detail: 'Objectif : 85 %', tab: 'ATTENDANCE', action: 'Voir' });
+    if (is('DIRECTION', 'COMPTABILITE') && insights.finance && insights.finance.totalOutstanding > 0) todos.push({ level: 'warn', text: `${htg(insights.finance.totalOutstanding)} à recouvrer`, detail: `${formatNumber((insights.finance.invoicesByStatus.PENDING?.count || 0) + (insights.finance.invoicesByStatus.PARTIAL?.count || 0))} factures ouvertes`, tab: 'FINANCE', action: 'Relancer' });
+    if (is('DIRECTION', 'RH') && insights.leavesByStatus?.PENDING) todos.push({ level: 'warn', text: `${formatNumber(insights.leavesByStatus.PENDING)} demande${insights.leavesByStatus.PENDING > 1 ? 's' : ''} de congé à valider`, tab: 'OPERATIONS', action: 'Valider' });
+    const urgentTickets = insights.maintenanceByPriority?.URGENT || 0;
+    if (is('DIRECTION', 'SERVICES_SCOLAIRES') && urgentTickets) todos.push({ level: 'urgent', text: `${formatNumber(urgentTickets)} ticket${urgentTickets > 1 ? 's' : ''} de maintenance urgent${urgentTickets > 1 ? 's' : ''}`, tab: 'OPERATIONS', action: 'Traiter' });
+    const weak = (insights.gradesBySubject || []).filter((g) => g.average < 50);
+    if (weak.length && (role === 'ELEVE' || role === 'PARENT')) todos.push({ level: 'warn', text: `Moyenne sous 50/100 en ${weak.map((g) => g.subject).slice(0, 2).join(' et ')}`, tab: 'GRADES', action: 'Voir les notes' });
+    if ((role === 'PARENT' || role === 'ELEVE') && insights.familyBalance && insights.familyBalance.outstanding > 0) todos.push({ level: 'warn', text: `${htg(insights.familyBalance.outstanding)} restent à régler`, detail: 'Frais de scolarité', tab: 'FINANCE', action: 'Voir les factures' });
   }
-  const TONE_DOT = { rose: '#EF4444', amber: '#D9B64B', blue: '#0B3D2E' };
-  const alertsPanel = (
-    <Panel key="alerts" title="Points d’attention" subtitle="Calculés à partir des données actuelles">
-      {alerts.length === 0 ? (
-        <div className="flex min-h-[160px] flex-col items-center justify-center rounded-xl bg-[#EAF7EF] px-4 text-center"><ShieldCheck className="h-6 w-6 text-[#18A66A]" /><p className="mt-2 text-xs font-semibold text-[#087C4B]">Aucun point d’attention pour le moment.</p></div>
+  const LEVEL_COLOR = { urgent: DANGER, warn: GOLD, info: BRAND };
+  const todoPanel = (
+    <Panel key="todo" flush title="À traiter" subtitle={todos.length ? `${todos.length} point${todos.length > 1 ? 's' : ''}` : undefined}>
+      {todos.length === 0 ? (
+        <p className="px-4 py-5 text-[13px] text-[#5F6B64] sm:px-5">Rien en attente. Tout est à jour.</p>
       ) : (
-        <ul className="space-y-2">
-          {alerts.map((a) => (
+        <ul className="sh-todo">
+          {todos.map((a) => (
             <li key={a.text}>
-              <button type="button" disabled={!a.tab || !can(a.tab)} onClick={a.tab ? go(a.tab) : undefined} className="flex w-full items-start gap-3 rounded-xl border border-[#EDF1EE] bg-[#F7F9F7] px-3 py-2.5 text-left text-xs text-[#34443A] transition enabled:hover:border-[#C9D6CD] enabled:hover:bg-white">
-                <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[a.tone] }} />
-                <span className="flex-1 leading-5">{a.text}</span>
-                {a.tab && can(a.tab) && <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9BA59F]" />}
-              </button>
+              <span className="mark" style={{ background: LEVEL_COLOR[a.level] }} />
+              <span className="what">{a.text}{a.detail && <small>{a.detail}</small>}</span>
+              {a.tab && can(a.tab) ? <button type="button" onClick={go(a.tab)} className="sh-btn !min-h-8 !px-3 !text-[12.5px]">{a.action || 'Ouvrir'}</button> : <span />}
             </li>
           ))}
         </ul>
@@ -321,121 +326,69 @@ export const RoleOverview: React.FC<Props> = ({ role, name, organizationName, st
     </Panel>
   );
 
-  const panels: React.ReactNode[] = (() => {
+  /* Mise en page : « À traiter » à gauche du graphique principal, puis le reste par rangées complètes. */
+  const span2 = (node: React.ReactNode, key: string) => node ? <div key={key} className="min-w-0 lg:col-span-2 [&>section]:h-full">{node}</div> : null;
+  const layout: React.ReactNode[] = (() => {
     switch (role) {
-      case 'DIRECTION': return [financePanel || occupancyPanel, attendancePanel, financePanel ? occupancyPanel : null, genderPanel, admissionsPanel, invoicesPanel, recoveryPanel, alertsPanel];
-      case 'ADMINISTRATION': return [<div key="o" className="lg:col-span-2 [&>article]:h-full">{occupancyPanel}</div>, attendancePanel, admissionsPanel, genderPanel, alertsPanel];
-      case 'COMPTABILITE': return [financePanel, recoveryPanel, invoicesPanel,
-        insights?.finance && <Panel key="out" title="Soldes par statut" subtitle="Reste à recouvrer (HTG)"><BarList items={Object.entries(insights.finance.invoicesByStatus).filter(([, v]) => v.balance > 0).map(([k, v]) => ({ label: INVOICE[k]?.label || k, value: v.balance, color: INVOICE[k]?.color }))} valueFormatter={htg} /></Panel>];
-      case 'RH': return [
-        <Panel key="lm" className="lg:col-span-2" title="Demandes de congé" subtitle="Nouvelles demandes · 6 derniers mois"><AreaChart bars data={insights?.leavesByMonth || []} color="#0B3D2E" valueFormatter={(v) => formatNumber(v)} /></Panel>,
-        <Panel key="ls" title="Statut des congés"><DonutChart segments={toSegments(insights?.leavesByStatus, LEAVE_STATUS)} centerLabel="Demandes" /></Panel>,
-        <Panel key="lt" title="Types de congé"><BarList items={toSegments(insights?.leavesByType, LEAVE_TYPE).map((s) => ({ label: s.label, value: s.value, color: '#0B3D2E' }))} /></Panel>,
-      ];
-      case 'SERVICES_SCOLAIRES': return [
-        <Panel key="mm" className="lg:col-span-2" title="Tickets de maintenance" subtitle="Nouveaux tickets · 6 derniers mois"><AreaChart bars data={insights?.maintenanceByMonth || []} color="#7CD6A6" valueFormatter={(v) => formatNumber(v)} /></Panel>,
-        <Panel key="ms" title="Avancement"><DonutChart segments={toSegments(insights?.maintenanceByStatus, TICKET_STATUS)} centerLabel="Tickets" /></Panel>,
-        <Panel key="mp" title="Priorités"><BarList items={toSegments(insights?.maintenanceByPriority, PRIORITY).map((s) => ({ label: s.label, value: s.value, color: s.color }))} /></Panel>,
-      ];
-      case 'PROFESSEUR': return [
-        <Panel key="sm" className="lg:col-span-2" title="Séances d’appel" subtitle="Appels réalisés · 6 derniers mois" action={can('ATTENDANCE') ? <LinkAction onClick={go('ATTENDANCE')}>Faire l’appel</LinkAction> : undefined}><AreaChart bars data={insights?.sessionsByMonth || []} valueFormatter={(v) => formatNumber(v)} /></Panel>,
-        attendancePanel,
-      ];
-      case 'ELEVE': return [gradesPanel, attendancePanel];
-      case 'PARENT': return [gradesPanel, attendancePanel,
-        insights?.familyBalance && <Panel key="fb" title="Frais de scolarité" subtitle="Factures de la famille" action={can('FINANCE') ? <LinkAction onClick={go('FINANCE')}>Voir</LinkAction> : undefined}><DonutChart segments={toSegments(insights.familyBalance.invoicesByStatus, INVOICE)} centerLabel="Factures" /></Panel>];
+      case 'DIRECTION': return [todoPanel, span2(financePanel || occupancyPanel, 'main'), attendancePanel, financePanel ? occupancyPanel : null, admissionsPanel, genderPanel, invoicesPanel, recoveryPanel];
+      case 'ADMINISTRATION': return [todoPanel, span2(occupancyPanel, 'occ'), attendancePanel, admissionsPanel, genderPanel];
+      case 'COMPTABILITE': return [todoPanel, span2(financePanel, 'fin'), recoveryPanel, invoicesPanel,
+        insights?.finance && <Panel key="out" title="Restant dû par statut" subtitle="en gourdes"><BarList items={Object.entries(insights.finance.invoicesByStatus).filter(([, v]) => v.balance > 0).map(([k, v]) => ({ label: INVOICE[k]?.label || k, value: v.balance, color: INVOICE[k]?.color }))} valueFormatter={htg} /></Panel>];
+      case 'RH': return [todoPanel,
+        span2(<Panel title="Demandes de congé" subtitle="par mois"><AreaChart bars data={insights?.leavesByMonth || []} valueFormatter={(v) => formatNumber(v)} /></Panel>, 'lm'),
+        <Panel key="ls" title="Statut des congés"><DonutChart segments={toSegments(insights?.leavesByStatus, LEAVE_STATUS)} centerLabel="demandes" /></Panel>,
+        <Panel key="lt" title="Types de congé"><BarList items={toSegments(insights?.leavesByType, LEAVE_TYPE).map((s) => ({ label: s.label, value: s.value, color: BRAND_DEEP }))} /></Panel>,
+        <Panel key="emp" title="Effectif du personnel"><p className="text-[34px] font-semibold leading-none tabular-nums">{formatNumber(insights?.employeesCount || 0)}</p><p className="mt-2 text-[12.5px] text-[#5F6B64]">dossiers employés actifs</p></Panel>];
+      case 'SERVICES_SCOLAIRES': return [todoPanel,
+        span2(<Panel title="Tickets de maintenance" subtitle="ouverts par mois"><AreaChart bars data={insights?.maintenanceByMonth || []} valueFormatter={(v) => formatNumber(v)} /></Panel>, 'mm'),
+        <Panel key="ms" title="Avancement des tickets"><DonutChart segments={toSegments(insights?.maintenanceByStatus, TICKET_STATUS)} centerLabel="tickets" /></Panel>,
+        <Panel key="mp" title="Par priorité"><BarList items={toSegments(insights?.maintenanceByPriority, PRIORITY).map((s) => ({ label: s.label, value: s.value, color: s.color }))} /></Panel>];
+      case 'PROFESSEUR': return [todoPanel,
+        span2(<Panel title="Appels réalisés" subtitle="par mois" action={can('ATTENDANCE') ? <LinkAction onClick={go('ATTENDANCE')}>Faire l’appel</LinkAction> : undefined}><AreaChart bars data={insights?.sessionsByMonth || []} valueFormatter={(v) => formatNumber(v)} /></Panel>, 'sm'),
+        span2(gradesPanel, 'gr'), attendancePanel];
+      case 'ELEVE': return [todoPanel, span2(gradesPanel, 'gr'), attendancePanel];
+      case 'PARENT': return [todoPanel, span2(gradesPanel, 'gr'), attendancePanel,
+        insights?.familyBalance && <Panel key="fb" title="Frais de scolarité" action={can('FINANCE') ? <LinkAction onClick={go('FINANCE')}>Voir les factures</LinkAction> : undefined}><DonutChart segments={toSegments(insights.familyBalance.invoicesByStatus, INVOICE)} centerLabel="factures" /></Panel>];
     }
   })().filter(Boolean);
 
-  /* ---------------------------------- Render --------------------------------- */
+  const updatedAt = useMemo(() => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), [insights]);
+  const [primary, ...secondary] = quick;
+
+  /* ---------------------------------- Rendu ---------------------------------- */
   return (
-    <section className="mx-auto w-full max-w-[1440px] space-y-6" aria-labelledby="role-overview-title">
-      {/* Hero */}
-      <motion.header initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}
-        className={'relative isolate overflow-hidden rounded-[20px] bg-gradient-to-br px-5 py-6 text-white shadow-[0_20px_50px_-20px_rgba(7,28,21,.55)] sm:px-8 sm:py-8 ' + meta.gradient}>
-        <div className="sh-grid-bg pointer-events-none absolute inset-0 opacity-60" />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/[0.06] blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-32 right-24 h-64 w-64 rounded-full bg-[#D9B64B]/10 blur-3xl" />
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/15"><Sparkles className="h-3.5 w-3.5 text-[#D9B64B]" />{meta.label}</span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 capitalize ring-1 ring-white/15"><Clock3 className="h-3.5 w-3.5" />{today}</span>
-            </div>
-            <h2 id="role-overview-title" className="sh-display mt-4 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">
-              {greeting()}{first ? `, ${first}` : ''}
-            </h2>
-            <p className="mt-1 text-sm font-semibold text-[#F2C94C]">{meta.title}{organizationName ? ` · ${organizationName}` : ''}</p>
-            <p className="mt-2 max-w-2xl text-[13px] leading-6 text-white/65">{meta.subtitle}</p>
+    <section className="mx-auto w-full max-w-[1320px] space-y-5" aria-labelledby="role-overview-title">
+      <header className="sh-page-head">
+        <div className="min-w-0">
+          <p className="text-[12.5px] text-[#5F6B64]">{meta.label}{organizationName ? ` — ${organizationName}` : ''}</p>
+          <h2 id="role-overview-title" className="sh-page-title mt-0.5 first-letter:uppercase">{today}</h2>
+          <p className="mt-1 flex items-center gap-2 text-[12px] text-[#8A958F]">
+            <span className="inline-block h-1.5 w-1.5" style={{ background: failed ? DANGER : BRAND }} />
+            {failed ? 'Analyses indisponibles — chiffres principaux à jour' : loading ? 'Mise à jour…' : `Mis à jour à ${updatedAt}`}
+            <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="sh-link ml-1">Actualiser</button>
+          </p>
+        </div>
+        {primary && (
+          <div className="flex flex-wrap gap-2">
+            {secondary.slice(0, 3).map((q) => <button key={q.label} type="button" onClick={go(q.tab)} className="sh-btn">{q.label}</button>)}
+            <button type="button" onClick={go(primary.tab)} className="sh-btn sh-btn-primary">{primary.label}</button>
           </div>
-          {quick.length > 0 && (
-            <div className="flex flex-wrap gap-2 lg:max-w-[520px] lg:justify-end">
-              {quick.slice(0, 4).map((q, i) => {
-                const Icon = q.icon;
-                return (
-                  <button key={q.label} type="button" onClick={go(q.tab)}
-                    className={'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition ' + (i === 0 ? 'bg-white text-[#17251D] shadow-sm hover:bg-[#F1F6F2]' : 'bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/15')}>
-                    <Icon className="h-4 w-4" />{q.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </motion.header>
+        )}
+      </header>
 
-      {/* KPIs */}
-      <section aria-label="Indicateurs clés">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <p className="sh-eyebrow">Indicateurs clés</p>
-          </div>
-          <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#69766F] hover:bg-white hover:text-[#17251D]">
-            <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} /> Actualiser
-          </button>
-        </div>
-        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((k, i) => <KpiCard key={k.label} index={i} label={k.label} value={k.value} hint={k.hint} icon={k.icon} tone={k.tone} badge={k.badge} spark={k.spark} onClick={k.tab ? goIf(k.tab) : undefined} />)}
-        </div>
-        {failed && <p className="mt-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]">Les analyses détaillées sont momentanément indisponibles. Les indicateurs principaux restent à jour.</p>}
-      </section>
+      <div className="sh-ledger" aria-label="Indicateurs clés">
+        {kpis.map((k) => <KpiCard key={k.label} label={k.label} value={k.value} hint={k.hint} tone={k.tone} badge={k.badge} spark={k.spark} onClick={k.tab ? goIf(k.tab) : undefined} />)}
+      </div>
 
-      {/* Analytics */}
       {loading && !insights ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => <div key={i} className={'sh-card h-[300px] animate-pulse bg-gradient-to-b from-white to-[#F7F9F7] ' + (i === 0 ? 'lg:col-span-2' : '')} />)}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" aria-busy="true">
+          {[0, 1, 2].map((i) => <div key={i} className={'sh-panel h-[280px] animate-pulse ' + (i === 1 ? 'lg:col-span-2' : '')} />)}
         </div>
       ) : (
-        <section aria-label="Analyses" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {panels.map((p, i) => <React.Fragment key={i}>{p}</React.Fragment>)}
-        </section>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {layout.map((p, i) => <React.Fragment key={i}>{p}</React.Fragment>)}
+        </div>
       )}
-
-      {/* Shortcuts */}
-      {quick.length > 0 && (
-        <section aria-label="Accès rapides" className="sh-card p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h3 className="text-[15px] font-bold text-[#17251D]">Accès rapides</h3>
-              <p className="mt-0.5 text-xs text-[#69766F]">Les modules que vous utilisez le plus.</p>
-            </div>
-            <Activity className="h-4 w-4 text-[#9BA59F]" />
-          </div>
-          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-4">
-            {[...quick, ...(can('MESSAGES') && !quick.some((q) => q.tab === 'MESSAGES') ? [{ tab: 'MESSAGES', label: 'Messagerie', icon: MessageSquare }] : [])].map((q) => {
-              const Icon = q.icon;
-              return (
-                <button key={q.tab + q.label} type="button" onClick={go(q.tab)} className="group flex min-h-[56px] items-center gap-3 rounded-xl border border-[#E3EAE5] bg-white px-3 text-left text-[13px] font-semibold text-[#34443A] transition hover:border-[#B9DCC7] hover:bg-[#EAF7EF] hover:text-[#087C4B]">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F6F2] text-[#46534B] group-hover:bg-white group-hover:text-[#087C4B]"><Icon className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1 truncate">{q.label}</span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#C9D6CD] transition group-hover:translate-x-0.5 group-hover:text-[#087C4B]" />
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-      <p className="text-center text-[11px] text-[#9BA59F]">Données réelles de votre établissement · aucune valeur estimée ni simulée.</p>
     </section>
   );
 };

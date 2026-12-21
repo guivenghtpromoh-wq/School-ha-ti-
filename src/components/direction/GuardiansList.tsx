@@ -172,8 +172,8 @@ export const GuardiansList: React.FC = () => {
 
   return (
     <section className="space-y-5">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{ht ? 'Dosye fanmi yo' : 'Relations avec les familles'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{ht ? 'Paran ak responsab legal' : 'Parents et tuteurs légaux'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{ht ? 'Jere kont responsab yo, elèv yo ak wòl kontak yo.' : 'Gérez les comptes des responsables, les élèves associés et les rôles de contact.'}</p></div>
+      <header className="sh-page-head">
+        <div><h2 className="sh-page-title">{ht ? 'Paran ak responsab legal' : 'Parents et tuteurs légaux'}</h2><p className="sh-page-lede">{ht ? 'Jere kont responsab yo, elèv yo ak wòl kontak yo.' : 'Gérez les comptes des responsables, les élèves associés et les rôles de contact.'}</p></div>
         {canCreateGuardians && <button type="button" onClick={() => { setCreatedCode(null); setForm(EMPTY_FORM); setModalOpen(true); }} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]">{ht ? 'Ajoute yon paran' : 'Ajouter un parent'}</button>}
       </header>
       {canCreateGuardians && <BulkDirectoryImport kind="guardians" />}

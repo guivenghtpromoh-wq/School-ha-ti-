@@ -284,8 +284,8 @@ export const CoursesManager: React.FC = () => {
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#E3EAE5] bg-gradient-to-br from-[#087C4B] to-[#0B3D2E] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Espace pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Cours et ressources</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Organisez les supports, les leçons et les séances virtuelles par classe et par matière.</p></div>
+      <header className="sh-page-head">
+        <div><h2 className="sh-page-title">Cours et ressources</h2><p className="sh-page-lede">Organisez les supports, les leçons et les séances virtuelles par classe et par matière.</p></div>
         {canManage && <button type="button" onClick={() => { resetCourseForm(); setNewModal(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#087C4B] hover:bg-[#F1F6F2]"><Plus className="h-4 w-4" />Publier un support</button>}
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
