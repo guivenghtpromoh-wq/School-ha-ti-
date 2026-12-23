@@ -4,7 +4,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { apiFetch } from '../../api/client';
 import { firebaseSendPasswordReset, firebaseConfirmPasswordReset, firebaseApplyEmailVerification, firebaseSignIn } from '../../firebaseAuth';
-import SchoolRequestModal from '../public/SchoolRequestModal';
 import { ShieldCheck, Lock, UserRound, Building2, KeyRound, HelpCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -72,9 +71,6 @@ export const AuthScreen: React.FC = () => {
       showToast('Le type de lien Firebase n’est pas reconnu.', 'error');
     }
   }, [showToast]);
-
-  // Modal
-  const [requestModalOpen, setRequestModalOpen] = useState(false);
 
   const handleSpaceChange = (newSpace: 'PERSONNEL' | 'STUDENT_GUARDIAN') => {
     setSpace(newSpace);
@@ -188,7 +184,7 @@ export const AuthScreen: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setRequestModalOpen(true)}
+          onClick={() => navigate('/adhesion-etablissement')}
           className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
         >
           <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
@@ -510,7 +506,6 @@ export const AuthScreen: React.FC = () => {
         SCHOOL HAÏT — Plateforme Nationale de Gestion Scolaire Sécurisée
       </footer>
 
-      <SchoolRequestModal isOpen={requestModalOpen} onClose={() => setRequestModalOpen(false)} />
     </div>
   );
 };
