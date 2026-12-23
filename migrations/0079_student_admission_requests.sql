@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS student_admission_requests (
   reviewed_by_user_id TEXT REFERENCES users(id),
   reviewed_at TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  CONSTRAINT student_admission_requests_status_check CHECK (status IN ('PENDING', 'UNDER_REVIEW', 'CONTACTED', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'CANCELLED', 'FINALIZED'))
 );
 CREATE INDEX IF NOT EXISTS student_admission_requests_org_status_idx
   ON student_admission_requests (organization_id, status, created_at);
