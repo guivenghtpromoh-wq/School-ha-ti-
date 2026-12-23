@@ -258,7 +258,7 @@ describe('Virtual classroom sessions and attendance', () => {
     await db.delete(subjects).where(eq(subjects.id, subjectId));
     await db.delete(classes).where(eq(classes.id, classId));
     await db.delete(classes).where(eq(classes.id, outsiderClassId));
-    for (const userId of [directionId, studentUserId, outsiderUserId]) {
+    for (const userId of [directionId, unprivilegedDirectionId, studentUserId, outsiderUserId]) {
       await db.delete(sessions).where(eq(sessions.userId, userId));
       await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
     }
