@@ -776,8 +776,14 @@ personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requir
       eq(personnel.id, id), eq(personnel.organizationId, orgId),
     )).limit(1);
     if (!targetStaff) return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
-    if (targetStaff.userId === req.user!.id) {
-      return res.status(403).json({ error: 'La Direction ne peut pas modifier ses propres habilitations. Soumettez une demande à l’Administration.' });
+    if (targetStaff.userId) {
+      const [targetAccount] = await db.select({ role: users.role }).from(users).where(and(
+        eq(users.id, targetStaff.userId),
+        eq(users.organizationId, orgId),
+      )).limit(1);
+      if (targetStaff.userId === req.user!.id || targetAccount?.role === 'DIRECTION') {
+        return res.status(403).json({ error: 'Les habilitations de tout compte Direction doivent être accordées par un administrateur via le workflow de demande.' });
+      }
     }
     if (!Array.isArray(permissions)) return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
     for (const permission of permissions) {
