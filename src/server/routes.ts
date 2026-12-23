@@ -959,6 +959,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           eq(personnel.organizationId, actCode.organization_id),
           eq(personnel.matricule, actCode.target_identifier),
         )).limit(1);
+        let linkedDirectionPersonnelId: string;
         if (directionStaff) {
           if (directionStaff.status !== 'ACTIVE') {
             throw { status: 403, message: 'Cette fiche de Direction est suspendue ou inactive. Contactez l’administration de la plateforme.' };
@@ -966,14 +967,16 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
           if (directionStaff.userId && directionStaff.userId !== userId) {
             throw { status: 409, message: 'Cette fiche de Direction est déjà liée à un autre compte.' };
           }
+          linkedDirectionPersonnelId = directionStaff.id;
           await tx.update(personnel).set({ userId, email: userEmail, phone: phone || '', updatedAt: new Date() }).where(and(
             eq(personnel.id, directionStaff.id),
             eq(personnel.organizationId, actCode.organization_id),
           ));
         } else {
-          const targetNameParts = String(actCode.target_name || 'Direction').trim().split(/\s+/).filter(Boolean);
+          const targetNameParts = String(actCode.target_name || 'Direction').trim().split(/\\s+/).filter(Boolean);
+          linkedDirectionPersonnelId = 'per_' + crypto.randomUUID();
           await tx.insert(personnel).values({
-            id: 'per_' + crypto.randomUUID(),
+            id: linkedDirectionPersonnelId,
             organizationId: actCode.organization_id,
             userId,
             matricule: actCode.target_identifier,
@@ -987,6 +990,13 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
             status: 'ACTIVE',
           });
         }
+        // Never inherit permissions previously assigned directly to an unlinked
+        // staff profile: extra Director access must be approved after activation.
+        await tx.update(personnelPermissions).set({ revokedAt: new Date() }).where(and(
+          eq(personnelPermissions.organizationId, actCode.organization_id),
+          eq(personnelPermissions.personnelId, linkedDirectionPersonnelId),
+          isNull(personnelPermissions.revokedAt),
+        ));
       } else if (['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(actCode.role)) {
         const [staff] = await tx.select({ id: personnel.id, status: personnel.status })
           .from(personnel)
