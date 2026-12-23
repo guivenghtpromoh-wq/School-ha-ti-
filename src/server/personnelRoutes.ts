@@ -68,15 +68,15 @@ const personnelUpdateSchema = z.object({
 });
 
 async function hasActivePersonnelPermission(organizationId: string, userId: string, permission: string): Promise<boolean> {
-  const [profile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+  const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
     eq(personnel.organizationId, organizationId),
     eq(personnel.userId, userId),
     eq(personnel.status, 'ACTIVE'),
-  )).limit(1);
-  if (!profile) return false;
+  ));
+  if (profiles.length !== 1) return false;
   const [grant] = await db.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
     eq(personnelPermissions.organizationId, organizationId),
-    eq(personnelPermissions.personnelId, profile.id),
+    eq(personnelPermissions.personnelId, profiles[0].id),
     eq(personnelPermissions.permission, permission),
     isNull(personnelPermissions.revokedAt),
     or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
@@ -840,15 +840,16 @@ personnelRouter.post('/direction/permission-requests', requireAuth, requireRole(
       return res.status(400).json({ error: 'Le motif doit contenir entre 15 et 1 000 caractères.' });
     }
 
-    const [directorProfile] = await db.select({ id: personnel.id, status: personnel.status })
+    const directorProfiles = await db.select({ id: personnel.id, status: personnel.status })
       .from(personnel)
       .where(and(
         eq(personnel.organizationId, orgId),
         eq(personnel.userId, req.user!.id),
-      )).limit(1);
-    if (!directorProfile || directorProfile.status !== 'ACTIVE') {
-      return res.status(403).json({ error: 'Aucune fiche de personnel active n’est liée à ce compte Direction.' });
+      ));
+    if (directorProfiles.length !== 1 || directorProfiles[0].status !== 'ACTIVE') {
+      return res.status(403).json({ error: 'Une seule fiche de personnel active doit être liée à ce compte Direction pour demander une habilitation.' });
     }
+    const directorProfile = directorProfiles[0];
 
     const [existingPending] = await db.select({ id: personnelPermissionRequests.id })
       .from(personnelPermissionRequests)
@@ -924,18 +925,18 @@ personnelRouter.get('/direction/permissions', requireAuth, requireRole(['DIRECTI
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
-    const [profile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+    const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
       eq(personnel.organizationId, orgId),
       eq(personnel.userId, req.user!.id),
       eq(personnel.status, 'ACTIVE'),
-    )).limit(1);
-    if (!profile) return res.json({ permissions: [] });
+    ));
+    if (profiles.length !== 1) return res.json({ permissions: [] });
 
     const grants = await db.select({ permission: personnelPermissions.permission })
       .from(personnelPermissions)
       .where(and(
         eq(personnelPermissions.organizationId, orgId),
-        eq(personnelPermissions.personnelId, profile.id),
+        eq(personnelPermissions.personnelId, profiles[0].id),
         isNull(personnelPermissions.revokedAt),
         or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
       ));
@@ -999,13 +1000,16 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
     if (permissionRequest.status !== 'PENDING') return res.status(409).json({ error: 'Cette demande a déjà été traitée.' });
     if (permissionRequest.requestedByUserId === req.user!.id) return res.status(403).json({ error: 'Un administrateur ne peut pas approuver sa propre demande.' });
 
-    const [director] = await db.select({ id: personnel.id, status: personnel.status, userId: personnel.userId })
+    const linkedDirectorProfiles = await db.select({ id: personnel.id, status: personnel.status, userId: personnel.userId })
       .from(personnel).where(and(
-        eq(personnel.id, permissionRequest.personnelId),
         eq(personnel.organizationId, orgId),
-      )).limit(1);
-    if (!director || director.status !== 'ACTIVE' || director.userId !== permissionRequest.requestedByUserId) {
-      return res.status(409).json({ error: 'Le compte Direction lié à cette demande n’est plus actif ou valide.' });
+        eq(personnel.userId, permissionRequest.requestedByUserId),
+        eq(personnel.status, 'ACTIVE'),
+      ));
+    if (linkedDirectorProfiles.length !== 1 ||
+        linkedDirectorProfiles[0].id !== permissionRequest.personnelId ||
+        linkedDirectorProfiles[0].userId !== permissionRequest.requestedByUserId) {
+      return res.status(409).json({ error: 'Le compte Direction doit posséder une seule fiche active valide pour recevoir cette habilitation.' });
     }
 
     const now = new Date();
