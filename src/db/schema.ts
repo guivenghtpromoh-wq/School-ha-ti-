@@ -1633,4 +1633,5 @@ export const studentAdmissionRequests = pgTable('student_admission_requests', {
 }, (table) => [
   index('student_admission_requests_org_status_idx').on(table.organizationId, table.status, table.createdAt),
   index('student_admission_requests_org_class_idx').on(table.organizationId, table.classId, table.status),
+  check('student_admission_requests_status_check', sql`${table.status} IN ('PENDING', 'UNDER_REVIEW', 'CONTACTED', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'CANCELLED', 'FINALIZED')`),
 ]);
