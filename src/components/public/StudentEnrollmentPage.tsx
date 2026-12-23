@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, GraduationCap, Send, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 
-type School = { id:string; name:string; address?:string; code?:string };
+type School = { id:string; name:string; address?:string };
 type SchoolClass = { id:string; name:string; level?:string; availablePlaces?:number };
 type FormState = { organizationId:string; classId:string; studentFirstName:string; studentLastName:string; birthDate:string; gender:string; guardianName:string; guardianPhone:string; guardianEmail:string; address:string; notes:string };
 const initial:FormState = {organizationId:'',classId:'',studentFirstName:'',studentLastName:'',birthDate:'',gender:'',guardianName:'',guardianPhone:'',guardianEmail:'',address:'',notes:''};
