@@ -124,10 +124,10 @@ export const DashboardLayout: React.FC = () => {
         if (has('academic.report_cards.manage')) items.push({ id: 'BULLETINS', label: t('report_cards'), icon: FileText });
         if (has('academic.courses.manage')) items.push({ id: 'COURSES', label: t('courses_homework'), icon: BookOpen });
         if (has('academic.assignments.manage')) items.push({ id: 'ASSIGNMENTS', label: language === 'ht' ? 'Devwa' : 'Devoirs et travaux', icon: FileText });
-        if (has('finance.cash.read', 'finance.invoices.read', 'finance.accounting.read')) {
+        if (has('finance.cash.read', 'finance.invoices.read')) {
           items.push({ id: 'FINANCE', label: language === 'ht' ? 'Finans' : 'Finances', icon: Banknote });
         }
-        if (has('hr.records.read', 'hr.payroll.read')) {
+        if (has('hr.records.read')) {
           items.push({ id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon RH' : 'Gestion RH', icon: Building2 });
         }
         if (has('admissions.read')) items.push({ id: 'OPERATION_admissions', label: language === 'ht' ? 'Admisyon' : 'Admissions', icon: Layers });
