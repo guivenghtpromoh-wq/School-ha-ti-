@@ -37,7 +37,7 @@ export const AttendanceManager: React.FC = () => {
       try {
         const data = await apiFetch<any[]>('/classes');
         setClasses(data || []);
-        if (user?.role === 'DIRECTION') {
+        if (user?.role === 'DIRECTION' && canTakeAttendance) {
           const teacherData = await apiFetch<any[]>('/teachers');
           setTeachers(teacherData || []);
         }
@@ -49,10 +49,10 @@ export const AttendanceManager: React.FC = () => {
       }
     }
     loadClasses();
-  }, []);
+  }, [user?.role, canTakeAttendance]);
 
   useEffect(() => {
-    if (!selectedClassId) return;
+    if (!canReadAttendance || !selectedClassId) return;
     async function loadStudentsAndAttendance() {
       setLoading(true);
       try {
