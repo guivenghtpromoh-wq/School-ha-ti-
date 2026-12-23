@@ -236,11 +236,22 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 export const apiRouter = Router();
 
+// These read-only capabilities are part of the Director's baseline supervisory
+// role. They never authorize creation, grading, publication or class operations.
+const DIRECTION_DEFAULT_READ_PERMISSIONS = new Set([
+  'academic.courses.read',
+  'academic.assignments.read',
+  'academic.assessments.read',
+  'academic.grades.read',
+  'academic.report_cards.read',
+]);
+
 function requireDirectionPersonnelPermission(permission: string) {
   const check = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (req.user?.role === 'DIRECTION') return check(req, res, next);
-    return next();
+    if (req.user?.role !== 'DIRECTION') return next();
+    if (DIRECTION_DEFAULT_READ_PERMISSIONS.has(permission)) return next();
+    return check(req, res, next);
   };
 }
 
