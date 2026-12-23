@@ -57,6 +57,7 @@ const permissionOptions = [
     ['finance.accounting.read', 'Consulter la comptabilité'],
   ]},
   { group: 'Services scolaires', items: [
+    ['notifications.manage', 'Envoyer et gérer les annonces scolaires'],
     ['admissions.read', 'Consulter les admissions'],
     ['admissions.manage', 'Gérer les admissions'],
     ['documents.read', 'Consulter les documents scolaires'],
