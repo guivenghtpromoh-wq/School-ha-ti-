@@ -403,6 +403,20 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({ email: directionUser.email });
     expect(linked.status).toBe(200);
 
+    // The Director's baseline allows the staff directory but not confidential relations.
+    const personnelDirectory = await request(app)
+      .get('/api/direction/personnel')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelDirectory.status).toBe(200);
+
+    const personnelDetail = await request(app)
+      .get(`/api/direction/personnel/${personnelId}`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelDetail.status).toBe(200);
+    expect(personnelDetail.body.documents).toEqual([]);
+    expect(personnelDetail.body.history).toEqual([]);
+    expect(personnelDetail.body.permissions).toEqual([]);
+
     const deniedHealth = await request(app)
       .get('/api/operations/health')
       .set('Authorization', `Bearer ${directionSessionToken}`);
